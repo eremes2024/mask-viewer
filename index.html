@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>The Mask 3D Character Viewer</title>
+  <link rel="stylesheet" href="style.css" />
+
+  <!-- โหลด Three.js เวอร์ชันล่าสุดผ่าน CDN โดยไม่ต้องติดตั้ง npm -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- พื้นที่แสดงโมเดล 3D เต็มจอ -->
+  <div id="canvas-container"></div>
+
+  <!-- แถบสถานะด้านบน -->
+  <header class="top-hud">
+    <div class="status-card">
+      <div class="status-row">
+        <span id="form-badge" class="badge badge-normal">ร่างปกติ (ก่อนสวมหน้ากาก)</span>
+        <span id="mood-text" class="mood-text">อารมณ์: 50 / 100</span>
+      </div>
+      <div class="mood-bar-bg">
+        <div id="mood-bar-fill" class="mood-bar-fill" style="width: 50%;"></div>
+      </div>
+      <div class="status-hint">ลากเพื่อหมุน 360° • เลื่อนลูกกลิ้งเพื่อซูม • แตะที่ "หน้า" หรือ "ลำตัว" ได้</div>
+    </div>
+  </header>
+
+  <!-- กล่องคำพูดและแผงปุ่มด้านล่าง -->
+  <footer class="bottom-hud">
+    <div id="speech-box" class="speech-box">
+      <div class="speech-header">
+        <span id="speaker-name">ร่างปกติ</span>
+        <span id="mood-delta" class="mood-delta"></span>
+      </div>
+      <p id="speech-text">...กำลังโหลดข้อมูลตัวละคร...</p>
+    </div>
+
+    <div class="controls-bar">
+      <button id="btn-mask" class="btn btn-mask">🎭 สวมหน้ากาก</button>
+      <button class="btn btn-action" data-action="greet">👋 ทักทาย</button>
+      <button class="btn btn-action" data-action="praise">✨ ชม</button>
+      <button class="btn btn-action" data-action="tease">😏 หยอกล้อ</button>
+    </div>
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
