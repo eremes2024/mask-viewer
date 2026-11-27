@@ -10,30 +10,29 @@
 
 ## 1. สถานะล่าสุด & งานที่เสร็จแล้ว (Completed Work)
 
-ตัวละครหลัก (`nerd` — สาวเนิร์ด) และฟีเจอร์ทั้งหมดในรอบล่าสุดพัฒนาเสร็จสมบูรณ์ ผ่านการตรวจสอบ Syntax (`node --check app.js`) และ Visual/Console verification ด้วย Headless Chrome WebGL (`Console logs: []`, `Page errors: []`) และ deploy ขึ้น `origin/main` แล้ว
+ตัวละครหลัก (`nerd` — สาวเนิร์ด) และฟีเจอร์ทั้งหมดรวมถึงชุดอัปเกรด Procedural 6 รายการล่าสุดพัฒนาเสร็จสมบูรณ์ ผ่านการตรวจสอบ Syntax (`node --check app.js`) และ Visual/Console verification ด้วย Headless Chrome WebGL (`Console warnings/errors: []`)
 
-### งานที่ทำเสร็จแล้วทั้งหมด
-1. **ตัวละคร Seamless Single `SkinnedMesh` ผิวโค้งเนียนไร้คลื่น (`db1a975`)**
-   - เปลี่ยนชิ้นส่วน SDF ของแขน ท่อนแขน คอ ต้นขา น่อง และรองเท้าเป็น `sdRoundCone` ต่อเนื่องแทนทรงกลมเรียงต่อกัน
-   - เพิ่ม Taubin Smoothing (8 รอบ) + SDF Iso-surface Projection (2 รอบ) และคำนวณ Vertex Normals ด้วย Analytical SDF Gradient (`computeAnalyticalSDFNormals`)
-   - อัปเกรดเงา `keyLight.shadow` (`2048x2048`, frustum แคบลง, `normalBias = 0.018`) แก้เงาแตกบนต้นขา
-2. **คอเรียวยาวสมส่วน & ความสูงเพิ่ม ~10% ตอนแปลงร่าง (`db1a975`)**
-   - ขยับกระดูก `head.position.y = 0.145` และเชื่อมคอด้วย `sdRoundCone` ชิ้นเดียวจากเนินอกถึงฐานกะโหลก
-   - เพิ่มความสูงรวม `+17.6 cm` (`MORPH_GROWTH`: ต้นขา `+5.8 cm`, น่อง `+5.6 cm`, ส้นรองเท้า `+6.2 cm`) พร้อมคำนวณ `minSoleY` ทุกเฟรมให้รองเท้าแตะพื้นเวที `y = 0` พอดีตลอดช่วง Morph และตอนย่อเข่า
-3. **สัดส่วนก่อนสวมหน้ากากแบนราบ vs หลังสวมทรง Inverted Heart (`db1a975`, `e42bb22`)**
-   - ลดหน้าอกและก้นใน `CHARACTERS.nerd.normalBody` ให้แบนลงชัดเจน (คงพุงเนิร์ดเล็กน้อย)
-   - ปั้นสะโพกล่าง ก้น และต้นขาส่วนบนของ `maskBody` เป็นทรง **Inverted Heart-Shaped Silhouette** (`lowerHipX: 0.194`, `gCy = 0.828`, `gluteDepth: 0.074`, `thighCurve: 1.0`) พร้อมแนวลาดเอว-สะโพก (`dUpperHeart`), แนวเชื่อมใต้ก้นลงหลังต้นขา (`dUnderBridge`) และโค้ง Beta ต่อเนื่องบน `dThigh` ไร้รอยพับด้านหน้า
-4. **นิ้วมือ 5 นิ้ว + เล็บงอกยาวสีดำทรงแอลมอนด์ (`e42bb22`)**
-   - ปั้นฝ่ามือแบนเรียวใน SDF และสร้างนิ้ว 5 นิ้วซ้าย-ขวา + เล็บทรงแอลมอนด์ผูกกับ `armL.hand` และ `armR.hand`
-   - ก่อนสวมหน้ากาก: เล็บสั้นสีเนื้อธรรมชาติไม่มีสี (`shortLen = 0.23 * len`) → หลังสวมหน้ากาก: เล็บงอกยาวสีดำเงา (`0x0a0a0e`, `roughness = 0.06`, `clearcoat = 1.0`, `longLen = 0.55 * len`)
-   - ปรับองศาแขน/ข้อมือซ้ายในท่า `mask` idle และ `sexy_pose` ให้มือท้าวสะโพกพอดีไม่จมเนื้อ
-5. **แต่งหน้า: หน้าสดก่อนสวม → กรีดอายไลเนอร์คมดุดันหลังสวม (`e42bb22`)**
-   - ร่างปกติ: ไม่แต่งหน้า (ซ่อนอายไลเนอร์, ริมฝีปากสีเนื้อแมตต์ธรรมชาติ `0xe1a598`)
-   - ร่างหน้ากาก: กรีดอายไลเนอร์วิงแบบ Cat-Eye โอบแนบ 3 มิติ (`createWingedEyelinerGroup`), ปรับเปลือกตาเชิดคมเล็กน้อยใน `applyExpression`, ริมฝีปากแดงเงา (`0xdc1428`)
-6. **จังหวะเซถอยหลังและย่อตัวคล้ายเกือบล้มตอนหน้ากากดูดติดหน้า (`e42bb22`)**
-   - ช่วงสวมหน้ากาก (`t = 1.78s – 5.5s`): เพิ่มแรงกระชากสะโพกถอยหลัง (`hipsZ` สูงสุด `-0.152`), โครงเครงด้านข้าง, ย่อเข่าซ้าย-ขวาไม่เท่ากันพร้อมชดเชยมุมข้อเท้า (`lFootX`, `rFootX`) และยึดเท้าติดพื้น `y = 0` ก่อนค่อยๆ ยืดตัวขึ้นช่วงเปลี่ยนสรีระ (`5.5s – 8.9s`)
-7. **ซ่อนตัวละคร "คุณแม่" ชั่วคราวโดยคงโครงสร้าง Multi-Character (`db1a975`)**
-   - เหลือเฉพาะ `nerd` ใน `CHARACTERS` และ `responses.json`, ซ่อน `#char-switcher` อัตโนมัติเมื่อมีตัวละครเดียว และเพิ่ม inline SVG favicon แก้ 404 console error
+### งานที่ทำเสร็จแล้วในรอบล่าสุด (6 Procedural Upgrades — Zero External Assets)
+1. **ผิวตัวละคร PBR เนียนสมจริง + Studio Environment Light + Fake SSS (`app.js`)**
+   - สร้าง Procedural Studio Softbox Environment Map ด้วยโค้ดล้วนผ่าน `THREE.PMREMGenerator` (`setupProceduralStudioEnvironment`) ผูกเข้ากับ `scene.environment`
+   - ปรับวัสดุผิว (`createSeamlessBodyMaterial`, `enhanceSkinMaterialWithSSS`) เป็น `THREE.MeshPhysicalMaterial` ลดเงาแข็งพลาสติก (`roughness: 0.57`, `metalness: 0`, `clearcoat: 0` บนผิวปกติ) เพิ่ม `sheen` โทนพีชอุ่น (`sheenRoughness: 0.78`), Wrap Diffuse + Warm Peach-Coral Shadow Terminator Glow และ Tri-planar Micro-grain (`createSkinMicroGrainTexture`) สำหรับความหยาบและไมโครบั๊มพ์
+2. **ลบเส้นรอยต่อตรงเอว-สะโพก & ปั้นทรวดทรง S-Curve Hourglass เนื้อเดียวไร้รอยต่อ**
+   - ปรับ `makeBodySDFEvaluator` ให้เชื่อมอก–เอว–สะโพก–เชิงกรานด้วย 11-knot Monotone Spline ต่อเนื่องและซ่อนขอบบนถุงน่องไว้กึ่งกลางใต้บอดี้สูท (`ySuitCenter = 0.5 * (yTop + yBot)`) ครบ `360°` จนไม่เหลือเส้นตัดขวางบนผิวเปลือยด้านข้างสะโพก
+3. **ฝ่ามือและนิ้วมือ 3 มิติสมจริง + สะโพกล่าง-ก้น-ต้นขาโค้งอิ่มทรง Inverted Heart**
+   - สร้างฝ่ามือมีอุ้งมือและความหนา (`createSculptedPalmGeometry`), นิ้วโป้งหันเข้าด้านในตามกายวิภาค, นิ้วทั้ง 4 ยาวไล่ระดับสมจริงและงอข้อต่อ 3 ข้อ (`MCP/PIP/DIP` ใน `createArticulatedFingerGeometry`) พร้อมเล็บดำทรงแอลมอนด์แนบสนิทปลายนิ้ว (`getSharedAlmondNailGeometry`, `buildHandFingersAndNails`)
+   - เน้นมวลความอิ่มช่วงสะโพกล่าง ก้น และต้นขาส่วนบน (`lowerHipX: 0.198`, `gluteDepth: 0.084`, asymmetric lateral/medial thigh curve) เป็นทรง **Inverted Heart-Shaped Silhouette** ที่โค้งมนกลมกลึงไม่เบียดช่องว่างขาหนีบด้านใน
+4. **ชุดวันพีซ (Modest Closed Leotard) ร่างปกติปิดมิดชิดพร้อมเป้าชุด (Crotch/Gusset) ครบชิ้นเดียว**
+   - เพิ่มมวลสะพานเป้า (`dGusset`) ใน SDF และปรับขอบชุดร่างปกติใน `createSeamlessBodyMaterial` (`groinCreaseNorm` + `yBotNorm = 0.718` ช่วงกลางเป้า) ให้ชุดวันพีซคลุมสะโพกบนเรียบร้อยและอ้อมปิดหว่างขาจากด้านหน้าไปด้านหลังเป็นชิ้นเดียวกัน
+5. **แอนิเมชันสวมหน้ากาก 3 จังหวะ (ไม้ลอยติดหน้า → เนื้อไม้งอกหุ้มกะโหลกหลัง → ซึมเปลี่ยนเป็นยางสีเขียวเงา)**
+   - สร้างกะโหลกหน้ากากชิ้นเดียวไร้รอยต่อ (`buildCranialMaskShell`) ควบคุมด้วย `uWoodGrow` (เนื้อไม้งอกจากขอบหน้ากากอ้อมขมับและใบหูไปบรรจบด้านหลังศีรษะ) ตามด้วย `uRubberInfuse` (สีเขียวสดและความเงายางค่อยๆ ซึมกลืนจากด้านหน้าไปด้านหลังจนหลอมแนบหัวเป็นชิ้นเดียว) พร้อมคงจังหวะเซถอยหลังย่อเข่าและปฏิกิริยาตามค่าอารมณ์ (`<= 45` vs `> 45`)
+6. **แอนิเมชันถอดหน้ากากแบบสองมือดึงยืดออกซ้าย-ขวาพร้อมกัน → หดตัวกลับเป็นหน้ากากไม้**
+   - ลบแผ่นยางแยกชิ้นด้านหลัง (`rubberPeelMesh`) ออกทั้งหมด ให้หน้ากากยางเป็นชิ้นเดียวทั้งหัว เมื่อกดถอดจะยก **ทั้งสองมือ** จับด้านหลัง/ข้างศีรษะ ดึงยืดแผ่นยางออกซ้าย-ขวาพร้อมกัน (`Bilateral Elastic Stretch` ผ่าน `updateDeformation` และ `leftGrabSocket`/`rightGrabSocket`) ลอกหลุดออกจากใบหน้าแล้วหดตัวเปลี่ยนสภาพกลับเป็นหน้ากากไม้โบราณแข็งถือในมือขวา
+
+### งานพื้นฐานก่อนหน้าที่ยังคงรักษาไว้ครบถ้วน
+- ตัวละคร Seamless Single `SkinnedMesh` + Taubin Smoothing + Analytical SDF Normals (`computeAnalyticalSDFNormals`)
+- คอเรียวยาวสมส่วน & ความสูงเพิ่ม ~10% ตอนแปลงร่าง (`MORPH_GROWTH`) พร้อม `minSoleY` ยึดพื้น `y = 0` ทุกเฟรม
+- แต่งหน้า: หน้าสดก่อนสวม → กรีดอายไลเนอร์วิงคม (`createWingedEyelinerGroup`) + ปากแดงเงา + ตาสีเขียวสดหลังสวม (ซ่อนคิ้วและแว่นชั่วคราว และนำกลับมาครบเมื่อถอดหน้ากาก)
+- คงโครงสร้าง Multi-Character (`CHARACTERS`, `charStates`, `switchCharacter`) และระบบอารมณ์ `1–100` + แตะหัว/ลำตัวครบ
 
 ---
 
@@ -41,11 +40,11 @@
 
 | ไฟล์ | สถานะล่าสุด | รายละเอียดจุดที่แก้ไข / หน้าที่หลัก |
 | :--- | :--- | :--- |
-| `app.js` | แก้ไขล่าสุด (`e42bb22`) | ไฟล์หลักทั้งหมด (~3,045 บรรทัด): `CHARACTERS` (บรรทัด ~7), `MORPH_GROWTH` (~514), `createBodyRigHierarchy` (~521), `makeBodySDFEvaluator` (~630), `computeAnalyticalSDFNormals` (~889), `getOrBuildSeamlessBodyData` (~909), `createSeamlessBodyMaterial` (~1345), `getSharedAlmondNailGeometry` (~1485), `createCurvedFingerGeometry` (~1529), `buildHandFingersAndNails` (~1581), `createWingedEyelinerGroup` (~1638), `buildCharacter` (~1699), `applyBodyAndAppearance` (~2290), `applyExpression` (~2557), `applySkeletonPoseAndMaskProp` (~2624) |
-| `index.html` | แก้ไขใน `db1a975` | เพิ่ม inline SVG favicon, ซ่อนปุ่ม `mom` เหลือเฉพาะ `nerd` ใน `#char-switcher` (`display: none` เมื่อมี 1 ตัวละคร), คง HUD และปุ่มทั้งหมด |
-| `responses.json` | แก้ไขใน `db1a975` | ลบคีย์ `mom` ชั่วคราว เหลือเฉพาะคีย์ระดับบน `"nerd"` (โครงสร้าง Multi-Character เดิมครบทุก action/mood bucket) |
-| `style.css` | ไม่ได้แก้ในรอบนี้ | สไตล์ HUD, mood bar, speech box, responsive layout |
-| `HANDOFF.md` | อัปเดตล่าสุด | เอกสารส่งต่อสถานะโปรเจกต์ฉบับนี้ |
+| `app.js` | แก้ไขในรอบนี้ (~3,761 บรรทัด) | `CHARACTERS` (~7), `setupProceduralStudioEnvironment` (~108), `createSkinMicroGrainTexture` (~462), `enhanceSkinMaterialWithSSS` (~524), `buildCranialMaskShell` (~567), `createMonotoneSpline` (~890), `createBodyRigHierarchy` (~938), `makeBodySDFEvaluator` (~1047), `computeAnalyticalSDFNormals` (~1318), `getOrBuildSeamlessBodyData` (~1338), `createSeamlessBodyMaterial` (~1774), `getSharedAlmondNailGeometry` (~1950), `createSculptedPalmGeometry` (~1999), `createArticulatedFingerGeometry` (~2067), `buildHandFingersAndNails` (~2178), `createWingedEyelinerGroup` (~2250), `buildCharacter` (~2311), `applyBodyAndAppearance` (~2906), `updateTransformation` (~3001), `applyExpression` (~3261), `applySkeletonPoseAndMaskProp` (~3328) |
+| `index.html` | คงเดิม (`db1a975`) | inline SVG favicon, ซ่อน `#char-switcher` อัตโนมัติเมื่อมี 1 ตัวละคร, คง HUD และปุ่มทั้งหมด |
+| `responses.json` | คงเดิม (`db1a975`) | บทพูดตัวละคร `"nerd"` ครบทุก action และช่วงอารมณ์ |
+| `style.css` | คงเดิม | สไตล์ HUD, mood bar, speech box, responsive layout |
+| `HANDOFF.md` | อัปเดตในรอบนี้ | เอกสารส่งต่อสถานะโปรเจกต์ฉบับนี้ |
 
 ---
 
@@ -69,13 +68,14 @@
 1. **ห้ามทำฟีเจอร์ล่าสุดหายหรือย้อนกลับ (Zero Regression):**
    - ร่างหน้ากากต้องมี: หน้ากากยางสีเขียวเงา, ม่านตาสีเขียวสดใส, ริมฝีปากสีแดงเงา, กรีดอายไลเนอร์วิงคม, ไม่มีคิ้ว, ซ่อนแว่นตาชั่วคราว (คิ้วและแว่นต้องกลับมาครบตอนถอด), เล็บงอกยาวสีดำทรงแอลมอนด์, ความสูงเพิ่ม ~10% พร้อมส้นสูง
    - หน้ากากไม้: ทรงวงรีด้านบนกว้างกว่าด้านล่างขนาดใกล้เคียงหน้าจริง, สีน้ำตาลหม่นเก่ามีลายไม้, ช่องตาระดับสายตา, ช่องปากกลวงเล็ก, ถือในมือขวาในร่างปกติ
-   - แอนิเมชันสวมหน้ากาก: ยกหน้ากากไม้ขึ้นสวม → เซถอยหลังย่อตัวคล้ายเกือบล้ม → อารมณ์ `<= 45` ขัดขืนดึงไม่ออก / `> 45` เกร็งยอมรับ → ช่วงเปลี่ยนร่างยาวพร้อมบทพูดเจ็บปวดก่อนคราง
-   - แอนิเมชันถอดหน้ากาก: มือแกะจากหลังศีรษะดึงแผ่นยางยืดออกด้านข้าง → หลุดกลายเป็นหน้ากากไม้ถือในมือพร้อมบทพูดออกแรงดึง
+   - แอนิเมชันสวมหน้ากาก 3 จังหวะ: หน้ากากไม้ลอยติดหน้าพร้อมจังหวะเซย่อเข่า → เนื้อไม้งอกอ้อมขมับหุ้มหลังศีรษะ → สีเขียวและความเงายางซึมไล่จากหน้าไปหลังหลอมรวมทั้งศีรษะ (อารมณ์ `<= 45` ขัดขืนดึงไม่ออก / `> 45` เกร็งยอมรับ)
+   - แอนิเมชันถอดหน้ากาก: สองมือจับดึงยืดหน้ากากยางแยกซ้าย-ขวาพร้อมกัน (`Bilateral Elastic Stretch`) → ลอกหลุดแล้วหดตัวเปลี่ยนสภาพกลับเป็นหน้ากากไม้ถือในมือขวา
    - ระบบอารมณ์ 1–100, สุ่มคำพูดจาก `responses.json`, แตะหัว/ลำตัวได้
 2. **คงโครงสร้าง Multi-Character เสมอ:** ห้ามยุบอ็อบเจกต์ `CHARACTERS`, `charStates`, `switchCharacter` หรือโครงสร้าง top-level key ใน `responses.json` เพื่อให้ก๊อปปี้บล็อก `nerd` ไปเพิ่มตัวละครใหม่ได้ทันที
 3. **เท้าต้องแตะพื้น `y = 0` ตลอดเวลา:** ห้ามตัดการคำนวณ `minSoleY` ใน `applySkeletonPoseAndMaskProp` เพื่อไม่ให้รองเท้าลอยหรือจมพื้นเวทีทั้งร่างปกติ ระหว่างเซย่อเข่า ระหว่างแปลงร่าง และร่างหน้ากาก
 4. **Static Zero-Build Architecture:** โปรเจกต์ deploy ตรงจากไฟล์ static บน branch `main` ไปยัง Cloudflare Pages (`https://mask-viewer.pages.dev`) ไม่ต้องเพิ่ม bundler/build step โดยไม่จำเป็น และต้องไม่มี Console/Page Error ก่อน push
-5. **การทดสอบใน Headless Chrome (SwiftShader):** เนื่องจาก `dt` ใน `animate()` ถูก clamp ที่ `0.05s` แอนิเมชันสวมหน้ากาก 9.9 วินาทีใช้ราว 200 เฟรม (~35–45 วินาทีบน software WebGL) ให้ตั้ง timeout อย่างน้อย `65000–70000 ms` ใน Playwright test
+5. **การทดสอบใน Headless Chrome (SwiftShader):** เนื่องจาก `dt` ใน `animate()` ถูก clamp ที่ `0.05s` แอนิเมชันสวมหน้ากาก ~10.8 วินาทีใช้ราว 220 เฟรม (~40–55 วินาทีบน software WebGL) ให้ตั้ง timeout อย่างน้อย `65000–95000 ms` ใน Playwright test
+6. **Auto-Deploy เมื่อตรวจผ่านปกติ:** เมื่อตรวจสอบ Syntax และภาพเรนเดอร์/Console เรียบร้อยโดยไม่มีสิ่งผิดปกติ ให้ `git commit` และ `git push origin main` ได้ทันทีโดยไม่ต้องรอถามยืนยันซ้ำ
 
 ---
 
