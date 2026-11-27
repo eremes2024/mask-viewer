@@ -7,7 +7,7 @@
 
 body {
   font-family: "Segoe UI", Tahoma, sans-serif;
-  background: radial-gradient(circle at center, #252b36 0%, #101319 100%);
+  background: radial-gradient(circle at center, #252b36 0%, #0f1218 100%);
   color: #f3f4f6;
   overflow: hidden;
   width: 100vw;
@@ -26,12 +26,47 @@ body {
 /* แถบด้านบน */
 .top-hud {
   position: fixed;
-  top: 14px;
+  top: 12px;
   left: 50%;
   transform: translateX(-50%);
-  width: min(94vw, 480px);
+  width: min(94vw, 500px);
   z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   pointer-events: none;
+}
+
+/* ปุ่มสลับตัวละคร */
+.char-switcher {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.char-btn {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(15, 19, 28, 0.78);
+  backdrop-filter: blur(8px);
+  color: #cbd5e1;
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 6px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.char-btn:hover {
+  background: rgba(30, 41, 59, 0.92);
+}
+
+.char-btn.active {
+  background: linear-gradient(135deg, #3b82f6, #6366f1);
+  color: #ffffff;
+  border-color: rgba(147, 197, 253, 0.8);
+  box-shadow: 0 2px 12px rgba(99, 102, 241, 0.45);
 }
 
 .status-card {
@@ -39,7 +74,7 @@ body {
   backdrop-filter: blur(10px);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 14px;
-  padding: 12px 16px;
+  padding: 10px 14px;
 }
 
 .status-row {
@@ -47,11 +82,11 @@ body {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  margin-bottom: 8px;
+  margin-bottom: 7px;
 }
 
 .badge {
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   font-weight: 600;
   padding: 4px 10px;
   border-radius: 999px;
@@ -71,15 +106,21 @@ body {
   box-shadow: 0 0 12px rgba(122, 214, 59, 0.35);
 }
 
+.badge-transform {
+  background: rgba(250, 204, 21, 0.22);
+  color: #fde047;
+  border: 1px solid rgba(250, 204, 21, 0.65);
+}
+
 .mood-text {
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 600;
   color: #e5e7eb;
 }
 
 .mood-bar-bg {
   width: 100%;
-  height: 10px;
+  height: 9px;
   background: rgba(255, 255, 255, 0.12);
   border-radius: 999px;
   overflow: hidden;
@@ -94,7 +135,7 @@ body {
 
 .status-hint {
   margin-top: 6px;
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   color: #9ca3af;
   text-align: center;
 }
@@ -102,23 +143,23 @@ body {
 /* แถบด้านล่าง */
 .bottom-hud {
   position: fixed;
-  bottom: 16px;
+  bottom: 14px;
   left: 50%;
   transform: translateX(-50%);
   width: min(94vw, 540px);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
   z-index: 10;
 }
 
 .speech-box {
-  background: rgba(15, 19, 28, 0.84);
+  background: rgba(15, 19, 28, 0.85);
   backdrop-filter: blur(10px);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 14px;
-  padding: 12px 16px;
-  min-height: 76px;
+  padding: 11px 15px;
+  min-height: 74px;
 }
 
 .speech-header {
@@ -140,7 +181,7 @@ body {
 .mood-delta.minus { color: #fca5a5; }
 
 #speech-text {
-  font-size: 0.98rem;
+  font-size: 0.96rem;
   line-height: 1.45;
   color: #ffffff;
 }
@@ -154,22 +195,27 @@ body {
 .btn {
   border: none;
   border-radius: 12px;
-  padding: 12px 8px;
-  font-size: 0.9rem;
+  padding: 11px 8px;
+  font-size: 0.88rem;
   font-weight: 600;
   color: #ffffff;
   cursor: pointer;
   background: rgba(30, 41, 59, 0.88);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  transition: transform 0.12s ease, background 0.2s ease, box-shadow 0.2s ease;
+  transition: transform 0.12s ease, background 0.2s ease, opacity 0.2s ease;
 }
 
-.btn:hover {
+.btn:hover:not(:disabled) {
   background: rgba(51, 65, 85, 0.95);
 }
 
-.btn:active {
+.btn:active:not(:disabled) {
   transform: scale(0.96);
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .btn-mask {
@@ -178,7 +224,7 @@ body {
   box-shadow: 0 4px 14px rgba(100, 181, 43, 0.35);
 }
 
-.btn-mask:hover {
+.btn-mask:hover:not(:disabled) {
   background: linear-gradient(135deg, #388e3c, #7ad63b);
 }
 
