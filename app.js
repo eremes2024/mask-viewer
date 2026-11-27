@@ -37,7 +37,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPr
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.VSMShadowMap; // เงาขอบนุ่มนวลขึ้น
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 container.appendChild(renderer.domElement);
@@ -286,53 +286,65 @@ function createAnimeCharacter() {
   headMesh.scale.set(0.96, 1.02, 1.0); // ปรับกลมบ้องแบ๊วขึ้น
   headPivot.add(headMesh);
 
-  // แว่นตาแดงสไตล์อ้วนเนิร์ด
+// แว่นตาแดงสไตล์อ้วนเนิร์ด (ขยับออกมาหน้าใบหน้าไม่ให้จม)
   const glassesGroup = new THREE.Group();
-  glassesGroup.position.set(0, 0.015, 0.12);
-  const frameGeo = new THREE.TorusGeometry(0.032, 0.006, 12, 24);
+  glassesGroup.position.set(0, 0.015, 0.148);
+  const frameGeo = new THREE.TorusGeometry(0.032, 0.005, 12, 24);
   const frameL = new THREE.Mesh(frameGeo, glassFrameMat);
-  frameL.position.x = -0.04;
+  frameL.position.x = -0.044;
   const frameR = new THREE.Mesh(frameGeo, glassFrameMat);
-  frameR.position.x = 0.04;
-  const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.008, 0.012), glassFrameMat);
+  frameR.position.x = 0.044;
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.006, 0.008), glassFrameMat);
   glassesGroup.add(frameL, frameR, bridge);
   headPivot.add(glassesGroup);
 
-  // ผมร่างปกติ: ผมทรงบ๊อบหนา มีเสน่ห์ (ใช้ Mesh ประกอบร่าง)
+  // ผมร่างปกติ: จัดตำแหน่งด้านบนและด้านหลังเพื่อไม่ให้บังตาและแก้ม
   const hairDown = new THREE.Group();
-  const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.158, 24, 20), hairMat);
-  hairBack.scale.set(1.02, 1.15, 1.1);
-  hairBack.position.set(0, 0.015, -0.02);
-  
-  const hairStrands = new THREE.Mesh(new THREE.CylinderGeometry(0.152, 0.178, 0.32, 18), hairMat);
-  hairStrands.position.set(0, -0.11, -0.035);
-  
-  // ปลอยผมหน้าม้าหนา (Fringe / Bangs)
-  const bangs = new THREE.Mesh(new THREE.CapsuleGeometry(0.02, 0.17, 8, 12), hairMat);
+  const hairCap = new THREE.Mesh(
+    new THREE.SphereGeometry(0.152, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.38),
+    hairMat
+  );
+  hairCap.position.set(0, 0.015, -0.01);
+
+  const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.152, 24, 20), hairMat);
+  hairBack.scale.set(1.04, 1.05, 0.72);
+  hairBack.position.set(0, 0.0, -0.068);
+
+  const hairStrands = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.165, 0.34, 20), hairMat);
+  hairStrands.scale.set(1.04, 1, 0.48);
+  hairStrands.position.set(0, -0.14, -0.095);
+
+  const sideLockL = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.22, 8, 12), hairMat);
+  sideLockL.position.set(-0.142, -0.06, 0.015);
+  const sideLockR = sideLockL.clone();
+  sideLockR.position.x = 0.142;
+
+  const bangs = new THREE.Mesh(new THREE.CapsuleGeometry(0.02, 0.15, 8, 12), hairMat);
   bangs.rotation.z = Math.PI / 2;
-  bangs.position.set(0, 0.092, 0.10);
-  
-  hairDown.add(hairBack, hairStrands, bangs);
+  bangs.position.set(0, 0.096, 0.112);
+
+  hairDown.add(hairCap, hairBack, hairStrands, sideLockL, sideLockR, bangs);
   headPivot.add(hairDown);
 
-  // ผมร่างสวมหน้ากาก: เกล้าสูง (Bun) + ปลอยผมด้านหน้า
+  // ผมร่างสวมหน้ากาก: เกล้าสูง (Bun) + หน้าม้า
   const hairUp = new THREE.Group();
-  const hairCapUp = hairBack.clone();
-  const hairBun = new THREE.Mesh(new THREE.SphereGeometry(0.105, 20, 20), hairMat);
-  hairBun.position.set(0, 0.19, -0.025);
+  const hairCapUp = hairCap.clone();
+  const hairBackUp = hairBack.clone();
+  const hairBun = new THREE.Mesh(new THREE.SphereGeometry(0.098, 20, 20), hairMat);
+  hairBun.position.set(0, 0.195, -0.03);
   const exoticBangs = bangs.clone();
-  hairUp.add(hairCapUp, hairBun, exoticBangs);
+  hairUp.add(hairCapUp, hairBackUp, hairBun, exoticBangs);
   hairUp.scale.setScalar(0.001);
   headPivot.add(hairUp);
 
   // ดวงตา ดวงตาป่องๆ และคิ้วโก่ง
   const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.15 });
-  const pupilMat = new THREE.MeshStandardMaterial({ color: 0x3d2822, roughness: 0.1 }); // ตาสีน้ำตาลช็อคโกแลต
+  const pupilMat = new THREE.MeshStandardMaterial({ color: 0x3d2822, roughness: 0.1 });
   const browMat = new THREE.MeshStandardMaterial({ color: 0x3d2822, roughness: 0.65 });
 
   function makeEye(side) {
     const eyeGroup = new THREE.Group();
-    eyeGroup.position.set(side * 0.045, 0.015, 0.125);
+    eyeGroup.position.set(side * 0.044, 0.015, 0.132);
     const white = new THREE.Mesh(new THREE.SphereGeometry(0.022, 16, 16), eyeWhiteMat);
     white.scale.set(1.22, 0.95, 0.5);
     const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.014, 14, 14), pupilMat);
@@ -353,7 +365,7 @@ function createAnimeCharacter() {
   browR.position.set(0.045, 0.048, 0.128);
   headPivot.add(browL, browR);
 
-  const lipMat = new THREE.MeshPhysicalMaterial({ color: lipColorNormal, roughness: 0.35, clearcoat: 0.6 });
+  const lipMat = new THREE.MeshPhysicalMaterial({ color: lipColorNormal.clone(), roughness: 0.35, clearcoat: 0.6 });
   const mouth = new THREE.Mesh(new THREE.CapsuleGeometry(0.012, 0.035, 8, 12), lipMat);
   mouth.rotation.z = Math.PI / 2;
   mouth.position.set(0, -0.055, 0.128);
@@ -704,7 +716,7 @@ function applyPoseAnimation(t, dt) {
   leftArm.shoulderPivot.rotation.z = THREE.MathUtils.lerp(leftArm.shoulderPivot.rotation.z, lShZ, 0.08);
   rightArm.shoulderPivot.rotation.z = THREE.MathUtils.lerp(rightArm.shoulderPivot.rotation.z, rShZ, 0.08);
   leftArm.shoulderPivot.rotation.x = THREE.MathUtils.lerp(leftArm.shoulderPivot.rotation.x, lShX, 0.08);
-  rightArm.shoulderPivot.rotation.x = THREE.MathUtils. rotation.x = THREE.MathUtils.lerp(rightArm.shoulderPivot.rotation.x, rShX, 0.08);
+  rightArm.shoulderPivot.rotation.x = THREE.MathUtils.lerp(rightArm.shoulderPivot.rotation.x, rShX, 0.08);
   leftArm.elbowPivot.rotation.z = THREE.MathUtils.lerp(leftArm.elbowPivot.rotation.z, lElbZ, 0.08);
   rightArm.elbowPivot.rotation.z = THREE.MathUtils.lerp(rightArm.elbowPivot.rotation.z, rElbZ, 0.08);
 
