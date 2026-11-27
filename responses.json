@@ -1,332 +1,518 @@
 {
-  "normal": {
-    "name": "ร่างปกติ",
-    "transform_off": [
-      {
-        "moodMin": 1,
-        "moodMax": 100,
-        "options": [
-          {
-            "text": "แฮ่ก... กลับมาเป็นเหมือนเดิมแล้ว เหนื่อยจังเลยค่ะ เมื่อกี้ฉันทำอะไรลงไปบ้างเนี่ย...",
-            "animation": "shy",
-            "expression": "shy",
-            "moodChange": -5
-          },
-          {
-            "text": "ถอดหน้ากากออกแล้ว... อย่าจ้องฉันแบบนั้นสิคะ เขินจะแย่แล้ว",
-            "animation": "shy",
-            "expression": "shy",
-            "moodChange": 0
-          }
-        ]
-      }
-    ],
-    "greet": [
-      {
-        "moodMin": 1,
-        "moodMax": 33,
-        "options": [
-          {
-            "text": "เอ่อ... สวัสดีค่ะ วันนี้ฉันดูโทรมๆ หน่อย อย่าถือสาเลยนะคะ",
-            "animation": "shy",
-            "expression": "shy",
-            "moodChange": 4
-          }
-        ]
-      },
-      {
-        "moodMin": 34,
-        "moodMax": 66,
-        "options": [
-          {
-            "text": "สวัสดีค่ะ มีอะไรให้ฉันช่วยไหมคะ?",
-            "animation": "nod",
-            "expression": "neutral",
-            "moodChange": 5
-          },
-          {
-            "text": "อ้าว มาแล้วเหรอคะ นั่งคุยกันก่อนได้นะ",
-            "animation": "nod",
-            "expression": "smirk",
-            "moodChange": 6
-          }
-        ]
-      },
-      {
-        "moodMin": 67,
-        "moodMax": 100,
-        "options": [
-          {
-            "text": "ดีใจจังเลยค่ะที่มาหา คุยกับคุณแล้วสบายใจขึ้นเยอะเลย",
-            "animation": "nod",
-            "expression": "smirk",
-            "moodChange": 5
-          }
-        ]
-      }
-    ],
-    "praise": [
-      {
-        "moodMin": 1,
-        "moodMax": 50,
-        "options": [
-          {
-            "text": "จะ...จริงเหรอคะ ฉันหุ่นแบบนี้ไม่ได้สวยอะไรเลยนะ พูดเล่นหรือเปล่าคะเนี่ย",
-            "animation": "shy",
-            "expression": "shy",
-            "moodChange": 9
-          },
-          {
-            "text": "ขะ ขอบคุณค่ะ ไม่ค่อยมีใครชมฉันแบบนี้เลย ทำตัวไม่ถูกแล้ว...",
-            "animation": "shy",
-            "expression": "shy",
-            "moodChange": 10
-          }
-        ]
-      },
-      {
-        "moodMin": 51,
-        "moodMax": 100,
-        "options": [
-          {
-            "text": "ขอบคุณมากนะคะ ชมบ่อยๆ เดี๋ยวฉันก็เหลิงหรอก... แต่อันที่จริงก็ดีใจนะคะ",
-            "animation": "nod",
-            "expression": "smirk",
-            "moodChange": 8
-          }
-        ]
-      }
-    ],
-    "tease": [
-      {
-        "moodMin": 1,
-        "moodMax": 45,
-        "options": [
-          {
-            "text": "อื้อ! อย่าแกล้งกันสิคะ ฉันยิ่งไม่ค่อยมั่นใจอยู่ด้วย...",
-            "animation": "shy",
-            "expression": "shy",
-            "moodChange": -8
-          }
-        ]
-      },
-      {
-        "moodMin": 46,
-        "moodMax": 100,
-        "options": [
-          {
-            "text": "แกล้งฉันอีกแล้วนะ! เดี๋ยวฉันสวมหน้ากากเอาคืนเลยดีไหมคะ?",
-            "animation": "shy",
-            "expression": "smirk",
-            "moodChange": 3
-          }
-        ]
-      }
-    ],
-    "touch_head": [
-      {
-        "moodMin": 1,
-        "moodMax": 100,
-        "options": [
-          {
-            "text": "ว้าย! อยู่ๆ ก็มาจับหน้ากันได้ไงคะ ผมยุ่งหมดแล้ว...",
-            "animation": "shy",
-            "expression": "shy",
-            "moodChange": 4
-          },
-          {
-            "text": "หน้าฉันมีอะไรติดอยู่เหรอคะ? อย่าจ้องใกล้ขนาดนั้นสิ",
-            "animation": "shy",
-            "expression": "shy",
-            "moodChange": 6
-          }
-        ]
-      }
-    ],
-    "touch_body": [
-      {
-        "moodMin": 1,
-        "moodMax": 100,
-        "options": [
-          {
-            "text": "อะ... อย่าจิ้มตรงนั้นสิคะ ฉันอายนะ รู้ตัวอยู่ว่ามีพุง...",
-            "animation": "shy",
-            "expression": "shy",
-            "moodChange": -6
-          }
-        ]
-      }
-    ]
+  "nerd": {
+    "normal": {
+      "name": "สาวเนิร์ด (ร่างปกติ)",
+      "transform_start_resist": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "มะ...ไม่นะ! หน้ากากมันดูดติดหน้าฉันไปแล้ว! อื้อ... ดึงไม่ออกเลย ปล่อยนะ!",
+              "animation": "idle",
+              "expression": "shy",
+              "moodChange": 0
+            },
+            {
+              "text": "เดี๋ยวสิ! ฉันยังไม่อยากใส่... อ๊ะ แน่นเกินไป ดึงยังไงก็ไม่ออกแล้ว!",
+              "animation": "idle",
+              "expression": "shy",
+              "moodChange": 0
+            }
+          ]
+        }
+      ],
+      "transform_start_willing": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "อื้ม... หน้ากากกำลังแนบสนิทแล้ว รู้สึกอุ่นวาบไปทั้งตัว... เกร็งไปหมดเลยค่ะ...",
+              "animation": "idle",
+              "expression": "shy",
+              "moodChange": 0
+            },
+            {
+              "text": "ฮึก... แว่นหายไปแล้ว พลังสีเขียวมันกำลังเปลี่ยนรูปร่างฉันอยู่...",
+              "animation": "idle",
+              "expression": "shy",
+              "moodChange": 0
+            }
+          ]
+        }
+      ],
+      "transform_off": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "แฮ่ก... แว่นตากลับมาแล้ว กลับมาเป็นยัยเนิร์ดหุ่นเดิมอีกแล้วเหรอเนี่ย...",
+              "animation": "shy",
+              "expression": "shy",
+              "moodChange": -5
+            },
+            {
+              "text": "ถอดหน้ากากออกแล้วค่ะ... เมื่อกี้ชุดมันเว้าขนาดนั้นเลยเหรอ อายจัง...",
+              "animation": "shy",
+              "expression": "shy",
+              "moodChange": 0
+            }
+          ]
+        }
+      ],
+      "greet": [
+        {
+          "moodMin": 1,
+          "moodMax": 45,
+          "options": [
+            {
+              "text": "เอ่อ... สวัสดีค่ะ วันนี้ฉันอารมณ์ไม่ค่อยดีเท่าไหร่ อย่าเพิ่งแกล้งกันนะคะ",
+              "animation": "shy",
+              "expression": "shy",
+              "moodChange": 4
+            }
+          ]
+        },
+        {
+          "moodMin": 46,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "สวัสดีค่ะ มีอะไรให้ช่วยไหมคะ หรือจะมาดูหน้ากากไม้อันนั้นอีกแล้ว?",
+              "animation": "nod",
+              "expression": "neutral",
+              "moodChange": 6
+            },
+            {
+              "text": "อ้าว มาแล้วเหรอคะ คุยกับคุณแล้วสบายใจขึ้นเยอะเลย",
+              "animation": "nod",
+              "expression": "smirk",
+              "moodChange": 7
+            }
+          ]
+        }
+      ],
+      "praise": [
+        {
+          "moodMin": 1,
+          "moodMax": 50,
+          "options": [
+            {
+              "text": "จะ...จริงเหรอคะ ฉันทั้งใส่แว่นทั้งหุ่นจืดชืดขนาดนี้ พูดเล่นหรือเปล่าเนี่ย",
+              "animation": "shy",
+              "expression": "shy",
+              "moodChange": 10
+            }
+          ]
+        },
+        {
+          "moodMin": 51,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "ขอบคุณนะคะ ชมบ่อยๆ แบบนี้ฉันก็ใจอ่อนยอมสวมหน้ากากให้ดูง่ายๆ เลยสิ",
+              "animation": "nod",
+              "expression": "smirk",
+              "moodChange": 10
+            }
+          ]
+        }
+      ],
+      "tease": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "อื้อ! อย่าล้อหุ่นกับแว่นฉันสิคะ ไม่คุยด้วยแล้ว!",
+              "animation": "shy",
+              "expression": "shy",
+              "moodChange": -10
+            },
+            {
+              "text": "แกล้งกันอยู่ได้... ตอนนี้ฉันเริ่มหงุดหงิดแล้วนะ!",
+              "animation": "shy",
+              "expression": "shy",
+              "moodChange": -12
+            }
+          ]
+        }
+      ],
+      "touch_head": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "ว้าย! เดี๋ยวแว่นฉันหลุดนะคะ อย่าจิ้มหน้ากันสิ",
+              "animation": "shy",
+              "expression": "shy",
+              "moodChange": 5
+            }
+          ]
+        }
+      ],
+      "touch_body": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "อะ... อย่าแตะพุงฉันสิคะ อายจะแย่แล้ว!",
+              "animation": "shy",
+              "expression": "shy",
+              "moodChange": -8
+            }
+          ]
+        }
+      ]
+    },
+    "mask": {
+      "name": "สาวเนิร์ด (ร่างหน้ากาก)",
+      "transform_on": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "ฮึๆ... ลาก่อนยัยเนิร์ดใส่แว่น! ดูหุ่นนาฬิกาทรายกับชุดเว้าลึกของฉันตอนนี้สิจ๊ะ~",
+              "animation": "sexy_pose",
+              "expression": "seductive",
+              "moodChange": 15
+            },
+            {
+              "text": "อ่าา... หน้ากากยางสีเขียวเรียบเนียนไร้คิ้ว แถมหุ่นเป๊ะขนาดนี้ เธอละสายตาไม่ได้แล้วล่ะสิ!",
+              "animation": "sexy_pose",
+              "expression": "smirk",
+              "moodChange": 12
+            }
+          ]
+        }
+      ],
+      "greet": [
+        {
+          "moodMin": 1,
+          "moodMax": 50,
+          "options": [
+            {
+              "text": "ไงจ๊ะคนเก่ง~ ทักทายแค่นี้เองเหรอ เข้ามาดูใกล้ๆ สิว่าฉันแซ่บแค่ไหน",
+              "animation": "sexy_pose",
+              "expression": "smirk",
+              "moodChange": 8
+            }
+          ]
+        },
+        {
+          "moodMin": 51,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "สวัสดีจ้ะ~ คืนนี้อยากให้ฉันโพสท่าไหนให้ดูเป็นพิเศษล่ะ?",
+              "animation": "tease_spin",
+              "expression": "seductive",
+              "moodChange": 8
+            }
+          ]
+        }
+      ],
+      "praise": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "ปากหวานจังเลยนะ... ชอบร่องอกกับเอวคอดของฉันล่ะสิ ลองหมุนดูรอบตัวได้เลย~",
+              "animation": "tease_spin",
+              "expression": "seductive",
+              "moodChange": 10
+            },
+            {
+              "text": "แน่นอนอยู่แล้วจ้ะ ร่างนี้ทั้งสวยทั้งยั่วยวนกว่ายัยเนิร์ดนั่นตั้งเยอะ!",
+              "animation": "sexy_pose",
+              "expression": "seductive",
+              "moodChange": 10
+            }
+          ]
+        }
+      ],
+      "tease": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "กล้าแหย่ฉันเหรอจ๊ะ? ระวังจะโดนฉันแกล้งกลับจนไปไม่เป็นนะ!",
+              "animation": "sexy_pose",
+              "expression": "smirk",
+              "moodChange": 4
+            }
+          ]
+        }
+      ],
+      "touch_head": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "ชอบสัมผัสนุ่มลื่นของหน้ากากยางสีเขียวนี้ล่ะสิ~ ลูบอีกก็ได้นะ แต่อย่าดึงออกเชียว",
+              "animation": "sexy_pose",
+              "expression": "seductive",
+              "moodChange": 8
+            }
+          ]
+        }
+      ],
+      "touch_body": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "ว้าย~ มือไวจังนะจ๊ะ ชอบชุดเว้าสูงกับสะโพกผายๆ ของฉันใช่ไหมล่ะ?",
+              "animation": "tease_spin",
+              "expression": "seductive",
+              "moodChange": 10
+            }
+          ]
+        }
+      ]
+    }
   },
-  "mask": {
-    "name": "ร่างหน้ากาก (The Mask)",
-    "transform_on": [
-      {
-        "moodMin": 1,
-        "moodMax": 100,
-        "options": [
-          {
-            "text": "ฮึๆ... ยินดีต้อนรับสู่โชว์ของฉันสิจ๊ะ เป็นไง... ชอบหุ่นใหม่กับหน้ากากสีเขียวนี้ไหม?",
-            "animation": "sexy_pose",
-            "expression": "seductive",
-            "moodChange": 15
-          },
-          {
-            "text": "อ่าา... พลังของหน้ากากมันช่างเร่าร้อนจริงๆ ตอนนี้ฉันพร้อมเล่นกับเธอแล้วนะ",
-            "animation": "sexy_pose",
-            "expression": "smirk",
-            "moodChange": 12
-          }
-        ]
-      }
-    ],
-    "greet": [
-      {
-        "moodMin": 1,
-        "moodMax": 33,
-        "options": [
-          {
-            "text": "หืม? ทักทายแค่นี้เองเหรอ น่าเบื่อจัง... ทำอะไรให้ฉันตื่นเต้นกว่านี้หน่อยสิ",
-            "animation": "sexy_pose",
-            "expression": "smirk",
-            "moodChange": 6
-          }
-        ]
-      },
-      {
-        "moodMin": 34,
-        "moodMax": 66,
-        "options": [
-          {
-            "text": "สวัสดีจ้ะคนเก่ง~ ตาเธอละไปจากฉันไม่ได้เลยนะตอนนี้",
-            "animation": "sexy_pose",
-            "expression": "seductive",
-            "moodChange": 8
-          },
-          {
-            "text": "ไง~ อยากให้ฉันโพสท่าไหนให้ดูเป็นพิเศษหรือเปล่า?",
-            "animation": "tease_spin",
-            "expression": "smirk",
-            "moodChange": 7
-          }
-        ]
-      },
-      {
-        "moodMin": 67,
-        "moodMax": 100,
-        "options": [
-          {
-            "text": "เข้ามาใกล้ๆ สิจ๊ะ... คืนนี้ฉันเป็นของเธอคนเดียวเลยนะ",
-            "animation": "sexy_pose",
-            "expression": "seductive",
-            "moodChange": 5
-          }
-        ]
-      }
-    ],
-    "praise": [
-      {
-        "moodMin": 1,
-        "moodMax": 50,
-        "options": [
-          {
-            "text": "ปากหวานจังเลยนะ... แค่นี้ยังทำให้ฉันประทับใจไม่ได้หรอก ชมอีกสิ",
-            "animation": "sexy_pose",
-            "expression": "smirk",
-            "moodChange": 10
-          },
-          {
-            "text": "ชมแค่นี้เองเหรอ? ลองหมุนดูให้เต็มตาก่อนสิว่าฉันแซ่บแค่ไหน",
-            "animation": "tease_spin",
-            "expression": "seductive",
-            "moodChange": 12
-          }
-        ]
-      },
-      {
-        "moodMin": 51,
-        "moodMax": 100,
-        "options": [
-          {
-            "text": "รู้แล้วน่าว่าฉันสวยและเซ็กซี่ที่สุด... อยากให้ฉันทำอะไรให้ดูอีกล่ะ?",
-            "animation": "sexy_pose",
-            "expression": "seductive",
-            "moodChange": 10
-          },
-          {
-            "text": "พูดได้ดีนี่จ๊ะ! รางวัลสำหรับคนตาถึงคือมองฉันได้ตามใจชอบเลย~",
-            "animation": "tease_spin",
-            "expression": "seductive",
-            "moodChange": 8
-          }
-        ]
-      }
-    ],
-    "tease": [
-      {
-        "moodMin": 1,
-        "moodMax": 40,
-        "options": [
-          {
-            "text": "กล้าหยอกฉันเหรอ? ระวังจะโดนฉันแกล้งกลับจนไปไม่เป็นนะจ๊ะ",
-            "animation": "sexy_pose",
-            "expression": "smirk",
-            "moodChange": -4
-          }
-        ]
-      },
-      {
-        "moodMin": 41,
-        "moodMax": 100,
-        "options": [
-          {
-            "text": "ฮะๆ ชอบเล่นแบบนี้ก็ไม่บอก... แต่ฉันเล่นแรงกว่าเธอนะ บอกไว้ก่อน!",
-            "animation": "tease_spin",
-            "expression": "seductive",
-            "moodChange": 9
-          }
-        ]
-      }
-    ],
-    "touch_head": [
-      {
-        "moodMin": 1,
-        "moodMax": 100,
-        "options": [
-          {
-            "text": "ชอบสัมผัสนุ่มๆ ลื่นๆ ของหน้ากากยางสีเขียวนี้ล่ะสิ~ ลูบอีกก็ได้นะ",
-            "animation": "sexy_pose",
-            "expression": "seductive",
-            "moodChange": 8
-          },
-          {
-            "text": "อย่าดึงหน้ากากฉันออกเชียวล่ะ... กำลังสนุกอยู่เลยนะจ๊ะ",
-            "animation": "nod",
-            "expression": "smirk",
-            "moodChange": 5
-          }
-        ]
-      }
-    ],
-    "touch_body": [
-      {
-        "moodMin": 1,
-        "moodMax": 100,
-        "options": [
-          {
-            "text": "ว้าย~ มือไวจังเลยนะจ๊ะ ชอบเอวคอดๆ กับหุ่นนาฬิกาทรายของฉันใช่ไหมล่ะ?",
-            "animation": "sexy_pose",
-            "expression": "seductive",
-            "moodChange": 10
-          },
-          {
-            "text": "แตะตรงนั้นมันจั๊กจี้นะ... แต่ถ้าเป็นเธอ ฉันยอมให้แตะได้อีกนิดก็ได้~",
-            "animation": "tease_spin",
-            "expression": "seductive",
-            "moodChange": 7
-          }
-        ]
-      }
-    ]
+  "mom": {
+    "normal": {
+      "name": "คุณแม่ (ร่างปกติ)",
+      "transform_start_resist": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "เดี๋ยวก่อน! แม่กำลังอุ้ยอ้ายอยู่นะ... อื้อ! หน้ากากมันติดแน่น ดึงไม่ออกเลย!",
+              "animation": "idle",
+              "expression": "shy",
+              "moodChange": 0
+            },
+            {
+              "text": "ไม่เอานะ! อย่าเพิ่งตอนนี้... แรงแม่ดึงมันไม่ออกแล้ว ช่วยด้วย!",
+              "animation": "idle",
+              "expression": "shy",
+              "moodChange": 0
+            }
+          ]
+        }
+      ],
+      "transform_start_willing": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "อื้ม... รู้สึกตัวเบาขึ้นทันทีเลย... หน้าท้องมันกำลังยุบลงช้าๆ แล้ว...",
+              "animation": "idle",
+              "expression": "shy",
+              "moodChange": 0
+            },
+            {
+              "text": "ฮึก... เกร็งไปทั้งตัวเลย พลังสีเขียวมันกำลังปั้นหุ่นแม่ใหม่แล้ว...",
+              "animation": "idle",
+              "expression": "shy",
+              "moodChange": 0
+            }
+          ]
+        }
+      ],
+      "transform_off": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "เฮ้อ... กลับมาท้องอวบอุ้ยอ้ายเหมือนเดิมแล้ว เหนื่อยจังเลยค่ะ",
+              "animation": "shy",
+              "expression": "shy",
+              "moodChange": -5
+            }
+          ]
+        }
+      ],
+      "greet": [
+        {
+          "moodMin": 1,
+          "moodMax": 45,
+          "options": [
+            {
+              "text": "สวัสดีจ้ะ วันนี้แม่เมื่อยหลังนิดหน่อย อย่าเพิ่งกวนแม่มากนะ",
+              "animation": "shy",
+              "expression": "shy",
+              "moodChange": 4
+            }
+          ]
+        },
+        {
+          "moodMin": 46,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "มาหาแม่เหรอจ๊ะ? นั่งพักคุยกันก่อนสิ วันนี้แม่อารมณ์ดีนะ",
+              "animation": "nod",
+              "expression": "smirk",
+              "moodChange": 6
+            }
+          ]
+        }
+      ],
+      "praise": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "ปากหวานจริงเชียว แม่ท้องโตหุ่นแบบนี้ยังจะชมว่าสวยอีกเหรอจ๊ะ แต่ก็ดีใจนะ",
+              "animation": "nod",
+              "expression": "smirk",
+              "moodChange": 10
+            }
+          ]
+        }
+      ],
+      "tease": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "แหม! แกล้งล้อหุ่นแม่แบบนี้เดี๋ยวเถอะ แม่ชักงอนแล้วนะ!",
+              "animation": "shy",
+              "expression": "shy",
+              "moodChange": -12
+            }
+          ]
+        }
+      ],
+      "touch_head": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "มาลูบหัวแม่แบบนี้ อ้อนอะไรอยู่หรือเปล่าจ๊ะ?",
+              "animation": "nod",
+              "expression": "smirk",
+              "moodChange": 6
+            }
+          ]
+        }
+      ],
+      "touch_body": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "อ๊ะ! อย่ามาจิ้มท้องแม่เล่นสิคะ เดี๋ยวแม่ก็โมโหหรอก",
+              "animation": "shy",
+              "expression": "shy",
+              "moodChange": -10
+            }
+          ]
+        }
+      ]
+    },
+    "mask": {
+      "name": "คุณแม่ (ร่างหน้ากาก)",
+      "transform_on": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "ฮึๆ... เป็นไงจ๊ะ พุงโตๆ หายวับไปเลย! กลายเป็นคุณแม่สุดแซ่บเอวคอดอกตู้มแทนแล้ว~",
+              "animation": "sexy_pose",
+              "expression": "seductive",
+              "moodChange": 15
+            },
+            {
+              "text": "อ่าา... สดชื่นและเร่าร้อนที่สุดเลย! ชุดเว้าลึกกับหุ่นแบบนี้ เธอชอบคุณแม่เวอร์ชันนี้ไหมล่ะ?",
+              "animation": "tease_spin",
+              "expression": "seductive",
+              "moodChange": 14
+            }
+          ]
+        }
+      ],
+      "greet": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "ไงจ๊ะ~ ตอนนี้แม่ไม่ได้เหนื่อยแล้วนะ พร้อมเล่นกับเธอทั้งคืนเลย",
+              "animation": "sexy_pose",
+              "expression": "seductive",
+              "moodChange": 8
+            }
+          ]
+        }
+      ],
+      "praise": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "ตาถึงนี่จ๊ะ! หุ่นแม่ตอนสวมหน้ากากน่ะ ทั้งอวบอิ่มทั้งเอวบาง ชมอีกสิแม่ชอบ~",
+              "animation": "tease_spin",
+              "expression": "seductive",
+              "moodChange": 10
+            }
+          ]
+        }
+      ],
+      "tease": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "เดี๋ยวนี้กล้าหยอกคุณแม่เหรอจ๊ะ? ระวังแม่เอาคืนแบบแซ่บๆ นะ!",
+              "animation": "sexy_pose",
+              "expression": "smirk",
+              "moodChange": 5
+            }
+          ]
+        }
+      ],
+      "touch_head": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "หน้ากากยางสีเขียวเรียบเนียนดีใช่ไหมล่ะ~ ลูบแก้มแม่เบาๆ สิจ๊ะ",
+              "animation": "sexy_pose",
+              "expression": "seductive",
+              "moodChange": 8
+            }
+          ]
+        }
+      ],
+      "touch_body": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "ว้าย~ ชอบหน้าท้องแบนๆ กับเอวคอดของแม่ตอนนี้ล่ะสิ จับอีกนิดก็ได้นะจ๊ะ~",
+              "animation": "sexy_pose",
+              "expression": "seductive",
+              "moodChange": 10
+            }
+          ]
+        }
+      ]
+    }
   }
 }
