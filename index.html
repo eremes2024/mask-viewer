@@ -6,7 +6,6 @@
   <title>The Mask 3D Character Viewer</title>
   <link rel="stylesheet" href="style.css" />
 
-  <!-- โหลด Three.js เวอร์ชันล่าสุดผ่าน CDN โดยไม่ต้องติดตั้ง npm -->
   <script type="importmap">
     {
       "imports": {
@@ -17,11 +16,15 @@
   </script>
 </head>
 <body>
-  <!-- พื้นที่แสดงโมเดล 3D เต็มจอ -->
   <div id="canvas-container"></div>
 
-  <!-- แถบสถานะด้านบน -->
+  <!-- แถบสถานะและปุ่มสลับตัวละครด้านบน -->
   <header class="top-hud">
+    <div class="char-switcher" id="char-switcher">
+      <button class="char-btn active" data-char="nerd">👓 สาวเนิร์ด</button>
+      <button class="char-btn" data-char="mom">🤰 คุณแม่</button>
+    </div>
+
     <div class="status-card">
       <div class="status-row">
         <span id="form-badge" class="badge badge-normal">ร่างปกติ (ก่อนสวมหน้ากาก)</span>
@@ -30,7 +33,7 @@
       <div class="mood-bar-bg">
         <div id="mood-bar-fill" class="mood-bar-fill" style="width: 50%;"></div>
       </div>
-      <div class="status-hint">ลากเพื่อหมุน 360° • เลื่อนลูกกลิ้งเพื่อซูม • แตะที่ "หน้า" หรือ "ลำตัว" ได้</div>
+      <div class="status-hint">อารมณ์ ≤ 45 = ขัดขืนตอนสวมหน้ากาก • อารมณ์ &gt; 45 = เกร็งยอมรับ • แตะตัวละครได้</div>
     </div>
   </header>
 
@@ -38,7 +41,7 @@
   <footer class="bottom-hud">
     <div id="speech-box" class="speech-box">
       <div class="speech-header">
-        <span id="speaker-name">ร่างปกติ</span>
+        <span id="speaker-name">สาวเนิร์ด (ร่างปกติ)</span>
         <span id="mood-delta" class="mood-delta"></span>
       </div>
       <p id="speech-text">...กำลังโหลดข้อมูลตัวละคร...</p>
