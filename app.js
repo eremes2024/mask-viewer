@@ -1,309 +1,345 @@
+// ======================================================
+// โค้ดสร้างตัวละคร 3D สไตล์การ์ตูนอนิเมะอ้วนเนิร์ด/ยั่วยวน (อัพเกรดจาก app.js เดิม)
+// ======================================================
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-// ======================================================
-// 1. ตั้งค่าหลัก (เฟส 2 ค่อยเปลี่ยน useGlbModel เป็น true)
-// ======================================================
 const CONFIG = {
   useGlbModel: false,
   glbPath: './models/character.glb',
   responsesPath: './responses.json'
 };
 
-// สถานะปัจจุบันของตัวละคร
 const state = {
-  form: 'normal',          // 'normal' หรือ 'mask'
-  mood: 50,                // 1 - 100
-  morphCurrent: 0,         // 0 = ร่างปกติ, 1 = ร่างสวมหน้ากาก
+  form: 'normal',
+  mood: 50,
+  morphCurrent: 0,
   morphTarget: 0,
   isTransforming: false,
   transformTimer: 0,
-  currentAnim: 'idle',     // 'idle', 'shy', 'nod', 'sexy_pose', 'tease_spin'
+  currentAnim: 'idle',
   animTimer: 0,
   animDuration: 2.2,
-  expression: 'neutral',   // 'neutral', 'shy', 'smirk', 'seductive'
+  expression: 'neutral',
   responses: null,
   lastPicked: {},
   mouseNDC: new THREE.Vector2(0, 0)
 };
 
-// ======================================================
-// 2. เตรียมฉาก Three.js, กล้อง, แสง และตัวควบคุมหมุน 360°
-// ======================================================
 const container = document.getElementById('canvas-container');
 const scene = new THREE.Scene();
 
-const camera = new THREE.PerspectiveCamera(
-  38,
-  window.innerWidth / window.innerHeight,
-  0.1,
-  100
-);
-camera.position.set(0, 1.35, 3.6);
+const camera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(0, 1.28, 3.4);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.type = THREE.VSMShadowMap; // เงาขอบนุ่มนวลขึ้น
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.1;
+renderer.toneMappingExposure = 1.05;
 container.appendChild(renderer.domElement);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
-controls.dampingFactor = 0.06;
-controls.target.set(0, 1.15, 0);
-controls.minDistance = 1.6;
-controls.maxDistance = 5.5;
-controls.maxPolarAngle = Math.PI / 1.9;
+controls.dampingFactor = 0.05;
+controls.target.set(0, 1.08, 0);
+controls.minDistance = 1.2;
+controls.maxDistance = 5.0;
+controls.maxPolarAngle = Math.PI / 1.95;
 
-// แสงสตูดิโอ 3 ทิศทาง + แสงสีเขียวสำหรับตอนแปลงร่าง
-scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+// แสงสตูดิโอแบบ Soft 3-Point Light
+scene.add(new THREE.AmbientLight(0xffffff, 0.65));
 
-const keyLight = new THREE.DirectionalLight(0xfff5e8, 1.8);
-keyLight.position.set(2.5, 4.2, 3.2);
+const keyLight = new THREE.DirectionalLight(0xfff8ee, 1.6);
+keyLight.position.set(2.2, 3.8, 2.8);
 keyLight.castShadow = true;
-keyLight.shadow.mapSize.set(1024, 1024);
+keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.bias = -0.001;
+keyLight.shadow.blurSamples = 8;
+keyLight.shadow.radius = 4;
 scene.add(keyLight);
 
-const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.9);
-rimLight.position.set(-2.5, 2.5, -2.5);
+const fillLight = new THREE.DirectionalLight(0xa5c4f2, 0.7);
+fillLight.position.set(-2.5, 1.8, 1.5);
+scene.add(fillLight);
+
+const rimLight = new THREE.DirectionalLight(0xffffff, 0.85);
+rimLight.position.set(-1.0, 3.0, -3.0);
 scene.add(rimLight);
 
-const magicLight = new THREE.PointLight(0x66ff33, 0, 5);
-magicLight.position.set(0, 1.2, 0.9);
+const magicLight = new THREE.PointLight(0x5bff2e, 0, 4);
+magicLight.position.set(0, 1.1, 0.7);
 scene.add(magicLight);
 
-// พื้นเวทีวงกลม
+// พื้นเวทีวงกลมมืดสะท้อนแสงเล็กน้อย
 const floor = new THREE.Mesh(
-  new THREE.CylinderGeometry(1.4, 1.5, 0.08, 48),
-  new THREE.MeshStandardMaterial({ color: 0x1e2430, roughness: 0.7, metalness: 0.2 })
+  new THREE.CylinderGeometry(1.6, 1.75, 0.06, 64),
+  new THREE.MeshStandardMaterial({ color: 0x141822, roughness: 0.5, metalness: 0.1 })
 );
-floor.position.y = -0.04;
+floor.position.y = -0.03;
 floor.receiveShadow = true;
 scene.add(floor);
 
-// ======================================================
-// 3. สร้างลายผ้าเสือดาวจำลองด้วย CanvasTexture
-// ======================================================
+// สร้าง Texture ลายเสือดาวที่สวยงามและละเอียดขึ้น
 function createLeopardTexture() {
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
+  c.width = 512;
+  c.height = 512;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#c99b63';
-  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillStyle = '#cc944e';
+  ctx.fillRect(0, 0, 512, 512);
 
-  for (let i = 0; i < 65; i++) {
-    const x = Math.random() * 256;
-    const y = Math.random() * 256;
-    const r = 6 + Math.random() * 7;
-    ctx.fillStyle = '#2a1c14';
+  // จุดวงกลมธรรมชาติกระจายทั่วตัว
+  for (let i = 0; i < 180; i++) {
+    const x = Math.random() * 512;
+    const y = Math.random() * 512;
+    const r = 5 + Math.random() * 8;
+    ctx.fillStyle = '#22150f';
     ctx.beginPath();
-    ctx.ellipse(x, y, r, r * 0.78, Math.random() * Math.PI, 0, Math.PI * 2);
+    ctx.ellipse(x, y, r, r * (0.8 + Math.random() * 0.3), Math.random() * Math.PI, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#8b5a2b';
+
+    ctx.fillStyle = '#7a421b';
     ctx.beginPath();
-    ctx.ellipse(x, y, r * 0.55, r * 0.42, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y, r * 0.55, r * 0.45, 0, 0, Math.PI * 2);
     ctx.fill();
   }
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(2, 2);
+  tex.repeat.set(4, 4);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
-// ======================================================
-// 4. สร้างหุ่นทดสอบ 3D (โหมดเฟส 1) ที่แปลงร่างและขยับหน้าได้จริง
-// ======================================================
-const hitTargets = []; // เก็บชิ้นส่วนที่คลิก/แตะได้
+const hitTargets = [];
 let mannequin = null;
 let glbMixer = null;
 
 function tagHitZone(mesh, zoneName) {
   mesh.userData.hitZone = zoneName;
   mesh.castShadow = true;
+  mesh.receiveShadow = true;
   hitTargets.push(mesh);
   return mesh;
 }
 
-function createPrototypeMannequin() {
+// สร้างหุ่น 3D สไตล์อนิเมะอ้วนกลมนุ่มนวล
+function createAnimeCharacter() {
   const root = new THREE.Group();
   scene.add(root);
 
-  const skinColorNormal = new THREE.Color(0xf0c4a8);
-  const maskColorGreen = new THREE.Color(0x78d936);
-  const lipColorNormal = new THREE.Color(0xc97b74);
-  const lipColorMask = new THREE.Color(0x111111);
+  const skinColorNormal = new THREE.Color(0xffd4bc); // ผิวขาวอมชมพูอนิเมะ
+  const maskColorGreen = new THREE.Color(0x72d130);
+  const lipColorNormal = new THREE.Color(0xfa8072);
+  const lipColorMask = new THREE.Color(0x18181a);
 
-  const bodySkinMat = new THREE.MeshStandardMaterial({ color: skinColorNormal, roughness: 0.55 });
-  const stockingMat = new THREE.MeshStandardMaterial({ color: 0xcfa483, roughness: 0.35, metalness: 0.08 });
-  const suitMat = new THREE.MeshStandardMaterial({ map: createLeopardTexture(), roughness: 0.6 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.5 });
-
-  // ผิวหน้าใช้ MeshPhysicalMaterial เพื่อให้ตอนแปลงร่างเงาเหมือนยางสีเขียว
+  // วัสดุผิวแบบ SSS จำลองใน WebGL (Subsurface Scattering)
   const faceMat = new THREE.MeshPhysicalMaterial({
     color: skinColorNormal.clone(),
-    roughness: 0.62,
-    clearcoat: 0.0,
-    clearcoatRoughness: 0.25
-  });
-  const lipMat = new THREE.MeshPhysicalMaterial({
-    color: lipColorNormal.clone(),
-    roughness: 0.45,
-    clearcoat: 0.4
+    roughness: 0.55,
+    metalness: 0.05,
+    clearcoat: 0.05,
+    clearcoatRoughness: 0.4,
+    sheen: 0.3,
+    sheenColor: 0xffa07a
   });
 
-  // กลุ่มสะโพกและขา
+  const bodySkinMat = faceMat.clone();
+  bodySkinMat.clearcoat = 0;
+
+  const suitMat = new THREE.MeshStandardMaterial({ map: createLeopardTexture(), roughness: 0.55 });
+  const stockingMat = new THREE.MeshStandardMaterial({ color: 0xe0a98b, roughness: 0.4, metalness: 0.05 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0x221a1a, roughness: 0.62 });
+  const glassFrameMat = new THREE.MeshStandardMaterial({ color: 0xd9383a, roughness: 0.3 }); // แว่นตาเนิร์ดแดง
+
   const pelvis = new THREE.Group();
-  pelvis.position.y = 0.92;
+  pelvis.position.y = 0.88;
   root.add(pelvis);
 
+  // สะโพกอวบกลมมีมิติ (สไลเดอร์ขนาดได้)
   const hipsMesh = tagHitZone(
-    new THREE.Mesh(new THREE.SphereGeometry(0.18, 28, 24), suitMat),
+    new THREE.Mesh(new THREE.SphereGeometry(0.188, 36, 32), suitMat),
     'touch_body'
   );
-  hipsMesh.scale.set(1.05, 0.85, 0.85);
+  hipsMesh.scale.set(1.15, 0.95, 1.0);
   pelvis.add(hipsMesh);
 
-  // ขาซ้าย-ขวา
-  function makeLeg(side) {
+  // ขาอวบไล่ระดับความหนา (Cylinder ปลายแคบ)
+  function makeChubbyLeg(side) {
     const legGroup = new THREE.Group();
-    legGroup.position.set(side * 0.1, -0.05, 0);
-    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.062, 0.46, 20), stockingMat);
-    thigh.position.y = -0.23;
+    legGroup.position.set(side * 0.105, -0.05, 0.015);
+    
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.096, 0.076, 0.38, 24), stockingMat);
+    thigh.position.y = -0.19;
     thigh.castShadow = true;
-    const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.04, 0.44, 20), stockingMat);
-    calf.position.y = -0.66;
+    thigh.receiveShadow = true;
+
+    const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.045, 0.36, 24), stockingMat);
+    calf.position.y = -0.55;
     calf.castShadow = true;
+
+    const ankle = new THREE.Mesh(new THREE.SphereGeometry(0.044, 16, 16), stockingMat);
+    ankle.position.y = -0.73;
+
     const shoe = new THREE.Mesh(
-      new THREE.BoxGeometry(0.08, 0.05, 0.18),
-      new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.3, metalness: 0.6 })
+      new THREE.BoxGeometry(0.065, 0.055, 0.15),
+      new THREE.MeshStandardMaterial({ color: 0xb58b2a, roughness: 0.35, metalness: 0.5 })
     );
-    shoe.position.set(0, -0.89, 0.04);
-    legGroup.add(thigh, calf, shoe);
+    shoe.position.set(0, -0.78, 0.04);
+    shoe.castShadow = true;
+
+    legGroup.add(thigh, calf, ankle, shoe);
     return legGroup;
   }
-  const leftLeg = makeLeg(-1);
-  const rightLeg = makeLeg(1);
+  const leftLeg = makeChubbyLeg(-1);
+  const rightLeg = makeChubbyLeg(1);
   pelvis.add(leftLeg, rightLeg);
 
-  // กลุ่มลำตัวบน (เอว + หน้าท้อง + หน้าอก)
+  // ท้องและอกอวบแบบ Soft-body
   const torso = new THREE.Group();
   torso.position.y = 0.08;
   pelvis.add(torso);
 
   const bellyMesh = tagHitZone(
-    new THREE.Mesh(new THREE.SphereGeometry(0.16, 28, 24), suitMat),
+    new THREE.Mesh(new THREE.SphereGeometry(0.185, 36, 32), suitMat),
     'touch_body'
   );
-  bellyMesh.position.set(0, 0.13, 0.05);
+  bellyMesh.position.set(0, 0.12, 0.055);
   torso.add(bellyMesh);
 
   const chestCore = tagHitZone(
-    new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.13, 0.34, 24), suitMat),
+    new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.165, 0.32, 28), suitMat),
     'touch_body'
   );
-  chestCore.position.y = 0.24;
+  chestCore.position.y = 0.25;
   torso.add(chestCore);
 
   const shoulders = tagHitZone(
-    new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.22, 12, 20), bodySkinMat),
+    new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.23, 16, 24), bodySkinMat),
     'touch_body'
   );
   shoulders.rotation.z = Math.PI / 2;
-  shoulders.position.y = 0.43;
+  shoulders.position.y = 0.42;
   torso.add(shoulders);
 
-  const bustL = tagHitZone(new THREE.Mesh(new THREE.SphereGeometry(0.085, 22, 20), suitMat), 'touch_body');
-  bustL.position.set(-0.072, 0.31, 0.085);
-  const bustR = tagHitZone(new THREE.Mesh(new THREE.SphereGeometry(0.085, 22, 20), suitMat), 'touch_body');
-  bustR.position.set(0.072, 0.31, 0.085);
+  // หน้าอกทรงสวยสไตล์อนิเมะ
+  const bustL = tagHitZone(new THREE.Mesh(new THREE.SphereGeometry(0.095, 24, 24), suitMat), 'touch_body');
+  bustL.position.set(-0.068, 0.31, 0.10);
+  const bustR = tagHitZone(new THREE.Mesh(new THREE.SphereGeometry(0.095, 24, 24), suitMat), 'touch_body');
+  bustR.position.set(0.068, 0.31, 0.10);
   torso.add(bustL, bustR);
 
-  // แขนซ้าย-ขวา (แยกข้อต่อหัวไหล่และศอกเพื่อทำท่าทาง)
-  function makeArm(side) {
+  // แขนแบบนุ่มนวล
+  function makeChubbyArm(side) {
     const shoulderPivot = new THREE.Group();
     shoulderPivot.position.set(side * 0.19, 0.42, 0);
 
     const upperArm = tagHitZone(
-      new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.036, 0.28, 16), bodySkinMat),
+      new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.04, 0.24, 18), bodySkinMat),
       'touch_body'
     );
-    upperArm.position.y = -0.14;
+    upperArm.position.y = -0.11;
     shoulderPivot.add(upperArm);
 
     const elbowPivot = new THREE.Group();
-    elbowPivot.position.y = -0.28;
+    elbowPivot.position.y = -0.23;
     shoulderPivot.add(elbowPivot);
 
-    const foreArm = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.026, 0.26, 16), bodySkinMat);
-    foreArm.position.y = -0.13;
+    const foreArm = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.028, 0.22, 18), bodySkinMat);
+    foreArm.position.y = -0.11;
     foreArm.castShadow = true;
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.032, 14, 14), bodySkinMat);
-    hand.position.y = -0.27;
-    elbowPivot.add(foreArm, hand);
 
+    // ฝ่ามือและนิ้วมือที่ละมุนขึ้น
+    const handGroup = new THREE.Group();
+    handGroup.position.y = -0.23;
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.033, 14, 14), bodySkinMat);
+    hand.scale.set(1, 1.15, 0.75);
+    handGroup.add(hand);
+    
+    // นิ้วจำลอง 2 แง่งเพื่อให้ถือหน้ากากได้
+    const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.015, 8, 8), bodySkinMat);
+    finger.position.set(0, -0.018, 0.012);
+    handGroup.add(finger);
+
+    elbowPivot.add(foreArm, handGroup);
     return { shoulderPivot, elbowPivot };
   }
-  const leftArm = makeArm(-1);
-  const rightArm = makeArm(1);
+  const leftArm = makeChubbyArm(-1);
+  const rightArm = makeChubbyArm(1);
   torso.add(leftArm.shoulderPivot, rightArm.shoulderPivot);
 
-  // คอและศีรษะ (หันมองตามเมาส์/นิ้ว)
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.055, 0.12, 16), bodySkinMat);
-  neck.position.y = 0.51;
+  // ลำคอ
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.052, 0.10, 16), bodySkinMat);
+  neck.position.y = 0.50;
   torso.add(neck);
 
+  // ศีรษะและใบหน้ากลมมนแบบอนิเมะ
   const headPivot = new THREE.Group();
-  headPivot.position.y = 0.62;
+  headPivot.position.y = 0.60;
   torso.add(headPivot);
 
-  const headMesh = tagHitZone(new THREE.Mesh(new THREE.SphereGeometry(0.135, 32, 28), faceMat), 'touch_head');
-  headMesh.scale.set(0.92, 1.08, 0.96);
+  const headMesh = tagHitZone(new THREE.Mesh(new THREE.SphereGeometry(0.145, 32, 28), faceMat), 'touch_head');
+  headMesh.scale.set(0.96, 1.02, 1.0); // ปรับกลมบ้องแบ๊วขึ้น
   headPivot.add(headMesh);
 
-  // ผมร่างปกติ (ปล่อยยาวประบ่า)
+  // แว่นตาแดงสไตล์อ้วนเนิร์ด
+  const glassesGroup = new THREE.Group();
+  glassesGroup.position.set(0, 0.015, 0.12);
+  const frameGeo = new THREE.TorusGeometry(0.032, 0.006, 12, 24);
+  const frameL = new THREE.Mesh(frameGeo, glassFrameMat);
+  frameL.position.x = -0.04;
+  const frameR = new THREE.Mesh(frameGeo, glassFrameMat);
+  frameR.position.x = 0.04;
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.008, 0.012), glassFrameMat);
+  glassesGroup.add(frameL, frameR, bridge);
+  headPivot.add(glassesGroup);
+
+  // ผมร่างปกติ: ผมทรงบ๊อบหนา มีเสน่ห์ (ใช้ Mesh ประกอบร่าง)
   const hairDown = new THREE.Group();
-  const hairCap = new THREE.Mesh(
-    new THREE.SphereGeometry(0.142, 24, 20, 0, Math.PI * 2, 0, Math.PI * 0.58),
-    hairMat
-  );
-  hairCap.position.y = 0.015;
-  const hairBack = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.155, 0.34, 20), hairMat);
-  hairBack.position.set(0, -0.11, -0.045);
-  hairDown.add(hairCap, hairBack);
+  const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.158, 24, 20), hairMat);
+  hairBack.scale.set(1.02, 1.15, 1.1);
+  hairBack.position.set(0, 0.015, -0.02);
+  
+  const hairStrands = new THREE.Mesh(new THREE.CylinderGeometry(0.152, 0.178, 0.32, 18), hairMat);
+  hairStrands.position.set(0, -0.11, -0.035);
+  
+  // ปลอยผมหน้าม้าหนา (Fringe / Bangs)
+  const bangs = new THREE.Mesh(new THREE.CapsuleGeometry(0.02, 0.17, 8, 12), hairMat);
+  bangs.rotation.z = Math.PI / 2;
+  bangs.position.set(0, 0.092, 0.10);
+  
+  hairDown.add(hairBack, hairStrands, bangs);
   headPivot.add(hairDown);
 
-  // ผมร่างสวมหน้ากาก (เกล้าสูง + หน้าม้า)
+  // ผมร่างสวมหน้ากาก: เกล้าสูง (Bun) + ปลอยผมด้านหน้า
   const hairUp = new THREE.Group();
-  const hairCapUp = hairCap.clone();
-  const hairBun = new THREE.Mesh(new THREE.SphereGeometry(0.095, 20, 20), hairMat);
-  hairBun.position.set(0, 0.18, -0.02);
-  const bangs = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.055, 0.06), hairMat);
-  bangs.position.set(0, 0.085, 0.105);
-  hairUp.add(hairCapUp, hairBun, bangs);
+  const hairCapUp = hairBack.clone();
+  const hairBun = new THREE.Mesh(new THREE.SphereGeometry(0.105, 20, 20), hairMat);
+  hairBun.position.set(0, 0.19, -0.025);
+  const exoticBangs = bangs.clone();
+  hairUp.add(hairCapUp, hairBun, exoticBangs);
   hairUp.scale.setScalar(0.001);
   headPivot.add(hairUp);
 
-  // ดวงตา, เปลือกตา, คิ้ว และริมฝีปาก (สำหรับแสดงสีหน้า)
-  const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 });
-  const pupilMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.1 });
-  const browMat = new THREE.MeshStandardMaterial({ color: 0x1f1f23, roughness: 0.7 });
+  // ดวงตา ดวงตาป่องๆ และคิ้วโก่ง
+  const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.15 });
+  const pupilMat = new THREE.MeshStandardMaterial({ color: 0x3d2822, roughness: 0.1 }); // ตาสีน้ำตาลช็อคโกแลต
+  const browMat = new THREE.MeshStandardMaterial({ color: 0x3d2822, roughness: 0.65 });
 
   function makeEye(side) {
     const eyeGroup = new THREE.Group();
-    eyeGroup.position.set(side * 0.045, 0.015, 0.116);
-    const white = new THREE.Mesh(new THREE.SphereGeometry(0.02, 16, 16), eyeWhiteMat);
-    white.scale.set(1.15, 0.82, 0.6);
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.011, 14, 14), pupilMat);
-    pupil.position.z = 0.009;
-    const lid = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.02, 0.022), faceMat);
-    lid.position.set(0, 0.014, 0.006);
+    eyeGroup.position.set(side * 0.045, 0.015, 0.125);
+    const white = new THREE.Mesh(new THREE.SphereGeometry(0.022, 16, 16), eyeWhiteMat);
+    white.scale.set(1.22, 0.95, 0.5);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.014, 14, 14), pupilMat);
+    pupil.position.z = 0.01;
+    pupil.scale.set(1.15, 1.15, 0.5);
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.022, 0.02), faceMat);
+    lid.position.set(0, 0.016, 0.007);
     eyeGroup.add(white, pupil, lid);
     return { eyeGroup, pupil, lid };
   }
@@ -311,52 +347,62 @@ function createPrototypeMannequin() {
   const rightEye = makeEye(1);
   headPivot.add(leftEye.eyeGroup, rightEye.eyeGroup);
 
-  const browL = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.008, 0.01), browMat);
-  browL.position.set(-0.045, 0.046, 0.122);
-  const browR = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.008, 0.01), browMat);
-  browR.position.set(0.045, 0.046, 0.122);
+  const browL = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.009, 0.012), browMat);
+  browL.position.set(-0.045, 0.048, 0.128);
+  const browR = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.009, 0.012), browMat);
+  browR.position.set(0.045, 0.048, 0.128);
   headPivot.add(browL, browR);
 
-  const mouth = new THREE.Mesh(new THREE.CapsuleGeometry(0.01, 0.032, 8, 12), lipMat);
+  const lipMat = new THREE.MeshPhysicalMaterial({ color: lipColorNormal, roughness: 0.35, clearcoat: 0.6 });
+  const mouth = new THREE.Mesh(new THREE.CapsuleGeometry(0.012, 0.035, 8, 12), lipMat);
   mouth.rotation.z = Math.PI / 2;
-  mouth.position.set(0, -0.055, 0.122);
+  mouth.position.set(0, -0.055, 0.128);
   headPivot.add(mouth);
 
-  // หน้ากากไม้ลอยตอนกดสวมหน้ากาก
+  // แก้มป่อง แดงระเรื่อ (blush)
+  const blushMat = new THREE.MeshBasicMaterial({ color: 0xffa07a, transparent: true, opacity: 0.28 });
+  const blushL = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), blushMat);
+  blushL.position.set(-0.065, -0.018, 0.128);
+  blushL.scale.set(1.8, 1, 0.4);
+  const blushR = blushL.clone();
+  blushR.position.x = 0.065;
+  headPivot.add(blushL, blushR);
+
+  // หน้ากากไม้ (อิงตาม image_2.png) มีความโค้งและรายละเอียดปานกลาง
   const woodenMask = new THREE.Mesh(
-    new THREE.BoxGeometry(0.17, 0.22, 0.035),
-    new THREE.MeshStandardMaterial({ color: 0x4b6344, roughness: 0.88 })
+    new THREE.BoxGeometry(0.18, 0.24, 0.04),
+    new THREE.MeshStandardMaterial({ color: 0x475e38, roughness: 0.9 })
   );
+  woodenMask.scale.set(1, 1, 0.9);
   woodenMask.visible = false;
   headPivot.add(woodenMask);
 
-  // เอฟเฟกต์วงแสงวนสีเขียวรอบตัวตอนแปลงร่าง
+  // แสงเขียวมูฟวี่
   const swirlGroup = new THREE.Group();
-  swirlGroup.position.y = 1.1;
+  swirlGroup.position.y = 1.05;
   root.add(swirlGroup);
 
   const swirlRings = [];
   for (let i = 0; i < 3; i++) {
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(0.36 + i * 0.07, 0.016, 12, 48),
-      new THREE.MeshBasicMaterial({ color: 0x6bff3b, transparent: true, opacity: 0 })
+      new THREE.TorusGeometry(0.42 + i * 0.07, 0.012, 12, 48),
+      new THREE.MeshBasicMaterial({ color: 0x61ff2b, transparent: true, opacity: 0 })
     );
-    ring.rotation.x = Math.PI / 2 + (i - 1) * 0.35;
-    ring.position.y = (i - 1) * 0.32;
+    ring.rotation.x = Math.PI / 2 + (i - 1) * 0.32;
+    ring.position.y = (i - 1) * 0.35;
     swirlGroup.add(ring);
     swirlRings.push(ring);
   }
 
   return {
     root, pelvis, torso, hipsMesh, bellyMesh, chestCore, bustL, bustR,
-    leftArm, rightArm, headPivot, hairDown, hairUp,
+    leftArm, rightArm, headPivot, hairDown, hairUp, glassesGroup,
     leftEye, rightEye, browL, browR, mouth, woodenMask,
     faceMat, lipMat, swirlGroup, swirlRings,
     colors: { skinColorNormal, maskColorGreen, lipColorNormal, lipColorMask }
   };
 }
 
-// ฟังก์ชันโหลดไฟล์ .glb จริงสำหรับเฟส 2
 function loadGlbModel(path) {
   const loader = new GLTFLoader();
   loader.load(
@@ -378,8 +424,7 @@ function loadGlbModel(path) {
     },
     undefined,
     () => {
-      // ถ้ายังไม่มีไฟล์ .glb จะสลับกลับมาใช้หุ่นทดสอบให้อัตโนมัติ
-      mannequin = createPrototypeMannequin();
+      mannequin = createAnimeCharacter();
     }
   );
 }
@@ -387,12 +432,9 @@ function loadGlbModel(path) {
 if (CONFIG.useGlbModel) {
   loadGlbModel(CONFIG.glbPath);
 } else {
-  mannequin = createPrototypeMannequin();
+  mannequin = createAnimeCharacter();
 }
 
-// ======================================================
-// 5. ระบบอารมณ์ 1–100 + สุ่มคำตอบจาก responses.json
-// ======================================================
 const ui = {
   formBadge: document.getElementById('form-badge'),
   moodText: document.getElementById('mood-text'),
@@ -419,7 +461,7 @@ function updateHUD(delta = 0) {
     ui.moodFill.style.background = 'linear-gradient(90deg, #38bdf8, #818cf8)';
   } else {
     ui.moodFill.style.background = isMask
-      ? 'linear-gradient(90deg, #4ade80, #a3e635)'
+      ? 'linear-gradient(90deg, #51cf38, #96f022)'
       : 'linear-gradient(90deg, #f472b6, #c084fc)';
   }
 
@@ -440,12 +482,10 @@ function triggerInteraction(actionKey) {
   const buckets = formData?.[actionKey];
   if (!buckets || buckets.length === 0) return;
 
-  // เลือกกลุ่มตามช่วงค่าอารมณ์ปัจจุบัน
   const matched = buckets.find((b) => state.mood >= b.moodMin && state.mood <= b.moodMax) || buckets[0];
   const options = matched.options;
   if (!options || options.length === 0) return;
 
-  // สุ่มคำตอบโดยพยายามไม่ซ้ำกับรอบก่อนหน้า
   const cacheKey = `${state.form}_${actionKey}_${matched.moodMin}`;
   let idx = Math.floor(Math.random() * options.length);
   if (options.length > 1 && state.lastPicked[cacheKey] === idx) {
@@ -454,11 +494,9 @@ function triggerInteraction(actionKey) {
   state.lastPicked[cacheKey] = idx;
   const picked = options[idx];
 
-  // ปรับค่าอารมณ์ (ล็อกให้อยู่ในช่วง 1–100)
   const delta = picked.moodChange || 0;
   state.mood = Math.max(1, Math.min(100, state.mood + delta));
 
-  // สั่งเล่นท่าทาง + สีหน้า + ข้อความ
   state.currentAnim = picked.animation || 'idle';
   state.animTimer = 0;
   state.animDuration = 2.4;
@@ -469,7 +507,6 @@ function triggerInteraction(actionKey) {
   updateHUD(delta);
 }
 
-// โหลดไฟล์ responses.json
 fetch(CONFIG.responsesPath)
   .then((res) => res.json())
   .then((data) => {
@@ -478,12 +515,9 @@ fetch(CONFIG.responsesPath)
     updateHUD(0);
   })
   .catch(() => {
-    ui.speechText.textContent = 'โหลด responses.json ไม่สำเร็จ (กรุณาเปิดผ่านปุ่ม Go Live ใน VS Code)';
+    ui.speechText.textContent = 'โหลด responses.json ไม่สำเร็จ (กรุณาเปิดผ่านลิงก์ Pages)';
   });
 
-// ======================================================
-// 6. การกดปุ่ม, การมองตามเมาส์/นิ้ว และการแตะโดนตัวละคร
-// ======================================================
 ui.btnMask.addEventListener('click', () => {
   if (state.isTransforming) return;
   state.isTransforming = true;
@@ -506,13 +540,11 @@ document.querySelectorAll('.btn-action').forEach((btn) => {
   });
 });
 
-// เก็บตำแหน่งเมาส์/นิ้วเพื่อให้ตัวละครหันมองตาม
 window.addEventListener('pointermove', (e) => {
   state.mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
   state.mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
 });
 
-// แยกแยะระหว่าง "ลากหมุนกล้อง" กับ "แตะตัวละคร"
 const raycaster = new THREE.Raycaster();
 const pointerDownPos = new THREE.Vector2();
 
@@ -522,7 +554,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
 
 renderer.domElement.addEventListener('pointerup', (e) => {
   const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-  if (dist > 8) return; // ถ้าลากเกิน 8px ถือว่าหมุนกล้อง ไม่ใช่การแตะ
+  if (dist > 8) return;
 
   const tapNDC = new THREE.Vector2(
     (e.clientX / window.innerWidth) * 2 - 1,
@@ -542,57 +574,55 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-// ======================================================
-// 7. ลูปแอนิเมชัน 60 FPS (แปลงร่าง + สีหน้า + ท่าทาง + มองตาม)
-// ======================================================
 const clock = new THREE.Clock();
 
 function applyMorphAndAppearance(m, dt) {
-  // เปลี่ยนสัดส่วนหุ่นจากร่างก่อนสวม (0) -> ร่างนาฬิกาทรายหลังสวมหน้ากาก (1)
+  // สลับสัดส่วนหุ่นจากอ้วนเนิร์ดอวบกลม (0.0) -> นาฬิกาทรายฟิตเซ็กซี่ (1.0)
   mannequin.bellyMesh.scale.set(
-    THREE.MathUtils.lerp(1.12, 0.72, m),
-    THREE.MathUtils.lerp(1.08, 0.85, m),
-    THREE.MathUtils.lerp(1.22, 0.62, m)
+    THREE.MathUtils.lerp(1.08, 0.81, m),
+    THREE.MathUtils.lerp(1.04, 0.86, m),
+    THREE.MathUtils.lerp(1.18, 0.76, m)
   );
   mannequin.hipsMesh.scale.set(
-    THREE.MathUtils.lerp(1.02, 1.24, m),
-    0.88,
-    THREE.MathUtils.lerp(0.92, 1.12, m)
+    THREE.MathUtils.lerp(1.15, 1.25, m),
+    THREE.MathUtils.lerp(0.95, 0.88, m),
+    THREE.MathUtils.lerp(1.0, 1.15, m)
   );
-  const bustScale = THREE.MathUtils.lerp(0.72, 1.32, m);
+  const bustScale = THREE.MathUtils.lerp(0.85, 1.35, m);
   mannequin.bustL.scale.setScalar(bustScale);
   mannequin.bustR.scale.setScalar(bustScale);
-  mannequin.bustL.position.z = THREE.MathUtils.lerp(0.075, 0.115, m);
-  mannequin.bustR.position.z = THREE.MathUtils.lerp(0.075, 0.115, m);
+  mannequin.bustL.position.z = THREE.MathUtils.lerp(0.10, 0.13, m);
+  mannequin.bustR.position.z = THREE.MathUtils.lerp(0.10, 0.13, m);
 
-  // สลับทรงผมจากปล่อยยาว -> เกล้าสูง
+  // ซ่อนแว่นตาเมื่อใส่หน้ากาก
+  mannequin.glassesGroup.scale.setScalar(Math.max(0.001, 1 - m));
+
+  // สลับทรงผม ปล่อย -> เกล้า Bun
   mannequin.hairDown.scale.setScalar(Math.max(0.001, 1 - m));
   mannequin.hairUp.scale.setScalar(Math.max(0.001, m));
 
-  // เปลี่ยนผิวหน้าเป็นยางสีเขียวมะนาวเงา + ลิปสติกสีดำ
+  // เปลี่ยนสีผิวและหน้ากากยางเขียว
   mannequin.faceMat.color.lerpColors(mannequin.colors.skinColorNormal, mannequin.colors.maskColorGreen, m);
-  mannequin.faceMat.roughness = THREE.MathUtils.lerp(0.62, 0.22, m);
-  mannequin.faceMat.clearcoat = THREE.MathUtils.lerp(0.0, 0.85, m);
+  mannequin.faceMat.roughness = THREE.MathUtils.lerp(0.55, 0.14, m); // สกินธรรมดา -> ยางมะนาวสะท้อนเงา
+  mannequin.faceMat.clearcoat = THREE.MathUtils.lerp(0.05, 0.90, m);
   mannequin.lipMat.color.lerpColors(mannequin.colors.lipColorNormal, mannequin.colors.lipColorMask, m);
 
-  // เอฟเฟกต์แสงวนสีเขียวและหน้ากากไม้ตอนกำลังแปลงร่าง
   if (state.isTransforming) {
     state.transformTimer += dt;
     const progress = Math.min(state.transformTimer / 1.4, 1);
     const pulse = Math.sin(progress * Math.PI);
 
-    magicLight.intensity = pulse * 4.5;
-    mannequin.swirlGroup.rotation.y += dt * 7;
+    magicLight.intensity = pulse * 4.8;
+    mannequin.swirlGroup.rotation.y += dt * 6.5;
     mannequin.swirlRings.forEach((ring, i) => {
-      ring.material.opacity = pulse * 0.9;
+      ring.material.opacity = pulse * 0.85;
       const s = 0.85 + pulse * 0.45;
       ring.scale.set(s, s, s);
-      ring.rotation.z += dt * (i % 2 === 0 ? 3 : -3);
+      ring.rotation.z += dt * (i % 2 === 0 ? 3.5 : -3.5);
     });
 
-    // หน้ากากไม้ลอยเข้าประกบใบหน้าช่วงครึ่งแรก
     mannequin.woodenMask.visible = progress < 0.65 && state.morphTarget === 1;
-    mannequin.woodenMask.position.set(0, 0, THREE.MathUtils.lerp(0.42, 0.12, Math.min(progress * 2, 1)));
+    mannequin.woodenMask.position.set(0, 0, THREE.MathUtils.lerp(0.40, 0.12, Math.min(progress * 2, 1)));
 
     if (progress >= 1) {
       state.isTransforming = false;
@@ -612,17 +642,17 @@ function applyExpression() {
 
   if (state.expression === 'shy') {
     lidY = 0.011;
-    browAngle = -0.22;
-    mouthScaleX = 0.72;
+    browAngle = -0.20;
+    mouthScaleX = 0.70;
   } else if (state.expression === 'smirk') {
-    lidY = 0.014;
+    lidY = 0.013;
     browAngle = 0.14;
-    mouthScaleX = 1.18;
+    mouthScaleX = 1.15;
   } else if (state.expression === 'seductive') {
     lidY = 0.008;
-    browAngle = 0.24;
-    mouthScaleX = 1.28;
-    mouthScaleY = 1.35;
+    browAngle = 0.22;
+    mouthScaleX = 1.25;
+    mouthScaleY = 1.30;
   }
 
   leftEye.lid.position.y = THREE.MathUtils.lerp(leftEye.lid.position.y, lidY, 0.12);
@@ -636,12 +666,10 @@ function applyExpression() {
 function applyPoseAnimation(t, dt) {
   const { root, pelvis, torso, leftArm, rightArm, headPivot, leftEye, rightEye } = mannequin;
 
-  // ลมหายใจพื้นฐาน
-  torso.position.y = 0.08 + Math.sin(t * 2.2) * 0.006;
+  torso.position.y = 0.08 + Math.sin(t * 2.1) * 0.006;
 
-  // เป้าหมายมุมข้อต่อตามท่าทาง
   let lShZ = -0.15, rShZ = 0.15, lShX = 0, rShX = 0;
-  let lElbZ = 0, rElbZ = 0, hipX = 0, rootRotY = 0, headPitchOffset = 0;
+  let lElbZ = 0.15, rElbZ = -0.15, hipX = 0, rootRotY = 0, headPitchOffset = 0;
 
   if (state.currentAnim !== 'idle') {
     state.animTimer += dt;
@@ -654,47 +682,44 @@ function applyPoseAnimation(t, dt) {
     lShZ = 0.12; rShZ = -0.12;
     lShX = -0.45; rShX = -0.45;
     lElbZ = 0.55; rElbZ = -0.55;
-    headPitchOffset = 0.22;
+    headPitchOffset = 0.20;
   } else if (state.currentAnim === 'nod') {
-    headPitchOffset = Math.sin(state.animTimer * 10) * 0.18;
+    headPitchOffset = Math.sin(state.animTimer * 10) * 0.15;
   } else if (state.currentAnim === 'sexy_pose') {
-    // ท่าเท้าเอว + ยกมือแตะผมเหมือนภาพตัวอย่าง
-    hipX = 0.05;
-    lShZ = -0.75; lElbZ = 1.45;
-    rShZ = 2.35;  rElbZ = -1.65;
+    hipX = 0.04;
+    lShZ = -0.72; lElbZ = 1.35;
+    rShZ = 2.25;  rElbZ = -1.55;
   } else if (state.currentAnim === 'tease_spin') {
     const p = Math.min(state.animTimer / state.animDuration, 1);
     rootRotY = Math.sin(p * Math.PI) * Math.PI * 2;
     lShZ = -0.65; rShZ = 0.65;
   } else if (state.form === 'mask') {
-    // ท่ายืนพักของร่างหน้ากากจะเอียงสะโพกมั่นใจกว่าเล็กน้อย
-    hipX = 0.025;
-    lShZ = -0.35; lElbZ = 0.65;
-    rShZ = 0.22;
+    hipX = 0.03;
+    lShZ = -0.32; lElbZ = 0.60;
+    rShZ = 0.18;
   }
 
   pelvis.position.x = THREE.MathUtils.lerp(pelvis.position.x, hipX, 0.08);
-  root.rotation.y = THREE.MathUtils.lerp(root.rotation.y, rootRotY, 0.1);
-  leftArm.shoulderPivot.rotation.z = THREE.MathUtils.lerp(leftArm.shoulderPivot.rotation.z, lShZ, 0.1);
-  rightArm.shoulderPivot.rotation.z = THREE.MathUtils.lerp(rightArm.shoulderPivot.rotation.z, rShZ, 0.1);
-  leftArm.shoulderPivot.rotation.x = THREE.MathUtils.lerp(leftArm.shoulderPivot.rotation.x, lShX, 0.1);
-  rightArm.shoulderPivot.rotation.x = THREE.MathUtils.lerp(rightArm.shoulderPivot.rotation.x, rShX, 0.1);
-  leftArm.elbowPivot.rotation.z = THREE.MathUtils.lerp(leftArm.elbowPivot.rotation.z, lElbZ, 0.1);
-  rightArm.elbowPivot.rotation.z = THREE.MathUtils.lerp(rightArm.elbowPivot.rotation.z, rElbZ, 0.1);
+  root.rotation.y = THREE.MathUtils.lerp(root.rotation.y, rootRotY, 0.08);
+  leftArm.shoulderPivot.rotation.z = THREE.MathUtils.lerp(leftArm.shoulderPivot.rotation.z, lShZ, 0.08);
+  rightArm.shoulderPivot.rotation.z = THREE.MathUtils.lerp(rightArm.shoulderPivot.rotation.z, rShZ, 0.08);
+  leftArm.shoulderPivot.rotation.x = THREE.MathUtils.lerp(leftArm.shoulderPivot.rotation.x, lShX, 0.08);
+  rightArm.shoulderPivot.rotation.x = THREE.MathUtils. rotation.x = THREE.MathUtils.lerp(rightArm.shoulderPivot.rotation.x, rShX, 0.08);
+  leftArm.elbowPivot.rotation.z = THREE.MathUtils.lerp(leftArm.elbowPivot.rotation.z, lElbZ, 0.08);
+  rightArm.elbowPivot.rotation.z = THREE.MathUtils.lerp(rightArm.elbowPivot.rotation.z, rElbZ, 0.08);
 
-  // ศีรษะและลูกตามองตามเมาส์/นิ้ว
-  const targetYaw = THREE.MathUtils.clamp(state.mouseNDC.x * 0.45, -0.45, 0.45);
-  const targetPitch = THREE.MathUtils.clamp(-state.mouseNDC.y * 0.25, -0.25, 0.25) + headPitchOffset;
+  const targetYaw = THREE.MathUtils.clamp(state.mouseNDC.x * 0.40, -0.40, 0.40);
+  const targetPitch = THREE.MathUtils.clamp(-state.mouseNDC.y * 0.22, -0.22, 0.22) + headPitchOffset;
   headPivot.rotation.y = THREE.MathUtils.lerp(headPivot.rotation.y, targetYaw, 0.08);
   headPivot.rotation.x = THREE.MathUtils.lerp(headPivot.rotation.x, targetPitch, 0.08);
 
-  leftEye.pupil.position.x = targetYaw * 0.014;
-  rightEye.pupil.position.x = targetYaw * 0.014;
+  leftEye.pupil.position.x = targetYaw * 0.012;
+  rightEye.pupil.position.x = targetYaw * 0.012;
 }
 
 function animate() {
   requestAnimationFrame(animate);
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const dt = Math.min(clock.getDelta(), 0.04);
   const t = clock.elapsedTime;
 
   controls.update();
