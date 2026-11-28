@@ -2127,7 +2127,7 @@ function createBodyRigHierarchy(morphAmount = 0) {
 const SNEAKER_SOLE_H = 0.020;
 const PUMP_INSTEP_DROP = 0.096;
 const FOOT_SOLE_DROP = 0.0485;   // ระยะดิ่งจากข้อเท้าลงสู่ฝ่าเท้าแบนราบ (0 องศา) ให้ฝ่าเท้าแตะ y = 0 พอดีเมื่อถอดรองเท้า
-const ANKLE_STUB_DROP = 0.022;   // ระยะจบปลายข้อเท้าแบบต่อเนื่องไร้รอยคอดของเมชขา SDF เพื่อเชื่อมกลมกลืนกับโมเดลเท้า 3 มิติ
+const ANKLE_STUB_DROP = 0.006;   // ระยะจบปลายข้อเท้าแบบต่อเนื่องไร้รอยต่อของเมชขา SDF เพื่อเชื่อมกลมกลืนกับโมเดลเท้า 3 มิติ
 
 function makeBodySDFEvaluator(p, restPts, opts = {}) {
   const yShift = opts.yShift || 0;
@@ -2242,7 +2242,7 @@ function makeBodySDFEvaluator(p, restPts, opts = {}) {
   const foreArmPlanarLen = Math.hypot(wrPos.x - elPos.x, wrPos.y - elPos.y);
   const armTotalLen = upperArmLen + foreArmPlanarLen;
   const ARM_S_MIN = -0.028;
-  const ARM_S_MAX = armTotalLen + 0.014;
+  const ARM_S_MAX = armTotalLen + 0.004;
   const ARM_TAB_N = 600;
   const ARM_INV_DS = ARM_TAB_N / (ARM_S_MAX - ARM_S_MIN);
   const ARM_S_MID = 0.5 * (ARM_S_MIN + ARM_S_MAX);
@@ -2260,17 +2260,17 @@ function makeBodySDFEvaluator(p, restPts, opts = {}) {
     armTotalLen,
     ARM_S_MAX
   ];
-  // เส้นโค้งรัศมีลดหลั่นแบบ Monotonic ต่อเนื่องตลอดทั้งท่อนแขน รับหน้าตัดข้อมือทรงรีแนบฝ่ามือพอดี
+  // เส้นโค้งรัศมีลดหลั่นแบบ Monotonic ต่อเนื่องตลอดทั้งท่อนแขน รับหน้าตัดข้อมือทรงรีแนบฝ่ามือกลมกลืนไร้ขั้นตัด
   const spArmRPerp = createMonotoneSpline(armSKnots, [
     0.0405 * armS,
     0.0392 * armS,
     0.0358 * armS,
     0.0326 * armS,
     0.0294 * armS,
-    0.0272 * armS,
-    0.0218 * armS,
-    0.0146 * rWristScale,
-    0.0138 * rWristScale
+    0.0270 * armS,
+    0.0212 * armS,
+    0.0138 * rWristScale,
+    0.0128 * rWristScale
   ]);
   const spArmRZ = createMonotoneSpline(armSKnots, [
     0.0410 * armS,
@@ -2278,14 +2278,14 @@ function makeBodySDFEvaluator(p, restPts, opts = {}) {
     0.0364 * armS,
     0.0332 * armS,
     0.0302 * armS,
-    0.0282 * armS,
-    0.0232 * armS,
-    0.0176 * rWristScale,
-    0.0168 * rWristScale
+    0.0280 * armS,
+    0.0228 * armS,
+    0.0170 * rWristScale,
+    0.0158 * rWristScale
   ]);
   const spArmZc = createMonotoneSpline(
     [ARM_S_MIN, 0.0, upperArmLen, armTotalLen, ARM_S_MAX],
-    [shPos.z, shPos.z, elPos.z, wrPos.z, wrPos.z + 0.0008]
+    [shPos.z, shPos.z, elPos.z, wrPos.z, wrPos.z]
   );
 
   const armRPerp = new Float32Array(ARM_TAB_N + 1);
@@ -2330,7 +2330,7 @@ function makeBodySDFEvaluator(p, restPts, opts = {}) {
     isMask ? hpPos.x * 0.75 : hpPos.x * 0.86
   ]);
   const spLegCz = createMonotoneSpline(axisYKnots, [
-    akPos.z + 0.008,
+    akPos.z,
     akPos.z,
     knPos.z,
     hpPos.z - 0.008,
@@ -2342,12 +2342,13 @@ function makeBodySDFEvaluator(p, restPts, opts = {}) {
   const thFr = p.thighFront || 0.078;
   const thBk = p.thighBack || 0.086;
 
+  // ข้อเท้าเพรียวสมส่วนตามสรีระผู้หญิงจริง (rx ≈ 0.0250, rz ≈ 0.0268) ตรงกับปลอกข้อเท้าโมเดลเท้า 3 มิติ 100%
   const sKnots = [-0.08, 0.00, 0.15, 0.33, 0.50, 0.66, 0.81, 0.93, 1.03, 1.15];
   const spROut = createMonotoneSpline(sKnots, [
-    isMask ? 0.022 : 0.024,
-    0.0276,
-    0.0352 * legS,
-    0.0502 * legS,
+    0.0246,
+    0.0252,
+    0.0342 * legS,
+    0.0498 * legS,
     0.0518 * legS,
     THREE.MathUtils.lerp(0.0518 * legS, thOut, 0.48),
     thOut * 0.93,
@@ -2356,10 +2357,10 @@ function makeBodySDFEvaluator(p, restPts, opts = {}) {
     isMask ? thOut * 0.52 : thOut * 0.58
   ]);
   const spRIn = createMonotoneSpline(sKnots, [
-    isMask ? 0.021 : 0.023,
-    0.0268,
-    0.0328 * legS,
-    0.0462 * legS,
+    0.0242,
+    0.0248,
+    0.0322 * legS,
+    0.0460 * legS,
     0.0478 * legS,
     THREE.MathUtils.lerp(0.0478 * legS, thIn, 0.52),
     thIn * 0.95,
@@ -2368,10 +2369,10 @@ function makeBodySDFEvaluator(p, restPts, opts = {}) {
     thIn * 0.50
   ]);
   const spRFront = createMonotoneSpline(sKnots, [
-    isMask ? 0.022 : 0.025,
-    0.0282,
-    0.0345 * legS,
-    0.0458 * legS,
+    0.0262,
+    0.0268,
+    0.0338 * legS,
+    0.0455 * legS,
     0.0495 * legS,
     THREE.MathUtils.lerp(0.0495 * legS, thFr, 0.50),
     thFr * 0.94,
@@ -2380,10 +2381,10 @@ function makeBodySDFEvaluator(p, restPts, opts = {}) {
     thFr * 0.52
   ]);
   const spRBack = createMonotoneSpline(sKnots, [
-    isMask ? 0.022 : 0.024,
-    0.0288,
-    0.0380 * legS,
-    0.0552 * legS,
+    0.0262,
+    0.0268,
+    0.0374 * legS,
+    0.0550 * legS,
     0.0512 * legS,
     THREE.MathUtils.lerp(0.0512 * legS, thBk, 0.50),
     thBk * 0.95,
@@ -2559,27 +2560,25 @@ function makeBodySDFEvaluator(p, restPts, opts = {}) {
       d = smin(d, dBust, kRibBlend);
     }
 
-    // 4. สะโพกและแก้มก้นโค้งงอนยกกระชับไร้รอยขอบวงกลม (Seamless Lifted Perky Glutes):
-    // ร่างหน้ากากเพิ่มความโค้งงอนช่วงบน-กลางก้นรับส่วนเว้าเอวหลังอย่างต่อเนื่อง พร้อมแก้มก้นชิดไร้ขอบแข็ง
+    // 4. สะโพกและแก้มก้นโค้งกลมสวยเรียบเนียน 100% (Pure Smooth Peach-Round Glutes — ไร้คลื่น ไร้รอยบุ๋มย่น):
     if (yt > 0.50 && yt < 1.02 && z < 0.08) {
       const gT = smoothstep01((p.gluteDepth - 0.012) / 0.050);
-      const gCx = 0.047 + 0.012 * gT;
-      const gCy = 0.746 + 0.012 * gT;
-      const gCz = -0.040 - p.gluteDepth * 0.56;
-      const gRx = 0.066 + 0.026 * gT;
-      const gRy = 0.114 + 0.026 * gT;
-      const gRz = 0.056 + p.gluteDepth * 0.78;
+      const gCx = 0.048 + 0.010 * gT;
+      const gCy = 0.742 + 0.010 * gT;
+      const gCz = -0.044 - p.gluteDepth * 0.60;
+      const gRx = 0.068 + 0.026 * gT;
+      const gRy = 0.106 + 0.020 * gT;
+      const gRz = 0.058 + p.gluteDepth * 0.80;
 
-      // ปั้นความโค้งงอนยกกระชับช่วงบน-กลางก้น (Upper-Mid Glute Lift) และลาดนุ่มขึ้นรับเอวหลังส่วนล่างไร้รอยต่อโค้งกลม
+      // ใช้สมการลาดขึ้นด้านบนเพียงชิ้นเดียวเพื่อให้ผิวแก้มก้นโค้งกลมตึงสวยไร้คลื่นสองชั้น
+      // พร้อมค่อยๆ ดึงจุดศูนย์กลางแก้มก้นด้านบน (yt > 0.765) เข้าชิดแกนกลางให้กลมกลืนเป็นแผ่นหลังส่วนล่าง ไม่ลากร่องก้นสูงเกินไป
       const gdy = yt - gCy;
-      const upperTaper = gdy > 0 ? Math.pow(clamp(gdy / gRy, 0.0, 1.0), 1.65) : 0.0;
-      const perkyShelf = -0.014 * gT * Math.exp(-Math.pow((gdy - 0.012) / 0.052, 2));
-      const lowerFull = -0.007 * Math.exp(-Math.pow((gdy + 0.024) / 0.046, 2));
-      const gShiftZ = 0.014 * upperTaper + perkyShelf + lowerFull;
-      const dGlute = sdEllipsoid(ax, yt, z - gShiftZ, gCx, gCy, gCz, gRx, gRy, gRz);
+      const upperTaper = gdy > 0 ? 0.012 * Math.pow(clamp(gdy / gRy, 0.0, 1.0), 1.65) : 0.0;
+      const upperSacrumMerge = smoothstep01((yt - 0.762) / 0.078);
+      const gCxEff = gCx * (1.0 - 0.46 * upperSacrumMerge);
+      const dGlute = sdEllipsoid(ax, yt, z - upperTaper, gCxEff, gCy, gCz, gRx, gRy, gRz);
 
-      // เกลี่ยรอยต่อสะโพกด้านบนและข้างด้วย kGluteBlend กว้างนุ่ม (0.068..0.086) ไร้รอยต่อโค้งกลม
-      const kGluteBlend = 0.068 + 0.018 * gT;
+      const kGluteBlend = 0.066 + 0.014 * gT;
       d = smin(d, dGlute, kGluteBlend);
     }
 
@@ -2682,28 +2681,19 @@ function makeBodySDFEvaluator(p, restPts, opts = {}) {
         dLeg = smax(dLeg, 0.0048 - ax, 0.004);
       }
 
-      // เชื่อมแก้มก้นลงสู่ต้นขาด้านหลังอย่างนุ่มนวลไร้รอยบุ๋มย่นใต้ก้น
-      const rearFoldGuard = smoothstep01((-z - 0.036) / 0.038) * Math.exp(-Math.pow((yt - 0.668) / 0.036, 2));
-      const kLegMerge = THREE.MathUtils.lerp(0.042, 0.024, rearFoldGuard);
-      d = smin(d, dLeg, kLegMerge);
+      // เชื่อมแก้มก้นโค้งกลมลงสู่ต้นขาด้านหลังด้วยค่าคงที่เรียบเนียนไร้คลื่นพับ
+      d = smin(d, dLeg, 0.032);
     }
 
-    // 7. แกะร่องก้นแนวตั้งเรียวคมต่อเนื่องลงไปถึงใต้ก้น (Crisp Vertical Gluteal Cleft — ทำหลังรวมขาเพื่อไม่ให้มีเนื้อบวมคั่นด้านล่าง)
-    if (z < -0.014 && yt > 0.625 && yt < 0.885) {
+    // 7. แกะร่องก้นแนวตั้งเรียวคมพอดีระดับแก้มก้น (ไม่ลากสูงขึ้นไปบนแผ่นหลัง และไม่ขุดร่องขวางใต้ก้นให้เป็นคลื่น)
+    if (z < -0.014 && yt > 0.630 && yt < 0.805) {
       const rearEnv = smoothstep01((-z - 0.018) / 0.032);
-      const cleftYEnv = smoothstep01((yt - 0.630) / 0.028) * (1.0 - smoothstep01((yt - 0.818) / 0.056));
-      const cleftCoreW = isMask ? 0.0072 : 0.0078;
-      const cleftCoreD = isMask ? 0.0165 : 0.0112;
-      const cleftRollD = isMask ? 0.0042 : 0.0028;
-      // แก้มก้นทั้งสองข้างโค้งบรรจบเข้าหากันเป็นเส้นร่องเว้าเรียวคมต่อเนื่องถึงด้านล่าง ไม่แผ่เป็นตัว U
+      const cleftYEnv = smoothstep01((yt - 0.636) / 0.026) * (1.0 - smoothstep01((yt - 0.742) / 0.044));
+      const cleftCoreW = isMask ? 0.0070 : 0.0076;
+      const cleftCoreD = isMask ? 0.0155 : 0.0110;
+      const cleftRollD = isMask ? 0.0038 : 0.0026;
       d += (cleftCoreD * Math.exp(-Math.pow(ax / cleftCoreW, 2))
-        + cleftRollD * Math.exp(-Math.pow(ax / 0.0165, 2))) * cleftYEnv * rearEnv;
-
-      // แนวโค้งอ่อนใต้แก้มก้น (Subtle Smooth Infragluteal Curve) ไร้รอยบุ๋มย่น
-      const foldArchY = 0.668 - 0.012 * smoothstep01((ax - 0.036) / 0.095);
-      const foldXEnv = smoothstep01((ax - 0.016) / 0.030) * (1.0 - smoothstep01((ax - 0.096) / 0.052));
-      const foldDepth = isMask ? 0.0032 : 0.0022;
-      d += foldDepth * Math.exp(-Math.pow((yt - foldArchY) / 0.022, 2)) * foldXEnv * rearEnv;
+        + cleftRollD * Math.exp(-Math.pow(ax / 0.0155, 2))) * cleftYEnv * rearEnv;
     }
 
     return d;
@@ -3453,9 +3443,10 @@ function getOrBuildSeamlessBodyData(def) {
 
     const p0Tmp = new THREE.Vector3();
     const p1Tmp = new THREE.Vector3();
-    // ร่างปกติ (morph=0): ฐานหัวนมกว้างแบนนุ่มธรรมชาติ | ร่างหน้ากาก (morph=1): ขยายขนาดสมส่วนกับทรงอกและชูตั้งกระชับสวย
-    const rSkirt0 = 0.0086;
-    const rSkirt1 = 0.0076;
+    // ร่างปกติ (morph=0): ฐานหัวนมกว้างแบนนุ่มธรรมชาติ
+    // ร่างหน้ากาก (morph=1): ฐานลานนมอิ่มหนาสมส่วน (r = 14.8 มม.) พร้อมหัวนมทรงโดมมนอวบพอดี ไม่แหลมเป็นกรวย
+    const rSkirt0 = 0.0092;
+    const rSkirt1 = 0.0148;
 
     for (let ir = 0; ir <= nipRings; ir++) {
       const rf = ir / nipRings;
@@ -3465,9 +3456,11 @@ function getOrBuildSeamlessBodyData(def) {
       const u0 = clamp(rf / 0.72, 0.0, 1.0);
       const h0 = 0.0024 * Math.pow(1.0 - u0 * u0, 1.45);
 
-      const u1 = clamp(rf / 0.75, 0.0, 1.0);
-      const tipCone = Math.pow(1.0 - u1, 1.48) * (0.78 + 0.22 * Math.cos(Math.min(1.0, u1 * 1.55) * Math.PI * 0.5));
-      const h1 = 0.0066 * tipCone;
+      // ฐานลานนมนูนอิ่มนุ่มนวล (baseMound) + หัวนมทรงโดมมนโค้งรับ (papillaDome, dh/dr = 0 ที่ปลายไม่แหลม)
+      const baseMound1 = 0.0024 * Math.pow(Math.cos(rf * Math.PI * 0.5), 1.35);
+      const pFrac = clamp(rf / 0.42, 0.0, 1.0);
+      const papillaDome1 = 0.0031 * Math.pow(Math.cos(pFrac * Math.PI * 0.5), 0.72);
+      const h1 = baseMound1 + papillaDome1;
 
       for (let is = 0; is <= nipSegs; is++) {
         const a = (is / nipSegs) * Math.PI * 2.0;
@@ -3480,8 +3473,8 @@ function getOrBuildSeamlessBodyData(def) {
         p1Tmp.copy(c1).addScaledVector(t1X, ca * r1).addScaledVector(t1Y, sa * r1);
         snapPointToShiftedSDF(p1Tmp, evalMask, shiftMaskY);
         p1Tmp.addScaledVector(n1, h1 - 0.00015 * smoothstep01((rf - 0.80) / 0.20));
-        // เชิดปลายหัวนมร่างหน้ากากขึ้นเล็กน้อยอย่างกระชับตามธรรมชาติ
-        p1Tmp.y += 0.00085 * tipCone;
+        // เชิดปลายหัวนมร่างหน้ากากขึ้นเพียงเล็กน้อยอย่างเป็นธรรมชาติ
+        p1Tmp.y += 0.00045 * (papillaDome1 / 0.0031);
 
         const vi = baseVOffset + ir * (nipSegs + 1) + is;
         const vi3 = vi * 3;
@@ -3921,30 +3914,26 @@ function createSeamlessBodyMaterial(def, bodyData) {
           vExtraSkinRough += ahW * 0.08;
         }
 
-        // 2C) แรเงานุ่มนวล Ambient Occlusion ในร่องก้นแนวตั้งเรียวคม (Crisp Vertical Gluteal Cleft) และแนวโค้งอ่อนใต้ก้นทั้ง 2 ร่าง
-        if (vRestPos.z < -0.014 && vRestPos.y > 0.625 && vRestPos.y < 0.875 && suitMask < 0.99) {
+        // 2C) แรเงานุ่มนวล Ambient Occlusion ในร่องก้นแนวตั้งเรียวคมพอดีระดับแก้มก้น (ไม่ลากสูงถึงหลังและไม่มีแถบเงาใต้ก้นให้เป็นคลื่น)
+        if (vRestPos.z < -0.014 && vRestPos.y > 0.630 && vRestPos.y < 0.800 && suitMask < 0.99) {
           float rearVis = (1.0 - suitMask) * smoothstep(-0.018, -0.056, vRestPos.z);
-          float gCleftY = smoothstep(0.630, 0.662, vRestPos.y) * (1.0 - smoothstep(0.805, 0.865, vRestPos.y));
-          float gCoreAO = exp(-pow(vRestPos.x / 0.0058, 2.0)) * gCleftY * rearVis;
-          float gSoftAO = exp(-pow(vRestPos.x / 0.0125, 2.0)) * gCleftY * rearVis;
+          float gCleftY = smoothstep(0.636, 0.664, vRestPos.y) * (1.0 - smoothstep(0.742, 0.784, vRestPos.y));
+          float gCoreAO = exp(-pow(vRestPos.x / 0.0056, 2.0)) * gCleftY * rearVis;
+          float gSoftAO = exp(-pow(vRestPos.x / 0.0120, 2.0)) * gCleftY * rearVis;
 
-          float foldY = 0.668 - 0.012 * smoothstep(0.036, 0.130, abs(vRestPos.x));
-          float foldX = smoothstep(0.014, 0.042, abs(vRestPos.x)) * (1.0 - smoothstep(0.094, 0.148, abs(vRestPos.x)));
-          float foldAO = exp(-pow((vRestPos.y - foldY) / 0.022, 2.0)) * foldX * rearVis;
-
-          float aoStrength = mix(0.30, 0.42, uSuitMorph);
+          float aoStrength = mix(0.28, 0.40, uSuitMorph);
           vec3 creviceWarmTint = uSkinColor * vec3(0.66, 0.47, 0.43);
-          float totalGluteAO = clamp((gCoreAO * 0.72 + gSoftAO * 0.34 + foldAO * 0.26) * aoStrength, 0.0, 0.56);
+          float totalGluteAO = clamp((gCoreAO * 0.72 + gSoftAO * 0.30) * aoStrength, 0.0, 0.50);
           baseCol = mix(baseCol, creviceWarmTint, totalGluteAO);
         }
 
         // 3) รายละเอียดเมื่อชุดบอดี้สูท/ชุดวันพีซถูกถอดออก (Zero Clipping 100%: ปิดสนิททันทีเมื่อใส่ชุด uSuitOn = 1)
         if (nudeReveal > 0.005) {
-          // 3A. พื้นผิวลานนมแยกตามร่าง: ร่างปกติ (50A) ขนาดพอดีอกสีคล้ำอมน้ำตาล -> ร่างหน้ากากขนาดสมส่วนสีชมพูระเรื่อสุขภาพดี
+          // 3A. พื้นผิวลานนมแยกตามร่าง: ร่างปกติสีคล้ำอมน้ำตาล -> ร่างหน้ากากฐานอิ่มสมส่วนสีชมพูระเรื่อสุขภาพดี
           vec3 areolaC = mix(uAreolaNorm, uAreolaMask, uSuitMorph);
           vec3 symSuitP = vec3(abs(vSuitPos.x), vSuitPos.y, vSuitPos.z);
           float dAreola = length((symSuitP - areolaC) * vec3(1.0, 1.04, 0.72));
-          float rAreola = mix(0.0172, 0.0178, uSuitMorph);
+          float rAreola = mix(0.0172, 0.0196, uSuitMorph);
           if (dAreola < rAreola * 1.24 && vSuitPos.z > 0.05) {
             float edgeNoise = microGrain * 0.040;
             float aMask = (1.0 - smoothstep(rAreola * 0.58, rAreola * (1.08 + edgeNoise), dAreola)) * nudeReveal;
@@ -4055,11 +4044,12 @@ function createSeamlessBodyMaterial(def, bodyData) {
 
 // เลเยอร์ถุงน่องเต็มตัวถึงเอวแบบเงาวาว (Shiny Full Pantyhose to Waist + 3D Elastic Waistband + Control-Top, renderOrder = 2):
 // รองรับทั้งร่างปกติ (Shiny Suntan/Caramel Sheer Pantyhose) และร่างหน้ากาก (Shiny Smoky Black Nylon Pantyhose) เต็มตัวถึงเอว y = 0.964
-function createSheerStockingOverlayMaterial(def, suitMorphUniform, suitOnUniform) {
+function createSheerStockingOverlayMaterial(def, suitMorphUniform, suitOnUniform, ankleCutY = 0.0687) {
   const uniforms = {
     uStockingColor: { value: new THREE.Color(def.stockingHex) },
     uSuitMorph: suitMorphUniform,
     uSuitOn: suitOnUniform,
+    uAnkleCutY: { value: ankleCutY },
     uKeyDirWorld: { value: KEY_LIGHT_DIR_NORM }
   };
 
@@ -4112,6 +4102,7 @@ function createSheerStockingOverlayMaterial(def, suitMorphUniform, suitOnUniform
         uniform vec3 uStockingColor;
         uniform float uSuitMorph;
         uniform float uSuitOn;
+        uniform float uAnkleCutY;
         uniform vec3 uKeyDirWorld;
         varying vec3 vRestPos;
         varying vec3 vSuitPos;
@@ -4123,6 +4114,9 @@ function createSheerStockingOverlayMaterial(def, suitMorphUniform, suitOnUniform
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+        // ตัดปลายถุงน่องช่วงขาที่ระนาบข้อเท้าพอดี (uAnkleCutY) เพื่อเชื่อมไร้ซ้อนทับกับถุงน่องส่วนเท้า 100% (ไร้แถบดำรอบข้อเท้า)
+        if (vRestPos.y < uAnkleCutY) discard;
+
         float armNeckExcl = 1.0 - smoothstep(0.28, 0.52, vPartMask.x);
         float ang = atan(vSuitPos.x, vSuitPos.z);
         float dF = abs(ang) / 6.28318530718;
@@ -4238,11 +4232,11 @@ function createSheerStockingOverlayMaterial(def, suitMorphUniform, suitOnUniform
       );
   };
 
-  mat.customProgramCacheKey = () => 'shiny-full-pantyhose-v4';
+  mat.customProgramCacheKey = () => 'shiny-full-pantyhose-v5';
   return mat;
 }
 
-// วัสดุถุงน่อง Shiny Full Pantyhose ส่วนเท้าและนิ้วเท้าทั้ง 5 (แนบสนิทไร้ Clipping + เงาวาวเข้าชุดกับเรียวขา 100% + เสริมความหนาปลายนิ้ว/ส้นเท้าเมื่อถอดรองเท้า)
+// วัสดุถุงน่อง Shiny Full Pantyhose ส่วนเท้าและนิ้วเท้าทั้ง 5 (ตัดขอบบนที่ y=0 ต่อเนื่องจากถุงน่องขาไร้แถบซ้อนทับ 100%)
 function createFootStockingMaterial(def, suitMorphUniform) {
   const uniforms = {
     uStockingColor: { value: new THREE.Color(def.stockingHex) },
@@ -4260,8 +4254,8 @@ function createFootStockingMaterial(def, suitMorphUniform) {
     depthWrite: false,
     side: THREE.FrontSide,
     polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -4
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -2
   });
 
   mat.onBeforeCompile = (shader) => {
@@ -4273,6 +4267,7 @@ function createFootStockingMaterial(def, suitMorphUniform) {
         `#include <common>
         attribute float aReinforce;
         varying float vReinforce;
+        varying float vFootLocalY;
         varying vec3 vFootHoseNormal;`
       )
       .replace(
@@ -4283,7 +4278,8 @@ function createFootStockingMaterial(def, suitMorphUniform) {
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-        vReinforce = aReinforce;`
+        vReinforce = aReinforce;
+        vFootLocalY = transformed.y;`
       );
 
     shader.fragmentShader = shader.fragmentShader
@@ -4294,26 +4290,30 @@ function createFootStockingMaterial(def, suitMorphUniform) {
         uniform float uSuitMorph;
         uniform vec3 uKeyDirWorld;
         varying float vReinforce;
+        varying float vFootLocalY;
         varying vec3 vFootHoseNormal;`
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+        // ตัดส่วนที่สอดขึ้นเหนือข้อเท้า (y > 0.0004) ทิ้งเพื่อไม่ให้ซ้อนทับกับถุงน่องขาเกิดแถบเข้มรอบข้อเท้า
+        if (vFootLocalY > 0.0004) discard;
+
         vec3 fNorm = normalize(vFootHoseNormal);
         vec3 fView = normalize(vViewPosition);
         float ndvF = clamp(dot(fNorm, fView), 0.0, 1.0);
         float denierF = pow(max(0.001, 1.0 - ndvF), 1.24);
 
-        float centerA = mix(0.36, 0.50, uSuitMorph);
-        float edgeA = mix(0.74, 0.92, uSuitMorph);
-        float reinfBoost = vReinforce * mix(0.16, 0.22, uSuitMorph);
+        float centerA = mix(0.34, 0.48, uSuitMorph);
+        float edgeA = mix(0.72, 0.90, uSuitMorph);
+        float reinfBoost = vReinforce * mix(0.14, 0.18, uSuitMorph);
         float alphaF = clamp(mix(centerA, edgeA, denierF) + reinfBoost, 0.0, 0.94);
 
         vec3 normCol = mix(uStockingColor * vec3(0.95, 0.80, 0.68), uStockingColor * vec3(0.52, 0.40, 0.32), 0.62 * denierF);
         vec3 maskCol = mix(vec3(0.22, 0.15, 0.14), vec3(0.05, 0.035, 0.042), 0.78 * denierF);
         vec3 finalCol = mix(normCol, maskCol, uSuitMorph);
         // เพิ่มโทนทึบอ่อนๆ ช่วงปลายนิ้วเท้าและส้นเท้า (Reinforced Toe & Heel Denier)
-        finalCol = mix(finalCol, finalCol * 0.74, vReinforce * 0.45);
+        finalCol = mix(finalCol, finalCol * 0.78, vReinforce * 0.40);
 
         diffuseColor.rgb = finalCol;
         diffuseColor.a = alphaF;`
@@ -4321,12 +4321,12 @@ function createFootStockingMaterial(def, suitMorphUniform) {
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-        roughnessFactor = mix(mix(0.145, 0.110, uSuitMorph), 0.36, vReinforce * 0.50);`
+        roughnessFactor = mix(mix(0.145, 0.110, uSuitMorph), 0.34, vReinforce * 0.45);`
       )
       .replace(
         '#include <metalnessmap_fragment>',
         `#include <metalnessmap_fragment>
-        metalnessFactor = mix(0.15, 0.22, uSuitMorph) * (1.0 - vReinforce * 0.40);`
+        metalnessFactor = mix(0.15, 0.22, uSuitMorph) * (1.0 - vReinforce * 0.35);`
       )
       .replace(
         '#include <lights_fragment_end>',
@@ -4341,13 +4341,24 @@ function createFootStockingMaterial(def, suitMorphUniform) {
         float fNh = max(dot(normal, fkHalf), 0.001);
         float fTh = dot(fFibT, fkHalf), fBh = dot(fFibB, fkHalf);
         float fSatin = exp(-((fTh * fTh) / 0.170 + (fBh * fBh) / 0.0085) / max(fNh * fNh, 0.045)) * fNdl;
+        float fMetal = exp(-((fTh * fTh) / 0.075 + (fBh * fBh) / 0.0020) / max(fNh * fNh, 0.045)) * fNdl;
+        vec3 fFillDir = normalize(vec3(-0.38, 0.34, 0.86));
+        vec3 fHFill = normalize(fFillDir + fvDir);
+        float fNdlFill = max(dot(normal, fFillDir), 0.0);
+        float fNhFill = max(dot(normal, fHFill), 0.001);
+        float fThFill = dot(fFibT, fHFill), fBhFill = dot(fFibB, fHFill);
+        float fSatinFill = exp(-((fThFill * fThFill) / 0.185 + (fBhFill * fBhFill) / 0.0100) / max(fNhFill * fNhFill, 0.045)) * fNdlFill;
         float fFresnel = pow(max(0.001, 1.0 - clamp(dot(normal, fvDir), 0.0, 1.0)), 2.0) * (0.42 + 0.58 * fNdl);
         vec3 fTint = mix(vec3(1.00, 0.90, 0.80), vec3(0.95, 0.86, 0.82), uSuitMorph);
-        reflectedLight.directSpecular += fTint * (0.62 * fSatin + 0.40 * fFresnel) * mix(0.92, 1.0, uSuitMorph) * (1.0 - vReinforce * 0.35);`
+        vec3 fMetalTint = vec3(1.00, 0.97, 0.94);
+        reflectedLight.directSpecular += (
+          fTint * (0.70 * fSatin + 0.42 * fSatinFill + 0.38 * fFresnel)
+          + fMetalTint * (0.76 * fMetal)
+        ) * mix(0.92, 1.0, uSuitMorph) * (1.0 - vReinforce * 0.35);`
       );
   };
 
-  mat.customProgramCacheKey = () => 'shiny-foot-pantyhose-v3';
+  mat.customProgramCacheKey = () => 'shiny-foot-pantyhose-v4';
   return mat;
 }
 
@@ -4628,22 +4639,28 @@ function getSharedAlmondNailGeometry() {
 
 // ปั้นฝ่ามือ 3 มิติสัดส่วนกายวิภาคจริง เชื่อมต่อข้อมือและโคนนิ้วทั้ง 5 อย่างกลมกลืนไร้รอยคอด/รอยต่อ
 function createSculptedPalmGeometry(side) {
-  const rings = 20;
+  const rings = 24;
   const segs = 24;
   const positions = [];
   const uvs = [];
   const indices = [];
 
   for (let ir = 0; ir <= rings; ir++) {
-    const u = ir / rings; // 0 = ปลอกข้อมือเชื่อมแขนไร้รอยต่อ, 1 = แนวข้อนิ้วสันหมัดและง่ามนิ้ว (MCP Arch & Webs)
-    const wristBlend = smoothstep01((u - 0.14) / 0.34);
-    const wristCollar = u < 0.14 ? (0.93 + 0.07 * smoothstep01(u / 0.14)) : 1.0;
+    const u = ir / rings; // 0 = สอดเข้าปลายท่อนแขน (y=+0.032), ~0.33 = ข้อต่อข้อมือ (y=0), 1 = แนวข้อนิ้วสันหมัด (y=-0.065)
+    const yBase = THREE.MathUtils.lerp(0.032, -0.0650, u);
+    const palmT = smoothstep01((u - 0.30) / 0.70); // 0 บริเวณข้อมือ -> 1 บริเวณฝ่ามือและสันหมัด
+    const wristBlend = smoothstep01((u - 0.34) / 0.32);
+    // สอดปลายบน (u < 0.14) เข้าด้านในท่อนแขนเล็กน้อย -0.8 มม. ให้ผิวท่อนแขนไหลทับกลมกลืนไร้ขั้นขอบ
+    const topTuck = (1.0 - smoothstep01(u / 0.14)) * 0.0009;
     const tipCap = u > 0.94 ? Math.sqrt(Math.max(0.45, 1.0 - Math.pow((u - 0.94) / 0.06, 2) * 0.55)) : 1.0;
 
-    // คงความกว้างสันหมัดจนสุดแนวโคนนิ้ว (halfWidthZ ~ 0.0298 -> 0.0265) เพื่อโอบฐานนิ้วชี้ถึงนิ้วก้อยมิดชิดไม่ลอยแยก
-    const halfWidthZ = THREE.MathUtils.lerp(0.0172, 0.0296, Math.pow(u, 0.72)) * wristCollar * (0.86 + 0.14 * tipCap);
-    const halfThickX = THREE.MathUtils.lerp(0.0142, 0.0094, u) * wristCollar * (0.78 + 0.22 * tipCap);
-    const palmCupShiftX = -side * 0.0018 * u * u;
+    // ปลอกข้อมือไล่ขนาดตรงตามหน้าตัดปลายท่อนแขนจริง (rPerp 0.0162 -> 0.0151, rZ 0.0192 -> 0.0179) แล้วค่อยๆ ผายออกเป็นฝ่ามือ
+    const foreToWristT = smoothstep01(u / 0.33);
+    const wristHalfX = THREE.MathUtils.lerp(0.0162, 0.0151, foreToWristT) - topTuck;
+    const wristHalfZ = THREE.MathUtils.lerp(0.0192, 0.0179, foreToWristT) - topTuck;
+    const halfThickX = THREE.MathUtils.lerp(wristHalfX, 0.0094, palmT) * (0.78 + 0.22 * tipCap);
+    const halfWidthZ = THREE.MathUtils.lerp(wristHalfZ, 0.0296, Math.pow(palmT, 0.82)) * (0.86 + 0.14 * tipCap);
+    const palmCupShiftX = -side * 0.0018 * palmT * palmT;
 
     for (let is = 0; is <= segs; is++) {
       const a = (is / segs) * Math.PI * 2;
@@ -4654,16 +4671,15 @@ function createSculptedPalmGeometry(side) {
       const dorsal = Math.max(0, side * ca);
       const radial = Math.max(0, sa);
       const ulnar = Math.max(0, -sa);
-      const midBelly = Math.sin(clamp((u - 0.08) / 0.92, 0, 1) * Math.PI);
+      const midBelly = Math.sin(clamp(palmT, 0, 1) * Math.PI);
 
       const thenarPad = radial * palmar * midBelly * 0.0056;
       const hypothenarPad = ulnar * palmar * midBelly * 0.0034;
       const centerHollow = (1.0 - Math.min(1.0, sa * sa * 2.4)) * palmar * wristBlend * 0.0020;
       const metacarpalArch = -side * (sa * sa) * wristBlend * 0.0022;
 
-      // สันข้อนิ้วสันหมัด (MCP Knuckles) นูนรับโคนนิ้วทั้ง 4 อย่างต่อเนื่องบนหลังมือ
       const zCur = sa * halfWidthZ;
-      const mcpSocketGlow = dorsal * smoothstep01((u - 0.72) / 0.28) * 0.0012
+      const mcpSocketGlow = dorsal * smoothstep01((palmT - 0.65) / 0.35) * 0.0012
         * (Math.exp(-Math.pow((zCur - 0.021) / 0.006, 2))
           + Math.exp(-Math.pow((zCur - 0.007) / 0.006, 2))
           + Math.exp(-Math.pow((zCur + 0.007) / 0.006, 2))
@@ -4673,11 +4689,10 @@ function createSculptedPalmGeometry(side) {
         + ca * halfThickX
         - side * (thenarPad + hypothenarPad - centerHollow - mcpSocketGlow)
         + metacarpalArch;
-      const z = zCur + radial * midBelly * 0.0030 - ulnar * u * 0.0012;
+      const z = zCur + radial * midBelly * 0.0030 - ulnar * palmT * 0.0012;
 
-      // สันหมัดโค้งรับโคนนิ้วทั้งสี่ + ง่ามนิ้วเชื่อมกลมกลืนไร้ช่องว่าง
       const knuckleCurveY = -0.0044 * (1.0 - Math.pow(sa - 0.18, 2)) * wristBlend;
-      const y = THREE.MathUtils.lerp(0.0155, -0.0650, u) + knuckleCurveY;
+      const y = yBase + knuckleCurveY;
 
       positions.push(x, y, z);
       uvs.push(is / segs, u);
@@ -4699,7 +4714,7 @@ function createSculptedPalmGeometry(side) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
-  geo.computeVertexNormals();
+  weldPeriodicGridNormals(geo, segs, rings);
   return geo;
 }
 
@@ -5050,98 +5065,95 @@ function getSharedToenailGeometry() {
   return geo;
 }
 
-// ปั้นรูปทรงเท้ามนุษย์สมส่วน (Anatomical Foot: ข้อเท้ากลมกลืน ส้นเท้า อุ้งเท้า หลังเท้าลาดเนียนสู่โคนนิ้วทั้ง 5 และฝ่าเท้าแบนราบ y = -FOOT_SOLE_DROP)
+// ปั้นรูปทรงเท้ามนุษย์ชิ้นเดียวต่อเนื่องจากข้อเท้า -> ส้นเท้า -> อุ้งเท้า -> หลังเท้า -> หน้าเท้า (Single Continuous Organic Sweep — ไร้รอยต่อกระบอกข้อเท้า 100%)
 function createAnatomicalFootBodyGeometry(side, offset = 0) {
   const medialSign = -side; // ฝั่งนิ้วโป้งและอุ้งเท้าด้านใน
   const uSegs = 36;
-  const vSegs = 32;
+  const vSegs = 40;
   const soleY = -FOOT_SOLE_DROP;
 
-  // ลำดับหน้าตัดตั้งแต่หลังส้นเท้า (v=0) -> ใต้ข้อเท้า -> อุ้งเท้า -> หน้าเท้า -> แนวเชื่อมโคนนิ้วเท้า (v=1)
-  const zBack = -0.034 - offset;
-  const zFront = 0.082 + offset;
+  // เส้นแกนกายวิภาคจากข้อเท้า (v=0) โค้งผ่านส้นเท้า/หลังเท้า สู่หน้าเท้า/โคนนิ้ว (v=1)
+  const knotsV = [0.00, 0.14, 0.28, 0.44, 0.62, 0.80, 0.94, 1.00];
+  const spY = createMonotoneSpline(knotsV, [
+    0.012,  0.000, -0.017, -0.029, -0.035, -0.039, -0.0415, -0.0422
+  ]);
+  const spZ = createMonotoneSpline(knotsV, [
+    0.000,  0.000,  0.004,  0.018,  0.040,  0.062,  0.077,   0.082
+  ]);
+  const spAlpha = createMonotoneSpline(knotsV, [
+    0.000,  0.000,  0.520,  1.240,  1.5708, 1.5708, 1.5708,  1.5708
+  ]);
+  const spRX = createMonotoneSpline(knotsV, [
+    0.0246, 0.0250, 0.0246, 0.0232, 0.0248, 0.0310, 0.0314,  0.0260
+  ]);
+  // rUFront: หน้าแข้งหน้า (+Z) -> ค่อยๆ กลายเป็นความสูงหลังเท้า (+Y)
+  const spRFront = createMonotoneSpline(knotsV, [
+    0.0264, 0.0268, 0.0260, 0.0225, 0.0165, 0.0122, 0.0086,  0.0048
+  ]);
+  // rUBack: เอ็นร้อยหวายหลัง (-Z) -> โอบลงเป็นส้นเท้ามน แล้วกลายเป็นฝ่าเท้าแบนราบ (-Y)
+  const spRBack = createMonotoneSpline(knotsV, [
+    0.0264, 0.0268, 0.0335, 0.0245, 0.0145, 0.0102, 0.0074,  0.0046
+  ]);
+
   const pos = [];
   const reinf = [];
   const idx = [];
 
   for (let iv = 0; iv <= vSegs; iv++) {
     const v = iv / vSegs;
-    // บีบเฉพาะปลายส้นเท้า (v < 0.13) และขอบปลายหน้าเท้าหลังโคนนิ้ว (v > 0.90) ให้ลาดเนียนเข้าสู่โคนนิ้วไร้สันนูนขวางหน้าเท้า
-    const endCapBack = smoothstep01(v / 0.13);
-    const endCapFront = smoothstep01((1.0 - v) / 0.09);
-    const capProfile = Math.pow(Math.max(0.0001, endCapBack * endCapFront), 0.42);
+    const cy = spY(v);
+    const cz = spZ(v);
+    const alpha = spAlpha(v);
+    const sa = Math.sin(alpha);
+    const ca = Math.cos(alpha);
 
-    const zBase = THREE.MathUtils.lerp(zBack, zFront, v);
+    const endCapFront = v > 0.93 ? Math.sqrt(Math.max(0.02, 1.0 - Math.pow((v - 0.93) / 0.07, 2.0))) : 1.0;
+    const rx = (spRX(v) + offset) * (0.28 + 0.72 * endCapFront);
+    const rF = (spRFront(v) + offset) * (0.25 + 0.75 * endCapFront);
+    const rB = (spRBack(v) + offset) * (0.25 + 0.75 * endCapFront);
 
-    // ความกว้างครึ่งหนึ่งของเท้า (ส้นเท้าเพรียว -> อุ้งเท้าเว้าเข้า -> หน้าเท้ากว้างพอดีโอบฐานนิ้วทั้ง 5)
-    const heelW = 0.0228;
-    const archPinch = Math.exp(-Math.pow((v - 0.42) / 0.16, 2)) * 0.0036;
-    const foreSpread = smoothstep01((v - 0.46) / 0.34) * 0.0102;
-    const halfW = (heelW - archPinch + foreSpread + offset) * capProfile;
+    // เยื้องแนวกลางหน้าเท้าเข้าฝั่งนิ้วโป้งเล็กน้อยตามกายวิภาค
+    const centerX = medialSign * (0.0018 * smoothstep01((v - 0.44) / 0.44));
+    const soleBlend = smoothstep01((v - 0.24) / 0.22);
 
-    // เยื้องแนวกลางหน้าเท้าเข้าฝั่งนิ้วโป้งเล็กน้อยตามกายวิภาคจริง
-    const centerX = medialSign * (0.0018 * smoothstep01((v - 0.34) / 0.50));
-
-    // แนวความสูงหลังเท้า: เชื่อมลงอย่างลาดเนียนจากข้อเท้า (v ~ 0.22) สู่โคนนิ้วเท้า (v ~ 0.94 -> 0.0145 ม. เหนือพื้น) ไร้สันนูน
-    const ankleSlopeT = smoothstep01((v - 0.18) / 0.72);
-    const ankleCollarBump = Math.exp(-Math.pow((v - 0.23) / 0.14, 2)) * 0.032;
-    const instepArch = Math.exp(-Math.pow((v - 0.46) / 0.22, 2)) * 0.011;
-    const yTopBase = THREE.MathUtils.lerp(-0.014, soleY + 0.0148, ankleSlopeT)
-      + ankleCollarBump + instepArch + offset;
-    const yBotBase = soleY - offset;
-
-    // ค่าความหนาแน่นเสริมส้นเท้าและหน้าเท้าสำหรับถุงน่องไนลอนเมื่อถอดรองเท้า
-    const heelReinf = 1.0 - smoothstep01((v - 0.18) / 0.16);
-    const foreReinf = smoothstep01((v - 0.72) / 0.18);
-    const rVal = clamp(Math.max(heelReinf * 0.85, foreReinf * 0.90), 0.0, 1.0);
+    // เสริมโทนทึบอ่อนๆ ช่วงส้นเท้า (v ~ 0.25..0.42) และหน้าเท้า/ปลายนิ้ว (v > 0.74) สำหรับถุงน่อง
+    const heelReinf = Math.exp(-Math.pow((v - 0.33) / 0.11, 2)) * 0.80;
+    const foreReinf = smoothstep01((v - 0.74) / 0.16) * 0.85;
+    const rVal = clamp(Math.max(heelReinf, foreReinf), 0.0, 1.0);
 
     for (let iu = 0; iu <= uSegs; iu++) {
       const th = (iu / uSegs) * Math.PI * 2;
-      const cx = Math.cos(th); // -1..+1 ซ้าย-ขวา
-      const sy = Math.sin(th); // +1 = หลังเท้าบน, -1 = ฝ่าเท้าล่าง
+      const cx = Math.cos(th);
+      const su = Math.sin(th); // +1 = หน้าข้อเท้า/หลังเท้า, -1 = หลังข้อเท้า/ส้นเท้า/ฝ่าเท้า
 
-      const px = centerX + cx * halfW;
+      const px = centerX + cx * rx;
+      const rLocal = su >= 0 ? rF : rB;
+      let uDist = su * rLocal;
+
+      // ปรับทรงฝ่าเท้าด้านล่างให้แบนราบแนบพื้น และยกอุ้งเท้าด้านในขึ้นเล็กน้อย
       const isMedial = smoothstep01((cx * medialSign + 0.15) / 0.85);
-      const archLift = sy < 0
-        ? Math.exp(-Math.pow((v - 0.44) / 0.17, 2)) * isMedial * (-sy) * 0.0095
+      const archLift = (su < 0 && v > 0.38 && v < 0.76)
+        ? Math.exp(-Math.pow((v - 0.56) / 0.14, 2)) * isMedial * (-su) * 0.0085
         : 0.0;
 
-      const yMid = 0.5 * (yTopBase + yBotBase);
-      const yHalf = Math.max(0.002, 0.5 * (yTopBase - yBotBase)) * capProfile;
-      let py;
-      if (sy >= 0) {
-        py = yMid + Math.pow(sy, 0.88) * yHalf;
-      } else {
-        const flatPow = THREE.MathUtils.lerp(0.62, 0.36, smoothstep01((v - 0.12) / 0.72));
-        py = yMid - Math.pow(-sy, flatPow) * yHalf + archLift;
+      let py = cy + sa * uDist + archLift;
+      let pz = cz + ca * uDist;
+
+      // ตรึงฝ่าเท้าด้านล่างให้แนบระนาบพื้นเวที y = soleY พอดี (ยกเว้นอุ้งเท้าด้านใน)
+      const floorLimit = soleY - offset + archLift;
+      if (soleBlend > 0.01 && su < 0 && py < floorLimit) {
+        py = THREE.MathUtils.lerp(py, floorLimit, soleBlend);
       }
 
-      // แนวโคนนิ้วเฉียงธรรมชาติรับนิ้วโป้งยื่นกว่านิ้วก้อย
-      const obliqueZ = smoothstep01((v - 0.64) / 0.36) * (cx * medialSign) * 0.0072;
-      const pz = zBase + obliqueZ;
+      // ปรับแนวโคนนิ้วเฉียงรับนิ้วโป้งยื่นกว่านิ้วก้อยอย่างเป็นธรรมชาติ
+      const obliqueZ = smoothstep01((v - 0.68) / 0.30) * (cx * medialSign) * 0.0068;
+      pz += obliqueZ;
 
       pos.push(px, py, pz);
       reinf.push(rVal);
     }
   }
 
-  // เสริมคอข้อเท้า (Ankle Collar Sleeve) ขนาดพอดีกับหน้าตัดข้อเท้า SDF จริง (tuck เข้าในหน้าแข้ง -0.9 มม. ที่ปลายบน)
-  const colRings = 12;
-  const colBaseIdx = (vSegs + 1) * (uSegs + 1);
-  for (let ir = 0; ir <= colRings; ir++) {
-    const t = ir / colRings;
-    const py = THREE.MathUtils.lerp(-0.022, 0.032, t);
-    const tuckIn = smoothstep01((t - 0.45) / 0.55) * 0.0014;
-    const rx = THREE.MathUtils.lerp(0.0282, 0.0276, t) - tuckIn + offset;
-    const rz = THREE.MathUtils.lerp(0.0308, 0.0294, t) - tuckIn + offset;
-    const zc = THREE.MathUtils.lerp(0.0015, -0.0005, t);
-    for (let iu = 0; iu <= uSegs; iu++) {
-      const th = (iu / uSegs) * Math.PI * 2;
-      pos.push(Math.cos(th) * rx, py, zc + Math.sin(th) * rz);
-      reinf.push(0.0);
-    }
-  }
-
   const stride = uSegs + 1;
   for (let iv = 0; iv < vSegs; iv++) {
     for (let iu = 0; iu < uSegs; iu++) {
@@ -5149,87 +5161,89 @@ function createAnatomicalFootBodyGeometry(side, offset = 0) {
       idx.push(a, b, c, b, d, c);
     }
   }
-  for (let ir = 0; ir < colRings; ir++) {
-    for (let iu = 0; iu < uSegs; iu++) {
-      const a = colBaseIdx + ir * stride + iu, b = a + 1, c = a + stride, d = c + 1;
-      idx.push(a, c, b, b, c, d);
-    }
-  }
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('aReinforce', new THREE.Float32BufferAttribute(reinf, 1));
   geo.setIndex(idx);
-  geo.computeVertexNormals();
+  weldPeriodicGridNormals(geo, uSegs, vSegs);
   return geo;
 }
 
-// ปั้นเท้าโค้งสำหรับสวมใส่ภายในรองเท้าส้นสูง (High-Heel Arched Foot Geometry — พอดีภายในทรงหัวแบนโค้งมน ไร้การทะลุรองเท้าและไร้รอยต่อข้อเท้า)
+// ปั้นเท้าโค้งชิ้นเดียวต่อเนื่องสำหรับสวมรองเท้าส้นสูง (Single Continuous High-Heel Plantarflexed Sweep — ไร้ปลอกข้อเท้าซ้อนและพอดีคัทชูหัวโค้งมน 100%)
 function createShoePumpFootGeometry(side, ankleY, offset = 0) {
   const yFloor = -ankleY;
   const heelHeight = 0.082;
-  const soleThick = 0.0048;
-  const uSegs = 32;
-  const vSegs = 24;
+  const soleTopPad = 0.0056; // หนากว่าพื้นซับในรองเท้าเล็กน้อยเพื่อให้ฝ่าเท้าแตะพอดีไม่มีส่วนใดทะลุลงใต้พื้นรองเท้า
+  const uSegs = 36;
+  const vSegs = 36;
+
+  function evalPumpInsoleY(z) {
+    const archT = smoothstep01((z - (-0.016)) / (0.054 - (-0.016)));
+    const toeSpring = z > 0.090 ? 0.0010 * Math.pow(clamp((z - 0.090) / 0.018, 0, 1), 2.0) : 0.0;
+    return THREE.MathUtils.lerp(yFloor + heelHeight, yFloor, archT) + toeSpring + soleTopPad;
+  }
+
+  // เส้นแกนต่อเนื่องจากข้อเท้า (v=0, rx=0.0250, rz=0.0268) โค้งตามอุ้งส้นสูงลงสู่หลังเท้าและปลายเท้าใต้หัวคัทชูแบนโค้งมน (v=1)
+  const knotsV = [0.00, 0.16, 0.32, 0.52, 0.72, 0.88, 1.00];
+  const spY = createMonotoneSpline(knotsV, [
+    0.012,  0.000, -0.015, -0.047, -0.084, yFloor + 0.0125, yFloor + 0.0095
+  ]);
+  const spZ = createMonotoneSpline(knotsV, [
+    0.000,  0.000,  0.006,  0.024,  0.045,  0.062,          0.074
+  ]);
+  const spAlpha = createMonotoneSpline(knotsV, [
+    0.000,  0.000,  0.300,  0.640,  0.980,  1.400,          1.540
+  ]);
+  const spRX = createMonotoneSpline(knotsV, [
+    0.0246, 0.0250, 0.0218, 0.0192, 0.0204, 0.0196,         0.0130
+  ]);
+  const spRFront = createMonotoneSpline(knotsV, [
+    0.0264, 0.0268, 0.0230, 0.0155, 0.0102, 0.0062,         0.0034
+  ]);
+  const spRBack = createMonotoneSpline(knotsV, [
+    0.0264, 0.0268, 0.0185, 0.0125, 0.0086, 0.0054,         0.0030
+  ]);
+
   const pos = [];
   const reinf = [];
   const idx = [];
 
-  const zBack = -0.024 - offset * 0.5;
-  const zFront = 0.074 + offset * 0.5;
-
-  function evalInsoleY(z) {
-    const archT = smoothstep01((z - (-0.016)) / (0.054 - (-0.016)));
-    return THREE.MathUtils.lerp(yFloor + heelHeight, yFloor, archT) + soleThick;
-  }
-
   for (let iv = 0; iv <= vSegs; iv++) {
     const v = iv / vSegs;
-    const endCapBack = smoothstep01(v / 0.14);
-    const endCapFront = smoothstep01((1.0 - v) / 0.16);
-    const capProfile = Math.pow(Math.max(0.0001, endCapBack * endCapFront), 0.48);
+    const cy = spY(v);
+    const cz = spZ(v);
+    const alpha = spAlpha(v);
+    const sa = Math.sin(alpha);
+    const ca = Math.cos(alpha);
 
-    const zBase = THREE.MathUtils.lerp(zBack, zFront, v);
-    const yBot = evalInsoleY(zBase) + 0.0012 - offset * 0.4;
-
-    // ความสูงหลังเท้าโค้งเรียบเนียนตามแนวเปิดคัทชู (สูงพอดีที่ข้อเท้า แล้วลาดแบนลงต่ำกว่าขอบหัวรองเท้า >= 4 มม.)
-    const ankleRise = Math.exp(-Math.pow((v - 0.18) / 0.18, 2)) * 0.036;
-    const yTopTarget = THREE.MathUtils.lerp(-0.008, yFloor + 0.0145, smoothstep01((v - 0.14) / 0.72)) + ankleRise;
-    const yTop = Math.max(yBot + 0.0045, yTopTarget) + offset;
-
-    // ความกว้างเรียวกระชับภายในคัทชู (เล็กกว่าด้านในรองเท้าเสมอ ไม่ทะลุขอบรองเท้า)
-    const heelW = 0.0205;
-    const midPinch = Math.exp(-Math.pow((v - 0.42) / 0.18, 2)) * 0.0032;
-    const foreW = smoothstep01((v - 0.48) / 0.34) * 0.0062;
-    const halfW = (heelW - midPinch + foreW + offset) * capProfile;
-    const medialShift = -side * 0.0014 * smoothstep01((v - 0.35) / 0.50);
+    const endCapFront = v > 0.92 ? Math.sqrt(Math.max(0.02, 1.0 - Math.pow((v - 0.92) / 0.08, 2.0))) : 1.0;
+    const rx = (spRX(v) + offset) * (0.25 + 0.75 * endCapFront);
+    const rF = (spRFront(v) + offset) * (0.25 + 0.75 * endCapFront);
+    const rB = (spRBack(v) + offset) * (0.25 + 0.75 * endCapFront);
+    const medialShift = -side * 0.0014 * smoothstep01((v - 0.45) / 0.45);
+    const insoleBlend = smoothstep01((v - 0.20) / 0.14);
 
     for (let iu = 0; iu <= uSegs; iu++) {
       const th = (iu / uSegs) * Math.PI * 2;
       const cx = Math.cos(th);
-      const sy = Math.sin(th);
-      const px = medialShift + cx * halfW;
-      const yMid = 0.5 * (yTop + yBot);
-      const yHalf = 0.5 * (yTop - yBot) * capProfile;
-      const py = yMid + sy * yHalf;
-      pos.push(px, py, zBase);
-      reinf.push(0.0);
-    }
-  }
+      const su = Math.sin(th);
+      const rLocal = su >= 0 ? rF : rB;
+      const uDist = su * rLocal;
 
-  // ปลอกข้อเท้าไร้รอยต่อเชื่อมสนิทกับหน้าแข้งร่างหน้ากาก (ตรงกับ maskAnkleProfile และปิดคลุมด้วยถุงน่องเต็มตัว 100%)
-  const colRings = 12;
-  const colBaseIdx = (vSegs + 1) * (uSegs + 1);
-  for (let ir = 0; ir <= colRings; ir++) {
-    const t = ir / colRings;
-    const py = THREE.MathUtils.lerp(-0.030, 0.034, t);
-    const tuckIn = smoothstep01((t - 0.50) / 0.50) * 0.0014;
-    const rx = THREE.MathUtils.lerp(0.0315, 0.0308, t) - tuckIn + offset;
-    const rz = THREE.MathUtils.lerp(0.0332, 0.0322, t) - tuckIn + offset;
-    const zc = THREE.MathUtils.lerp(0.0005, -0.0006, t);
-    for (let iu = 0; iu <= uSegs; iu++) {
-      const th = (iu / uSegs) * Math.PI * 2;
-      pos.push(Math.cos(th) * rx, py, zc + Math.sin(th) * rz);
+      const px = medialShift + cx * rx;
+      let py = cy + sa * uDist;
+      const pz = cz + ca * uDist;
+
+      // ตรึงพื้นฝ่าเท้าในรองเท้าไม่ให้ต่ำกว่าระนาบพื้นซับในโค้ง (Insole) แม้แต่มิลลิเมตรเดียว
+      if (insoleBlend > 0.01) {
+        const minInsoleY = evalPumpInsoleY(pz);
+        if (py < minInsoleY) {
+          py = THREE.MathUtils.lerp(py, minInsoleY, insoleBlend);
+        }
+      }
+
+      pos.push(px, py, pz);
       reinf.push(0.0);
     }
   }
@@ -5241,18 +5255,12 @@ function createShoePumpFootGeometry(side, ankleY, offset = 0) {
       idx.push(a, b, c, b, d, c);
     }
   }
-  for (let ir = 0; ir < colRings; ir++) {
-    for (let iu = 0; iu < uSegs; iu++) {
-      const a = colBaseIdx + ir * stride + iu, b = a + 1, c = a + stride, d = c + 1;
-      idx.push(a, c, b, b, c, d);
-    }
-  }
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('aReinforce', new THREE.Float32BufferAttribute(reinf, 1));
   geo.setIndex(idx);
-  geo.computeVertexNormals();
+  weldPeriodicGridNormals(geo, uSegs, vSegs);
   return geo;
 }
 
@@ -5266,10 +5274,10 @@ function createAnatomicalToeGeometry(len, rW, rH, offset = 0) {
 
   for (let iv = 0; iv <= vSegs; iv++) {
     const v = iv / vSegs;
-    const z = -0.009 + v * (len + 0.009 + offset);
+    const z = -0.011 + v * (len + 0.011 + offset);
     const midPinch = 1.0 - 0.10 * Math.sin(v * Math.PI) + 0.07 * Math.exp(-Math.pow((v - 0.80) / 0.16, 2));
     const tipCap = v > 0.78 ? Math.sqrt(Math.max(0.0001, 1.0 - Math.pow((v - 0.78) / 0.22, 2.0))) : 1.0;
-    const baseFlare = v < 0.16 ? 1.10 - 0.10 * smoothstep01(v / 0.16) : 1.0;
+    const baseFlare = v < 0.18 ? 1.12 - 0.12 * smoothstep01(v / 0.18) : 1.0;
     const rw = (rW + offset) * midPinch * tipCap * baseFlare;
     const rh = (rH + offset) * midPinch * tipCap * baseFlare;
     const centerY = (rH + offset) * (1.0 - 0.10 * v);
@@ -5299,17 +5307,17 @@ function createAnatomicalToeGeometry(len, rW, rH, offset = 0) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('aReinforce', new THREE.Float32BufferAttribute(reinf, 1));
   geo.setIndex(idx);
-  geo.computeVertexNormals();
+  weldPeriodicGridNormals(geo, uSegs, vSegs);
   return geo;
 }
 
-// ประกอบเท้า 3 มิติทั้งโหมดเท้าเปล่า (5 นิ้ว + เล็บเท้าสั้น) และโหมดส้นสูง (ทรงโค้งพอดีรองเท้า) พร้อมถุงน่องเต็มเท้าไร้ Clipping
+// ประกอบเท้า 3 มิติทั้งโหมดเท้าเปล่า (5 นิ้ว + เล็บเท้าสั้น) และโหมดส้นสูง (ทรงโค้งชิ้นเดียวต่อเนื่อง) พร้อมถุงน่องเชื่อมไร้แถบซ้อนทับ
 function buildAnatomicalFootAndToes(side, ankleY, footSkinMat, toeNailMat, footStockingMat) {
   const medialSign = -side; // ฝั่งนิ้วโป้ง
   const footArchPivot = new THREE.Group();
   footArchPivot.name = side < 0 ? 'footArchPivotL' : 'footArchPivotR';
 
-  // 1. กลุ่มเท้าเปล่า (Flat 0° + นิ้วเท้า 5 นิ้ว + เล็บเท้าสั้นธรรมชาติ)
+  // 1. กลุ่มเท้าเปล่า (Flat 0° ชิ้นเดียวต่อเนื่องจากข้อเท้า + นิ้วเท้า 5 นิ้ว + เล็บเท้าสั้นธรรมชาติ)
   const bareFootGroup = new THREE.Group();
   const footSkinGeo = createAnatomicalFootBodyGeometry(side, 0.0);
   const footSkinMesh = new THREE.Mesh(footSkinGeo, footSkinMat);
@@ -5318,8 +5326,8 @@ function buildAnatomicalFootAndToes(side, ankleY, footSkinMat, toeNailMat, footS
   footSkinMesh.renderOrder = 1;
   bareFootGroup.add(footSkinMesh);
 
-  // ชั้นถุงน่องไนลอนหุ้มตัวเท้าเปล่า (+0.90 มม. ไร้ Z-fighting และไม่หลุดหาย)
-  const footHoseGeo = createAnatomicalFootBodyGeometry(side, 0.00090);
+  // ชั้นถุงน่องไนลอนหุ้มตัวเท้าเปล่า (+0.65 มม. ตรงกับ HOSE_OFFSET ของเรียวขาเป๊ะ)
+  const footHoseGeo = createAnatomicalFootBodyGeometry(side, 0.00065);
   const footHoseMesh = new THREE.Mesh(footHoseGeo, footStockingMat);
   footHoseMesh.renderOrder = 2;
   bareFootGroup.add(footHoseMesh);
@@ -5330,11 +5338,11 @@ function buildAnatomicalFootAndToes(side, ankleY, footSkinMat, toeNailMat, footS
   const soleY = -FOOT_SOLE_DROP;
 
   const toeSpecs = [
-    { name: 'big',    mx:  0.0205, z: 0.075, len: 0.036, rW: 0.0083, rH: 0.0072, yaw:  0.03 },
-    { name: 'second', mx:  0.0056, z: 0.075, len: 0.034, rW: 0.0055, rH: 0.0056, yaw:  0.01 },
-    { name: 'third',  mx: -0.0064, z: 0.072, len: 0.030, rW: 0.0051, rH: 0.0052, yaw: -0.01 },
-    { name: 'fourth', mx: -0.0174, z: 0.067, len: 0.025, rW: 0.0047, rH: 0.0049, yaw: -0.03 },
-    { name: 'pinky',  mx: -0.0274, z: 0.061, len: 0.020, rW: 0.0043, rH: 0.0045, yaw: -0.06 }
+    { name: 'big',    mx:  0.0205, z: 0.075, len: 0.035, rW: 0.0083, rH: 0.0072, yaw:  0.03 },
+    { name: 'second', mx:  0.0056, z: 0.075, len: 0.033, rW: 0.0055, rH: 0.0056, yaw:  0.01 },
+    { name: 'third',  mx: -0.0064, z: 0.072, len: 0.029, rW: 0.0051, rH: 0.0052, yaw: -0.01 },
+    { name: 'fourth', mx: -0.0174, z: 0.067, len: 0.024, rW: 0.0047, rH: 0.0049, yaw: -0.03 },
+    { name: 'pinky',  mx: -0.0274, z: 0.061, len: 0.019, rW: 0.0043, rH: 0.0045, yaw: -0.06 }
   ];
 
   for (const sp of toeSpecs) {
@@ -5348,7 +5356,7 @@ function buildAnatomicalFootAndToes(side, ankleY, footSkinMat, toeNailMat, footS
     toeSkinMesh.renderOrder = 1;
     toeHolder.add(toeSkinMesh);
 
-    const toeHoseMesh = new THREE.Mesh(createAnatomicalToeGeometry(sp.len, sp.rW, sp.rH, 0.00075), footStockingMat);
+    const toeHoseMesh = new THREE.Mesh(createAnatomicalToeGeometry(sp.len, sp.rW, sp.rH, 0.00060), footStockingMat);
     toeHoseMesh.renderOrder = 2;
     toeHolder.add(toeHoseMesh);
     toeStockingMeshes.push(toeHoseMesh);
@@ -5369,7 +5377,7 @@ function buildAnatomicalFootAndToes(side, ankleY, footSkinMat, toeNailMat, footS
   bareFootGroup.add(toesGroup);
   footArchPivot.add(bareFootGroup);
 
-  // 2. กลุ่มเท้าโค้งสำหรับสวมรองเท้าส้นสูง (High-Heel Arch In-Shoe Foot — ไม่ทะลุหัวรองเท้าและข้อเท้าต่อเนื่อง 100%)
+  // 2. กลุ่มเท้าโค้งชิ้นเดียวต่อเนื่องสำหรับสวมรองเท้าส้นสูง (High-Heel Arch In-Shoe Foot — ไร้แถบซ้อนและไม่ทะลุหัวรองเท้า)
   const shoeFootGroup = new THREE.Group();
   const shoeFootSkinMesh = new THREE.Mesh(createShoePumpFootGeometry(side, ankleY, 0.0), footSkinMat);
   shoeFootSkinMesh.castShadow = true;
@@ -5377,7 +5385,7 @@ function buildAnatomicalFootAndToes(side, ankleY, footSkinMat, toeNailMat, footS
   shoeFootSkinMesh.renderOrder = 1;
   shoeFootGroup.add(shoeFootSkinMesh);
 
-  const shoeFootHoseMesh = new THREE.Mesh(createShoePumpFootGeometry(side, ankleY, 0.00090), footStockingMat);
+  const shoeFootHoseMesh = new THREE.Mesh(createShoePumpFootGeometry(side, ankleY, 0.00065), footStockingMat);
   shoeFootHoseMesh.renderOrder = 2;
   shoeFootGroup.add(shoeFootHoseMesh);
   toeStockingMeshes.push(shoeFootHoseMesh);
@@ -7117,8 +7125,8 @@ function buildCharacter(charId) {
   tagHitZone(bodySkinnedMesh, 'touch_body');
   root.add(bodySkinnedMesh);
 
-  // เลเยอร์ถุงน่องโปร่งแสงแยกชั้นเหนือผิวจริง (+0.60 มม., renderOrder = 2) รองรับการถอด/ใส่แยกชิ้นจากชุดบอดี้สูท
-  const stockingOverlayMat = createSheerStockingOverlayMaterial(def, bodyUniforms.uSuitMorph, bodyUniforms.uSuitOn);
+  // เลเยอร์ถุงน่องเต็มตัวถึงเอวแยกชั้นเหนือผิวจริง (+0.65 มม., renderOrder = 2) ตัดจบพอดีข้อเท้า normAnkleY เพื่อเชื่อมไร้แถบซ้อนกับถุงน่องส่วนเท้า
+  const stockingOverlayMat = createSheerStockingOverlayMaterial(def, bodyUniforms.uSuitMorph, bodyUniforms.uSuitOn, normAnkleY);
   const stockingOverlayMesh = new THREE.SkinnedMesh(bodyData.stockingOverlayGeo, stockingOverlayMat);
   stockingOverlayMesh.frustumCulled = false;
   stockingOverlayMesh.renderOrder = 2;
@@ -8561,7 +8569,6 @@ function applyBodyAndAppearance(bodyM, faceM) {
   mannequin.leftPumpGroup.visible = useGoldPump && shoesOn;
   mannequin.rightPumpGroup.visible = useGoldPump && shoesOn;
 
-  const bareAnkleXZ = THREE.MathUtils.lerp(1.0, 1.12, bodyM);
   const pyPump = curAnkleY / Math.max(0.01, mannequin.maskAnkleY);
 
   for (const fd of [mannequin.leftFootDetail, mannequin.rightFootDetail]) {
@@ -8570,7 +8577,7 @@ function applyBodyAndAppearance(bodyM, faceM) {
     if (!shoesOn) {
       fd.footArchPivot.visible = true;
       fd.bareFootGroup.visible = true;
-      fd.bareFootGroup.scale.set(bareAnkleXZ, 1.0, bareAnkleXZ);
+      fd.bareFootGroup.scale.set(1.0, 1.0, 1.0);
       fd.shoeFootGroup.visible = false;
       fd.toesGroup.visible = true;
     } else if (useGoldPump) {
@@ -8710,8 +8717,8 @@ function applyBodyAndAppearance(bodyM, faceM) {
   mannequin.leftEye.eyeliner.visible = showLiner;
   mannequin.rightEye.eyeliner.visible = showLiner;
 
-  // 7. มือและเล็บทรงแอลมอนด์สีดำเงา (ร่างหน้ากากเรียวยาวพ้นปลายนิ้วชัดเจน)
-  const handWidthScale = THREE.MathUtils.lerp(1.0, 1.02, bodyM);
+  // 7. มือและเล็บทรงแอลมอนด์สีดำเงา (ปรับความกว้างข้อมือให้ตรงกับหน้าตัดปลายท่อนแขนจริงทั้งสองร่างอย่างไร้ขั้นขอบ)
+  const handWidthScale = THREE.MathUtils.lerp(0.985, 1.065, bodyM);
   mannequin.leftHandGroup.scale.set(handWidthScale, 1.0, handWidthScale);
   mannequin.rightHandGroup.scale.set(handWidthScale, 1.0, handWidthScale);
 

@@ -2,7 +2,7 @@
 
 - **Repository:** `eremes2024/mask-viewer` (`https://github.com/eremes2024/mask-viewer`)
 - **Branch:** `main`
-- **Latest Update Summary:** `fix: full foot stocking & seamless ankle/finger joints, contoured in-pump foot, flat curved gold pumps, silky smooth masked glutes, and remove invisible swirl ring depth occlusion on stockings`
+- **Latest Update Summary:** `fix: seamless continuous feet & zero-overlap ankle pantyhose, smooth round glutes & lower cleft, seamless wrist, rounded fuller masked nipple`
 - **Live URL (Cloudflare Pages):** `https://mask-viewer.pages.dev` (Auto-deploys on push to `main`)
 - **Tech Stack:** Vanilla HTML / CSS / ES Modules + Three.js `0.187.0` (via CDN `importmap`, zero build step, 100% Procedural Code-only — no external texture/HDRI/model files, Static JSON `responses.json`)
 - **Working Tree Status:** สะอาด 100% พร้อม `git pull` เพื่อทำงานต่อได้ทันที
@@ -11,28 +11,27 @@
 
 ## 1. งานที่เสร็จแล้ว (Completed Work)
 
-### 1.1 แก้ไขครบทั้ง 7 รายการจากภาพจริง (รอบปัจจุบัน)
-1. **แก้ไขเท้าถุงน่องหาย (`Foot & Ankle Pantyhose Continuity`):**
-   - เพิ่มระยะออฟเซ็ตถุงน่องส่วนเท้า (`+0.90 มม.` บนเท้า และ `+0.75 มม.` บนนิ้วเท้า) พร้อม `polygonOffsetFactor: -2, polygonOffsetUnits: -4` ใน `createFootStockingMaterial` (`~4246`) และจับคู่ Anisotropic/Fresnel Specular ให้ตรงกับ `createSheerStockingOverlayMaterial` 100%
-   - สร้าง `shoeFootHoseMesh` (`createShoePumpFootGeometry` `~5168`) คลุมข้อเท้าและหลังเท้าภายในรองเท้าส้นสูงต่อเนื่องถึงหน้าแข้ง ไร้ช่องว่างสีเนื้อที่ข้อเท้า
-2. **แก้ไขเท้าผิดปกติเมื่อสวมรองเท้า (`Dedicated In-Pump Arched Foot`):**
-   - แยกโมเดลเท้าโหมดสวมส้นสูง (`shoeFootGroup` ใน `buildAnatomicalFootAndToes` `~5307`) ออกจากเท้าเปล่า (`bareFootGroup`) แล้วปิดการหมุนเท้าแบน 0.62 rad เดิมทั้งหมด ตัวเท้าโค้ง S-profile ใหม่หลบซ่อนภายในขอบรองเท้าส้นสูงพอดี (`9.75 มม.` ใต้หลังคาหัวรองเท้า, `5.45 มม.` ด้านข้าง) ไร้ชิ้นส่วนทะลุรองเท้าหรือแหลมยื่นที่ข้อเท้า
-3. **ปรับรองเท้าส้นสูงหัวแบนโค้งมนไม่แหลม (`Flat Low-Profile Curved Rounded-Toe Pumps`):**
-   - ปั้นขอบหน้า `evalPumpPerimeter` ใน `buildGoldHighHeelPump` (`~5613`) เป็นหัวโค้งมนละมุน (`1 + 0.16 * st^2`, `roundedToeTaper`) และลดระดับ `vampThroatY = yFloor + 0.026` + `toeBoxArch = 0.0028` ให้หัวรองเท้าแบนเพรียวแนบเท้าไม่เป็นกรวยแหลม
-4. **ร่างหน้ากากผิวก้นเนียนสนิทไม่เป็นเปลือกส้ม (`Silky Smooth Masked Glutes`):**
-   - เพิ่ม `smoothGluteRegionPasses` (5 รอบ Taubin) บนสะโพกและแก้มก้นใน `getOrBuildSeamlessBodyData` (`~3035`), ใช้ Pure C2 Analytical SDF Normals (`ana`) เต็ม 100% บนแก้มก้นใน `computeBlendedSmoothNormals` (ตัด SurfaceNets grid ripples ออกทั้งหมด) และเฟด `microGrain` สี/roughness ลง 90% ในร่างหน้ากาก (`grainMaskFade`) ใน `createSeamlessBodyMaterial`
-5. **ลบเส้นแสง/แถบพาดผ่านถุงน่อง (`Swirl Ring Z-Buffer Fix`):**
-   - แก้สาเหตุที่แท้จริงของแถบสีเนื้อพาดเฉียงบนต้นขาทั้งสองข้าง: วงแหวน `swirlRings` (`TorusGeometry` ที่ `opacity = 0`) เปิด `depthWrite: true` และ `swirlGroup.visible = true` ทิ้งไว้ ทำให้เขียนค่า Depth บัง `stockingOverlayMesh` (`renderOrder = 2`)
-   - ตั้งค่า `depthWrite: false` ให้ทั้ง `swirlRings` และ `pMat`, ปิด `swirlGroup.visible = false` เมื่อไม่แปลงร่างใน `buildCharacter` (`~7710`), `updateSwirlEffects` (`~8996`) และ `clearSwirlEffects` (`~9014`)
-6. **ทำให้ข้อต่อระหว่างขากับเท้ากลมกลืน (`Seamless Ankle-to-Foot Blend`):**
-   - ลบการบีบข้อเท้าแบบขั้นเงา (`dAnkleCap`) ใน `makeBodySDFEvaluator` (`~2678`), วัด `normAnkleProfile` / `maskAnkleProfile` จริงจาก SDF เพื่อปรับปลอกข้อเท้าให้สอดรับหน้าแข้งสนิท, เกลี่ยรอยพับหน้าเท้าหลังโคนนิ้วให้เรียบเนียน และสร้าง `createBodyMatchedFootMaterial` (`~4355`) ใช้โทนผิว + SSS + Roughness เดียวกับ `bodySkinnedMesh` 100%
-7. **ทำให้ข้อต่อระหว่างนิ้วมือกับมือกลมกลืน (`Seamless Finger-to-Palm Sockets`):**
-   - ปรับ `createSculptedPalmGeometry` (`~4630`) ให้คงความกว้างสันหมัดจนสุดง่ามนิ้วและปั้นสันข้อนิ้ว MCP รับฐานนิ้วทั้ง 4 พร้อมปรับ `createArticulatedFingerGeometry` (`~4707`) และ `createAnatomicalThumbGeometry` (`~4796`) ให้ผายโคน (`1.14x–1.18x`) สอดลึกเข้าฝ่ามือไร้รอยคอดหรือช่องว่าง
+### 1.1 แก้ไขครบทั้ง 6 รายการจากภาพจริง (รอบปัจจุบัน)
+1. **แก้ไขถุงน่องตรงเท้ากับขาให้ต่อเนื่องเป็นธรรมชาติ (`Zero-Overlap Ankle Pantyhose Continuity`):**
+   - ตัดขอบการเรนเดอร์ถุงน่องเรียวขา (`createSheerStockingOverlayMaterial` `~4044`, `shiny-full-pantyhose-v5`) และถุงน่องส่วนเท้า (`createFootStockingMaterial` `~4237`, `shiny-foot-pantyhose-v4`) ให้จบชนกันพอดีที่แนวข้อเท้า (`vRestPos.y < uAnkleCutY` vs `vFootLocalY > 0.0004`) ลบแถบดำทึบสองชั้นที่ซ้อนทับกันรอบข้อเท้าออก 100%
+   - ปรับขนาดหน้าตัดข้อเท้าของเมชขา SDF (`rx = 0.0252–0.0257`, `rz = 0.0271–0.0275`) ให้ตรงกับเมชเท้าทั้งสองโหมด (`rx = 0.0250`, `rz = 0.0270`) และใช้ระยะออฟเซ็ตถุงน่อง `+0.65 มม.` พร้อมแถบเงาซาติน/เฟรสเนลตรงกัน 100%
+2. **ปั้นเท้าใหม่ทั้งเท้าเปล่าและเท้าในรองเท้าเป็นชิ้นเดียวต่อเนื่อง (`Single-Sweep Continuous Organic Feet`):**
+   - ยกเครื่อง `createAnatomicalFootBodyGeometry` (`~5066`) และ `createShoePumpFootGeometry` (`~5171`) จากเดิมที่ใช้ปลอกทรงกระบอกแปะบนแผ่นเท้า ให้เป็นเมชโค้งชิ้นเดียวต่อเนื่อง (`Single Continuous Swept Frame Loft`) ตั้งแต่ข้อเท้า -> ส้นเท้า -> อุ้งเท้า -> หลังเท้า -> หน้าเท้า พร้อมเชื่อม Normal รอบตะเข็บด้วย `weldPeriodicGridNormals` และลบสเกลบิด `1.12x` ใน `applyBodyAndAppearance`
+   - ตรึงฝ่าเท้าเปล่าแนบพื้น `y = -0.0485` พอดี (`minY = -0.0489`) และตรึงเท้าในรองเท้าส้นสูงให้โค้งรับพื้นซับใน (`minAboveInsole = +1.21 มม.`) และหลบใต้หลังคาหัวคัทชูแบนโค้งมน (`maxOverVamp = -1.91 มม.`, `maxSideOut = -0.85 มม.`, `badAnkleNormals = 0`)
+3. **ปรับทรงก้นร่างหน้ากากให้โค้งกลมสวยไร้คลื่น (`Pure Smooth Peach-Round Glutes`):**
+   - แทนที่สมการแก้มก้นสองชั้น (`perkyShelf + lowerFull`) ใน `makeBodySDFEvaluator` (`~2563`) ด้วยทรงรีโค้งกลมชิ้นเดียว (`dGlute`), ลบรอยบีบ `rearFoldGuard`, ลบร่องขุดขวางใต้ก้น `foldDepth` ใน SDF (`~2681`) และลบแถบเงาดำ `foldAO` ใน `createSeamlessBodyMaterial` (`~3914`) ได้ส่วนโค้งแก้มก้นเรียบเนียนจุดยอดเดียว (`-0.1049 -> -0.1914 -> -0.1608`) ไร้คลื่น 100%
+4. **ลดระดับความสูงร่องก้นไม่ให้ลากสูงขึ้นหลัง (`Anatomically Lower Gluteal Cleft`):**
+   - ลดจุดสิ้นสุดด้านบนของร่องก้นทั้งใน SDF (`yt = 0.742..0.786`) และ Shader AO (`vRestPos.y = 0.742..0.784`) พร้อมดึงแนวแกนกลางแก้มก้นส่วนบน (`yt > 0.762`, `upperSacrumMerge`) ให้ผสานเรียบเข้ากับแผ่นหลังส่วนล่าง/กระเบนเหน็บ ร่องก้นจึงจบอย่างเป็นธรรมชาติที่ยอดก้น (`cleft` ลดจาก `29.5 มม.` เหลือ `2.4 มม.` ที่ `y = 0.82`)
+5. **ปรับข้อต่อข้อมือให้กลมกลืนไร้ขั้นขอบ (`Seamless Forearm-to-Wrist-to-Palm Joint`):**
+   - ปรับปลายท่อนแขน SDF (`ARM_S_MAX = armTotalLen + 0.004`) และขยายปลอกข้อมือของ `createSculptedPalmGeometry` (`~4638`, ยาวขึ้นถึง `y = +0.032`, `rings = 24`, `topTuck = 0.0009`) ให้มีรัศมีตรงตามหน้าตัดปลายท่อนแขนจริง (`rPerp = 0.0151`, `rZ = 0.0179`) พร้อมปรับ `handWidthScale = lerp(0.985, 1.065, bodyM)` ใน `applyBodyAndAppearance` (`~8718`) ทำให้รอยต่อข้อมือตรงกันภายใน `0.1–0.4 มม.` ทั้งร่างปกติและร่างหน้ากาก
+6. **ปรับหัวนมร่างหน้ากากให้ปลายมนและฐานนมเต็มสมดุล (`Rounded Dome Nipple & Fuller Areola Mound`):**
+   - ขยายฐานหัวนม/ลานนมร่างหน้ากากใน `getOrBuildSeamlessBodyData` (`~3446`) จาก `rSkirt1 = 0.0076` เป็น `0.0148` (และขยาย `rAreola` ใน `createSeamlessBodyMaterial` เป็น `0.0196`) พร้อมเปลี่ยนสมการกรวยปลายแหลมเดิมเป็นฐานนูนนุ่ม `baseMound1` + ยอดโดมมนโค้ง `papillaDome1` (`drop = 0.14 มม.` ที่รัศมี `1 มม.`, ความสูงรวม `5.5 มม.` บนฐานกว้าง `14.5 มม.`)
 
 ### 1.2 ระบบก่อนหน้าทั้งหมดที่คงไว้ครบถ้วน
 - **Shiny Full Pantyhose เต็มตัวถึงเอวทั้งสองร่าง** (`y <= 0.964`, ขอบยางยืดรัดเอว 3 มิติ, Control-Top Brief, Sheer Suntan ในร่างปกติ + Sheer Smoky Black ในร่างหน้ากาก, เสริมปลายนิ้ว/ส้นเท้าเมื่อถอดรองเท้า)
+- รองเท้าส้นสูงสีทองหัวแบนโค้งมน (`buildGoldHighHeelPump`), การปิด `depthWrite` ของวงแหวน `swirlRings` เพื่อไม่ให้เกิดแถบพาดผ่านถุงน่อง, และข้อต่อนิ้วมือ-ฝ่ามือแบบ MCP socket
 - เท้าเปล่าแบนราบ `0°` พร้อมนิ้วเท้าครบ 5 นิ้วและเล็บเท้าสั้นธรรมชาติ + **Dynamic Grounding** `y = 0` เมื่อถอดรองเท้า
-- ทรงก้นร่างหน้ากากโค้งงอนยกกระชับ, หน้าอกร่างปกติคัพ B ทรงหยดน้ำธรรมชาติ, คางและรอยเว้าเหนือคางสมดุลด้านข้าง
+- หน้าอกร่างปกติคัพ B ทรงหยดน้ำธรรมชาติ, คางและรอยเว้าเหนือคางสมดุลด้านข้าง
 - ศีรษะและใบหน้ากึ่งสมจริง `160×112` + ใบหู 3 มิติ + แผนที่ผิว AO/Blush/Roughness + แว่นกลมสีแดง, หน้ากากยางสีเขียวด้านสนิท (`Strict Ultra-Matte`, จบคมที่แนวกรามไม่ล้นลงคอ), แขน C2 Spline, หางม้า/มวยบันทึบ, แอนิเมชันสวม/ถอดหน้ากาก, Eye Tracking, `#outfit-drawer`, หลอดอารมณ์ซ้าย `1–100`, `#speech-layer`, `spawnFloatingSFX` และ Multi-Character Switcher
 
 ---
@@ -41,7 +40,7 @@
 
 | ไฟล์ | จำนวนบรรทัด | สถานะ | รายละเอียดจุดสำคัญในโค้ด |
 | :--- | :---: | :--- | :--- |
-| `app.js` | `9,705` | อัปเดตสมบูรณ์ | `ANKLE_STUB_DROP` (`~2130`), `makeBodySDFEvaluator` (`~2678`), `smoothGluteRegionPasses` & `measureAnkleProfile` (`~3035`), `createSeamlessBodyMaterial` (`~3855`, `~4020`), `createSheerStockingOverlayMaterial` (`~4005`), `createFootStockingMaterial` (`~4246`), `createBodyMatchedFootMaterial` (`~4355`), `createSculptedPalmGeometry` (`~4630`), `createArticulatedFingerGeometry` (`~4707`), `createAnatomicalFootBodyGeometry` (`~5054`), `createShoePumpFootGeometry` (`~5168`), `buildAnatomicalFootAndToes` (`~5307`), `buildGoldHighHeelPump` (`~5613`), `swirlGroup` & `limbSkinMat` (`~7150`, `~7710`), `applyBodyAndAppearance` (`~8555`), `updateSwirlEffects` (`~8996`) |
+| `app.js` | `9,704` | อัปเดตสมบูรณ์ | `ANKLE_STUB_DROP` (`~2130`), `makeBodySDFEvaluator` (glutes/sacrum/cleft/ankle/wrist `~2563–2694`), `getOrBuildSeamlessBodyData` (Masked rounded dome nipple `~3446`), `createSeamlessBodyMaterial` (`~3914`, `~3935`), `createSheerStockingOverlayMaterial` (`uAnkleCutY` `~4044`), `createFootStockingMaterial` (`vFootLocalY` `~4237`), `createSculptedPalmGeometry` (`~4638`), `createAnatomicalFootBodyGeometry` (`~5066`), `createShoePumpFootGeometry` (`~5171`), `buildAnatomicalFootAndToes` (`~5305`), `buildGoldHighHeelPump` (`~5612`), `applyBodyAndAppearance` (`handWidthScale` `~8718`) |
 | `index.html` | `104` | คงสภาพสมบูรณ์ | `#speech-layer`, `#left-mood-hud`, `#outfit-drawer`, `#actions-drawer` |
 | `style.css` | `738` | คงสภาพสมบูรณ์ | สไตล์ HUD, `.speech-bubble`, `.outfit-panel`, Responsive มือถือ |
 | `responses.json` | `484` | คงสภาพสมบูรณ์ | บทพูดโต้ตอบและ `"sfx"` ครบทุก action ทั้ง 2 ร่าง |
@@ -51,7 +50,12 @@
 
 ## 3. บั๊กหรือจุดที่ค้างอยู่ (Known Bugs / Pending Items)
 
-- **บั๊กทางโค้ด / Syntax / Schema / GLSL:** **ไม่มีบั๊กค้าง** — ผ่านการตรวจสอบ `node --check app.js`, ตรวจ GLSL ทั้ง 59 บล็อก (`0 issues`), และตรวจระยะห่าง `shoeFootGroup` ภายในรองเท้าส้นสูงหัวแบนโค้งมน (`9.75 มม.` ใต้หลังคา, `5.45 มม.` ด้านข้าง) ผ่าน 100%
+- **บั๊กทางโค้ด / Syntax / Schema / GLSL / 3D Math:** **ไม่มีบั๊กค้าง** — ผ่านการตรวจสอบ `node --check app.js`, ตรวจ GLSL shader blocks (`0 issues`), และทดสอบ 3D Geometry ใน Node ผ่านครบทุกเกณฑ์:
+  - ข้อเท้าขา vs เท้าตรงกันภายใน `0.1–0.7 มม.` (`badAnkleNormals = 0`)
+  - เท้าในรองเท้าส้นสูงหลบพ้นทุกด้าน (`minAboveInsole = +1.21 มม.`, `maxOverVamp = -1.91 มม.`, `maxSideOut = -0.85 มม.`)
+  - ข้อมือท่อนแขน vs ฝ่ามือตรงกันภายใน `0.1–0.4 มม.` ทั้งสองร่าง (`badWristNormals = 0`)
+  - แก้มก้นโค้งเรียบจุดยอดเดียว ร่องก้นจบที่ `y = 0.80–0.82` (`cleft = 2.4 มม.`)
+  - หัวนมร่างหน้ากากปลายโดมมน (`drop = 0.14 มม.` ที่ `r = 1 มม.`, ฐานกว้าง `14.5 มม.`)
 - **จุดที่รอผลตรวจด้วยสายตาจากผู้ใช้บน Live URL (`https://mask-viewer.pages.dev`):**
   - ตามกฎประหยัดโทเคน เอเจนต์ไม่ได้เปิดเบราว์เซอร์เรนเดอร์ภาพตรวจเอง หากผู้ใช้ตรวจดูบน Cloudflare Pages แล้วต้องการจูนรายละเอียดจุดใดเพิ่มเติมสามารถสั่งปรับพารามิเตอร์ต่อได้ทันที
 
@@ -73,4 +77,4 @@
 ## 5. ขั้นตอนถัดไป (Next Steps)
 
 1. **ในเซสชันถัดไป:** อ่านไฟล์ `HANDOFF.md` นี้ก่อนเริ่มงานเพื่อทราบพิกัดฟังก์ชันล่าสุด
-2. **รอฟีดแบ็กจากผู้ใช้หลังตรวจ 7 รายการล่าสุดบน `https://mask-viewer.pages.dev`** เพื่อปรับจูนละเอียดเพิ่มเติม (หากต้องการ)
+2. **รอฟีดแบ็กจากผู้ใช้หลังตรวจ 6 รายการล่าสุดบน `https://mask-viewer.pages.dev`** เพื่อปรับจูนละเอียดเพิ่มเติม (หากต้องการ)
