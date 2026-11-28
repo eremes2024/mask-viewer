@@ -19,26 +19,28 @@
 <body>
   <div id="canvas-container"></div>
 
-  <!-- แถบสถานะและปุ่มสลับตัวละครด้านบน (ซ่อนชั่วคราวเมื่อมีตัวละครหลักตัวเดียว) -->
+  <!-- เลเยอร์เสียงประกอบลอยด้านข้างตัวละคร (จัดวางในโซนว่างข้างลำตัว ไม่ทับตัวละครและไม่ทับหลอดอารมณ์ซ้าย) -->
+  <div id="sfx-layer" class="sfx-layer" aria-hidden="true"></div>
+
+  <!-- ปุ่มสลับตัวละครด้านบน (ซ่อนอัตโนมัติเมื่อมีตัวละครหลักตัวเดียว) -->
   <header class="top-hud">
     <div class="char-switcher" id="char-switcher" style="display: none;">
       <button class="char-btn active" data-char="nerd">👓 สาวเนิร์ด</button>
     </div>
-
-    <div class="status-card">
-      <div class="status-row">
-        <span id="form-badge" class="badge badge-normal">ร่างปกติ (ก่อนสวมหน้ากาก)</span>
-        <span id="mood-text" class="mood-text">อารมณ์: 50 / 100</span>
-      </div>
-      <div class="mood-bar-bg">
-        <div id="mood-bar-fill" class="mood-bar-fill" style="width: 50%;"></div>
-      </div>
-      <div class="status-hint">อารมณ์ ≤ 45 = ขัดขืนตอนสวมหน้ากาก • อารมณ์ &gt; 45 = เกร็งยอมรับ • แตะตัวละครได้</div>
-    </div>
   </header>
 
-  <!-- กล่องคำพูดและแผงปุ่มด้านล่าง -->
-  <footer class="bottom-hud">
+  <!-- หลอดอารมณ์แนวตั้งโปร่งแสงขนาดกะทัดรัดชิดขอบด้านซ้าย (0–100 เติมขึ้นด้านบน) -->
+  <aside class="left-mood-hud" id="left-mood-hud" aria-label="สถานะและระดับอารมณ์">
+    <span id="form-badge" class="badge badge-normal">ปกติ</span>
+    <div class="mood-bar-vertical-bg">
+      <div id="mood-bar-fill" class="mood-bar-vertical-fill" style="height: 50%;"></div>
+    </div>
+    <span id="mood-text" class="mood-value-text">50</span>
+    <span class="mood-label-mini">อารมณ์</span>
+  </aside>
+
+  <!-- กล่องคำพูดและแผงปุ่มควบคุมด้านล่างแบบพับเก็บได้ -->
+  <footer class="bottom-hud" id="bottom-hud">
     <div id="speech-box" class="speech-box">
       <div class="speech-header">
         <span id="speaker-name">สาวเนิร์ด (ร่างปกติ)</span>
@@ -47,11 +49,39 @@
       <p id="speech-text">...กำลังโหลดข้อมูลตัวละคร...</p>
     </div>
 
-    <div class="controls-bar">
+    <!-- แผงปุ่มท่าทางและตัวเลือกสีลิปสติก (ซ่อน/แสดงได้ ค่าเริ่มต้นพับเก็บไว้เพื่อความโปร่งโล่ง) -->
+    <div id="actions-drawer" class="actions-drawer" aria-hidden="true">
+      <div class="actions-drawer-inner">
+        <div class="action-grid">
+          <button class="btn btn-action" data-action="greet">👋 ทักทาย</button>
+          <button class="btn btn-action" data-action="praise">✨ ชม</button>
+          <button class="btn btn-action" data-action="tease">😏 หยอกล้อ</button>
+        </div>
+
+        <div id="lipstick-panel" class="lipstick-bar" style="display: none;">
+          <span class="lipstick-label">💄 สีลิป:</span>
+          <div class="lipstick-options">
+            <button type="button" class="lip-btn active" data-lip="red" title="สีแดงฉ่ำ (Glossy Crimson Red)">
+              <span class="lip-swatch lip-swatch-red"></span>แดงฉ่ำ
+            </button>
+            <button type="button" class="lip-btn" data-lip="black" title="สีดำฉ่ำ (Glossy Jet Black)">
+              <span class="lip-swatch lip-swatch-black"></span>ดำฉ่ำ
+            </button>
+            <button type="button" class="lip-btn" data-lip="green" title="สีเขียวเข้มฉ่ำ (Glossy Deep Emerald)">
+              <span class="lip-swatch lip-swatch-green"></span>เขียวเข้มฉ่ำ
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- แถวปุ่มหลักแสดงตลอดเวลา: สวม/ถอดหน้ากาก + ปุ่มซ่อน/แสดงเมนูท่าทาง -->
+    <div class="primary-controls-row">
       <button id="btn-mask" class="btn btn-mask">🎭 สวมหน้ากาก</button>
-      <button class="btn btn-action" data-action="greet">👋 ทักทาย</button>
-      <button class="btn btn-action" data-action="praise">✨ ชม</button>
-      <button class="btn btn-action" data-action="tease">😏 หยอกล้อ</button>
+      <button id="btn-toggle-actions" type="button" class="btn btn-toggle-menu" aria-expanded="false" aria-controls="actions-drawer">
+        <span>🎛️ ท่าทาง</span>
+        <span id="toggle-chevron" class="toggle-chevron">▴</span>
+      </button>
     </div>
   </footer>
 

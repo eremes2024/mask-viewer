@@ -23,21 +23,78 @@ body {
   touch-action: none;
 }
 
-/* แถบด้านบน */
+/* เลเยอร์เสียงประกอบลอยข้างลำตัว (Floating Side SFX) */
+.sfx-layer {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 9;
+  overflow: hidden;
+}
+
+.sfx-pop {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(15, 20, 30, 0.52);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  color: #f8fafc;
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+  animation: sfxFloatFade 1.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.sfx-pop.sfx-mask {
+  border-color: rgba(134, 239, 172, 0.48);
+  color: #dcffe4;
+  box-shadow: 0 4px 18px rgba(74, 222, 128, 0.22);
+}
+
+.sfx-pop.sfx-accent {
+  border-color: rgba(253, 224, 71, 0.50);
+  color: #fef08a;
+}
+
+@keyframes sfxFloatFade {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -30%) scale(0.76);
+  }
+  16% {
+    opacity: 0.96;
+    transform: translate(-50%, -58%) scale(1.04);
+  }
+  32% {
+    opacity: 0.94;
+    transform: translate(-50%, -78%) scale(1.0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -165%) scale(0.95);
+  }
+}
+
+/* แถบสลับตัวละครด้านบน (แสดงเฉพาะเมื่อมีหลายตัวละคร) */
 .top-hud {
   position: fixed;
-  top: 12px;
+  top: 10px;
   left: 50%;
   transform: translateX(-50%);
-  width: min(94vw, 500px);
   z-index: 10;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  justify-content: center;
   pointer-events: none;
 }
 
-/* ปุ่มสลับตัวละคร */
 .char-switcher {
   display: flex;
   justify-content: center;
@@ -47,166 +104,320 @@ body {
 
 .char-btn {
   border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(15, 19, 28, 0.78);
-  backdrop-filter: blur(8px);
+  background: rgba(15, 19, 28, 0.56);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   color: #cbd5e1;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   font-weight: 600;
-  padding: 6px 14px;
+  padding: 5px 13px;
   border-radius: 999px;
   cursor: pointer;
   transition: all 0.2s ease;
 }
 
 .char-btn:hover {
-  background: rgba(30, 41, 59, 0.92);
+  background: rgba(30, 41, 59, 0.82);
 }
 
 .char-btn.active {
-  background: linear-gradient(135deg, #3b82f6, #6366f1);
+  background: linear-gradient(135deg, rgba(59, 130, 246, 0.85), rgba(99, 102, 241, 0.85));
   color: #ffffff;
   border-color: rgba(147, 197, 253, 0.8);
-  box-shadow: 0 2px 12px rgba(99, 102, 241, 0.45);
+  box-shadow: 0 2px 12px rgba(99, 102, 241, 0.38);
 }
 
-.status-card {
-  background: rgba(15, 19, 28, 0.78);
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 14px;
-  padding: 10px 14px;
-}
-
-.status-row {
+/* หลอดอารมณ์แนวตั้งด้านซ้าย (Compact Vertical Translucent Mood Bar) */
+.left-mood-hud {
+  position: fixed;
+  left: 10px;
+  top: 44%;
+  transform: translateY(-50%);
+  width: 44px;
+  padding: 9px 5px;
+  border-radius: 999px;
+  background: rgba(15, 19, 28, 0.42);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.24);
   display: flex;
-  justify-content: space-between;
+  flex-direction: column;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 7px;
+  gap: 6px;
+  z-index: 10;
+  pointer-events: none;
 }
 
 .badge {
-  font-size: 0.82rem;
-  font-weight: 600;
-  padding: 4px 10px;
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 1.15;
+  padding: 3px 5px;
   border-radius: 999px;
-  transition: all 0.3s ease;
+  text-align: center;
+  max-width: 38px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: all 0.25s ease;
 }
 
 .badge-normal {
-  background: rgba(148, 163, 184, 0.25);
+  background: rgba(148, 163, 184, 0.22);
   color: #e2e8f0;
-  border: 1px solid rgba(148, 163, 184, 0.4);
+  border: 1px solid rgba(148, 163, 184, 0.38);
 }
 
 .badge-mask {
-  background: rgba(122, 214, 59, 0.22);
-  color: #a3ff5c;
-  border: 1px solid rgba(122, 214, 59, 0.65);
-  box-shadow: 0 0 12px rgba(122, 214, 59, 0.35);
+  background: rgba(122, 214, 59, 0.24);
+  color: #b7ff78;
+  border: 1px solid rgba(122, 214, 59, 0.62);
+  box-shadow: 0 0 10px rgba(122, 214, 59, 0.28);
 }
 
 .badge-transform {
-  background: rgba(250, 204, 21, 0.22);
+  background: rgba(250, 204, 21, 0.24);
   color: #fde047;
-  border: 1px solid rgba(250, 204, 21, 0.65);
+  border: 1px solid rgba(250, 204, 21, 0.58);
 }
 
-.mood-text {
-  font-size: 0.88rem;
-  font-weight: 600;
-  color: #e5e7eb;
-}
-
-.mood-bar-bg {
-  width: 100%;
-  height: 9px;
-  background: rgba(255, 255, 255, 0.12);
+.mood-bar-vertical-bg {
+  position: relative;
+  width: 8px;
+  height: clamp(112px, 22dvh, 168px);
+  background: rgba(255, 255, 255, 0.13);
   border-radius: 999px;
   overflow: hidden;
 }
 
-.mood-bar-fill {
-  height: 100%;
-  background: linear-gradient(90deg, #38bdf8, #818cf8);
+.mood-bar-vertical-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  background: linear-gradient(0deg, #38bdf8, #818cf8);
   border-radius: 999px;
-  transition: width 0.35s ease, background 0.35s ease;
+  transition: height 0.35s ease, background 0.35s ease;
 }
 
-.status-hint {
-  margin-top: 6px;
-  font-size: 0.72rem;
-  color: #9ca3af;
-  text-align: center;
+.mood-value-text {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #f8fafc;
+  line-height: 1;
 }
 
-/* แถบด้านล่าง */
+.mood-label-mini {
+  font-size: 0.58rem;
+  font-weight: 600;
+  color: #94a3b8;
+  line-height: 1;
+}
+
+/* แผงด้านล่างโปร่งแสงกะทัดรัด */
 .bottom-hud {
   position: fixed;
-  bottom: 14px;
+  bottom: 12px;
   left: 50%;
   transform: translateX(-50%);
-  width: min(94vw, 540px);
+  width: min(92vw, 480px);
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 7px;
   z-index: 10;
 }
 
 .speech-box {
-  background: rgba(15, 19, 28, 0.85);
-  backdrop-filter: blur(10px);
+  background: rgba(15, 19, 28, 0.58);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 14px;
-  padding: 11px 15px;
-  min-height: 74px;
+  padding: 9px 14px;
+  min-height: 58px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
 }
 
 .speech-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 4px;
-  font-size: 0.82rem;
-  color: #94a3b8;
+  margin-bottom: 3px;
+  font-size: 0.78rem;
+  color: #cbd5e1;
   font-weight: 600;
 }
 
 .mood-delta {
   font-weight: 700;
-  font-size: 0.82rem;
+  font-size: 0.78rem;
 }
 
 .mood-delta.plus { color: #86efac; }
 .mood-delta.minus { color: #fca5a5; }
 
 #speech-text {
-  font-size: 0.96rem;
-  line-height: 1.45;
+  font-size: 0.92rem;
+  line-height: 1.42;
   color: #ffffff;
 }
 
-.controls-bar {
+/* แผงซ่อน/แสดงปุ่มท่าทางและลิปสติก (Collapsible Action Controls) */
+.actions-drawer {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition:
+    grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease,
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.actions-drawer.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.actions-drawer-inner {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.action-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+  background: rgba(15, 19, 28, 0.54);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 13px;
+  padding: 7px;
+}
+
+/* ตัวเลือกสีลิปสติกฉ่ำ 3 เฉด (แสดงเฉพาะร่างหน้ากาก) */
+.lipstick-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: rgba(15, 19, 28, 0.58);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 13px;
+  padding: 6px 10px;
+}
+
+.lipstick-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #e2e8f0;
+  white-space: nowrap;
+}
+
+.lipstick-options {
+  display: flex;
+  flex: 1;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.lip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(30, 41, 59, 0.65);
+  color: #e2e8f0;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.lip-btn:hover {
+  background: rgba(51, 65, 85, 0.85);
+}
+
+.lip-btn.active {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.68);
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.18);
+}
+
+.lip-swatch {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  display: inline-block;
+  position: relative;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  flex-shrink: 0;
+}
+
+.lip-swatch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 4px;
+  height: 3px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.78);
+}
+
+.lip-swatch-red {
+  background: radial-gradient(circle at 35% 35%, #ff3b5c, #9e0b22 75%);
+}
+
+.lip-swatch-black {
+  background: radial-gradient(circle at 35% 35%, #3b3f4c, #07070a 75%);
+}
+
+.lip-swatch-green {
+  background: radial-gradient(circle at 35% 35%, #1fa855, #06381c 75%);
+}
+
+/* แถวปุ่มหลักด้านล่างสุด */
+.primary-controls-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
   gap: 8px;
 }
 
 .btn {
-  border: none;
   border-radius: 12px;
-  padding: 11px 8px;
+  padding: 10px 12px;
   font-size: 0.88rem;
   font-weight: 600;
   color: #ffffff;
   cursor: pointer;
-  background: rgba(30, 41, 59, 0.88);
+  background: rgba(30, 41, 59, 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  transition: transform 0.12s ease, background 0.2s ease, opacity 0.2s ease;
+  transition: transform 0.12s ease, background 0.2s ease, opacity 0.2s ease, border-color 0.2s ease;
+}
+
+.btn-action {
+  padding: 8px 6px;
+  font-size: 0.83rem;
 }
 
 .btn:hover:not(:disabled) {
-  background: rgba(51, 65, 85, 0.95);
+  background: rgba(51, 65, 85, 0.88);
 }
 
 .btn:active:not(:disabled) {
@@ -214,28 +425,87 @@ body {
 }
 
 .btn:disabled {
-  opacity: 0.55;
+  opacity: 0.52;
   cursor: not-allowed;
 }
 
 .btn-mask {
-  background: linear-gradient(135deg, #2e7d32, #64b52b);
-  border-color: rgba(163, 255, 92, 0.6);
-  box-shadow: 0 4px 14px rgba(100, 181, 43, 0.35);
+  background: linear-gradient(135deg, rgba(46, 125, 50, 0.90), rgba(100, 181, 43, 0.90));
+  border-color: rgba(163, 255, 92, 0.58);
+  box-shadow: 0 4px 14px rgba(100, 181, 43, 0.30);
 }
 
 .btn-mask:hover:not(:disabled) {
-  background: linear-gradient(135deg, #388e3c, #7ad63b);
+  background: linear-gradient(135deg, rgba(56, 142, 60, 0.96), rgba(122, 214, 59, 0.96));
 }
 
 .btn-mask.active {
-  background: linear-gradient(135deg, #475569, #334155);
-  border-color: rgba(203, 213, 225, 0.45);
+  background: linear-gradient(135deg, rgba(71, 85, 105, 0.88), rgba(51, 65, 85, 0.88));
+  border-color: rgba(203, 213, 225, 0.42);
   box-shadow: none;
 }
 
+.btn-toggle-menu {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 14px;
+  background: rgba(15, 23, 42, 0.68);
+  border-color: rgba(255, 255, 255, 0.20);
+  white-space: nowrap;
+}
+
+.btn-toggle-menu.open {
+  background: rgba(51, 65, 85, 0.86);
+  border-color: rgba(148, 163, 184, 0.55);
+}
+
+.toggle-chevron {
+  display: inline-block;
+  font-size: 0.78rem;
+  transition: transform 0.25s ease;
+}
+
+.btn-toggle-menu.open .toggle-chevron {
+  transform: rotate(180deg);
+}
+
 @media (max-width: 480px) {
-  .controls-bar {
-    grid-template-columns: repeat(2, 1fr);
+  .left-mood-hud {
+    left: 7px;
+    top: 41%;
+    width: 38px;
+    padding: 7px 4px;
+  }
+
+  .mood-bar-vertical-bg {
+    width: 7px;
+    height: clamp(96px, 19dvh, 140px);
+  }
+
+  .bottom-hud {
+    width: 94vw;
+    bottom: 10px;
+  }
+
+  .lipstick-bar {
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 6px 8px;
+  }
+
+  .lipstick-options {
+    justify-content: center;
+  }
+
+  .lip-btn {
+    padding: 4px 8px;
+    font-size: 0.73rem;
+  }
+
+  .sfx-pop {
+    font-size: 0.78rem;
+    padding: 4px 10px;
   }
 }
