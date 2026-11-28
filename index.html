@@ -58,13 +58,24 @@
       </div>
     </div>
 
-    <!-- แผงปุ่มท่าทางและตัวเลือกสีลิปสติก (ซ่อน/แสดงได้ ค่าเริ่มต้นพับเก็บไว้เพื่อความโปร่งโล่ง) -->
+    <!-- เมนูเลือกฉากละครแบบโต้ตอบ (Collapsible Story Scene Selector) -->
+    <div id="scene-drawer" class="collapsible-drawer scene-drawer" aria-hidden="true">
+      <div class="drawer-inner">
+        <div class="scene-panel">
+          <div class="scene-panel-header">🎬 เลือกฉากละคร</div>
+          <div id="scene-list" class="scene-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- แผงท่าทางโพส 4 ท่า (พูดตามระดับอารมณ์ปัจจุบัน) และตัวเลือกสีลิปสติก -->
     <div id="actions-drawer" class="collapsible-drawer actions-drawer" aria-hidden="true">
       <div class="drawer-inner">
-        <div class="action-grid">
-          <button class="btn btn-action" data-action="greet">👋 ทักทาย</button>
-          <button class="btn btn-action" data-action="praise">✨ ชม</button>
-          <button class="btn btn-action" data-action="tease">😏 หยอกล้อ</button>
+        <div class="action-grid pose-grid">
+          <button type="button" class="btn btn-action btn-pose" data-action="pose_glam">💃 โพสเซ็กซี่</button>
+          <button type="button" class="btn btn-action btn-pose" data-action="pose_shy">🙈 โพสเขินอาย</button>
+          <button type="button" class="btn btn-action btn-pose" data-action="pose_confident">👑 โพสมั่นใจ</button>
+          <button type="button" class="btn btn-action btn-pose" data-action="pose_tease">✨ โพสยั่วเย้า</button>
         </div>
 
         <div id="lipstick-panel" class="lipstick-bar" style="display: none;">
@@ -84,7 +95,7 @@
       </div>
     </div>
 
-    <!-- แถวปุ่มหลักแสดงตลอดเวลา: สวม/ถอดหน้ากาก + เมนูชุด (ทั้งหมด/แยกชิ้น) + เมนูท่าทาง -->
+    <!-- แถวปุ่มหลักแสดงตลอดเวลา: สวม/ถอดหน้ากาก + เมนูชุด + เมนูโพส + เมนูฉากละคร -->
     <div class="primary-controls-row">
       <button id="btn-mask" class="btn btn-mask">🎭 สวมหน้ากาก</button>
       <button id="btn-outfit" type="button" class="btn btn-outfit" aria-expanded="false" aria-controls="outfit-drawer">
@@ -92,11 +103,38 @@
         <span class="toggle-chevron">▴</span>
       </button>
       <button id="btn-toggle-actions" type="button" class="btn btn-toggle-menu" aria-expanded="false" aria-controls="actions-drawer">
-        <span>🎛️ ท่าทาง</span>
+        <span>💃 โพส</span>
         <span id="toggle-chevron" class="toggle-chevron">▴</span>
+      </button>
+      <button id="btn-scene" type="button" class="btn btn-scene" aria-expanded="false" aria-controls="scene-drawer">
+        <span>🎬 ฉาก</span>
+        <span class="toggle-chevron">▴</span>
       </button>
     </div>
   </footer>
+
+  <!-- หน้าต่างแสดงละครแบบโต้ตอบ (ซ่อนอยู่จนกว่าจะเลือกเริ่มฉากละคร ไม่บังตัวละครกลางจอ) -->
+  <section id="story-overlay" class="story-overlay" aria-hidden="true">
+    <div class="story-card">
+      <div class="story-top-bar">
+        <div class="story-meta">
+          <span id="story-title" class="story-title">ตอนที่ 1</span>
+          <span id="story-act-badge" class="story-act-badge">องก์ 1</span>
+        </div>
+        <button id="btn-story-exit" type="button" class="btn-story-exit">✕ ออกจากฉาก</button>
+      </div>
+
+      <div class="story-dialogue-body">
+        <div id="story-speaker-row" class="story-speaker-row">
+          <span id="story-speaker-badge" class="story-speaker-badge speaker-narrator">📖 ผู้บรรยาย</span>
+          <span id="story-ending-tag" class="story-ending-tag" style="display: none;"></span>
+        </div>
+        <p id="story-text" class="story-text"></p>
+      </div>
+
+      <div id="story-controls" class="story-controls"></div>
+    </div>
+  </section>
 
   <script type="module" src="app.js"></script>
 </body>

@@ -88,7 +88,9 @@ const state = {
   lipstick: 'red',          // 'red' | 'black' | 'green' (สีลิปสติกฉ่ำสำหรับร่างหน้ากาก)
   outfitPieces: createDefaultOutfitPieces(), // ควบคุมการถอด/ใส่ชุดแยกชิ้นและทั้งหมด
   outfitDrawerOpen: false,  // สถานะเปิด/ปิดเมนูป๊อปโอเวอร์ชุด
-  actionsOpen: false,       // สถานะพับเก็บ/กางออกของแผงปุ่มท่าทางและตัวเลือกเสริม
+  actionsOpen: false,       // สถานะพับเก็บ/กางออกของแผงปุ่มโพสและตัวเลือกเสริม
+  sceneDrawerOpen: false,   // สถานะเปิด/ปิดเมนูเลือกฉากละคร
+  activePose: null,         // ท่าโพสที่กำลังค้างไว้ (null = ท่าพัก idle)
   morphCurrent: 0,          // 0 = ร่างปกติ, 1 = ร่างหน้ากาก
   faceMorphCurrent: 0,      // 0 = ผิวปกติ+ตาน้ำตาล, 1 = หน้ากากเขียวด้านเนียน+ลิปฉ่ำ+ตาแดงสดใส
   browsHidden: false,       // true ทันทีที่หน้ากากไม้ประกบและเข้าช่วงหน้าเขียว จนกว่าจะถอดกลับหน้าปกติเสร็จ
@@ -104,6 +106,8 @@ const state = {
   transformDir: 1,          // 1 = สวมหน้ากาก, -1 = ถอดหน้ากาก
   transformTimer: 0,
   transformMode: 'willing',
+  transformStoryMode: false,
+  onTransformComplete: null,
   beatStep: 0,
   currentAnim: 'idle',
   animTimer: 0,
@@ -113,7 +117,13 @@ const state = {
   lastPicked: {},
   mouseNDC: new THREE.Vector2(0, 0),
   sfxSideToggle: 1,
-  speechSideToggle: -1      // สลับฝั่งคำพูดลอยเหนือหัว ซ้าย (-1) <-> ขวา (+1)
+  speechSideToggle: -1,     // สลับฝั่งคำพูดลอยเหนือหัว ซ้าย (-1) <-> ขวา (+1)
+  story: {
+    active: false,
+    sceneId: null,
+    nodeId: null,
+    flags: {}
+  }
 };
 
 function clamp(x, a, b) {
@@ -8075,13 +8085,24 @@ const ui = {
   btnOutfitAllOn: document.getElementById('btn-outfit-all-on'),
   btnOutfitAllOff: document.getElementById('btn-outfit-all-off'),
   actionsDrawer: document.getElementById('actions-drawer'),
+  sceneDrawer: document.getElementById('scene-drawer'),
+  sceneList: document.getElementById('scene-list'),
   lipstickPanel: document.getElementById('lipstick-panel'),
   btnMask: document.getElementById('btn-mask'),
   btnOutfit: document.getElementById('btn-outfit'),
   btnToggleActions: document.getElementById('btn-toggle-actions'),
+  btnScene: document.getElementById('btn-scene'),
   actionBtns: document.querySelectorAll('.btn-action'),
   lipBtns: document.querySelectorAll('.lip-btn'),
-  charBtns: document.querySelectorAll('.char-btn')
+  charBtns: document.querySelectorAll('.char-btn'),
+  storyOverlay: document.getElementById('story-overlay'),
+  storyTitle: document.getElementById('story-title'),
+  storyActBadge: document.getElementById('story-act-badge'),
+  btnStoryExit: document.getElementById('btn-story-exit'),
+  storySpeakerBadge: document.getElementById('story-speaker-badge'),
+  storyEndingTag: document.getElementById('story-ending-tag'),
+  storyText: document.getElementById('story-text'),
+  storyControls: document.getElementById('story-controls')
 };
 
 // แสดงแถบสลับตัวละครเฉพาะเมื่อมีมากกว่า 1 ตัวละครใน CHARACTERS
@@ -8332,8 +8353,9 @@ function spawnFloatingSFX(sfxText, variant = '') {
 
 function setOutfitDrawerOpen(open) {
   state.outfitDrawerOpen = !!open;
-  if (state.outfitDrawerOpen && state.actionsOpen) {
-    setActionsDrawerOpen(false);
+  if (state.outfitDrawerOpen) {
+    if (state.actionsOpen) setActionsDrawerOpen(false);
+    if (state.sceneDrawerOpen) setSceneDrawerOpen(false);
   }
   if (ui.outfitDrawer) {
     ui.outfitDrawer.classList.toggle('open', state.outfitDrawerOpen);
@@ -8347,8 +8369,9 @@ function setOutfitDrawerOpen(open) {
 
 function setActionsDrawerOpen(open) {
   state.actionsOpen = !!open;
-  if (state.actionsOpen && state.outfitDrawerOpen) {
-    setOutfitDrawerOpen(false);
+  if (state.actionsOpen) {
+    if (state.outfitDrawerOpen) setOutfitDrawerOpen(false);
+    if (state.sceneDrawerOpen) setSceneDrawerOpen(false);
   }
   if (ui.actionsDrawer) {
     ui.actionsDrawer.classList.toggle('open', state.actionsOpen);
@@ -8357,6 +8380,22 @@ function setActionsDrawerOpen(open) {
   if (ui.btnToggleActions) {
     ui.btnToggleActions.classList.toggle('open', state.actionsOpen);
     ui.btnToggleActions.setAttribute('aria-expanded', state.actionsOpen ? 'true' : 'false');
+  }
+}
+
+function setSceneDrawerOpen(open) {
+  state.sceneDrawerOpen = !!open;
+  if (state.sceneDrawerOpen) {
+    if (state.outfitDrawerOpen) setOutfitDrawerOpen(false);
+    if (state.actionsOpen) setActionsDrawerOpen(false);
+  }
+  if (ui.sceneDrawer) {
+    ui.sceneDrawer.classList.toggle('open', state.sceneDrawerOpen);
+    ui.sceneDrawer.setAttribute('aria-hidden', state.sceneDrawerOpen ? 'false' : 'true');
+  }
+  if (ui.btnScene) {
+    ui.btnScene.classList.toggle('open', state.sceneDrawerOpen);
+    ui.btnScene.setAttribute('aria-expanded', state.sceneDrawerOpen ? 'true' : 'false');
   }
 }
 
@@ -8481,6 +8520,15 @@ function setCustomSpeech(speaker, text, formOverride = null) {
   if (ui.moodDelta) ui.moodDelta.textContent = '';
 }
 
+const HELD_POSES = new Set([
+  'pose_glam',
+  'pose_shy',
+  'pose_confident',
+  'pose_tease',
+  'story_plead',
+  'story_cold'
+]);
+
 function updateHUD(delta = 0, customBadge = null) {
   const isMask = state.form === 'mask';
 
@@ -8510,7 +8558,13 @@ function updateHUD(delta = 0, customBadge = null) {
   }
   renderOutfitPiecesUI();
 
-  ui.actionBtns.forEach((b) => (b.disabled = state.isTransforming));
+  ui.actionBtns.forEach((b) => {
+    b.disabled = state.isTransforming;
+    b.classList.toggle('is-active', !!state.activePose && b.dataset.action === state.activePose);
+  });
+  if (ui.btnScene) {
+    ui.btnScene.disabled = state.isTransforming;
+  }
 
   // ซ่อนตัวเลือกสีลิปสติกเมื่อถอดหน้ากากกลับร่างปกติ และแสดงเฉพาะในร่างหน้ากาก
   if (ui.lipstickPanel) {
@@ -8571,9 +8625,11 @@ function triggerInteraction(actionKey, forceForm = null) {
   state.mood = Math.max(1, Math.min(100, state.mood + delta));
   charStates[state.activeChar].mood = state.mood;
 
-  state.currentAnim = picked.animation || 'idle';
+  const nextAnim = picked.animation || 'idle';
+  state.currentAnim = nextAnim;
+  state.activePose = HELD_POSES.has(nextAnim) ? nextAnim : null;
   state.animTimer = 0;
-  state.animDuration = 2.5;
+  state.animDuration = 2.6;
   state.expression = picked.expression || 'neutral';
 
   showFloatingSpeech(formData.name, picked.text, delta, formKey);
@@ -8584,7 +8640,7 @@ function triggerInteraction(actionKey, forceForm = null) {
 }
 
 function switchCharacter(charId) {
-  if (state.isTransforming || !CHARACTERS[charId]) return;
+  if (state.isTransforming || state.story.active || !CHARACTERS[charId]) return;
   charStates[state.activeChar] = {
     form: state.form,
     mood: state.mood,
@@ -8613,6 +8669,7 @@ function switchCharacter(charId) {
   state.shellPeelBackToFront = 0;
   state.shellSnapToFront = 0;
   state.maskPeelPhi = 1.25;
+  state.activePose = null;
   state.currentAnim = 'idle';
   state.expression = saved.form === 'mask' ? 'smirk' : 'neutral';
 
@@ -8629,10 +8686,566 @@ function switchCharacter(charId) {
   updateHUD(0);
 }
 
-// เริ่มสร้างตัวละครหลักและตั้งค่าเริ่มต้นให้แผงชุดและแผงท่าทางพับเก็บไว้เพื่อความโปร่งโล่ง
+// ฟังก์ชันกลางสำหรับเริ่มแอนิเมชันสวม/ถอดหน้ากาก 3 มิติจริง (ใช้ร่วมกันทั้งโหมดปกติและโหมดฉากละคร)
+function startMaskTransformation(dir, opts = {}) {
+  if (state.isTransforming) return false;
+  const {
+    storyMode = false,
+    forceTransformMode = null,
+    startLine = null,
+    startSfx = null,
+    onComplete = null
+  } = opts;
+
+  state.activePose = null;
+  state.currentAnim = 'idle';
+  state.isTransforming = true;
+  state.transformTimer = 0;
+  state.beatStep = 0;
+  state.transformDir = dir >= 0 ? 1 : -1;
+  state.transformStoryMode = !!storyMode;
+  state.onTransformComplete = typeof onComplete === 'function' ? onComplete : null;
+  const charDef = CHARACTERS[state.activeChar];
+
+  if (state.transformDir === 1) {
+    state.transformMode = forceTransformMode || (state.mood <= 45 ? 'resist' : 'willing');
+    const normalName = state.responses?.[state.activeChar]?.normal?.name || `${charDef.label} (ร่างปกติ)`;
+    const liftLine = startLine || (state.transformMode === 'resist'
+      ? charDef.transformBeats.liftResist
+      : charDef.transformBeats.liftWilling);
+    setCustomSpeech(normalName, liftLine, 'normal');
+    spawnFloatingSFX(startSfx || charDef.transformSfx.lift, 'sfx-accent');
+    updateHUD(0, 'สวม');
+  } else {
+    const maskName = state.responses?.[state.activeChar]?.mask?.name || `${charDef.label} (ร่างหน้ากาก)`;
+    setCustomSpeech(maskName, startLine || charDef.transformBeats.peelStart, 'mask');
+    spawnFloatingSFX(startSfx || charDef.transformSfx.peelStart, 'sfx-accent');
+    updateHUD(0, 'ถอด');
+  }
+  return true;
+}
+
+// ======================================================
+// 9. ระบบฉากละครแบบโต้ตอบ (Interactive Drama Story Engine)
+// ======================================================
+const STORY_SPEAKER_STYLES = {
+  narrator: { label: '📖 ผู้บรรยาย', cls: 'speaker-narrator' },
+  villain: { label: '🕶️ คนร้าย', cls: 'speaker-villain' },
+  husband: { label: '💔 สามี', cls: 'speaker-husband' },
+  normal: { label: '👓 เธอ (ร่างปกติ)', cls: 'speaker-normal' },
+  mask: { label: '🎭 เธอ (ร่างหน้ากาก)', cls: 'speaker-mask' }
+};
+
+const STORY_SCENES = [
+  {
+    id: 'ep1_hostage_mask',
+    title: 'ตอนที่ 1: ตัวประกันแลกหน้ากาก',
+    description: 'คนร้ายจับสามีเป็นตัวประกัน แลกกับเธอต้องยอมเสียสละสวมหน้ากาก — เลือกเส้นทางของเหตุการณ์ได้เอง',
+    initialForm: 'normal',
+    startNode: 'n01_intro',
+    nodes: {
+      n01_intro: {
+        act: 'องก์ 1 • วิกฤตตัวประกัน',
+        speaker: 'narrator',
+        pose: 'story_plead',
+        expression: 'plead',
+        sfx: 'กึก! 🔪',
+        text: 'โกดังร้างกลางดึก... คนร้ายจับตัวสามีสุดที่รักของเธอมัดไว้เป็นตัวประกัน แล้วยื่นหน้ากากไม้ลึกลับสีหม่นมาตรงหน้าเธอ',
+        next: 'n02_villain_demand'
+      },
+      n02_villain_demand: {
+        act: 'องก์ 1 • วิกฤตตัวประกัน',
+        speaker: 'villain',
+        pose: 'story_plead',
+        expression: 'plead',
+        text: '“อยากให้สามีแกมีชีวิตรอดไหมล่ะ? แค่หยิบหน้ากากนั่นมาสวมซะ... ไม่อย่างนั้นหมอนี่ไม่รอดคืนนี้แน่!”',
+        next: 'n03_husband_warn'
+      },
+      n03_husband_warn: {
+        act: 'องก์ 1 • วิกฤตตัวประกัน',
+        speaker: 'husband',
+        pose: 'story_plead',
+        expression: 'plead',
+        sfx: 'อย่า!! 💔',
+        text: '“อย่าสวมมันนะที่รัก! หนีไปเถอะ... ผมยอมตายดีกว่าเห็นคุณต้องตกเป็นเหยื่อของมัน!”',
+        next: 'n04_choice_act1'
+      },
+      n04_choice_act1: {
+        act: 'องก์ 1 • ทางเลือกที่ 1',
+        speaker: 'normal',
+        pose: 'story_plead',
+        expression: 'plead',
+        text: 'เธอน้ำตาคลอ หัวใจแทบสลายเพราะรักสามีมากเกินกว่าจะปล่อยให้เขาเป็นอะไรไป... เธอจะทำอย่างไรดี?',
+        choices: [
+          { label: '🥺 อ้อนวอนคนร้าย ขอร้องให้ปล่อยสามีไปก่อน', target: 'n05a_plead' },
+          { label: '💔 ยอมเสียสละทันที — "ปล่อยเขาไป ฉันจะสวมเอง!"', target: 'n05b_sacrifice' }
+        ]
+      },
+      n05a_plead: {
+        act: 'องก์ 1 • คำอ้อนวอน',
+        speaker: 'normal',
+        pose: 'story_plead',
+        expression: 'plead',
+        sfx: 'ฮึก... 💧',
+        text: '“ได้โปรดเถอะค่ะ... ปล่อยสามีฉันไปนะ ฉันยอมทำทุกอย่าง ขอแค่อย่าทำร้ายเขาเลย!”',
+        next: 'n05a_villain_laugh'
+      },
+      n05a_villain_laugh: {
+        act: 'องก์ 1 • คำขู่',
+        speaker: 'villain',
+        pose: 'pose_shy',
+        expression: 'plead',
+        sfx: 'หึ!! ⚡',
+        text: '“หึ! ถ้ารักมันมากขนาดนั้นก็พิสูจน์สิ... สวมหน้ากากเดี๋ยวนี้ ก่อนที่ฉันจะหมดความอดทน!”',
+        next: 'n06_before_mask'
+      },
+      n05b_sacrifice: {
+        act: 'องก์ 1 • การเสียสละ',
+        speaker: 'normal',
+        pose: 'pose_shy',
+        expression: 'plead',
+        sfx: 'ตึกตัก! 💔',
+        text: '“อย่ายุ่งกับเขานะ! ฉันยอมทุกอย่างแล้ว... แค่รับปากว่าจะไว้ชีวิตเขา ฉันจะสวมหน้ากากให้คุณเดี๋ยวนี้!”',
+        next: 'n06_before_mask'
+      },
+      n06_before_mask: {
+        act: 'องก์ 2 • เสียสละสวมหน้ากาก',
+        speaker: 'normal',
+        pose: 'story_plead',
+        expression: 'plead',
+        sfx: 'รักนะคะ... 💕',
+        text: 'เธอหันไปมองสามีด้วยสายตาที่เปี่ยมด้วยความรักเป็นครั้งสุดท้าย “ไม่ว่าอะไรจะเกิดขึ้น ฉันรักคุณที่สุดนะคะ...” ก่อนยกหน้ากากขึ้นแนบใบหน้า',
+        next: 'n07_transform_on'
+      },
+      n07_transform_on: {
+        act: 'องก์ 2 • หน้ากากกลืนกินจิตใจ',
+        speaker: 'narrator',
+        action: 'transform_on',
+        transformMode: 'resist',
+        startLine: 'เพื่อคุณ... ฉันยอมสวมมันแล้วนะ... อึก!',
+        startSfx: 'หมับ!! 🎭',
+        text: 'พลังสีเขียวลึกลับระเบิดแผ่ซ่านกลืนกินสติสัมปชัญญะของเธอ... ความอ่อนโยนและความรักทั้งหมดค่อยๆ ถูกบิดเบือนจนเยือกเย็น!',
+        next: 'n08_awakened'
+      },
+      n08_awakened: {
+        act: 'องก์ 3 • หัวใจที่แปรเปลี่ยน',
+        speaker: 'mask',
+        pose: 'story_cold',
+        expression: 'cold',
+        sfx: 'หึ... ❄️',
+        text: 'เธอลืมตาแดงก่ำขึ้นช้าๆ แววตาอ่อนโยนมลายหายไปสิ้น “น่าสมเพชจัง... เมื่อกี้ฉันร้องไห้ให้ผู้ชายอ่อนแอแบบนั้นจริงๆ เหรอ?”',
+        next: 'n09_husband_shock'
+      },
+      n09_husband_shock: {
+        act: 'องก์ 3 • หัวใจที่แปรเปลี่ยน',
+        speaker: 'husband',
+        pose: 'story_cold',
+        expression: 'cold',
+        sfx: 'ตะลึง!!',
+        text: '“ทะ...ที่รัก?! สายตาเย็นชาแบบนั้นมันอะไรกัน... นี่ผมสามีของคุณนะ คุณจำผมไม่ได้เหรอ?!”',
+        next: 'n10_choice_act3'
+      },
+      n10_choice_act3: {
+        act: 'องก์ 3 • ทางเลือกที่ 2',
+        speaker: 'mask',
+        pose: 'pose_glam',
+        expression: 'cold',
+        text: 'เธอปรายตามองสามีราวกับคนแปลกหน้าไร้ค่า แล้วหันไปสบตากับคนร้ายที่ยืนยิ้มเยาะอย่างพึงพอใจ... เธอจะทำอย่างไรต่อ?',
+        choices: [
+          { label: '❄️ พูดจาเย็นชาตัดเยื่อใยใส่สามีอย่างเลือดเย็น', target: 'n11a_cold_reject' },
+          { label: '💋 หันไปอ้อนยั่วยวนคนร้าย ประกาศว่าอยากเป็นของเขา', target: 'n11b_seduce_villain' }
+        ]
+      },
+      n11a_cold_reject: {
+        act: 'องก์ 3 • ตัดเยื่อใย',
+        speaker: 'mask',
+        pose: 'story_cold',
+        expression: 'cold',
+        sfx: 'เชอะ! ❄️',
+        text: '“หุบปากสักทีเถอะน่า เห็นแล้วรำคาญลูกตา... ชีวิตจืดชืดกับนายมันจบไปแล้ว ตอนนี้ฉันอยากเป็นของคนที่เหนือกว่าอย่างเขาต่างหาก”',
+        next: 'n12_villain_pleased'
+      },
+      n11b_seduce_villain: {
+        act: 'องก์ 3 • ยอมเป็นของคนร้าย',
+        speaker: 'mask',
+        pose: 'pose_tease',
+        expression: 'seductive',
+        sfx: 'จุ๊บ~ 💋',
+        text: 'เธอเอียงตัวเข้าไปชิดคนร้ายแล้วยิ้มเย้ายวน “ขอบคุณนะคะที่ปลดปล่อยฉัน... คืนนี้ฉันอยากเป็นของคุณแล้ว ส่วนผู้ชายคนนั้น ฉันไม่ต้องการอีกต่อไป~”',
+        next: 'n12_villain_pleased'
+      },
+      n12_villain_pleased: {
+        act: 'องก์ 3 • ผู้ชนะชั่วคราว',
+        speaker: 'villain',
+        pose: 'pose_glam',
+        expression: 'smirk',
+        sfx: 'ฮ่าๆๆ! ⚡',
+        text: '“ฮ่าๆๆ! ยอดเยี่ยม! ดูสิไอ้หน้าโง่... เมียแกรักแกนักหนา สุดท้ายก็ยอมทิ้งแกมาเป็นของฉันเอง!”',
+        next: 'n13_choice_climax'
+      },
+      n13_choice_climax: {
+        act: 'องก์ 4 • จุดพลิกผัน',
+        speaker: 'husband',
+        pose: 'pose_confident',
+        expression: 'smirk',
+        sfx: 'ตื่นสิ!! 💔',
+        text: 'สามีดิ้นจนเชือกหลุดออกแล้วตะโกนสุดเสียง “ไม่จริง! ลึกๆ ข้างในคุณยังรักผมอยู่! ได้โปรดตื่นขึ้นมาเถอะที่รัก!” — เหตุการณ์จะพลิกผันอย่างไร?',
+        choices: [
+          { label: '⚡ สามีพุ่งฝ่าคนร้ายเข้ามากระชากหน้ากากออกจากหน้าเธอ', target: 'n14a_husband_pull', flag: { ending: 'A' } },
+          { label: '✨ เสียงของสามีปลุกจิตใต้สำนึก เธอฝืนบังคับมือตัวเองลอกหน้ากากออก', target: 'n14b_self_break', flag: { ending: 'B' } },
+          { label: '😈 เธอแกล้งคลอเคลียให้คนร้ายชะล่าใจ เปิดช่องให้สามีเข้าปลดหน้ากาก', target: 'n14c_lure_guard', flag: { ending: 'C' } }
+        ]
+      },
+      n14a_husband_pull: {
+        act: 'องก์ 4 • ช่วงชิงหน้ากาก',
+        speaker: 'narrator',
+        pose: 'story_cold',
+        expression: 'cold',
+        sfx: 'หมับ!! 💥',
+        text: '“ผมจะไม่ยอมเสียคุณไปเด็ดขาด!” สามีพุ่งชนคนร้ายจนเสียหลัก ก่อนรีบคว้าขอบหน้ากากสีเขียวบนศีรษะเธอแล้วออกแรงดึง!',
+        next: 'n15_transform_off'
+      },
+      n14b_self_break: {
+        act: 'องก์ 4 • ฝืนคำสาปด้วยรัก',
+        speaker: 'mask',
+        pose: 'pose_shy',
+        expression: 'plead',
+        sfx: 'อึก...!! ✨',
+        text: 'รอยยิ้มเย็นชาของเธอสั่นระริก เสียงเรียกของสามีดังก้องทะลุความมืดในใจ “มะ...ไม่... เสียงนั้น... ฉัน...ต้องถอดมันออกเดี๋ยวนี้!!”',
+        next: 'n15_transform_off'
+      },
+      n14c_lure_guard: {
+        act: 'องก์ 4 • จังหวะเผลอ',
+        speaker: 'narrator',
+        pose: 'pose_tease',
+        expression: 'seductive',
+        sfx: 'ผัวะ! 💥',
+        text: 'คนร้ายหลงใหลจนเผลอวางอาวุธลง ทันใดนั้นสามีก็พุ่งเข้าผลักคนร้ายล้มคว่ำแล้วรีบเอื้อมมือมาลอกหน้ากากออกจากใบหน้าเธอทันที!',
+        next: 'n15_transform_off'
+      },
+      n15_transform_off: {
+        act: 'องก์ 5 • ปลดหน้ากากคืนสติ',
+        speaker: 'narrator',
+        action: 'transform_off',
+        startLine: 'อ๊าา!! อย่าดึงนะ... มะ...ไม่... หยุด!!',
+        startSfx: 'แคว่ก!! ✨',
+        text: 'หน้ากากสีเขียวถูกดึงยืดลอกจากท้ายทอยข้ามใบหน้าจนดีดหลุดออกเป็นแผ่นไม้ร่วงลงพื้น แสงสว่างแห่งสติกลับคืนมา!',
+        next: 'n16_return_normal'
+      },
+      n16_return_normal: {
+        act: 'องก์ 5 • กลับมาเป็นคนเดิม',
+        speaker: 'normal',
+        pose: 'story_plead',
+        expression: 'plead',
+        sfx: 'ฮึก... 💧',
+        text: 'เธอกะพริบตาหอบหายใจ แววตาอ่อนโยนและอบอุ่นกลับคืนมาเต็มเปี่ยม “คะ...คุณคะ! เมื่อกี้ฉันพูดอะไรเย็นชาออกไปใช่ไหม... ฉันขอโทษ ฉันไม่ได้อยากเป็นของมันเลยนะ!”',
+        nextByFlag: 'ending',
+        nextMap: {
+          A: 'n17_end_a',
+          B: 'n17_end_b',
+          C: 'n17_end_c'
+        },
+        next: 'n17_end_a'
+      },
+      n17_end_a: {
+        act: 'จบบริบูรณ์',
+        speaker: 'husband',
+        pose: 'pose_shy',
+        expression: 'neutral',
+        sfx: 'กอดแน่น~ 💖',
+        endingTitle: '💖 ตอนจบ A: อ้อมกอดที่ดึงเธอกลับมา',
+        isEnding: true,
+        text: 'สามีโผเข้ากอดเธอแน่น “ไม่เป็นไรเลยที่รัก ผมรู้ว่านั่นไม่ใช่ตัวคุณ... แค่คุณกลับมาเป็นคนเดิมอย่างปลอดภัยก็พอแล้ว” ทั้งสองจับมือกันหนีออกจากโกดังไปได้สำเร็จ',
+      },
+      n17_end_b: {
+        act: 'จบบริบูรณ์',
+        speaker: 'husband',
+        pose: 'pose_shy',
+        expression: 'smirk',
+        sfx: 'วิ้งง~ 🌟',
+        endingTitle: '🌟 ตอนจบ B: รักแท้เหนือคำสาป',
+        isEnding: true,
+        text: 'สามีประคองเธอขึ้นด้วยน้ำตาแห่งความดีใจ “แม้แต่พลังหน้ากากก็เอาชนะความรักของคุณไม่ได้... คุณกลับมาหาผมด้วยตัวเองเลยนะที่รัก!” ทั้งสองประคองกันกลับบ้านอย่างปลอดภัย',
+      },
+      n17_end_c: {
+        act: 'จบบริบูรณ์',
+        speaker: 'husband',
+        pose: 'pose_shy',
+        expression: 'smirk',
+        sfx: 'รอดแล้ว! 🔥',
+        endingTitle: '🔥 ตอนจบ C: พลิกวิกฤตคืนหัวใจ',
+        isEnding: true,
+        text: 'ขณะคนร้ายยังคงมึนงง สามีคว้ามือเธอแน่น “ผมเกือบคิดว่าเสียคุณไปแล้ว... ขอบคุณที่กลับมาเป็นคนเดิมนะที่รัก!” ทั้งสองรีบวิ่งหนีพ้นอันตรายไปด้วยกัน',
+      }
+    }
+  }
+];
+
+function renderSceneList() {
+  if (!ui.sceneList) return;
+  ui.sceneList.textContent = '';
+  for (const sc of STORY_SCENES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'scene-episode-btn';
+
+    const info = document.createElement('div');
+    info.className = 'scene-ep-info';
+
+    const titleEl = document.createElement('span');
+    titleEl.className = 'scene-ep-title';
+    titleEl.textContent = `🎭 ${sc.title}`;
+
+    const descEl = document.createElement('span');
+    descEl.className = 'scene-ep-desc';
+    descEl.textContent = sc.description;
+
+    info.appendChild(titleEl);
+    info.appendChild(descEl);
+
+    const playEl = document.createElement('span');
+    playEl.className = 'scene-ep-play';
+    playEl.textContent = '▶ เริ่มแสดง';
+
+    btn.appendChild(info);
+    btn.appendChild(playEl);
+    btn.addEventListener('click', () => startStoryScene(sc.id));
+    ui.sceneList.appendChild(btn);
+  }
+}
+
+function forceSetCharacterForm(targetForm) {
+  const isMask = targetForm === 'mask';
+  state.form = isMask ? 'mask' : 'normal';
+  if (charStates[state.activeChar]) {
+    charStates[state.activeChar].form = state.form;
+  }
+  state.morphCurrent = isMask ? 1 : 0;
+  state.faceMorphCurrent = isMask ? 1 : 0;
+  state.browsHidden = isMask;
+  state.glassesOpacity = isMask ? 0 : 1;
+  state.maskBlendToFace = isMask ? 1 : 0;
+  state.shellVisible = false;
+  state.shellWoodGrow = 0;
+  state.shellRubberInfuse = 0;
+  state.shellPeelBackToFront = 0;
+  state.shellSnapToFront = 0;
+  state.maskPeelPhi = 1.25;
+  magicLight.intensity = 0;
+  clearSwirlEffects();
+  if (mannequin && mannequin.woodenMaskGroup) {
+    mannequin.woodenMaskGroup.visible = !isMask;
+    mannequin.woodenMaskGroup.scale.setScalar(1);
+    mannequin.glowEyeMat.opacity = 0;
+  }
+  applyBodyAndAppearance(state.morphCurrent, state.faceMorphCurrent);
+  updateHUD(0);
+}
+
+function startStoryScene(sceneId) {
+  if (state.isTransforming) return;
+  const sc = STORY_SCENES.find((s) => s.id === sceneId);
+  if (!sc) return;
+
+  setOutfitDrawerOpen(false);
+  setActionsDrawerOpen(false);
+  setSceneDrawerOpen(false);
+
+  // เคลียร์บับเบิลคำพูดเดิมเพื่อเปิดเวทีละครให้โปร่งโล่ง
+  if (ui.speechLayer) {
+    ui.speechLayer.querySelectorAll('.speech-bubble').forEach((el) => dismissSpeechBubble(el));
+  }
+
+  state.story.active = true;
+  state.story.sceneId = sc.id;
+  state.story.nodeId = sc.startNode;
+  state.story.flags = {};
+
+  if (sc.initialForm && state.form !== sc.initialForm) {
+    forceSetCharacterForm(sc.initialForm);
+  }
+
+  if (ui.bottomHud) ui.bottomHud.classList.add('is-hidden-for-story');
+  if (ui.storyOverlay) {
+    ui.storyOverlay.classList.add('active');
+    ui.storyOverlay.setAttribute('aria-hidden', 'false');
+  }
+  if (ui.storyTitle) ui.storyTitle.textContent = sc.title;
+
+  renderStoryNode(sc.startNode);
+}
+
+function resolveStoryNextId(node) {
+  if (node.nextByFlag && node.nextMap) {
+    const val = state.story.flags[node.nextByFlag];
+    if (val && node.nextMap[val]) return node.nextMap[val];
+  }
+  return node.next || null;
+}
+
+function renderStoryNode(nodeId) {
+  if (!state.story.active) return;
+  const sc = STORY_SCENES.find((s) => s.id === state.story.sceneId);
+  if (!sc) return;
+  const node = sc.nodes[nodeId];
+  if (!node) {
+    exitStoryScene();
+    return;
+  }
+
+  state.story.nodeId = nodeId;
+
+  // อัปเดตส่วนหัวองก์และผู้พูด
+  if (ui.storyActBadge) ui.storyActBadge.textContent = node.act || '';
+  const sp = STORY_SPEAKER_STYLES[node.speaker] || STORY_SPEAKER_STYLES.narrator;
+  if (ui.storySpeakerBadge) {
+    ui.storySpeakerBadge.textContent = sp.label;
+    ui.storySpeakerBadge.className = `story-speaker-badge ${sp.cls}`;
+  }
+  if (ui.storyEndingTag) {
+    if (node.endingTitle) {
+      ui.storyEndingTag.textContent = node.endingTitle;
+      ui.storyEndingTag.style.display = 'inline-flex';
+    } else {
+      ui.storyEndingTag.style.display = 'none';
+    }
+  }
+  if (ui.storyText) ui.storyText.textContent = node.text || '';
+
+  // สั่งท่าทางและสีหน้าตัวละคร 3 มิติให้ตรงกับจังหวะละคร
+  if (node.pose) {
+    state.currentAnim = node.pose;
+    state.activePose = HELD_POSES.has(node.pose) ? node.pose : null;
+    state.animTimer = 0;
+    state.animDuration = 2.8;
+  }
+  if (node.expression) {
+    state.expression = node.expression;
+  }
+  if (node.sfx && !node.action) {
+    spawnFloatingSFX(node.sfx, state.form === 'mask' ? 'sfx-mask' : '');
+  }
+
+  // สร้างปุ่มควบคุม / ตัวเลือก / สถานะแปลงร่าง
+  if (!ui.storyControls) return;
+  ui.storyControls.textContent = '';
+
+  if (node.action === 'transform_on' || node.action === 'transform_off') {
+    const statusEl = document.createElement('div');
+    statusEl.className = 'story-transform-status';
+    statusEl.textContent = node.action === 'transform_on'
+      ? '🎭 กำลังสวมหน้ากากและเปลี่ยนจิตใจ...'
+      : '✨ กำลังลอกหน้ากากคืนสติ...';
+    ui.storyControls.appendChild(statusEl);
+
+    const dir = node.action === 'transform_on' ? 1 : -1;
+    const nextTarget = resolveStoryNextId(node);
+
+    // กรณีอยู่ในร่างเป้าหมายแล้วให้ข้ามไปจังหวะถัดไปทันที
+    if ((dir === 1 && state.form === 'mask') || (dir === -1 && state.form === 'normal')) {
+      setTimeout(() => {
+        if (state.story.active && state.story.nodeId === nodeId && nextTarget) {
+          renderStoryNode(nextTarget);
+        }
+      }, 650);
+      return;
+    }
+
+    startMaskTransformation(dir, {
+      storyMode: true,
+      forceTransformMode: node.transformMode || 'resist',
+      startLine: node.startLine || null,
+      startSfx: node.startSfx || null,
+      onComplete: () => {
+        if (state.story.active && state.story.nodeId === nodeId && nextTarget) {
+          renderStoryNode(nextTarget);
+        }
+      }
+    });
+    return;
+  }
+
+  if (node.isEnding) {
+    const row = document.createElement('div');
+    row.className = 'story-ending-actions';
+
+    const replayBtn = document.createElement('button');
+    replayBtn.type = 'button';
+    replayBtn.className = 'story-end-btn story-end-replay';
+    replayBtn.textContent = '🔄 เล่นซ้ำ (ลองทางเลือกอื่น)';
+    replayBtn.addEventListener('click', () => startStoryScene(sc.id));
+
+    const exitBtn = document.createElement('button');
+    exitBtn.type = 'button';
+    exitBtn.className = 'story-end-btn story-end-exit';
+    exitBtn.textContent = '🏠 กลับโหมดปกติ';
+    exitBtn.addEventListener('click', () => exitStoryScene());
+
+    row.appendChild(replayBtn);
+    row.appendChild(exitBtn);
+    ui.storyControls.appendChild(row);
+    return;
+  }
+
+  if (Array.isArray(node.choices) && node.choices.length > 0) {
+    for (const ch of node.choices) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'story-choice-btn';
+      btn.textContent = ch.label;
+      btn.addEventListener('click', () => {
+        if (state.isTransforming) return;
+        if (ch.flag) {
+          Object.assign(state.story.flags, ch.flag);
+        }
+        renderStoryNode(ch.target);
+      });
+      ui.storyControls.appendChild(btn);
+    }
+    return;
+  }
+
+  const nextId = resolveStoryNextId(node);
+  if (nextId) {
+    const nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = 'story-next-btn';
+    nextBtn.textContent = 'ต่อไป ▶';
+    nextBtn.addEventListener('click', () => {
+      if (!state.isTransforming) renderStoryNode(nextId);
+    });
+    ui.storyControls.appendChild(nextBtn);
+  }
+}
+
+function exitStoryScene() {
+  state.story.active = false;
+  state.story.sceneId = null;
+  state.story.nodeId = null;
+  state.story.flags = {};
+  state.onTransformComplete = null;
+  state.transformStoryMode = false;
+
+  if (!state.isTransforming) {
+    state.activePose = null;
+    state.currentAnim = 'idle';
+    state.expression = state.form === 'mask' ? 'smirk' : 'neutral';
+  }
+
+  if (ui.storyOverlay) {
+    ui.storyOverlay.classList.remove('active');
+    ui.storyOverlay.setAttribute('aria-hidden', 'true');
+  }
+  if (ui.bottomHud) ui.bottomHud.classList.remove('is-hidden-for-story');
+  updateHUD(0);
+}
+
+// เริ่มสร้างตัวละครหลักและตั้งค่าเริ่มต้นให้แผงเมนูทั้งหมดพับเก็บไว้เพื่อความโปร่งโล่ง
 buildCharacter(state.activeChar);
+renderSceneList();
 setOutfitDrawerOpen(false);
 setActionsDrawerOpen(false);
+setSceneDrawerOpen(false);
 updateHUD(0);
 
 fetch('./responses.json')
@@ -8641,7 +9254,7 @@ fetch('./responses.json')
     state.responses = data;
     const initChar = data[state.activeChar];
     const initSpeaker = initChar?.normal?.name || CHARACTERS[state.activeChar].label;
-    showFloatingSpeech(initSpeaker, 'สวัสดีค่ะ... แวะมาคุยกับฉันวันนี้ มีเรื่องอะไรน่าตื่นเต้นหรือเปล่าคะ?', 0, 'normal');
+    showFloatingSpeech(initSpeaker, 'สวัสดีค่ะ... แวะมาคุยกับฉันวันนี้ ลองเลือกท่าโพสหรือเปิดฉากละครดูไหมคะ?', 0, 'normal');
     updateHUD(0);
   })
   .catch(() => {
@@ -8676,6 +9289,18 @@ if (ui.btnToggleActions) {
   });
 }
 
+if (ui.btnScene) {
+  ui.btnScene.addEventListener('click', () => {
+    setSceneDrawerOpen(!state.sceneDrawerOpen);
+  });
+}
+
+if (ui.btnStoryExit) {
+  ui.btnStoryExit.addEventListener('click', () => {
+    exitStoryScene();
+  });
+}
+
 ui.lipBtns.forEach((btn) => {
   btn.addEventListener('click', () => {
     applyLipstickShade(btn.dataset.lip, true);
@@ -8684,33 +9309,22 @@ ui.lipBtns.forEach((btn) => {
 
 ui.btnMask.addEventListener('click', () => {
   if (state.isTransforming) return;
-  state.isTransforming = true;
-  state.transformTimer = 0;
-  state.beatStep = 0;
-  const charDef = CHARACTERS[state.activeChar];
-
-  if (state.form === 'normal') {
-    state.transformDir = 1;
-    state.transformMode = state.mood <= 45 ? 'resist' : 'willing';
-    const normalName = state.responses?.[state.activeChar]?.normal?.name || `${charDef.label} (ร่างปกติ)`;
-    const liftLine = state.transformMode === 'resist'
-      ? charDef.transformBeats.liftResist
-      : charDef.transformBeats.liftWilling;
-    setCustomSpeech(normalName, liftLine, 'normal');
-    spawnFloatingSFX(charDef.transformSfx.lift, 'sfx-accent');
-    updateHUD(0, 'สวม');
-  } else {
-    state.transformDir = -1;
-    const maskName = state.responses?.[state.activeChar]?.mask?.name || `${charDef.label} (ร่างหน้ากาก)`;
-    setCustomSpeech(maskName, charDef.transformBeats.peelStart, 'mask');
-    spawnFloatingSFX(charDef.transformSfx.peelStart, 'sfx-accent');
-    updateHUD(0, 'ถอด');
-  }
+  startMaskTransformation(state.form === 'normal' ? 1 : -1);
 });
 
 ui.actionBtns.forEach((btn) => {
   btn.addEventListener('click', () => {
-    if (!state.isTransforming) triggerInteraction(btn.dataset.action);
+    if (state.isTransforming) return;
+    const poseKey = btn.dataset.action;
+    if (state.activePose === poseKey) {
+      state.activePose = null;
+      state.currentAnim = 'idle';
+      state.expression = state.form === 'mask' ? 'smirk' : 'neutral';
+      spawnFloatingSFX('พักท่า~ ✨', state.form === 'mask' ? 'sfx-mask' : '');
+      updateHUD(0);
+      return;
+    }
+    triggerInteraction(poseKey);
   });
 });
 
@@ -8727,7 +9341,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
 });
 
 renderer.domElement.addEventListener('pointerup', (e) => {
-  if (state.isTransforming) return;
+  if (state.isTransforming || state.story.active) return;
   const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
   if (dist > 8) return;
 
@@ -9031,18 +9645,25 @@ function updateTransformation(dt) {
       const p = (t - 1.9) / 2.0;
       if (state.beatStep < 1) {
         state.beatStep = 1;
-        triggerInteraction(
-          state.transformMode === 'resist' ? 'transform_start_resist' : 'transform_start_willing',
-          'normal'
-        );
+        if (state.transformStoryMode) {
+          setCustomSpeech(normalName, 'อึก... หน้ากากมันดูดติดหน้าฉันแน่นเลย...!', 'normal');
+          spawnFloatingSFX('หมับ!! 🎭', 'sfx-accent');
+        } else {
+          triggerInteraction(
+            state.transformMode === 'resist' ? 'transform_start_resist' : 'transform_start_willing',
+            'normal'
+          );
+        }
         updateHUD(0, 'สวม');
       }
       if (p > 0.45 && state.beatStep < 2) {
         state.beatStep = 2;
-        const growLine = state.transformMode === 'resist'
-          ? charDef.transformBeats.woodGrowResist
-          : charDef.transformBeats.woodGrowWilling;
-        setCustomSpeech(normalName, growLine);
+        const growLine = state.transformStoryMode
+          ? 'ไม่นะ... หัวใจฉันมันเริ่มเย็นเฉียบไปหมดแล้ว...!'
+          : (state.transformMode === 'resist'
+            ? charDef.transformBeats.woodGrowResist
+            : charDef.transformBeats.woodGrowWilling);
+        setCustomSpeech(normalName, growLine, 'normal');
         spawnFloatingSFX(charDef.transformSfx.woodGrow, 'sfx-accent');
       }
       state.browsHidden = true;
@@ -9062,7 +9683,10 @@ function updateTransformation(dt) {
       const p = (t - 3.9) / 1.9;
       if (state.beatStep < 3) {
         state.beatStep = 3;
-        setCustomSpeech(normalName, charDef.transformBeats.pain);
+        const painLine = state.transformStoryMode
+          ? 'อ๊าา!! ความทรงจำ... ความรักของฉัน... กำลังถูกกลืนกิน!'
+          : charDef.transformBeats.pain;
+        setCustomSpeech(normalName, painLine, 'normal');
         spawnFloatingSFX(charDef.transformSfx.pain, 'sfx-mask');
         updateHUD(0, 'หลอม');
       }
@@ -9081,8 +9705,11 @@ function updateTransformation(dt) {
       const p = (t - 5.8) / 3.4;
       if (state.beatStep < 4) {
         state.beatStep = 4;
-        setCustomSpeech(maskName, charDef.transformBeats.moan);
-        spawnFloatingSFX(charDef.transformSfx.moan, 'sfx-mask');
+        const shiftLine = state.transformStoryMode
+          ? 'ฮึ... อ่อนแอชะมัด ทำไมฉันต้องไปรักผู้ชายน่าเบื่อคนนั้นด้วยนะ~'
+          : charDef.transformBeats.moan;
+        setCustomSpeech(maskName, shiftLine, 'mask');
+        spawnFloatingSFX(state.transformStoryMode ? 'หึ... 💚' : charDef.transformSfx.moan, 'sfx-mask');
         updateHUD(0, 'แปลง');
       }
       state.browsHidden = true;
@@ -9112,14 +9739,20 @@ function updateTransformation(dt) {
         state.beatStep = 5;
         state.form = 'mask';
         charStates[state.activeChar].form = 'mask';
-        triggerInteraction('transform_on', 'mask');
+        if (!state.transformStoryMode) {
+          triggerInteraction('transform_on', 'mask');
+        }
       }
 
       if (p >= 1) {
         state.isTransforming = false;
+        const doneCb = state.onTransformComplete;
+        state.onTransformComplete = null;
+        state.transformStoryMode = false;
         magicLight.intensity = 0;
         clearSwirlEffects();
         updateHUD(0);
+        if (doneCb) doneCb();
       }
     }
   } else {
@@ -9146,7 +9779,10 @@ function updateTransformation(dt) {
       const p = (t - 1.25) / 2.50;
       if (state.beatStep < 1) {
         state.beatStep = 1;
-        setCustomSpeech(maskName, charDef.transformBeats.peelPull);
+        const peelLine = state.transformStoryMode
+          ? 'อ๊าา!! ปล่อยนะ... อย่าดึงมันออก... อึก!'
+          : charDef.transformBeats.peelPull;
+        setCustomSpeech(maskName, peelLine, 'mask');
         spawnFloatingSFX(charDef.transformSfx.peelPull, 'sfx-accent');
         updateHUD(0, 'ลอก');
       }
@@ -9214,11 +9850,18 @@ function updateTransformation(dt) {
 
       if (p > 0.58 && state.beatStep < 3) {
         state.beatStep = 3;
-        triggerInteraction('transform_off', 'normal');
+        if (state.transformStoryMode) {
+          setCustomSpeech(normalName, 'แฮ่ก... คะ...คุณคะ! ฉันกลับมาแล้ว!', 'normal');
+        } else {
+          triggerInteraction('transform_off', 'normal');
+        }
       }
 
       if (p >= 1) {
         state.isTransforming = false;
+        const doneCb = state.onTransformComplete;
+        state.onTransformComplete = null;
+        state.transformStoryMode = false;
         state.morphCurrent = 0;
         state.faceMorphCurrent = 0;
         state.browsHidden = false;
@@ -9231,6 +9874,7 @@ function updateTransformation(dt) {
         magicLight.intensity = 0;
         clearSwirlEffects();
         updateHUD(0);
+        if (doneCb) doneCb();
       }
     }
   }
@@ -9323,6 +9967,18 @@ function applyExpression(t) {
     browAngle = 0.12;
     targetJawOpen += 0.0015;
     targetSmileExtra = 0.28;
+  } else if (state.expression === 'plead') {
+    lidRotX = -0.58;
+    lowerLidRotX = 0.30;
+    browAngle = -0.22;
+    targetJawOpen += 0.0009;
+    targetSmileExtra = -0.18;
+  } else if (state.expression === 'cold') {
+    lidRotX = -0.22;
+    lowerLidRotX = 0.28;
+    browAngle = 0.14;
+    targetJawOpen += 0.0002;
+    targetSmileExtra = 0.16;
   }
 
   // แนวขอบตาละมุนมีเสน่ห์แทนมุมเฉียงดุดัน
@@ -9736,11 +10392,16 @@ function applySkeletonPoseAndMaskProp(t, dt) {
   } else if (!(state.isTransforming && state.transformDir === 1)) {
     if (state.currentAnim !== 'idle') {
       state.animTimer += dt;
-      if (state.animTimer >= state.animDuration) state.currentAnim = 'idle';
+      if (!HELD_POSES.has(state.currentAnim) && state.animTimer >= state.animDuration) {
+        state.currentAnim = 'idle';
+      }
     }
 
+    const sway = Math.sin(t * 1.85);
+    const sway2 = Math.cos(t * 1.35);
+
     if (state.currentAnim === 'shy') {
-      // ท่าเขินอายตามหลักกระดูกจริง: หมุนต้นแขนเข้าและพับข้อศอกแกนเดียว ไม่หักศอกออกข้าง
+      // ท่าเขินอายชั่วคราว (จากการแตะตัว/เปลี่ยนชุด): หมุนต้นแขนเข้าและพับข้อศอกแกนเดียว
       lShZ = -0.04; lShY = -0.05;
       rShZ = 0.03; rShY = 0.04;
       lUpX = -0.50; lUpY = 0.78; lUpZ = -0.22; lFoX = -1.18; lFoZ = 0.0;
@@ -9749,17 +10410,81 @@ function applySkeletonPoseAndMaskProp(t, dt) {
       lThZ = 0.015; rThZ = -0.015;
     } else if (state.currentAnim === 'nod') {
       headPitchOffset = Math.sin(state.animTimer * 10) * 0.15;
-    } else if (state.currentAnim === 'sexy_pose') {
-      // ท่าโพสเซ็กซี่ตามหลักกระดูกมนุษย์ 100% + Hybrid DQS: ซ้ายเท้าเอวอย่างผ่อนคลาย, ขวายกไหปลาร้าและพับศอกประคองหลังศีรษะอย่างเป็นธรรมชาติ (ไร้รอยพับกระดาษและไร้เนื้อปูด)
-      hipsX = 0.020;
-      spineRoll = -0.036;
+    } else if (state.currentAnim === 'sexy_pose' || state.currentAnim === 'pose_glam') {
+      // โพส 1 (โพสเซ็กซี่): ซ้ายเท้าเอวอย่างผ่อนคลาย ขวายกไหปลาร้าและพับศอกประคองหลังศีรษะ + ทิ้งสะโพกมีจังหวะหายใจ
+      hipsX = 0.022 + sway2 * 0.004;
+      spineRoll = -0.038 - sway2 * 0.008;
       lShZ = -0.04; lShY = 0.0;
       lUpX = 0.10; lUpY = 1.08; lUpZ = -0.60; lFoX = -1.36; lFoZ = 0.0;
       lHandY = 0.22; lHandZ = -0.18;
       rShZ = 0.24; rShY = -0.06;
-      rUpX = -0.24; rUpY = 0.96; rUpZ = 1.72; rFoX = -1.62; rFoZ = 0.0;
+      rUpX = -0.24; rUpY = 0.96; rUpZ = 1.72 + sway * 0.025; rFoX = -1.62; rFoZ = 0.0;
       rHandY = -0.16; rHandZ = -0.12;
       rThX = -0.06; rCfX = 0.12; rFootX = -0.06;
+      headPitchOffset = -0.04 + sway * 0.015;
+    } else if (state.currentAnim === 'pose_shy') {
+      // โพส 2 (โพสเขินอาย): กุมมือประสานนุ่มนวลช่วงอก ก้มหน้าเอียงน้อยๆ เข่าบิดเข้าด้านในเล็กน้อย
+      hipsX = -0.008 + sway2 * 0.003;
+      spinePitch = 0.035;
+      spineRoll = 0.026;
+      lShZ = -0.03; lShY = 0.08;
+      rShZ = 0.03; rShY = -0.08;
+      lUpX = -0.46; lUpY = 0.72; lUpZ = -0.22; lFoX = -1.24 + sway * 0.025; lFoZ = 0.0;
+      rUpX = -0.34; rUpY = -0.62; rUpZ = 0.22; rFoX = -1.04 - sway * 0.025; rFoZ = 0.0;
+      lHandY = 0.12; lHandZ = -0.08;
+      rHandY = -0.12; rHandZ = 0.08;
+      headPitchOffset = 0.17 + sway * 0.015;
+      lThZ = 0.018; rThZ = -0.018;
+    } else if (state.currentAnim === 'pose_confident') {
+      // โพส 3 (โพสมั่นใจ): สองมือเท้าเอวสง่างาม เปิดอก เชิดคาง ยืนมั่นคง
+      hipsX = sway2 * 0.004;
+      spinePitch = -0.022;
+      chestPitch = -0.035 + sway * 0.01;
+      lShZ = -0.04; lShY = 0.0;
+      rShZ = 0.04; rShY = 0.0;
+      lUpX = 0.10; lUpY = 1.06; lUpZ = -0.60; lFoX = -1.34; lFoZ = 0.0;
+      rUpX = 0.10; rUpY = -1.06; rUpZ = 0.60; rFoX = -1.34; rFoZ = 0.0;
+      lHandY = 0.22; lHandZ = -0.18;
+      rHandY = -0.22; rHandZ = 0.18;
+      headPitchOffset = -0.08;
+      lThZ = -0.028; rThZ = 0.028;
+    } else if (state.currentAnim === 'pose_tease') {
+      // โพส 4 (โพสยั่วเย้า): โน้มตัวเอียงสะโพกขี้เล่น ซ้ายเท้าสะโพก ขวายกมือแตะใกล้แก้ม/คางอย่างมีเสน่ห์
+      hipsX = -0.024 + sway2 * 0.004;
+      spinePitch = 0.055;
+      spineRoll = 0.042 + sway2 * 0.008;
+      lShZ = -0.05; lShY = 0.0;
+      lUpX = 0.06; lUpY = 0.96; lUpZ = -0.52; lFoX = -1.20; lFoZ = 0.0;
+      lHandY = 0.20; lHandZ = -0.14;
+      rShZ = 0.12; rShY = -0.08;
+      rUpX = -1.08; rUpY = -0.42; rUpZ = 0.34; rFoX = -1.62 + sway * 0.025; rFoZ = 0.0;
+      rHandY = -0.24; rHandZ = 0.18;
+      lThX = -0.05; lCfX = 0.10; lFootX = -0.05;
+      headPitchOffset = 0.06 + sway * 0.015;
+    } else if (state.currentAnim === 'story_plead') {
+      // ท่าละคร 1 (อ้อนวอน/เป็นห่วงสามี): สองมือประสานยกแนบอก โน้มตัวขอร้องอย่างสะเทือนใจ
+      spinePitch = 0.05;
+      lShZ = -0.04; lShY = 0.10;
+      rShZ = 0.04; rShY = -0.10;
+      lUpX = -0.62; lUpY = 0.68; lUpZ = -0.22; lFoX = -1.34 + sway * 0.02; lFoZ = 0.0;
+      rUpX = -0.62; rUpY = -0.68; rUpZ = 0.22; rFoX = -1.34 + sway * 0.02; rFoZ = 0.0;
+      lHandY = 0.10; lHandZ = -0.10;
+      rHandY = -0.10; rHandZ = 0.10;
+      headPitchOffset = 0.10 + sway * 0.015;
+      lThZ = 0.014; rThZ = -0.014;
+    } else if (state.currentAnim === 'story_cold') {
+      // ท่าละคร 2 (เย็นชา/เย่อหยิ่งหลังสวมหน้ากาก): ซ้ายเท้าเอว ขวาปล่อยผ่อนคลายเชิดหน้ามองลงอย่างเย็นชา
+      hipsX = 0.018 + sway2 * 0.003;
+      spineRoll = -0.026;
+      chestPitch = -0.03;
+      lShZ = -0.04; lShY = 0.0;
+      lUpX = 0.10; lUpY = 1.06; lUpZ = -0.60; lFoX = -1.36; lFoZ = 0.0;
+      lHandY = 0.22; lHandZ = -0.18;
+      rShZ = 0.06; rShY = -0.06;
+      rUpX = -0.32; rUpY = -0.22; rUpZ = 0.38; rFoX = -0.52 + sway * 0.02; rFoZ = 0.0;
+      rHandY = -0.20; rHandZ = 0.12;
+      headPitchOffset = -0.11;
+      rThX = -0.04; rCfX = 0.08; rFootX = -0.04;
     } else if (state.currentAnim === 'tease_spin') {
       const p = Math.min(state.animTimer / state.animDuration, 1);
       rootRotY = Math.sin(p * Math.PI) * Math.PI * 2;

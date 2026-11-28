@@ -2,7 +2,7 @@
 
 - **Repository:** `eremes2024/mask-viewer` (`https://github.com/eremes2024/mask-viewer`)
 - **Branch:** `main`
-- **Latest Update Summary:** `fix: pure smooth convex masked glutes (12-pass Taubin, zero waves), slender zero-seam ankle cut-plane & exact shin-ring foot junction, and Hybrid Dual-Quaternion + LBS arm skinning (zero paper-fold pinch, zero joint bulge)`
+- **Latest Update Summary:** `feat: replace action buttons with 4 held mood-reactive poses (pose_glam/pose_shy/pose_confident/pose_tease) and add Interactive Drama Scene Mode (Episode 1: Hostage Mask Sacrifice with branching choices & live 3D transformations)`
 - **Live URL (Cloudflare Pages):** `https://mask-viewer.pages.dev` (Auto-deploys on push to `main`)
 - **Tech Stack:** Vanilla HTML / CSS / ES Modules + Three.js `0.187.0` (via CDN `importmap`, zero build step, 100% Procedural Code-only — no external texture/HDRI/model files, Static JSON `responses.json`)
 - **Working Tree Status:** สะอาด 100% พร้อม `git pull` เพื่อทำงานต่อได้ทันที
@@ -11,18 +11,21 @@
 
 ## 1. งานที่เสร็จแล้ว (Completed Work)
 
-### 1.1 แก้ไขครบทั้ง 3 รายการจากภาพจริง (รอบปัจจุบัน)
-1. **ก้นร่างหน้ากากเรียบเนียน 100% ไร้คลื่น (`Pure Smooth Convex Glutes`):**
-   - ลบการบิดแกน `gCxEff` / `upperTaper` ออกจาก `dGlute` ใน [`makeBodySDFEvaluator`](file:///home/antigravity/eremes2024/mask-viewer/app.js#L2635-L2654) ให้เป็นทรงรีโค้งกลมบริสุทธิ์, ขยายค่าเชื่อม `kGluteBlend = 0.090 + 0.018 * gT` และ `kLegMerge = 0.048` ให้แก้มก้นไหลโค้งรับเอวหลังและต้นขาหลังไร้ขั้น
-   - เพิ่มการเกลี่ยผิว `smoothGluteRegionPasses` เป็น **12 รอบ Taubin** ครอบคลุมสะโพก-แก้มก้น-โคนขาหลังทั้งผิวและเลเยอร์ถุงน่องเงา (ตรวจความโค้ง `cheekZ` เป็นโค้งนูนเดี่ยวไร้คลื่น 100%)
-2. **ข้อเท้าเพรียวพอดีมนุษย์จริง ไร้เนื้อล้น และไร้รอยต่อระหว่างเท้ากับขา (`Slender Human Ankle & 0.00 mm Cut-Plane Butt-Joint`):**
-   - ปรับความคอดช่วงเอ็นร้อยหวายและข้อเท้าใน [`makeBodySDFEvaluator`](file:///home/antigravity/eremes2024/mask-viewer/app.js#L2408-L2465) ให้เพรียวสมสัดส่วนมนุษย์หญิงจริง (`rx = 23.7 มม.` ปกติ / `24.6 มม.` หน้ากาก) โดยคงต้นขาและน่องที่อิ่มสมดุล
-   - ตัดปลายเมชขา `bodySkinnedMesh` แบบระนาบเรียบด้วย `if (vRestPos.y < uAnkleCutY) discard;` ใน [`createSeamlessBodyMaterial`](file:///home/antigravity/eremes2024/mask-viewer/app.js#L3945-L3955) (ลบขอบฝาปิดด้านล่างที่เคยล้นเป็นปลอกออก 100%) พร้อมวัดหน้าตัดจริง ณ `ankleY + 0.012` (`normAnkleProfile` / `maskAnkleProfile`) ส่งตรงเข้า [`createAnatomicalFootBodyGeometry`](file:///home/antigravity/eremes2024/mask-viewer/app.js#L5294-L5395) และ [`createShoePumpFootGeometry`](file:///home/antigravity/eremes2024/mask-viewer/app.js#L5400-L5495) ให้หน้าตัดตรงกัน `0.0–0.1 มม.` และเชื่อมถุงน่องด้วย Complementary Alpha Cross-Fade (`+12..+20 มม.`)
-3. **การยกแขนเนื้อเต็มพอดีตามธรรมชาติ ไร้รอยพับเหมือนกระดาษและไม่ปูด (`Hybrid DQS + LBS Skinning`):**
-   - พัฒนา **Hybrid Dual-Quaternion + Linear Blend Skinning (`mix(LBS, DQS, 0.78)`)** ใน `HYBRID_DQS_COMMON_GLSL` / `HYBRID_DQS_NORMAL_GLSL` / `HYBRID_DQS_VERTEX_GLSL` และผูกเข้ากับ [`createSeamlessBodyMaterial`](file:///home/antigravity/eremes2024/mask-viewer/app.js#L3858-L3960) (`v17`) และ [`createSheerStockingOverlayMaterial`](file:///home/antigravity/eremes2024/mask-viewer/app.js#L4260-L4330) (`v7`): คงปริมาตรข้อศอกที่มุมพับ `93°` ได้ **`93.2%`** (เทียบกับ LBS เดิมที่ยุบเหลือ `68.9%` จนพับเหมือนกระดาษ) โดยไม่ทำให้ข้อพับปูดล้น (anti-bulge)
-   - กระชับน้ำหนักกระดูกข้อศอก/ท่อนแขนใน [`getOrBuildSeamlessBodyData`](file:///home/antigravity/eremes2024/mask-viewer/app.js#L3300-L3375) (`upperArm r = 0.044`, `foreArm r = 0.036`, diffusion `0.24`) และปรับองศาแขนในท่า `sexy_pose` ของ [`applySkeletonPoseAndMaskProp`](file:///home/antigravity/eremes2024/mask-viewer/app.js#L9752-L9764) ให้นุ่มนวลเป็นธรรมชาติ
+### 1.1 ระบบโพส 4 ท่าพร้อมบทพูดตามอารมณ์ และระบบฉากละครแบบโต้ตอบ (รอบปัจจุบัน)
+1. **เปลี่ยนคำสั่งท่าทางเดิมเป็นท่าทางโพส 4 ท่าพร้อมพูดตามระดับอารมณ์ปัจจุบัน:**
+   - นำปุ่มเดิม (`ทักทาย`, `ชม`, `หยอกล้อ`) ออกจาก `#actions-drawer` ใน [`index.html`](file:///home/antigravity/eremes2024/mask-viewer/index.html#L71-L82) และเปลี่ยนปุ่มเปิดเมนูเป็น `💃 โพส` พร้อมจัดกริด 2×2 สำหรับ **4 ท่าโพส**:
+     - `pose_glam` (`💃 โพสเซ็กซี่`), `pose_shy` (`🙈 โพสเขินอาย`), `pose_confident` (`👑 โพสมั่นใจ`), `pose_tease` (`✨ โพสยั่วเย้า`)
+   - ค้างท่าโพสอย่างมีชีวิต (หายใจ/โยกเบาๆ) จนกว่าจะกดท่าเดิมซ้ำเพื่อพักท่าหรือเปลี่ยนท่าใหม่ โดยทุกท่าใช้จลนศาสตร์ `YXZ`/`XZY`/1-DOF elbow hinge ที่ผ่านการตรวจสอบพิกัดใน Node แล้ว 100% และรองรับ Hybrid DQS Skinning ไร้รอยพับ/ไร้เนื้อปูด
+   - เพิ่มบทพูดภาษาไทยพร้อม SFX, สีหน้า และ `moodChange` ครบทั้ง 3 ระดับอารมณ์ (`1–40`, `41–75`, `76–100`) ทั้ง **ร่างปกติ** และ **ร่างหน้ากาก** ใน [`responses.json`](file:///home/antigravity/eremes2024/mask-viewer/responses.json) (ไร้ช่องว่างทุกค่าอารมณ์ `1..100`)
+2. **ระบบฉากละครแบบโต้ตอบ (`🎬 ฉาก`) + ตอนที่ 1: ตัวประกันแลกหน้ากาก (`ep1_hostage_mask`):**
+   - เพิ่มปุ่ม `🎬 ฉาก` และเมนูป๊อปโอเวอร์ `#scene-drawer` (พับเก็บและสลับปิดกับเมนูชุด/โพสอัตโนมัติ) พร้อมหน้าต่างแสดงละครโปร่งแสง `#story-overlay` ชิดขอบล่างไม่บังตัวละคร 3 มิติกลางจอ ใน [`index.html`](file:///home/antigravity/eremes2024/mask-viewer/index.html#L61-L125) และ [`style.css`](file:///home/antigravity/eremes2024/mask-viewer/style.css#L484-L980)
+   - พัฒนาระบบ `STORY_SCENES` และ Story Engine (`startStoryScene`, `renderStoryNode`, `exitStoryScene`, `startMaskTransformation`) ใน [`app.js`](file:///home/antigravity/eremes2024/mask-viewer/app.js#L8666-L9235):
+     - **ตอนที่ 1 (`ep1_hostage_mask`):** คนร้ายจับสามีเป็นตัวประกันแลกกับเธอต้องสวมหน้ากาก -> เธอยอมเสียสละสวมหน้ากาก (เล่นแอนิเมชันสวมหน้ากาก 3 มิติ 4 จังหวะจริง!) -> จิตใจที่รักสามีแปรเปลี่ยนเป็นเย็นชาและอยากเป็นของคนร้าย -> จุดพลิกผันปลดหน้ากาก (เล่นแอนิเมชันลอกหน้ากาก 3 มิติ 3 จังหวะจริง!) -> กลับมาเป็นคนเดิมที่รักสามีสุดหัวใจ
+     - มี **3 จุดทางเลือกแบบโต้ตอบ** (24 โหนดเชื่อมครบ 0 ทางตัน) นำไปสู่ **3 ตอนจบ (`ตอนจบ A / B / C`)** พร้อมปุ่มเล่นซ้ำและปุ่มออกจากฉากตลอดเวลา
+     - เพิ่มสีหน้าใหม่ `plead` (อ้อนวอน/กังวล) และ `cold` (เย็นชา/เย่อหยิ่ง) ใน `applyExpression` พร้อมท่าละคร `story_plead` และ `story_cold`
 
-### 1.2 ระบบก่อนหน้าทั้งหมดที่คงไว้ครบถ้วน
+### 1.2 งานกายวิภาค 3D และระบบก่อนหน้าทั้งหมดที่คงไว้ครบถ้วน
+- ก้นร่างหน้ากากเรียบเนียน 100% ไร้คลื่น (`Pure Smooth Convex Glutes` 12-pass Taubin), ข้อเท้าเพรียวไร้เนื้อล้นและไร้รอยต่อด้วย Cut-Plane `uAnkleCutY` + Exact Measured Shin-Ring (`0.0–0.1 มม.`), Hybrid Dual-Quaternion + LBS Arm Skinning (`mix(LBS, DQS, 0.78)`, ปริมาตรข้อศอก `93.2%` ไร้รอยพับกระดาษและไร้เนื้อปูด)
 - รองเท้าส้นสูงสีทองปิดหัว-ข้าง-ส้นเท้าเต็มชิ้นเดียว (`minWallHeight360 = 23.5 มม.`) + เท้าในรองเท้าส้นเต็มแนบพื้น, เท้าเปล่าแบนราบ `0°` (`minY = -0.0485`) + 5 นิ้วเท้าเรียงชิดสมจริง, แนวหลัง S-curve เว้ามน, สะโพกก้นผายกลม, ต้นขา-น่องอิ่มสมดุล, นิ้วโป้งกางธรรมชาติ, ขนรักแร้แบบผู้หญิงเฉพาะร่างปกติ, กลีบรักสูงขึ้นแยกความต่าง 2 ร่าง
 - **Shiny Full Pantyhose เต็มตัวถึงเอวทั้งสองร่าง**, ข้อมือกลมกลืน, หัวนมร่างหน้ากากปลายโดมมนฐานเต็ม, หน้าอกร่างปกติคัพ B, หน้ากากยางสีเขียวด้านสนิท (`Strict Ultra-Matte`, จบคมที่แนวกรามไม่ล้นลงคอ), แอนิเมชันสวม/ถอดหน้ากาก, Eye Tracking, Dynamic Grounding `y = 0`, `#outfit-drawer`, หลอดอารมณ์ซ้าย `1–100`, `#speech-layer`, `spawnFloatingSFX` และ Multi-Character Switcher
 
@@ -32,10 +35,10 @@
 
 | ไฟล์ | จำนวนบรรทัด | สถานะ | รายละเอียดจุดสำคัญในโค้ด |
 | :--- | :---: | :--- | :--- |
-| `app.js` | `9,871` | อัปเดตสมบูรณ์ | `CHARACTERS.nerd.maskBody` (`~37`), `createFeminineUnderarmHairTexture` (`~1069`), `createBodyRigHierarchy` (`~2107`), `ANKLE_STUB_DROP` & `makeBodySDFEvaluator` (`~2193–2785`), `createSeamlessBodyMaterial` (`~3854–4140`), `createSheerStockingOverlayMaterial` (`~4155`), `createFootStockingMaterial` (`~4358`), `createAnatomicalThumbGeometry` (`~4952`), `createAnatomicalFootBodyGeometry` (`~5191`), `createShoePumpFootGeometry` (`~5295`), `buildAnatomicalFootAndToes` (`~5436`), `buildGoldHighHeelPump` (`~5743`), `applyBodyAndAppearance` (`~8699`), `applySkeletonPoseAndMaskProp` (`~9387`) |
-| `index.html` | `104` | คงสภาพสมบูรณ์ | `#speech-layer`, `#left-mood-hud`, `#outfit-drawer`, `#actions-drawer` |
-| `style.css` | `738` | คงสภาพสมบูรณ์ | สไตล์ HUD, `.speech-bubble`, `.outfit-panel`, Responsive มือถือ |
-| `responses.json` | `484` | คงสภาพสมบูรณ์ | บทพูดโต้ตอบและ `"sfx"` ครบทุก action ทั้ง 2 ร่าง |
+| `app.js` | `10,707` | อัปเดตสมบูรณ์ | `HELD_POSES` (`~8523`), `startMaskTransformation` (`~8667`), `STORY_SCENES` & Story Engine (`~8716–9228`), story-aware `updateTransformation` (`~9645–9850`), `applyExpression` (`plead`/`cold` `~9970`), `applySkeletonPoseAndMaskProp` (4 โพส + 2 ท่าละคร `~10407–10485`), พร้อมโครงสร้าง 3D SDF / Hybrid DQS / Foot / Pump เดิมครบถ้วน |
+| `index.html` | `141` | อัปเดตสมบูรณ์ | `#scene-drawer`, `#actions-drawer` (4 ปุ่มโพส + สีลิป), `#btn-scene`, `#story-overlay` |
+| `style.css` | `1,105` | อัปเดตสมบูรณ์ | สไตล์กริดโพส 2×2 + `.btn-pose.is-active`, `#scene-drawer`, แถวปุ่มหลัก 4 ปุ่ม, `#story-overlay` และ Responsive มือถือ |
+| `responses.json` | `757` | อัปเดตสมบูรณ์ | บทพูด 4 ท่าโพสแยกตามระดับอารมณ์ 3 ช่วง (`1–40`, `41–75`, `76–100`) ทั้ง 2 ร่าง พร้อม `transform_*`, `touch_*`, `outfit_*` |
 | `HANDOFF.md` | เอกสารนี้ | อัปเดตสมบูรณ์ | สรุปสถานะส่งต่องานฉบับล่าสุด |
 
 ---

@@ -466,7 +466,7 @@ body {
 
 .action-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 7px;
   background: rgba(15, 19, 28, 0.54);
   backdrop-filter: blur(12px);
@@ -474,6 +474,95 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.13);
   border-radius: 13px;
   padding: 7px;
+}
+
+.btn-pose.is-active {
+  background: linear-gradient(135deg, rgba(168, 85, 247, 0.56), rgba(236, 72, 153, 0.56));
+  border-color: rgba(244, 114, 182, 0.72);
+  box-shadow: 0 0 12px rgba(236, 72, 153, 0.30);
+}
+
+/* แผงเลือกฉากละครแบบพับเก็บได้ */
+.scene-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  background: rgba(15, 19, 28, 0.68);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(196, 181, 253, 0.24);
+  border-radius: 14px;
+  padding: 9px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+}
+
+.scene-panel-header {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #ddd6fe;
+  letter-spacing: 0.02em;
+  padding: 0 2px;
+}
+
+.scene-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.scene-episode-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  padding: 9px 11px;
+  border-radius: 11px;
+  border: 1px solid rgba(196, 181, 253, 0.28);
+  background: linear-gradient(135deg, rgba(49, 46, 129, 0.56), rgba(88, 28, 135, 0.48));
+  color: #f8fafc;
+  cursor: pointer;
+  transition: transform 0.14s ease, background 0.2s ease, border-color 0.2s ease;
+}
+
+.scene-episode-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(67, 56, 202, 0.72), rgba(126, 34, 206, 0.64));
+  border-color: rgba(216, 180, 254, 0.62);
+}
+
+.scene-episode-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.scene-ep-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.scene-ep-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.scene-ep-desc {
+  font-size: 0.72rem;
+  color: #cbd5e1;
+  line-height: 1.3;
+}
+
+.scene-ep-play {
+  flex-shrink: 0;
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(168, 85, 247, 0.36);
+  border: 1px solid rgba(216, 180, 254, 0.45);
+  color: #f3e8ff;
 }
 
 /* ตัวเลือกสีลิปสติกฉ่ำ 3 เฉด (แสดงเฉพาะร่างหน้ากาก) */
@@ -563,11 +652,11 @@ body {
   background: radial-gradient(circle at 35% 35%, #1fa855, #06381c 75%);
 }
 
-/* แถวปุ่มหลักด้านล่างสุด */
+/* แถวปุ่มหลักด้านล่างสุด (4 ปุ่ม: หน้ากาก + ชุด + โพส + ฉาก) */
 .primary-controls-row {
   display: grid;
-  grid-template-columns: 1fr auto auto;
-  gap: 8px;
+  grid-template-columns: 1fr auto auto auto;
+  gap: 7px;
 }
 
 .btn {
@@ -585,7 +674,7 @@ body {
 }
 
 .btn-action {
-  padding: 8px 6px;
+  padding: 9px 8px;
   font-size: 0.83rem;
 }
 
@@ -624,7 +713,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  padding: 10px 13px;
+  padding: 10px 11px;
   background: rgba(24, 33, 50, 0.72);
   border-color: rgba(255, 255, 255, 0.20);
   white-space: nowrap;
@@ -649,8 +738,8 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 10px 13px;
+  gap: 5px;
+  padding: 10px 11px;
   background: rgba(15, 23, 42, 0.68);
   border-color: rgba(255, 255, 255, 0.20);
   white-space: nowrap;
@@ -661,6 +750,27 @@ body {
   border-color: rgba(148, 163, 184, 0.55);
 }
 
+.btn-scene {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 10px 11px;
+  background: linear-gradient(135deg, rgba(67, 56, 202, 0.78), rgba(126, 34, 206, 0.76));
+  border-color: rgba(196, 181, 253, 0.45);
+  box-shadow: 0 3px 12px rgba(126, 34, 206, 0.24);
+  white-space: nowrap;
+}
+
+.btn-scene:hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(79, 70, 229, 0.88), rgba(147, 51, 234, 0.86));
+}
+
+.btn-scene.open {
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.90), rgba(168, 85, 247, 0.88));
+  border-color: rgba(233, 213, 255, 0.75);
+}
+
 .toggle-chevron {
   display: inline-block;
   font-size: 0.78rem;
@@ -668,8 +778,278 @@ body {
 }
 
 .btn-toggle-menu.open .toggle-chevron,
-.btn-outfit.open .toggle-chevron {
+.btn-outfit.open .toggle-chevron,
+.btn-scene.open .toggle-chevron {
   transform: rotate(180deg);
+}
+
+/* ซ่อน bottom-hud อย่างนุ่มนวลขณะเข้าสู่โหมดละคร */
+.bottom-hud.is-hidden-for-story {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 16px);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+/* หน้าต่างแสดงละครแบบโต้ตอบ (โปร่งแสงชิดขอบล่าง ไม่บังตัวละครกลางจอ) */
+.story-overlay {
+  position: fixed;
+  bottom: 12px;
+  left: 50%;
+  transform: translate(-50%, 18px);
+  z-index: 25;
+  width: min(520px, 94vw);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.28s ease, transform 0.28s ease;
+}
+
+.story-overlay.active {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(-50%, 0);
+}
+
+.story-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: rgba(12, 16, 28, 0.76);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(196, 181, 253, 0.28);
+  border-radius: 16px;
+  padding: 11px 13px 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+}
+
+.story-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+}
+
+.story-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.story-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #e2e8f0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.story-act-badge {
+  flex-shrink: 0;
+  font-size: 0.67rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(139, 92, 246, 0.26);
+  border: 1px solid rgba(196, 181, 253, 0.36);
+  color: #ddd6fe;
+}
+
+.btn-story-exit {
+  flex-shrink: 0;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(30, 41, 59, 0.72);
+  color: #cbd5e1;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.btn-story-exit:hover {
+  background: rgba(225, 29, 72, 0.62);
+  border-color: rgba(253, 164, 175, 0.55);
+  color: #ffffff;
+}
+
+.story-dialogue-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.story-speaker-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.story-speaker-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.story-speaker-badge.speaker-narrator {
+  background: rgba(51, 65, 85, 0.68);
+  color: #cbd5e1;
+  border-color: rgba(148, 163, 184, 0.35);
+}
+
+.story-speaker-badge.speaker-villain {
+  background: rgba(136, 19, 55, 0.72);
+  color: #fecdd3;
+  border-color: rgba(251, 113, 133, 0.48);
+}
+
+.story-speaker-badge.speaker-husband {
+  background: rgba(3, 105, 161, 0.68);
+  color: #bae6fd;
+  border-color: rgba(56, 189, 248, 0.48);
+}
+
+.story-speaker-badge.speaker-normal {
+  background: rgba(157, 23, 77, 0.62);
+  color: #fbcfe8;
+  border-color: rgba(244, 114, 182, 0.48);
+}
+
+.story-speaker-badge.speaker-mask {
+  background: rgba(21, 128, 61, 0.72);
+  color: #bbf7d0;
+  border-color: rgba(74, 222, 128, 0.55);
+}
+
+.story-ending-tag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(234, 179, 8, 0.28), rgba(249, 115, 22, 0.28));
+  border: 1px solid rgba(253, 224, 71, 0.52);
+  color: #fef08a;
+}
+
+.story-text {
+  margin: 0;
+  font-size: 0.87rem;
+  line-height: 1.48;
+  color: #f8fafc;
+  min-height: 2.6em;
+}
+
+.story-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.story-choice-btn {
+  width: 100%;
+  text-align: left;
+  padding: 9px 11px;
+  border-radius: 11px;
+  border: 1px solid rgba(196, 181, 253, 0.34);
+  background: rgba(30, 41, 59, 0.78);
+  color: #f8fafc;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.32;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+}
+
+.story-choice-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(79, 70, 229, 0.72), rgba(147, 51, 234, 0.68));
+  border-color: rgba(233, 213, 255, 0.70);
+}
+
+.story-choice-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.story-next-btn {
+  align-self: flex-end;
+  padding: 8px 18px;
+  border-radius: 10px;
+  border: 1px solid rgba(196, 181, 253, 0.52);
+  background: linear-gradient(135deg, rgba(79, 70, 229, 0.86), rgba(147, 51, 234, 0.86));
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease, opacity 0.18s ease, background 0.18s ease;
+}
+
+.story-next-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.96), rgba(168, 85, 247, 0.96));
+}
+
+.story-next-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.story-transform-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(22, 163, 74, 0.22);
+  border: 1px solid rgba(74, 222, 128, 0.42);
+  color: #bbf7d0;
+  font-size: 0.80rem;
+  font-weight: 700;
+  animation: storyPulse 1.3s ease-in-out infinite;
+}
+
+@keyframes storyPulse {
+  0%, 100% { opacity: 0.78; }
+  50% { opacity: 1; }
+}
+
+.story-ending-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+.story-end-btn {
+  padding: 9px 10px;
+  border-radius: 10px;
+  font-size: 0.80rem;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  transition: transform 0.12s ease, background 0.18s ease;
+}
+
+.story-end-btn:active {
+  transform: scale(0.97);
+}
+
+.story-end-replay {
+  background: linear-gradient(135deg, rgba(79, 70, 229, 0.82), rgba(147, 51, 234, 0.82));
+  border-color: rgba(196, 181, 253, 0.52);
+}
+
+.story-end-exit {
+  background: rgba(51, 65, 85, 0.82);
 }
 
 @media (max-width: 480px) {
@@ -696,17 +1076,18 @@ body {
   }
 
   .bottom-hud {
-    width: 94vw;
+    width: 95vw;
     bottom: 10px;
   }
 
   .primary-controls-row {
-    gap: 6px;
+    gap: 5px;
   }
 
   .primary-controls-row .btn {
-    padding: 9px 9px;
-    font-size: 0.80rem;
+    padding: 9px 7px;
+    font-size: 0.76rem;
+    gap: 3px;
   }
 
   .piece-btn {
@@ -733,5 +1114,23 @@ body {
   .sfx-pop {
     font-size: 0.78rem;
     padding: 4px 10px;
+  }
+
+  .story-overlay {
+    width: 95vw;
+    bottom: 9px;
+  }
+
+  .story-card {
+    padding: 9px 11px 10px;
+  }
+
+  .story-text {
+    font-size: 0.82rem;
+  }
+
+  .story-choice-btn {
+    font-size: 0.78rem;
+    padding: 8px 10px;
   }
 }

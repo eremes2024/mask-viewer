@@ -68,121 +68,250 @@
           ]
         }
       ],
-      "greet": [
+      "pose_glam": [
         {
           "moodMin": 1,
-          "moodMax": 45,
+          "moodMax": 40,
           "options": [
             {
-              "text": "สวัสดีค่ะ... วันนี้ฉันรู้สึกเหนื่อยๆ นิดหน่อย อย่าเพิ่งแกล้งกันเลยนะคะ",
-              "sfx": "เฮ้อ...",
-              "animation": "shy",
+              "text": "ทะ...ท่าแบบนี้มันดูกล้าไปหน่อยนะคะ ฉันยังไม่ค่อยอารมณ์ดีเลย อย่าจ้องมากสิคะ",
+              "sfx": "เขินนะ... ///",
+              "animation": "pose_glam",
               "expression": "shy",
-              "moodChange": 4
+              "moodChange": -2
             },
             {
-              "text": "มีธุระอะไรหรือเปล่าคะ วันนี้อารมณ์ฉันยังไม่ค่อยเข้าที่เลย",
-              "sfx": "หงอย~",
-              "animation": "shy",
+              "text": "จะให้ฉันโพสเซ็กซี่ทั้งที่ยังเหนื่อยอยู่แบบนี้เหรอคะ... ขอนิดเดียวพอนะคะ",
+              "sfx": "อึก... 💢",
+              "animation": "pose_glam",
+              "expression": "shy",
+              "moodChange": -1
+            }
+          ]
+        },
+        {
+          "moodMin": 41,
+          "moodMax": 75,
+          "options": [
+            {
+              "text": "ลองทำท่าตามนิตยสารดูค่ะ... พอไหวไหมคะ อย่าหัวเราะฉันนะ!",
+              "sfx": "ตึกตัก~ ✨",
+              "animation": "pose_glam",
+              "expression": "shy",
+              "moodChange": 5
+            },
+            {
+              "text": "ปกติฉันไม่ค่อยกล้าโพสแบบนี้หรอกนะคะ แต่ถ้าคุณอยากดู... ฉันทำให้ก็ได้ค่ะ",
+              "sfx": "วิ้ง~ 💕",
+              "animation": "pose_glam",
+              "expression": "smirk",
+              "moodChange": 6
+            }
+          ]
+        },
+        {
+          "moodMin": 76,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "เป็นไงคะ ท่านี้ทำให้คุณละสายตาไม่ได้เลยใช่ไหมล่ะ~ เฉพาะคุณคนเดียวนะคะ",
+              "sfx": "ปิ๊งง~ 💖",
+              "animation": "pose_glam",
+              "expression": "seductive",
+              "moodChange": 8
+            },
+            {
+              "text": "พออยู่กับคุณแล้วฉันมั่นใจขึ้นเยอะเลยค่ะ... ดูฉันให้เต็มตาเลยนะคะ",
+              "sfx": "วิ้งง~ 💋",
+              "animation": "pose_glam",
+              "expression": "smirk",
+              "moodChange": 8
+            }
+          ]
+        }
+      ],
+      "pose_shy": [
+        {
+          "moodMin": 1,
+          "moodMax": 40,
+          "options": [
+            {
+              "text": "อย่าเพิ่งแกล้งกันตอนนี้เลยนะคะ... ฉันทำตัวไม่ถูกจริงๆ ค่ะ",
+              "sfx": "หงอย~ 💧",
+              "animation": "pose_shy",
+              "expression": "plead",
+              "moodChange": 3
+            },
+            {
+              "text": "วันนี้ฉันรู้สึกเปราะบางนิดหน่อย... ขอหลบสายตาคุณสักแป๊บนะคะ",
+              "sfx": "ฮึก...",
+              "animation": "pose_shy",
               "expression": "shy",
               "moodChange": 4
             }
           ]
         },
         {
-          "moodMin": 46,
+          "moodMin": 41,
+          "moodMax": 75,
+          "options": [
+            {
+              "text": "เอ่อ... มาจ้องกันใกล้ๆ แบบนี้ฉันก็เขินแย่เลยสิคะ...",
+              "sfx": "ฉ่าา~ ///",
+              "animation": "pose_shy",
+              "expression": "shy",
+              "moodChange": 6
+            },
+            {
+              "text": "ไม่รู้ต้องวางมือตรงไหนเลยค่ะ พอคุณมองฉันแล้วใจมันเต้นไม่เป็นจังหวะเลย",
+              "sfx": "ตึกตัก~ 💕",
+              "animation": "pose_shy",
+              "expression": "shy",
+              "moodChange": 6
+            }
+          ]
+        },
+        {
+          "moodMin": 76,
           "moodMax": 100,
           "options": [
             {
-              "text": "สวัสดีค่ะ ดีใจที่แวะมาทักทายกันนะคะ วันนี้เป็นยังไงบ้าง?",
+              "text": "ถึงจะเขินจนหน้าแดงไปหมดแล้ว... แต่ฉันก็ชอบให้คุณมองอยู่ดีนะคะ",
+              "sfx": "วิ้ง~ 💖",
+              "animation": "pose_shy",
+              "expression": "shy",
+              "moodChange": 7
+            },
+            {
+              "text": "ขี้แกล้งจังเลยค่ะ... ทำฉันเสียอาการอีกแล้วนะ เข้ามาปลอบเลยด้วย!",
+              "sfx": "ฉ่าา~ 💗",
+              "animation": "pose_shy",
+              "expression": "smirk",
+              "moodChange": 8
+            }
+          ]
+        }
+      ],
+      "pose_confident": [
+        {
+          "moodMin": 1,
+          "moodMax": 40,
+          "options": [
+            {
+              "text": "ฉันก็ไม่ได้ยอมให้ใครแกล้งได้ง่ายๆ หรอกนะคะ! อย่ามาดูถูกกันเชียว!",
+              "sfx": "ฮึ่ย! 💢",
+              "animation": "pose_confident",
+              "expression": "cold",
+              "moodChange": -4
+            },
+            {
+              "text": "พอแล้วค่ะ ฉันจะเข้มแข็งให้ดูเอง ไม่ยอมเสียอาการให้คุณเห็นหรอก!",
+              "sfx": "ชิ! ⚡",
+              "animation": "pose_confident",
+              "expression": "neutral",
+              "moodChange": 2
+            }
+          ]
+        },
+        {
+          "moodMin": 41,
+          "moodMax": 75,
+          "options": [
+            {
+              "text": "เป็นยังไงคะ ท่านี้ดูพึ่งพาได้และมั่นใจขึ้นหรือยังเอ่ย?",
               "sfx": "ปิ๊ง~ ✨",
-              "animation": "nod",
+              "animation": "pose_confident",
               "expression": "neutral",
               "moodChange": 6
             },
             {
-              "text": "มาพอดีเลยค่ะ อยู่คุยเป็นเพื่อนฉันสักพักก่อนสิคะ",
-              "sfx": "ตึกตัก~",
-              "animation": "nod",
+              "text": "ถึงปกติฉันจะขี้อาย แต่ถ้าเอาจริงเมื่อไหร่ฉันก็สู้ไม่ถอยนะคะ!",
+              "sfx": "ฟึ่บ! ✨",
+              "animation": "pose_confident",
               "expression": "smirk",
-              "moodChange": 7
-            }
-          ]
-        }
-      ],
-      "praise": [
-        {
-          "moodMin": 1,
-          "moodMax": 50,
-          "options": [
-            {
-              "text": "พูดจริงเหรอคะ... มาชมกันตรงๆ แบบนี้ฉันก็ทำตัวไม่ถูกเลยสิ",
-              "sfx": "ฉ่าา~ ///",
-              "animation": "shy",
-              "expression": "shy",
-              "moodChange": 10
-            },
-            {
-              "text": "ขอบคุณนะคะ ถึงจะยังไม่ค่อยชินเวลามีคนชม แต่ก็ดีใจมากเลยค่ะ",
-              "sfx": "ตึกตัก~ 💕",
-              "animation": "shy",
-              "expression": "shy",
-              "moodChange": 10
+              "moodChange": 6
             }
           ]
         },
         {
-          "moodMin": 51,
+          "moodMin": 76,
           "moodMax": 100,
           "options": [
             {
-              "text": "ขอบคุณนะคะ ชมบ่อยๆ แบบนี้ระวังฉันจะใจอ่อนยอมตามใจทุกอย่างเลยนะ",
-              "sfx": "วิ้งง~ 💕",
-              "animation": "nod",
+              "text": "เห็นไหมคะ! พอมีคุณอยู่ข้างๆ ฉันรู้สึกเหมือนทำได้ทุกอย่างเลยค่ะ!",
+              "sfx": "วิ้งง~ 👑",
+              "animation": "pose_confident",
               "expression": "smirk",
-              "moodChange": 10
+              "moodChange": 8
             },
             {
-              "text": "ขี้ชมจังเลยค่ะ พออยู่ใกล้คุณแล้วฉันเผลอยิ้มตลอดเลย",
+              "text": "วันนี้ฉันอารมณ์ดีสุดๆ ไปเลยค่ะ อยากให้ฉันโพสท่าไหนอีก บอกมาได้เลย!",
               "sfx": "ปิ๊ง~ 💖",
-              "animation": "nod",
+              "animation": "pose_confident",
               "expression": "smirk",
-              "moodChange": 10
+              "moodChange": 8
             }
           ]
         }
       ],
-      "tease": [
+      "pose_tease": [
         {
           "moodMin": 1,
-          "moodMax": 50,
+          "moodMax": 40,
           "options": [
             {
-              "text": "ขี้แกล้งเกินไปแล้วนะ! ถ้ายังล้อกันอีกฉันจะไม่คุยด้วยจริงๆ แล้วค่ะ!",
-              "sfx": "ฮึ่ย! 💢",
-              "animation": "shy",
+              "text": "อยากให้ฉันทำท่ายั่วเหรอคะ... ฝันไปเถอะค่ะ อารมณ์ฉันยังไม่โอเคเลยนะ!",
+              "sfx": "บึ้ง~ 💢",
+              "animation": "pose_tease",
               "expression": "shy",
-              "moodChange": -12
+              "moodChange": -6
+            },
+            {
+              "text": "นิสัยไม่ดีเลยค่ะ มาขอให้ทำท่าแบบนี้ตอนฉันกำลังงอนอยู่ได้ยังไง!",
+              "sfx": "ฮึ่ย! 💢",
+              "animation": "pose_tease",
+              "expression": "shy",
+              "moodChange": -5
             }
           ]
         },
         {
-          "moodMin": 51,
+          "moodMin": 41,
+          "moodMax": 75,
+          "options": [
+            {
+              "text": "เอียงคอแบบนี้... ดูมีเสน่ห์ขึ้นบ้างไหมคะ แอบเขินเหมือนกันนะเนี่ย",
+              "sfx": "ตึกตัก~ ✨",
+              "animation": "pose_tease",
+              "expression": "smirk",
+              "moodChange": 5
+            },
+            {
+              "text": "ห้ามแกล้งล้อฉันทีหลังนะคะ ถ้าฉันยอมทำท่าอ้อนให้ดูแบบนี้น่ะ...",
+              "sfx": "ฉ่าา~ 💕",
+              "animation": "pose_tease",
+              "expression": "shy",
+              "moodChange": 6
+            }
+          ]
+        },
+        {
+          "moodMin": 76,
           "moodMax": 100,
           "options": [
             {
-              "text": "แกล้งกันอีกแล้วนะคะ เห็นฉันเงียบๆ แบบนี้ก็งอนเป็นเหมือนกันนะ!",
-              "sfx": "ปุ๊ง! 💢",
-              "animation": "shy",
-              "expression": "shy",
-              "moodChange": -10
+              "text": "จ้องฉันไม่วางตาเลยนะคะ... อยากขยับเข้ามาใกล้ๆ กว่านี้ไหมคะ?",
+              "sfx": "จุ๊บ~ 💕",
+              "animation": "pose_tease",
+              "expression": "seductive",
+              "moodChange": 9
             },
             {
-              "text": "ชอบทำให้ฉันเสียอาการอยู่เรื่อยเลย นิสัยไม่ดีเลยค่ะ!",
-              "sfx": "บึ้ง~",
-              "animation": "shy",
-              "expression": "shy",
-              "moodChange": -10
+              "text": "วันนี้ฉันยอมซนเป็นพิเศษเพื่อคุณเลยนะคะ... ใจเต้นแรงหรือยังเอ่ย?",
+              "sfx": "วิ้งง~ 💖",
+              "animation": "pose_tease",
+              "expression": "seductive",
+              "moodChange": 9
             }
           ]
         }
@@ -293,107 +422,250 @@
           ]
         }
       ],
-      "greet": [
+      "pose_glam": [
         {
           "moodMin": 1,
-          "moodMax": 50,
+          "moodMax": 40,
           "options": [
             {
-              "text": "ไงจ๊ะคนเก่ง~ มัวแต่ยืนมองอยู่ได้ ไม่คิดจะชวนคุยให้ตื่นเต้นกว่านี้หน่อยเหรอ?",
-              "sfx": "หืมม~?",
-              "animation": "sexy_pose",
-              "expression": "smirk",
-              "moodChange": 8
+              "text": "หึ... อยากดูฉันโพสให้ใจสั่นเหรอ? เอาไปดูแค่แวบเดียวนะ วันนี้ฉันยังไม่อารมณ์ดีพอจะตามใจฟรีๆ",
+              "sfx": "เชอะ~ ⚡",
+              "animation": "pose_glam",
+              "expression": "cold",
+              "moodChange": 3
             },
             {
-              "text": "ทักทายซะเรียบร้อยเชียว ขยับเข้ามาใกล้ๆ กว่านี้ก็ได้นะ ไม่กัดหรอกจ้ะ~",
-              "sfx": "ฮึๆ~ ✨",
-              "animation": "sexy_pose",
-              "expression": "smirk",
-              "moodChange": 8
-            }
-          ]
-        },
-        {
-          "moodMin": 51,
-          "moodMax": 100,
-          "options": [
-            {
-              "text": "สวัสดีจ้ะที่รัก~ กำลังคิดถึงอยู่พอดีเลย วันนี้อยากอ้อนอะไรฉันดีล่ะ?",
-              "sfx": "จุ๊บ~ 💋",
-              "animation": "tease_spin",
-              "expression": "seductive",
-              "moodChange": 8
-            },
-            {
-              "text": "มาได้จังหวะเลยนะจ๊ะ อยู่กับเธอทีไรฉันอารมณ์ดีทุกทีสิ~",
-              "sfx": "วิ้งง~ ✨",
-              "animation": "tease_spin",
-              "expression": "seductive",
-              "moodChange": 8
-            }
-          ]
-        }
-      ],
-      "praise": [
-        {
-          "moodMin": 1,
-          "moodMax": 50,
-          "options": [
-            {
-              "text": "ปากหวานใช้ได้นี่นา... ลองชมอีกนิดสิ เผื่อฉันจะใจดีให้รางวัลพิเศษ~",
-              "sfx": "ว้าวว~ ✨",
-              "animation": "sexy_pose",
-              "expression": "smirk",
-              "moodChange": 10
-            }
-          ]
-        },
-        {
-          "moodMin": 51,
-          "moodMax": 100,
-          "options": [
-            {
-              "text": "แน่นอนอยู่แล้วจ้ะ แต่พอเป็นเธอชมเนี่ย ฟังกี่ทีก็ไม่มีเบื่อเลยนะ~",
-              "sfx": "วิ้งง~ 💖",
-              "animation": "tease_spin",
-              "expression": "seductive",
-              "moodChange": 10
-            },
-            {
-              "text": "พูดจาเข้าหูแบบนี้ ระวังฉันจะไม่ยอมปล่อยเธอไปไหนทั้งคืนนะจ๊ะ~",
-              "sfx": "จุ๊บ~ 💋",
-              "animation": "sexy_pose",
-              "expression": "seductive",
-              "moodChange": 10
-            }
-          ]
-        }
-      ],
-      "tease": [
-        {
-          "moodMin": 1,
-          "moodMax": 50,
-          "options": [
-            {
-              "text": "กล้าแหย่ฉันเหรอจ๊ะ? ระวังจะโดนฉันเอาคืนจนไปไม่เป็นล่ะ!",
-              "sfx": "ฮึๆ~ ⚡",
-              "animation": "sexy_pose",
-              "expression": "smirk",
+              "text": "มองให้เต็มตาสิจ๊ะ... แต่ถ้าอยากให้ฉันยิ้มหวานกว่านี้ คงต้องเอาใจกันหน่อยแล้วล่ะ",
+              "sfx": "หึๆ~ 💚",
+              "animation": "pose_glam",
+              "expression": "cold",
               "moodChange": 4
             }
           ]
         },
         {
-          "moodMin": 51,
+          "moodMin": 41,
+          "moodMax": 75,
+          "options": [
+            {
+              "text": "เป็นไงจ๊ะสุดหล่อ? ส่วนโค้งระดับนี้พอจะทำให้เธอละสายตาไม่ได้เลยใช่ไหมล่ะ~",
+              "sfx": "ปิ๊งงง~ ✨",
+              "animation": "pose_glam",
+              "expression": "smirk",
+              "moodChange": 7
+            },
+            {
+              "text": "ไม่ต้องเกร็งหรอกน่า จ้องฉันให้หนำใจไปเลย ฉันชอบสายตาหลงใหลแบบนั้นของเธอนะ~",
+              "sfx": "วิ้งง~ 💚",
+              "animation": "pose_glam",
+              "expression": "seductive",
+              "moodChange": 8
+            }
+          ]
+        },
+        {
+          "moodMin": 76,
           "moodMax": 100,
           "options": [
             {
-              "text": "ร้ายนักนะตัวแค่นี้! ชอบเล่นกับไฟเหรอจ๊ะ เข้าทางฉันเลยสิ~",
-              "sfx": "แหมม~ ✨",
-              "animation": "sexy_pose",
+              "text": "คืนนี้ฉันยอมเป็นจุดสนใจของเธอคนเดียวเลยนะที่รัก... เข้ามาใกล้ๆ สิ จะได้เห็นชัดกว่านี้~",
+              "sfx": "จุ๊บ~ 💋",
+              "animation": "pose_glam",
+              "expression": "seductive",
+              "moodChange": 10
+            },
+            {
+              "text": "ร้อนแรงเกินต้านไหวใช่ไหมล่ะจ๊ะ? ยิ่งเธอจ้อง ฉันก็ยิ่งอยากโชว์ให้ดูมากกว่านี้อีก~",
+              "sfx": "วิ้งงง~ 🔥",
+              "animation": "pose_glam",
+              "expression": "seductive",
+              "moodChange": 10
+            }
+          ]
+        }
+      ],
+      "pose_shy": [
+        {
+          "moodMin": 1,
+          "moodMax": 40,
+          "options": [
+            {
+              "text": "หา? จะให้ฉันทำท่าเขินเนี่ยนะ? ตลกน่า... หน้ากากนี่ไม่ได้สร้างมาให้ฉันทำตัวอ่อนแอนะจ๊ะ",
+              "sfx": "หืมม? 💢",
+              "animation": "pose_shy",
+              "expression": "cold",
+              "moodChange": -4
+            },
+            {
+              "text": "ทำเป็นอายให้ดูก็ได้นะ แต่ขอบอกไว้ก่อน... ฉันแค่แกล้งเล่นเฉยๆ อย่าได้ใจไปล่ะ!",
+              "sfx": "ชิ~ ⚡",
+              "animation": "pose_shy",
+              "expression": "smirk",
+              "moodChange": -2
+            }
+          ]
+        },
+        {
+          "moodMin": 41,
+          "moodMax": 75,
+          "options": [
+            {
+              "text": "อุ๊ยตาย~ แกล้งทำตัวเรียบร้อยขี้อายแบบนี้ เธอชอบมุมนี้ของฉันด้วยเหรอจ๊ะ?",
+              "sfx": "ฮิๆ~ ✨",
+              "animation": "pose_shy",
+              "expression": "smirk",
+              "moodChange": 6
+            },
+            {
+              "text": "เอียงอายให้ดูนิดนึงก็ได้จ้ะ... แต่อย่าหลงกลนึกว่าฉันเชื่องง่ายๆ เชียวนะ~",
+              "sfx": "วิ้ง~ 💚",
+              "animation": "pose_shy",
+              "expression": "shy",
+              "moodChange": 6
+            }
+          ]
+        },
+        {
+          "moodMin": 76,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "แหม... พออยู่ต่อหน้าเธอทีไร ต่อให้เป็นฉันก็แอบใจเต้นแรงเป็นเหมือนกันนะจ๊ะที่รัก~",
+              "sfx": "ตึกตัก~ 💋",
+              "animation": "pose_shy",
+              "expression": "seductive",
+              "moodChange": 8
+            },
+            {
+              "text": "มองกันหวานซะขนาดนั้น ฉันจะแกล้งเขินแล้วให้เธอมารับผิดชอบดีไหมนะ~",
+              "sfx": "จุ๊บ~ 💖",
+              "animation": "pose_shy",
+              "expression": "seductive",
+              "moodChange": 8
+            }
+          ]
+        }
+      ],
+      "pose_confident": [
+        {
+          "moodMin": 1,
+          "moodMax": 40,
+          "options": [
+            {
+              "text": "รู้ไว้ซะด้วยว่าใครเป็นคนคุมเกมตรงนี้... ถ้าไม่อยากโดนลงโทษก็เชื่อฟังฉันดีๆ ล่ะ",
+              "sfx": "ฟึ่บ! 👑",
+              "animation": "pose_confident",
+              "expression": "cold",
+              "moodChange": 2
+            },
+            {
+              "text": "ยืนตรงๆ แล้วมองฉันให้ดีสิ... เสน่ห์ระดับราชินีแบบนี้ ไม่ได้มีไว้ให้ใครมาล้อเล่นนะ",
+              "sfx": "หึ! ⚡",
+              "animation": "pose_confident",
+              "expression": "cold",
+              "moodChange": 3
+            }
+          ]
+        },
+        {
+          "moodMin": 41,
+          "moodMax": 75,
+          "options": [
+            {
+              "text": "แน่นอนอยู่แล้วจ้ะ! ไม่ว่าจะมุมไหน ฉันก็สวยไร้ที่ติจนไม่มีใครเทียบได้หรอก~",
+              "sfx": "ปิ๊งง~ 👑",
+              "animation": "pose_confident",
+              "expression": "smirk",
+              "moodChange": 8
+            },
+            {
+              "text": "เป็นไงล่ะจ๊ะ? แค่ฉันยืนเท้าเอวเฉยๆ เธอก็พร้อมจะยอมสยบให้ฉันแล้วใช่ไหม~",
+              "sfx": "วิ้งง~ ✨",
+              "animation": "pose_confident",
+              "expression": "smirk",
+              "moodChange": 8
+            }
+          ]
+        },
+        {
+          "moodMin": 76,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "อารมณ์ฉันกำลังพุ่งสุดขีดเลยจ้ะที่รัก! คืนนี้ฉันจะพาเธอสนุกจนลืมโลกไปเลย~",
+              "sfx": "วิ้งงง~ 💚",
+              "animation": "pose_confident",
+              "expression": "seductive",
+              "moodChange": 10
+            },
+            {
+              "text": "ฉันรู้ดีว่าเธอหลงเสน่ห์ความมั่นใจของฉัน... ยอมเป็นของฉันซะดีๆ เถอะนะสุดหล่อ~",
+              "sfx": "จุ๊บ~ 👑",
+              "animation": "pose_confident",
+              "expression": "seductive",
+              "moodChange": 10
+            }
+          ]
+        }
+      ],
+      "pose_tease": [
+        {
+          "moodMin": 1,
+          "moodMax": 40,
+          "options": [
+            {
+              "text": "อยากให้ฉันยั่วเหรอจ๊ะ? ใจเย็นหน่อยสิ... ถ้าทำตัวน่าเบื่อ ฉันไม่เล่นด้วยหรอกนะ",
+              "sfx": "หืมม~? ⚡",
+              "animation": "pose_tease",
+              "expression": "cold",
+              "moodChange": 4
+            },
+            {
+              "text": "แหม~ กล้าขอก็กล้าจัดให้ แต่ระวังจะตกหลุมพรางฉันจนหาทางออกไม่เจอล่ะ!",
+              "sfx": "ฮึๆ~ 💚",
+              "animation": "pose_tease",
               "expression": "smirk",
               "moodChange": 5
+            }
+          ]
+        },
+        {
+          "moodMin": 41,
+          "moodMax": 75,
+          "options": [
+            {
+              "text": "จ้องริมฝีปากฉันทำไมเหรอจ๊ะ? อยากชิมหรืออยากโดนฉันแกล้งก่อนดีล่ะ~",
+              "sfx": "จุ๊บ~ 💋",
+              "animation": "pose_tease",
+              "expression": "seductive",
+              "moodChange": 8
+            },
+            {
+              "text": "ขยับเข้ามาอีกนิดสิคนเก่ง... ฉันมีความลับสนุกๆ อยากกระซิบข้างหูเธอนะ~",
+              "sfx": "วิ้งง~ ✨",
+              "animation": "pose_tease",
+              "expression": "seductive",
+              "moodChange": 8
+            }
+          ]
+        },
+        {
+          "moodMin": 76,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "สายตาเธอมันฟ้องหมดแล้วนะที่รัก~ คืนนี้ฉันไม่ปล่อยเธอกลับบ้านง่ายๆ หรอกจ้ะ!",
+              "sfx": "จุ๊บ~ 🔥",
+              "animation": "pose_tease",
+              "expression": "seductive",
+              "moodChange": 10
+            },
+            {
+              "text": "เล่นกับไฟขนาดนี้ ระวังจะโดนฉันกลืนกินทั้งหัวใจนะจ๊ะ... พร้อมยอมแพ้หรือยัง~",
+              "sfx": "ปิ๊งง~ 💋",
+              "animation": "pose_tease",
+              "expression": "seductive",
+              "moodChange": 10
             }
           ]
         }
