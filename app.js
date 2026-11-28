@@ -1259,9 +1259,9 @@ function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float anatBlush = anatSample.g * inAnat;
         float anatRough = mix(0.54, anatSample.b, inAnat);
 
-        // เงาใต้คางอ่อนนุ่มมากในร่างปกติเพื่อให้โทนสีผิวหน้ากับลำคอเป็นเนื้อเดียวกัน (คงมิติเงาใต้กรามในร่างหน้ากาก)
+        // ร่างปกติ: ปล่อย AO บริเวณใต้คาง/แนวกรามให้โปร่งใส 100% เพื่อให้หัวกับคอเป็นสีผิวเดียวกันสนิท (คงมิติเงาใต้กรามในร่างหน้ากาก)
         float underChinShade = smoothstep(-0.092, -0.116, vFaceLocalPos.y) * smoothstep(-0.045, 0.065, vFaceLocalPos.z) * isMainHeadMesh;
-        float normAnatAO = min(anatAO, 1.0 - 0.05 * underChinShade);
+        float normAnatAO = mix(anatAO, 1.0, smoothstep(-0.050, -0.092, vFaceLocalPos.y));
         anatAO = min(anatAO, 1.0 - 0.22 * underChinShade);
 
         // ร่างปกติ: ผิวหนังสีเดียวกับลำคอและร่างกาย 100% พร้อมเงาซอกกายวิภาคอ่อนละมุนและแก้มชมพูระเรื่อธรรมชาติ
@@ -1314,12 +1314,15 @@ function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         '#include <lights_fragment_end>',
         `#include <lights_fragment_end>
         float localSss = 1.0 - vLocalMaskFactor;
+        // เฉพาะร่างปกติ: ลดโทน SSS สีส้มแดงใต้แนวกราม/ใต้คางและชดเชยแสงสะท้อนอ่อนๆ ให้ผิวส่วนล่างของศีรษะกลมกลืนเป็นเนื้อเดียวกับลำคอ 100%
+        float jawMerge = smoothstep(-0.042, -0.106, vFaceLocalPos.y) * smoothstep(0.050, 0.075, length(vFaceLocalPos)) * localSss;
         vec3 sssLightDir = normalize((viewMatrix * vec4(uKeyDirWorld, 0.0)).xyz);
         float sssNdl = dot(normal, sssLightDir);
         float sssWrap = clamp((sssNdl + 0.44) / 1.44, 0.0, 1.0) - max(sssNdl, 0.0);
         float sssTerm = exp(-(sssNdl + 0.06) * (sssNdl + 0.06) * 10.5);
         vec3 sssWarmTint = vec3(1.0, 0.37, 0.24) * diffuseColor.rgb;
-        reflectedLight.directDiffuse += sssWarmTint * (0.34 * sssWrap + 0.24 * sssTerm) * localSss;
+        reflectedLight.directDiffuse += sssWarmTint * (0.34 * sssWrap + 0.24 * sssTerm) * localSss * (1.0 - 0.92 * jawMerge);
+        reflectedLight.indirectDiffuse += diffuseColor.rgb * (0.28 * jawMerge);
 
         // หน้ากากยางสีเขียวด้านสนิท: ใช้เฉพาะ Soft Diffuse Shading และตัด Direct/Indirect Specular เป็น 0.00 สนิท (Zero Specular / Zero EnvMap Glare)
         float maskSoftWrap = clamp((sssNdl + 0.34) / 1.34, 0.0, 1.0) - max(sssNdl, 0.0);
@@ -4105,7 +4108,7 @@ function createSeamlessBodyMaterial(def, bodyData) {
         `#include <color_fragment>
         // ตัดปลายขาเมช SDF ณ ระดับ +12 มม. เหนือข้อเท้าจริงของร่างปัจจุบันเป๊ะ (0.00 มม.) เพื่อต่อชนกับโมเดลเท้า 3 มิติอย่างไร้รอยต่อ
         float ankleH = mix(vAnkleH.x, vAnkleH.y, uSuitMorph);
-        if (ankleH < 0.012) discard;
+        if (ankleH < 0.010) discard;
 
         float armNeckExcl = 1.0 - smoothstep(0.28, 0.52, vPartMask.x);
         float ang = atan(vSuitPos.x, vSuitPos.z);
@@ -4501,7 +4504,7 @@ function createSheerStockingOverlayMaterial(def, suitMorphUniform, suitOnUniform
         `#include <color_fragment>
         // เกลี่ยรอยต่อถุงน่องขากับส่วนเท้าแบบ Complementary Cross-Fade (+12..+20 มม. เหนือข้อเท้าจริงเป๊ะทั้ง 2 ร่าง) ไร้รอยต่อ 100%
         float ankleH = mix(vAnkleH.x, vAnkleH.y, uSuitMorph);
-        float legAnkleFade = smoothstep(0.012, 0.014, ankleH);
+        float legAnkleFade = smoothstep(0.012, 0.022, ankleH);
         if (legAnkleFade < 0.002) discard;
 
         float armNeckExcl = 1.0 - smoothstep(0.28, 0.52, vPartMask.x);
@@ -4616,11 +4619,12 @@ function createSheerStockingOverlayMaterial(def, suitMorphUniform, suitOnUniform
             satinTint * (0.70 * satinKey + 0.42 * satinFill + 0.38 * fresnelSheen)
             + metallicTint * (0.76 * metalKey)
           ) * vHoseGlow * (1.0 - vBandMatte * 0.78);
-        }`
+        }
+        reflectedLight.indirectSpecular *= vHoseGlow;`
       );
   };
 
-  mat.customProgramCacheKey = () => 'shiny-full-pantyhose-v7';
+  mat.customProgramCacheKey = () => 'shiny-full-pantyhose-v8';
   return mat;
 }
 
@@ -4686,7 +4690,7 @@ function createFootStockingMaterial(def, suitMorphUniform, usePolygonOffset = tr
         '#include <color_fragment>',
         `#include <color_fragment>
         // Complementary Cross-Fade คู่สมมาตรกับถุงน่องขาในช่วง y = +12..+24 มม. ให้ความทึบรวมคงที่ 100% ไร้เส้นช่องว่างและไร้แถบดำ
-        float footFade = smoothstep(0.014, 0.012, vFootLocalY);
+        float footFade = smoothstep(0.022, 0.012, vFootLocalY);
         if (footFade < 0.002) discard;
 
         vec3 fNorm = normalize(vFootHoseNormal);
@@ -4752,11 +4756,12 @@ function createFootStockingMaterial(def, suitMorphUniform, usePolygonOffset = tr
         reflectedLight.directSpecular += (
           fTint * (0.70 * fSatin + 0.42 * fSatinFill + 0.38 * fFresnel)
           + fMetalTint * (0.76 * fMetal)
-        ) * mix(0.92, 1.0, uSuitMorph) * (1.0 - vReinforce * 0.35) * vFootFade;`
+        ) * mix(0.92, 1.0, uSuitMorph) * (1.0 - vReinforce * 0.35) * vFootFade;
+        reflectedLight.indirectSpecular *= vFootFade;`
       );
   };
 
-  mat.customProgramCacheKey = () => 'shiny-foot-pantyhose-v6';
+  mat.customProgramCacheKey = () => 'shiny-foot-pantyhose-v7';
   return mat;
 }
 
@@ -7902,7 +7907,7 @@ function buildCharacter(charId) {
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb494)
   });
-  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-anat-v8');
+  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-anat-v9');
 
   const headAnchor = new THREE.Group();
   headAnchor.position.set(0, 0.018, 0.0);
