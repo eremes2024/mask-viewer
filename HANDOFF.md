@@ -2,7 +2,7 @@
 
 - **Repository:** `eremes2024/mask-viewer` (`https://github.com/eremes2024/mask-viewer`)
 - **Branch:** `main`
-- **Latest Update Summary:** `feat: replace action buttons with 4 held mood-reactive poses (pose_glam/pose_shy/pose_confident/pose_tease) and add Interactive Drama Scene Mode (Episode 1: Hostage Mask Sacrifice with branching choices & live 3D transformations)`
+- **Latest Update Summary:** `feat: add Second-Skin Form-Fitting Full Catsuit (vacuum-molded obsidian latex over entire body, 3D nipples, gloved hands/fingers, and footed/toe-molded feet across both Normal & Masked forms)`
 - **Live URL (Cloudflare Pages):** `https://mask-viewer.pages.dev` (Auto-deploys on push to `main`)
 - **Tech Stack:** Vanilla HTML / CSS / ES Modules + Three.js `0.187.0` (via CDN `importmap`, zero build step, 100% Procedural Code-only — no external texture/HDRI/model files, Static JSON `responses.json`)
 - **Working Tree Status:** สะอาด 100% พร้อม `git pull` เพื่อทำงานต่อได้ทันที
@@ -11,7 +11,16 @@
 
 ## 1. งานที่เสร็จแล้ว (Completed Work)
 
-### 1.1 ระบบโพส 4 ท่าพร้อมบทพูดตามอารมณ์ และระบบฉากละครแบบโต้ตอบ (รอบปัจจุบัน)
+### 1.1 ระบบชุด Full Catsuit ขึ้นรูปรัดอวัยวะทุกสัดส่วนเหมือนผิวชั้นที่สอง (รอบปัจจุบัน)
+- **Second-Skin Form-Fitting Full Catsuit (`🖤 Full Catsuit`):**
+  - เพิ่มตัวเลือก **`🖤 Full Catsuit`** ในเมนูชุด `#outfit-drawer` ใช้ได้ทั้ง **ร่างปกติ** และ **ร่างหน้ากาก** (คงสถานะต่อเนื่องข้ามการแปลงร่าง และสลับกับชุดปกติอัตโนมัติไม่ทับซ้อนกัน พร้อมยังคงถอด/ใส่รองเท้าและแว่นตาแยกอิสระได้)
+  - เขียน Shader `uCatsuitOn` ให้วัสดุ Latex/Spandex สีดำ Obsidian เงา (`roughness = 0.130`, `metalness = 0.14`, `clearcoat = 1.0`, `clearcoatRoughness = 0.065` + Dual-Lobe Specular + Grazing Fresnel Contour Rim) ซิงค์เหมือนกัน 100% ครบทั้ง 3 วัสดุ:
+    - [`createSeamlessBodyMaterial`](file:///home/antigravity/eremes2024/mask-viewer/app.js#L3956-L4330) (`v18`): คอเต่าเย็บม้วนจบคมที่ `vNormPos.y = 1.288`, ซิปไมโครกันเมทัลกลางอกถึงเหนือสะดือ, ตะเข็บกลางหลัง, และเงาลึกรัดแนบตามร่องอก/ร่องก้น/แนวขาหนีบแบบผิวชั้นที่สอง
+    - [`createMorphingNippleMaterial`](file:///home/antigravity/eremes2024/mask-viewer/app.js#L4803-L4892) (`v3`): หัวนม 3D คงรูปขึ้นนูนรัดแนบใต้เนื้อ Latex ไร้รอยต่อ
+    - [`createBodyMatchedFootMaterial`](file:///home/antigravity/eremes2024/mask-viewer/app.js#L4694-L4800) (`v2`): หุ้มมือ+5 นิ้ว และเท้าเปล่า+5 นิ้ว/เท้าในรองเท้าส้นสูงเป็นเนื้อเดียวไร้รอยต่อข้อมือและข้อเท้า พร้อมซ่อนเล็บมือ/เล็บเท้าและเลเยอร์ถุงน่องอัตโนมัติเมื่อสวม Catsuit
+  - เพิ่มบทพูดและ SFX เฉพาะ (`catsuit_on` / `catsuit_off`) ทั้ง 2 ร่างใน [`responses.json`](file:///home/antigravity/eremes2024/mask-viewer/responses.json)
+
+### 1.2 ระบบโพส 4 ท่าพร้อมบทพูดตามอารมณ์ และระบบฉากละครแบบโต้ตอบ
 1. **เปลี่ยนคำสั่งท่าทางเดิมเป็นท่าทางโพส 4 ท่าพร้อมพูดตามระดับอารมณ์ปัจจุบัน:**
    - นำปุ่มเดิม (`ทักทาย`, `ชม`, `หยอกล้อ`) ออกจาก `#actions-drawer` ใน [`index.html`](file:///home/antigravity/eremes2024/mask-viewer/index.html#L71-L82) และเปลี่ยนปุ่มเปิดเมนูเป็น `💃 โพส` พร้อมจัดกริด 2×2 สำหรับ **4 ท่าโพส**:
      - `pose_glam` (`💃 โพสเซ็กซี่`), `pose_shy` (`🙈 โพสเขินอาย`), `pose_confident` (`👑 โพสมั่นใจ`), `pose_tease` (`✨ โพสยั่วเย้า`)

@@ -68,7 +68,7 @@ const CHARACTERS = {
 };
 
 function createDefaultOutfitPieces() {
-  return { suit: true, stockings: true, shoes: true, glasses: true };
+  return { suit: true, catsuit: false, stockings: true, shoes: true, glasses: true };
 }
 
 // เก็บสถานะแยกตามตัวละครอัตโนมัติจาก CHARACTERS
@@ -3966,6 +3966,7 @@ function createSeamlessBodyMaterial(def, bodyData) {
     uSkinColor: { value: new THREE.Color(def.skinHex) },
     uSuitMorph: { value: 0.0 },
     uSuitOn: { value: 1.0 },
+    uCatsuitOn: { value: 0.0 },
     uAnkleCutY: { value: bodyData.normAnkleY + 0.012 },
     uAreolaNorm: { value: bodyData.areolaNormCenter.clone() },
     uAreolaMask: { value: bodyData.areolaMaskRestCenter.clone() },
@@ -4024,6 +4025,7 @@ function createSeamlessBodyMaterial(def, bodyData) {
         uniform vec3 uSkinColor;
         uniform float uSuitMorph;
         uniform float uSuitOn;
+        uniform float uCatsuitOn;
         uniform float uAnkleCutY;
         uniform vec3 uAreolaNorm;
         uniform vec3 uAreolaMask;
@@ -4034,6 +4036,9 @@ function createSeamlessBodyMaterial(def, bodyData) {
         varying vec2 vPartMask;
         float vSssSkinFactor;
         float vSuitFlag;
+        float vCatsuitFlag;
+        float vCatsuitZip;
+        float vCatsuitTrim;
         float vExtraSkinRough;
         float vBackAcneRelief;`
       )
@@ -4054,6 +4059,9 @@ function createSeamlessBodyMaterial(def, bodyData) {
         vec3 baseCol = uSkinColor * (1.0 + microGrain * 0.042 * grainMaskFade);
         vExtraSkinRough = 0.0;
         vBackAcneRelief = 0.0;
+        vCatsuitFlag = 0.0;
+        vCatsuitZip = 0.0;
+        vCatsuitTrim = 0.0;
 
         ${SUIT_NECKLINE_GLSL}
 
@@ -4061,14 +4069,19 @@ function createSeamlessBodyMaterial(def, bodyData) {
         float aaBot = max(fwidth(vSuitPos.y - yBot), 0.0022);
         float inTop = smoothstep(yTop + aaTop, yTop - aaTop, vSuitPos.y);
         float inBot = smoothstep(yBot - aaBot, yBot + aaBot, vSuitPos.y);
-        float suitMask = inTop * inBot * torsoAllow * uSuitOn;
+        float suitMask = inTop * inBot * torsoAllow * uSuitOn * (1.0 - uCatsuitOn);
+
+        // หน้ากากชุด Full Catsuit รัดแนบทุกสัดส่วนเหมือนผิวชั้นที่สอง (คอเต่าจบคมที่ vNormPos.y = 1.288 ไม่ล้นขึ้นคางหรือหน้ากาก)
+        float yCollar = 1.288;
+        float aaCollar = max(fwidth(vNormPos.y - yCollar), 0.0018);
+        float catMask = smoothstep(yCollar + aaCollar, yCollar - aaCollar, vNormPos.y) * uCatsuitOn;
 
         float normalSkinTraitFade = 1.0 - smoothstep(0.0, 0.78, uSuitMorph);
-        float nudeReveal = 1.0 - uSuitOn;
+        float nudeReveal = (1.0 - uSuitOn) * (1.0 - uCatsuitOn);
 
-        // 1) รอยสิวและจุดแดง/น้ำตาลบนแผ่นหลังช่วงบนและกลางหลังเฉพาะร่างปกติ (ชัดเจนในมุมด้านหลัง และจางหายหมด 100% เมื่อแปลงร่างเป็นหน้ากาก)
+        // 1) รอยสิวและจุดแดง/น้ำตาลบนแผ่นหลังช่วงบนและกลางหลังเฉพาะร่างปกติ (ชัดเจนในมุมด้านหลัง และจางหายหมด 100% เมื่อแปลงร่างเป็นหน้ากากหรือสวมชุด)
         float backZone = smoothstep(-0.008, -0.038, vRestPos.z) * (1.0 - smoothstep(0.158, 0.180, abs(vRestPos.x)));
-        float backFade = normalSkinTraitFade * backZone * (1.0 - suitMask);
+        float backFade = normalSkinTraitFade * backZone * (1.0 - suitMask) * (1.0 - catMask);
         if (backFade > 0.004 && vRestPos.y > 0.90 && vRestPos.y < 1.28) {
           vec2 backUV = vec2((vRestPos.x + 0.175) / 0.350, (vRestPos.y - 0.90) / 0.380);
           vec4 bScar = texture2D(uBackAcneMap, backUV);
@@ -4079,11 +4092,11 @@ function createSeamlessBodyMaterial(def, bodyData) {
           vBackAcneRelief = bW;
         }
 
-        // 2A) ขนหน้าแข้งเส้นละเอียดหนาแน่นแบบผู้หญิงขนดกเฉพาะร่างปกติ (ฝังบนชั้นผิวจริง เห็นชัดในระยะกล้องปกติ และไร้ขน 100% ในร่างหน้ากาก)
+        // 2A) ขนหน้าแข้งเส้นละเอียดหนาแน่นแบบผู้หญิงขนดกเฉพาะร่างปกติ (ฝังบนชั้นผิวจริง เห็นชัดในระยะกล้องปกติ และไร้ขน 100% ในร่างหน้ากาก/เมื่อใส่ Catsuit)
         float legHairBand = smoothstep(0.105, 0.155, vNormPos.y)
                           * (1.0 - smoothstep(0.425, 0.490, vNormPos.y))
                           * smoothstep(0.55, 0.85, vPartMask.y)
-                          * normalSkinTraitFade;
+                          * normalSkinTraitFade * (1.0 - catMask);
         if (legHairBand > 0.004) {
           float legCenterX = vNormPos.x < 0.0 ? -0.095 : 0.095;
           float legAng = atan(vNormPos.x - legCenterX, vNormPos.z);
@@ -4095,12 +4108,12 @@ function createSeamlessBodyMaterial(def, bodyData) {
           vExtraSkinRough += lhW * 0.10;
         }
 
-        // 2B) ขนแขนละเอียดโทนเดียวกับขนหน้าแข้งบริเวณท่อนแขนด้านนอก/แขนล่างเฉพาะร่างปกติ (ไร้ขน 100% ในร่างหน้ากาก)
+        // 2B) ขนแขนละเอียดโทนเดียวกับขนหน้าแข้งบริเวณท่อนแขนด้านนอก/แขนล่างเฉพาะร่างปกติ (ไร้ขน 100% ในร่างหน้ากาก/เมื่อใส่ Catsuit)
         float armHairZone = smoothstep(0.50, 0.78, vPartMask.x)
                           * smoothstep(0.205, 0.265, abs(vNormPos.x))
                           * smoothstep(0.76, 0.84, vNormPos.y)
                           * (1.0 - smoothstep(1.13, 1.21, vNormPos.y))
-                          * normalSkinTraitFade;
+                          * normalSkinTraitFade * (1.0 - catMask);
         if (armHairZone > 0.004) {
           // เน้นด้านนอกและหลังท่อนแขน (ลดความเข้มบริเวณท้องแขนด้านในตามธรรมชาติ)
           float armS = (abs(vNormPos.x) - 0.133) * 0.5810 + (1.230 - vNormPos.y) * 0.8139;
@@ -4114,12 +4127,12 @@ function createSeamlessBodyMaterial(def, bodyData) {
           vExtraSkinRough += ahW * 0.08;
         }
 
-        // 2B-2) ขนรักแร้แบบผู้หญิงเฉพาะร่างปกติในแอ่งรักแร้ (เส้นละเอียดนุ่มเฟดขอบโปร่งใส และหายเนียน 100% ในร่างหน้ากาก)
+        // 2B-2) ขนรักแร้แบบผู้หญิงเฉพาะร่างปกติในแอ่งรักแร้ (เส้นละเอียดนุ่มเฟดขอบโปร่งใส และหายเนียน 100% ในร่างหน้ากาก/เมื่อใส่ Catsuit)
         float axX = abs(vNormPos.x);
         float axZone = smoothstep(0.102, 0.124, axX) * (1.0 - smoothstep(0.156, 0.180, axX))
                      * smoothstep(1.138, 1.164, vNormPos.y) * (1.0 - smoothstep(1.206, 1.232, vNormPos.y))
                      * smoothstep(-0.040, -0.020, vNormPos.z) * (1.0 - smoothstep(0.016, 0.034, vNormPos.z))
-                     * normalSkinTraitFade * (1.0 - suitMask);
+                     * normalSkinTraitFade * (1.0 - suitMask) * (1.0 - catMask);
         if (axZone > 0.004) {
           vec2 axUV = vec2((vNormPos.z + 0.036) / 0.068, (vNormPos.y - 1.142) / 0.086);
           float axEdge = smoothstep(0.04, 0.20, axUV.x) * smoothstep(0.04, 0.20, 1.0 - axUV.x)
@@ -4134,8 +4147,8 @@ function createSeamlessBodyMaterial(def, bodyData) {
         }
 
         // 2C) แรเงานุ่มนวล Ambient Occlusion ในร่องก้นแนวตั้งเรียวคมพอดีระดับแก้มก้น (ไม่ลากสูงถึงหลังและไม่มีแถบเงาใต้ก้นให้เป็นคลื่น)
-        if (vRestPos.z < -0.014 && vRestPos.y > 0.630 && vRestPos.y < 0.800 && suitMask < 0.99) {
-          float rearVis = (1.0 - suitMask) * smoothstep(-0.018, -0.056, vRestPos.z);
+        if (vRestPos.z < -0.014 && vRestPos.y > 0.630 && vRestPos.y < 0.800 && suitMask < 0.99 && catMask < 0.99) {
+          float rearVis = (1.0 - suitMask) * (1.0 - catMask) * smoothstep(-0.018, -0.056, vRestPos.z);
           float gCleftY = smoothstep(0.636, 0.664, vRestPos.y) * (1.0 - smoothstep(0.742, 0.784, vRestPos.y));
           float gCoreAO = exp(-pow(vRestPos.x / 0.0056, 2.0)) * gCleftY * rearVis;
           float gSoftAO = exp(-pow(vRestPos.x / 0.0120, 2.0)) * gCleftY * rearVis;
@@ -4146,7 +4159,7 @@ function createSeamlessBodyMaterial(def, bodyData) {
           baseCol = mix(baseCol, creviceWarmTint, totalGluteAO);
         }
 
-        // 3) รายละเอียดเมื่อชุดบอดี้สูท/ชุดวันพีซถูกถอดออก (Zero Clipping 100%: ปิดสนิททันทีเมื่อใส่ชุด uSuitOn = 1)
+        // 3) รายละเอียดเมื่อชุดบอดี้สูท/ชุดวันพีซถูกถอดออก (Zero Clipping 100%: ปิดสนิททันทีเมื่อใส่ชุด uSuitOn = 1 หรือ Catsuit)
         if (nudeReveal > 0.005) {
           // 3A. พื้นผิวลานนมแยกตามร่าง: ร่างปกติสีคล้ำอมน้ำตาล -> ร่างหน้ากากฐานอิ่มสมส่วนสีชมพูระเรื่อสุขภาพดี
           vec3 areolaC = mix(uAreolaNorm, uAreolaMask, uSuitMorph);
@@ -4213,7 +4226,7 @@ function createSeamlessBodyMaterial(def, bodyData) {
           }
         }
 
-        // 4) ชุดว่ายน้ำวันพีซ/บอดี้สูทลายเสือเกาะอกเว้าสูง (แสดงเฉพาะเมื่อเปิดชิ้นชุด uSuitOn = 1)
+        // 4) ชุดว่ายน้ำวันพีซ/บอดี้สูทลายเสือเกาะอกเว้าสูง (แสดงเฉพาะเมื่อเปิดชิ้นชุด uSuitOn = 1 และไม่ได้สวม Catsuit)
         if (suitMask > 0.001) {
           float leoAng = atan(vRestPos.x, vRestPos.z);
           vec2 leoUV = vec2(leoAng / 6.28318530718 + 0.5, (vRestPos.y - 0.68) * 1.85);
@@ -4227,8 +4240,58 @@ function createSeamlessBodyMaterial(def, bodyData) {
           baseCol = mix(baseCol, leoCol, suitMask);
         }
 
+        // 5) ชุด Full Catsuit ขึ้นรูปรัดอวัยวะทุกสัดส่วนเหมือนผิวชั้นที่สอง (Second-Skin Vacuum-Molded Obsidian Latex)
+        if (catMask > 0.001) {
+          vec3 catCol = vec3(0.032, 0.035, 0.044);
+
+          // ขอบคอเต่าแบบเย็บม้วนกระชับรอบลำคอ (4.5 มม. ใต้แนว yCollar)
+          float collarBand = smoothstep(yCollar - 0.0060, yCollar - 0.0038, vNormPos.y)
+                           * smoothstep(yCollar + 0.0005, yCollar - 0.0012, vNormPos.y);
+          float collarSeam = 1.0 - smoothstep(0.0008, 0.0022, abs(vNormPos.y - (yCollar - 0.0048)));
+          catCol = mix(catCol, vec3(0.016, 0.018, 0.024), clamp(collarBand * 0.45 + collarSeam * 0.65, 0.0, 0.85));
+          vCatsuitTrim = collarBand;
+
+          // ซิปไมโครสีกันเมทัลเรียบหรูกลางอกตั้งแต่คอเต่าลงถึงเหนือสะดือ (อ่านเป็นชุด Catsuit ชัดเจนแต่ไม่บดบังส่วนโค้ง)
+          float zipZoneY = smoothstep(0.955, 0.968, vNormPos.y) * smoothstep(yCollar - 0.001, yCollar - 0.006, vNormPos.y);
+          float zipFront = smoothstep(0.025, 0.055, vRestPos.z) * armNeckExcl;
+          float zipBand = (1.0 - smoothstep(0.0020, 0.0038, abs(vRestPos.x))) * zipZoneY * zipFront;
+          float zipTeeth = 0.55 + 0.45 * sin(vNormPos.y * 540.0);
+          if (zipBand > 0.01) {
+            vec3 zipMetal = mix(vec3(0.06, 0.065, 0.08), vec3(0.24, 0.26, 0.32), zipTeeth);
+            catCol = mix(catCol, zipMetal, zipBand * 0.82);
+            vCatsuitZip = zipBand;
+          }
+
+          // ตะเข็บขึ้นรูปแนบสรีระช่วงข้างลำตัวและกลางหลังแบบละเอียด (Contour Panel Seams)
+          float spineSeam = (1.0 - smoothstep(0.0009, 0.0024, abs(vRestPos.x)))
+                          * smoothstep(-0.020, -0.050, vRestPos.z)
+                          * smoothstep(0.790, 0.825, vNormPos.y) * smoothstep(yCollar - 0.002, yCollar - 0.015, vNormPos.y)
+                          * armNeckExcl;
+          catCol = mix(catCol, vec3(0.014, 0.016, 0.022), spineSeam * 0.55);
+
+          // เงาลึกตามร่องสรีระที่ชุดรัดแนบลงไป (ร่องอก, ร่องก้น, แนวร่องกลางขาหนีบ) เพื่อเน้นมิติขึ้นรูปเหมือนผิวชั้นที่สอง
+          float catCrevice = 0.0;
+          if (vRestPos.z < -0.014 && vRestPos.y > 0.630 && vRestPos.y < 0.795) {
+            float gCY = smoothstep(0.636, 0.664, vRestPos.y) * (1.0 - smoothstep(0.742, 0.784, vRestPos.y));
+            catCrevice = max(catCrevice, exp(-pow(vRestPos.x / 0.0068, 2.0)) * gCY * smoothstep(-0.018, -0.056, vRestPos.z) * 0.75);
+          }
+          if (vRestPos.y > 0.646 && vRestPos.y < 0.782 && vRestPos.z > -0.034 && vRestPos.z < 0.075 && abs(vRestPos.x) < 0.032) {
+            float lEnv = smoothstep(0.774, 0.740, vRestPos.y) * smoothstep(0.648, 0.670, vRestPos.y)
+                       * smoothstep(-0.030, -0.008, vRestPos.z) * (1.0 - smoothstep(0.052, 0.072, vRestPos.z));
+            catCrevice = max(catCrevice, exp(-pow(vRestPos.x / 0.0046, 2.0)) * lEnv * 0.72);
+          }
+          if (vNormPos.y > 1.02 && vNormPos.y < 1.18 && vRestPos.z > 0.05 && abs(vRestPos.x) < 0.030) {
+            float clY = smoothstep(1.025, 1.065, vNormPos.y) * (1.0 - smoothstep(1.135, 1.175, vNormPos.y));
+            catCrevice = max(catCrevice, exp(-pow(vRestPos.x / 0.010, 2.0)) * clY * 0.58);
+          }
+          catCol *= (1.0 - catCrevice * 0.62);
+
+          baseCol = mix(baseCol, catCol, catMask);
+          vCatsuitFlag = catMask;
+        }
+
         vSuitFlag = suitMask;
-        vSssSkinFactor = 1.0 - suitMask;
+        vSssSkinFactor = (1.0 - suitMask) * (1.0 - catMask);
         diffuseColor.rgb = baseCol;`
       )
       .replace(
@@ -4238,13 +4301,24 @@ function createSeamlessBodyMaterial(def, bodyData) {
         float grainRoughFade = 1.0 - 0.90 * uSuitMorph;
         float skinRough = clamp(mix(0.56, 0.52, uSuitMorph) + grainR * 0.34 * grainRoughFade + vExtraSkinRough, 0.48, 0.84);
         float suitRough = mix(0.46, 0.175, uSuitMorph);
-        roughnessFactor = mix(skinRough, suitRough, vSuitFlag);`
+        float baseRough = mix(skinRough, suitRough, vSuitFlag);
+        float catRough = mix(0.130, 0.320, vCatsuitTrim);
+        catRough = mix(catRough, 0.240, vCatsuitZip);
+        roughnessFactor = mix(baseRough, catRough, vCatsuitFlag);`
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+        float catMetal = mix(0.14, 0.62, vCatsuitZip) * (1.0 - vCatsuitTrim * 0.6);
+        metalnessFactor = mix(metalnessFactor, catMetal, vCatsuitFlag);`
       )
       .replace(
         '#include <lights_physical_fragment>',
         `#include <lights_physical_fragment>
-        material.clearcoat = 0.72 * uSuitMorph * vSuitFlag;
-        material.clearcoatRoughness = 0.10;`
+        float suitCoat = 0.72 * uSuitMorph * vSuitFlag;
+        float catCoat = (1.0 - vCatsuitTrim * 0.65) * vCatsuitFlag;
+        material.clearcoat = max(suitCoat, catCoat);
+        material.clearcoatRoughness = mix(0.10, 0.065, vCatsuitFlag);`
       )
       .replace(
         '#include <lights_fragment_end>',
@@ -4256,6 +4330,25 @@ function createSeamlessBodyMaterial(def, bodyData) {
         vec3 bodyWarmTint = vec3(1.0, 0.37, 0.24) * diffuseColor.rgb;
         reflectedLight.directDiffuse += bodyWarmTint * (0.34 * bodyWrap + 0.24 * bodyTerm) * vSssSkinFactor;
 
+        // แสงสะท้อนเงา Latex/Spandex + ขอบ Fresnel Contour Rim บนชุด Catsuit เพื่อขับเน้นทุกส่วนโค้งสรีระให้คมชัดเหมือนผิวชั้นที่สอง
+        if (vCatsuitFlag > 0.01) {
+          vec3 catViewDir = normalize(vViewPosition);
+          vec3 catHalfKey = normalize(bodyKeyDir + catViewDir);
+          float catNdl = max(bodyNdl, 0.0);
+          float catNh = max(dot(normal, catHalfKey), 0.0);
+          float catSharpSpec = pow(catNh, 52.0) * catNdl;
+          float catBroadSpec = pow(catNh, 12.0) * catNdl;
+          vec3 catFillDir = normalize(vec3(-0.42, 0.36, 0.83));
+          float catFillNh = max(dot(normal, normalize(catFillDir + catViewDir)), 0.0);
+          float catFillSpec = pow(catFillNh, 24.0) * max(dot(normal, catFillDir), 0.0);
+          float catRim = pow(1.0 - clamp(dot(normal, catViewDir), 0.0, 1.0), 2.65);
+          vec3 catSheenTint = vec3(0.78, 0.82, 0.92);
+          reflectedLight.directSpecular += (
+            vec3(1.0, 0.99, 0.98) * (0.58 * catSharpSpec + 0.14 * catBroadSpec)
+            + catSheenTint * (0.24 * catFillSpec + 0.32 * catRim * (0.38 + 0.62 * catNdl))
+          ) * vCatsuitFlag * (1.0 - vCatsuitTrim * 0.72);
+        }
+
         // เพิ่มมิติผิวนูนตื้นระดับไมโครบริเวณรอยสิวแผ่นหลังร่างปกติให้รับแสงเงาสมจริง
         if (vBackAcneRelief > 0.02) {
           float reliefGrad = clamp((dFdx(vBackAcneRelief) - dFdy(vBackAcneRelief)) * 2.2, -0.25, 0.25);
@@ -4264,7 +4357,7 @@ function createSeamlessBodyMaterial(def, bodyData) {
       );
   };
 
-  mat.customProgramCacheKey = () => 'seamless-skin-bodysuit-v17';
+  mat.customProgramCacheKey = () => 'seamless-skin-bodysuit-v18';
   return { mat, uniforms };
 }
 
@@ -4597,12 +4690,13 @@ function createFootStockingMaterial(def, suitMorphUniform) {
   return mat;
 }
 
-// วัสดุผิวเท้าและมือที่กลมกลืนเป็นเนื้อเดียวกับผิวลำตัว/ขา (Body-Matched Skin Shader สำหรับข้อต่อขา-เท้าและมือ-แขนไร้รอยต่อสี)
-function createBodyMatchedFootMaterial(def, suitMorphUniform) {
+// วัสดุผิวเท้าและมือที่กลมกลืนเป็นเนื้อเดียวกับผิวลำตัว/ขา (Body-Matched Skin Shader + Second-Skin Full Catsuit Mode ไร้รอยต่อข้อมือและข้อเท้า 100%)
+function createBodyMatchedFootMaterial(def, suitMorphUniform, catsuitOnUniform) {
   const uniforms = {
     uSkinColor: { value: new THREE.Color(def.skinHex) },
     uMicroGrainMap: { value: skinMicroTex.roughnessMap },
     uSuitMorph: suitMorphUniform,
+    uCatsuitOn: catsuitOnUniform,
     uKeyDirWorld: { value: KEY_LIGHT_DIR_NORM }
   };
 
@@ -4610,7 +4704,8 @@ function createBodyMatchedFootMaterial(def, suitMorphUniform) {
     color: 0xffffff,
     roughness: 0.56,
     metalness: 0.0,
-    clearcoat: 0.0,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.065,
     sheen: 0.38,
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb494)
@@ -4636,6 +4731,7 @@ function createBodyMatchedFootMaterial(def, suitMorphUniform) {
         uniform vec3 uSkinColor;
         uniform sampler2D uMicroGrainMap;
         uniform float uSuitMorph;
+        uniform float uCatsuitOn;
         uniform vec3 uKeyDirWorld;
         varying vec3 vLimbLocalPos;`
       )
@@ -4646,14 +4742,28 @@ function createBodyMatchedFootMaterial(def, suitMorphUniform) {
         vec2 gUV2 = vLimbLocalPos.zy * 13.5;
         float mGrain = 0.5 * (texture2D(uMicroGrainMap, gUV1).r + texture2D(uMicroGrainMap, gUV2).r) - 0.92;
         float gFade = 1.0 - 0.90 * uSuitMorph;
-        diffuseColor.rgb = uSkinColor * (1.0 + mGrain * 0.042 * gFade);`
+        vec3 skinCol = uSkinColor * (1.0 + mGrain * 0.042 * gFade);
+        vec3 catCol = vec3(0.032, 0.035, 0.044);
+        diffuseColor.rgb = mix(skinCol, catCol, uCatsuitOn);`
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
         float gR = 0.5 * (texture2D(uMicroGrainMap, vLimbLocalPos.xy * 13.5).r + texture2D(uMicroGrainMap, vLimbLocalPos.zy * 13.5).r) - 0.92;
         float gRFade = 1.0 - 0.90 * uSuitMorph;
-        roughnessFactor = clamp(mix(0.56, 0.52, uSuitMorph) + gR * 0.34 * gRFade, 0.48, 0.84);`
+        float sRough = clamp(mix(0.56, 0.52, uSuitMorph) + gR * 0.34 * gRFade, 0.48, 0.84);
+        roughnessFactor = mix(sRough, 0.130, uCatsuitOn);`
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+        metalnessFactor = mix(metalnessFactor, 0.14, uCatsuitOn);`
+      )
+      .replace(
+        '#include <lights_physical_fragment>',
+        `#include <lights_physical_fragment>
+        material.clearcoat = uCatsuitOn;
+        material.clearcoatRoughness = 0.065;`
       )
       .replace(
         '#include <lights_fragment_end>',
@@ -4663,21 +4773,40 @@ function createBodyMatchedFootMaterial(def, suitMorphUniform) {
         float fWrap = clamp((fNdl + 0.44) / 1.44, 0.0, 1.0) - max(fNdl, 0.0);
         float fTerm = exp(-(fNdl + 0.06) * (fNdl + 0.06) * 10.5);
         vec3 fWarmTint = vec3(1.0, 0.37, 0.24) * diffuseColor.rgb;
-        reflectedLight.directDiffuse += fWarmTint * (0.34 * fWrap + 0.24 * fTerm);`
+        reflectedLight.directDiffuse += fWarmTint * (0.34 * fWrap + 0.24 * fTerm) * (1.0 - uCatsuitOn);
+
+        if (uCatsuitOn > 0.01) {
+          vec3 lcViewDir = normalize(vViewPosition);
+          vec3 lcHalfKey = normalize(fKeyDir + lcViewDir);
+          float lcNdl = max(fNdl, 0.0);
+          float lcNh = max(dot(normal, lcHalfKey), 0.0);
+          float lcSharpSpec = pow(lcNh, 52.0) * lcNdl;
+          float lcBroadSpec = pow(lcNh, 12.0) * lcNdl;
+          vec3 lcFillDir = normalize(vec3(-0.42, 0.36, 0.83));
+          float lcFillNh = max(dot(normal, normalize(lcFillDir + lcViewDir)), 0.0);
+          float lcFillSpec = pow(lcFillNh, 24.0) * max(dot(normal, lcFillDir), 0.0);
+          float lcRim = pow(1.0 - clamp(dot(normal, lcViewDir), 0.0, 1.0), 2.65);
+          vec3 lcSheenTint = vec3(0.78, 0.82, 0.92);
+          reflectedLight.directSpecular += (
+            vec3(1.0, 0.99, 0.98) * (0.58 * lcSharpSpec + 0.14 * lcBroadSpec)
+            + lcSheenTint * (0.24 * lcFillSpec + 0.32 * lcRim * (0.38 + 0.62 * lcNdl))
+          ) * uCatsuitOn;
+        }`
       );
   };
 
-  mat.customProgramCacheKey = () => 'body-matched-limb-skin-v1';
+  mat.customProgramCacheKey = () => 'body-matched-limb-skin-v2';
   return mat;
 }
 
-// วัสดุเรขาคณิตหัวนม 3 มิติ: Morph สีและความนุ่ม/กระชับต่อเนื่องจากสีคล้ำอมน้ำตาล (ร่างปกติ) -> สีชมพูระเรื่อสุขภาพดี (Healthy Rose-Pink ร่างหน้ากาก)
-function createMorphingNippleMaterial(def, suitMorphUniform) {
+// วัสดุเรขาคณิตหัวนม 3 มิติ: Morph สีต่อเนื่อง (ปกติ -> หน้ากาก) และเปลี่ยนเป็นผิว Latex เงารัดแนบเหมือนผิวชั้นที่สองทันทีเมื่อสวม Full Catsuit
+function createMorphingNippleMaterial(def, suitMorphUniform, catsuitOnUniform) {
   const mat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
     roughness: 0.48,
     metalness: 0.0,
     clearcoat: 0.06,
+    clearcoatRoughness: 0.065,
     sheen: 0.30,
     sheenRoughness: 0.65,
     sheenColor: new THREE.Color(0xff9c9c),
@@ -4687,6 +4816,7 @@ function createMorphingNippleMaterial(def, suitMorphUniform) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uSkinColor = { value: new THREE.Color(def.skinHex) };
     shader.uniforms.uSuitMorph = suitMorphUniform;
+    shader.uniforms.uCatsuitOn = catsuitOnUniform;
     shader.uniforms.uKeyDirWorld = { value: KEY_LIGHT_DIR_NORM };
 
     shader.vertexShader = shader.vertexShader
@@ -4708,6 +4838,7 @@ function createMorphingNippleMaterial(def, suitMorphUniform) {
         `#include <common>
         uniform vec3 uSkinColor;
         uniform float uSuitMorph;
+        uniform float uCatsuitOn;
         uniform vec3 uKeyDirWorld;
         varying float vNippleRadFrac;`
       )
@@ -4721,13 +4852,27 @@ function createMorphingNippleMaterial(def, suitMorphUniform) {
           mix(uSkinColor, vec3(0.71, 0.24, 0.32), 0.93),
           tipFocus
         );
-        diffuseColor.rgb = mix(normNipCol, maskNipCol, uSuitMorph);
+        vec3 nipSkinCol = mix(normNipCol, maskNipCol, uSuitMorph);
+        vec3 nipCatCol = vec3(0.032, 0.035, 0.044);
+        diffuseColor.rgb = mix(nipSkinCol, nipCatCol, uCatsuitOn);
         diffuseColor.a = 1.0 - smoothstep(0.72, 0.99, vNippleRadFrac);`
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-        roughnessFactor = mix(0.52, 0.40, uSuitMorph);`
+        float nSkinRough = mix(0.52, 0.40, uSuitMorph);
+        roughnessFactor = mix(nSkinRough, 0.130, uCatsuitOn);`
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+        metalnessFactor = mix(metalnessFactor, 0.14, uCatsuitOn);`
+      )
+      .replace(
+        '#include <lights_physical_fragment>',
+        `#include <lights_physical_fragment>
+        material.clearcoat = mix(0.06, 1.0, uCatsuitOn);
+        material.clearcoatRoughness = mix(0.28, 0.065, uCatsuitOn);`
       )
       .replace(
         '#include <lights_fragment_end>',
@@ -4735,11 +4880,29 @@ function createMorphingNippleMaterial(def, suitMorphUniform) {
         vec3 nipKeyDir = normalize((viewMatrix * vec4(uKeyDirWorld, 0.0)).xyz);
         float nipNdl = dot(normal, nipKeyDir);
         float nipWrap = clamp((nipNdl + 0.44) / 1.44, 0.0, 1.0) - max(nipNdl, 0.0);
-        reflectedLight.directDiffuse += vec3(1.0, 0.34, 0.30) * diffuseColor.rgb * 0.36 * nipWrap;`
+        reflectedLight.directDiffuse += vec3(1.0, 0.34, 0.30) * diffuseColor.rgb * 0.36 * nipWrap * (1.0 - uCatsuitOn);
+
+        if (uCatsuitOn > 0.01) {
+          vec3 ncViewDir = normalize(vViewPosition);
+          vec3 ncHalfKey = normalize(nipKeyDir + ncViewDir);
+          float ncNdl = max(nipNdl, 0.0);
+          float ncNh = max(dot(normal, ncHalfKey), 0.0);
+          float ncSharpSpec = pow(ncNh, 52.0) * ncNdl;
+          float ncBroadSpec = pow(ncNh, 12.0) * ncNdl;
+          vec3 ncFillDir = normalize(vec3(-0.42, 0.36, 0.83));
+          float ncFillNh = max(dot(normal, normalize(ncFillDir + ncViewDir)), 0.0);
+          float ncFillSpec = pow(ncFillNh, 24.0) * max(dot(normal, ncFillDir), 0.0);
+          float ncRim = pow(1.0 - clamp(dot(normal, ncViewDir), 0.0, 1.0), 2.65);
+          vec3 ncSheenTint = vec3(0.78, 0.82, 0.92);
+          reflectedLight.directSpecular += (
+            vec3(1.0, 0.99, 0.98) * (0.58 * ncSharpSpec + 0.14 * ncBroadSpec)
+            + ncSheenTint * (0.24 * ncFillSpec + 0.32 * ncRim * (0.38 + 0.62 * ncNdl))
+          ) * uCatsuitOn;
+        }`
       );
   };
 
-  mat.customProgramCacheKey = () => 'morphing-nipple-sss-v2';
+  mat.customProgramCacheKey = () => 'morphing-nipple-sss-v3';
   return mat;
 }
 
@@ -5578,6 +5741,7 @@ function buildAnatomicalFootAndToes(side, ankleY, footSkinMat, toeNailMat, footS
 
   const toesGroup = new THREE.Group();
   const toeStockingMeshes = [footHoseMesh];
+  const toeNailMeshes = [];
   const toeNailGeo = getSharedToenailGeometry();
   const soleY = -FOOT_SOLE_DROP;
 
@@ -5616,6 +5780,7 @@ function buildAnatomicalFootAndToes(side, ankleY, footSkinMat, toeNailMat, footS
     nailMesh.castShadow = true;
     nailMesh.renderOrder = 1;
     toeHolder.add(nailMesh);
+    toeNailMeshes.push(nailMesh);
 
     toesGroup.add(toeHolder);
   }
@@ -5638,7 +5803,7 @@ function buildAnatomicalFootAndToes(side, ankleY, footSkinMat, toeNailMat, footS
   shoeFootGroup.visible = false;
   footArchPivot.add(shoeFootGroup);
 
-  return { footArchPivot, bareFootGroup, shoeFootGroup, toesGroup, toeStockingMeshes };
+  return { footArchPivot, bareFootGroup, shoeFootGroup, toesGroup, toeStockingMeshes, toeNailMeshes };
 }
 
 // สร้างรองเท้าผ้าใบลำลอง (Casual Sneakers) สัดส่วนสมจริงสะอาดตาสำหรับร่างปกติ (155 ซม.):
@@ -7378,8 +7543,8 @@ function buildCharacter(charId) {
   stockingOverlayMesh.morphTargetInfluences[0] = 0;
   root.add(stockingOverlayMesh);
 
-  // เรขาคณิตหัวนม 3 มิติแนบสนิทกับทรงหน้าอก (แสดงเฉพาะเมื่อกดถอดชุด และปิดซ่อนสนิท 100% เมื่อใส่ชุด)
-  const nippleMat = createMorphingNippleMaterial(def, bodyUniforms.uSuitMorph);
+  // เรขาคณิตหัวนม 3 มิติแนบสนิทกับทรงหน้าอก (แสดงเมื่อถอดชุด หรือขึ้นรูปรัดแนบใต้ชุด Full Catsuit และปิดซ่อนสนิทเมื่อใส่ชุดปกติ)
+  const nippleMat = createMorphingNippleMaterial(def, bodyUniforms.uSuitMorph, bodyUniforms.uCatsuitOn);
   const nippleSkinnedMesh = new THREE.SkinnedMesh(bodyData.nippleGeo, nippleMat);
   nippleSkinnedMesh.frustumCulled = false;
   nippleSkinnedMesh.renderOrder = 2;
@@ -7398,9 +7563,8 @@ function buildCharacter(charId) {
   pubicHairShellMesh.morphTargetInfluences[0] = 0;
   root.add(pubicHairShellMesh);
 
-  // 1B. มือและนิ้วทั้ง 5 ซ้าย-ขวา สัดส่วนสมจริงพร้อม PBR + Micro-grain + Fake SSS
-  // 1B. มือและนิ้วทั้ง 5 ซ้าย-ขวา เชื่อมต่อผิวและแสง SSS กลมกลืนเป็นเนื้อเดียวกับข้อมือและข้อเท้า 100%
-  const limbSkinMat = createBodyMatchedFootMaterial(def, bodyUniforms.uSuitMorph);
+  // 1B. มือและนิ้วทั้ง 5 ซ้าย-ขวา เชื่อมต่อผิวและแสง SSS / Full Catsuit กลมกลืนเป็นเนื้อเดียวกับข้อมือและข้อเท้า 100%
+  const limbSkinMat = createBodyMatchedFootMaterial(def, bodyUniforms.uSuitMorph, bodyUniforms.uCatsuitOn);
 
   const nailMat = new THREE.MeshPhysicalMaterial({
     color: nailColorNormal.clone(),
@@ -7434,6 +7598,10 @@ function buildCharacter(charId) {
   const allFootStockingMeshes = [
     ...leftFootDetail.toeStockingMeshes,
     ...rightFootDetail.toeStockingMeshes
+  ];
+  const allToeNails = [
+    ...leftFootDetail.toeNailMeshes,
+    ...rightFootDetail.toeNailMeshes
   ];
 
   // 1C. รองเท้า 2 ร่าง:
@@ -8006,6 +8174,7 @@ function buildCharacter(charId) {
     leftHandGroup: leftHandDetail.handGroup,
     rightHandGroup: rightHandDetail.handGroup,
     allNails,
+    allToeNails,
     nailMat,
     toeNailMat,
     leftFootDetail,
@@ -8399,18 +8568,20 @@ function setSceneDrawerOpen(open) {
   }
 }
 
-// รายการชิ้นส่วนชุดตามร่างปัจจุบัน (ร่างปกติ: ชุดวันพีซ/ถุงน่อง/รองเท้าผ้าใบ/แว่นตา, ร่างหน้ากาก: บอดี้สูท/ถุงน่องไนลอน/รองเท้าส้นสูง)
+// รายการชิ้นส่วนชุดตามร่างปัจจุบัน (รองรับชุด Full Catsuit รัดแนบทุกสัดส่วนทั้งร่างปกติและร่างหน้ากาก)
 function getActiveOutfitPieceDefs(formKey = state.form) {
   const charDef = CHARACTERS[state.activeChar];
   if (formKey === 'mask') {
     return [
       { key: 'suit', label: '🐆 บอดี้สูท' },
+      { key: 'catsuit', label: '🖤 Full Catsuit' },
       { key: 'stockings', label: '🦵 ถุงน่องไนลอน' },
       { key: 'shoes', label: '👠 รองเท้าส้นสูง' }
     ];
   }
   const list = [
     { key: 'suit', label: '👙 ชุดวันพีซ' },
+    { key: 'catsuit', label: '🖤 Full Catsuit' },
     { key: 'stockings', label: '🦵 ถุงน่องเต็มตัว' },
     { key: 'shoes', label: '👟 รองเท้าผ้าใบ' }
   ];
@@ -8451,7 +8622,14 @@ function renderOutfitPiecesUI() {
 
 function setOutfitPiece(pieceKey, isOn, emitReaction = true) {
   if (!(pieceKey in state.outfitPieces)) return;
-  state.outfitPieces[pieceKey] = !!isOn;
+  const nextVal = !!isOn;
+  state.outfitPieces[pieceKey] = nextVal;
+  // สลับชุดหลักแบบไม่ทับกันระหว่างชุดปกติ (suit) กับชุด Full Catsuit (catsuit)
+  if (pieceKey === 'catsuit' && nextVal) {
+    state.outfitPieces.suit = false;
+  } else if (pieceKey === 'suit' && nextVal) {
+    state.outfitPieces.catsuit = false;
+  }
   if (charStates[state.activeChar]) {
     charStates[state.activeChar].outfitPieces = { ...state.outfitPieces };
   }
@@ -8460,18 +8638,24 @@ function setOutfitPiece(pieceKey, isOn, emitReaction = true) {
 
   if (emitReaction && !state.isTransforming) {
     const sfxVariant = state.form === 'mask' ? 'sfx-mask' : '';
-    if (pieceKey === 'suit') {
+    if (pieceKey === 'catsuit') {
       if (state.responses) {
-        triggerInteraction(isOn ? 'outfit_on' : 'outfit_off');
+        triggerInteraction(nextVal ? 'catsuit_on' : 'catsuit_off');
       } else {
-        spawnFloatingSFX(isOn ? 'สวบ~ ✨' : 'ฟึ่บ~!', sfxVariant);
+        spawnFloatingSFX(nextVal ? 'ฟืดด~ 🖤' : 'ครืดด~', sfxVariant);
+      }
+    } else if (pieceKey === 'suit') {
+      if (state.responses) {
+        triggerInteraction(nextVal ? 'outfit_on' : 'outfit_off');
+      } else {
+        spawnFloatingSFX(nextVal ? 'สวบ~ ✨' : 'ฟึ่บ~!', sfxVariant);
       }
     } else if (pieceKey === 'stockings') {
-      spawnFloatingSFX(isOn ? 'สวมถุงน่อง~ ✨' : 'รูดถุงน่อง~', sfxVariant);
+      spawnFloatingSFX(nextVal ? 'สวมถุงน่อง~ ✨' : 'รูดถุงน่อง~', sfxVariant);
     } else if (pieceKey === 'shoes') {
-      spawnFloatingSFX(isOn ? 'สวมรองเท้า~ ✨' : 'ถอดรองเท้า~', sfxVariant);
+      spawnFloatingSFX(nextVal ? 'สวมรองเท้า~ ✨' : 'ถอดรองเท้า~', sfxVariant);
     } else if (pieceKey === 'glasses') {
-      spawnFloatingSFX(isOn ? 'ใส่แว่น~ ✨' : 'ถอดแว่น~', sfxVariant);
+      spawnFloatingSFX(nextVal ? 'ใส่แว่น~ ✨' : 'ถอดแว่น~', sfxVariant);
     }
   }
 }
@@ -8480,6 +8664,7 @@ function setOutfitPiece(pieceKey, isOn, emitReaction = true) {
 function setAllOutfitPieces(allOn, emitReaction = true) {
   const on = !!allOn;
   state.outfitPieces.suit = on;
+  state.outfitPieces.catsuit = false;
   state.outfitPieces.stockings = on;
   state.outfitPieces.shoes = on;
   state.outfitPieces.glasses = on;
@@ -8545,16 +8730,19 @@ function updateHUD(delta = 0, customBadge = null) {
   ui.btnMask.disabled = state.isTransforming;
 
   // อัปเดตปุ่มเมนูชุดและสถานะชิ้นส่วนแต่ละชิ้นตามร่างปัจจุบัน
-  const activePieceDefs = getActiveOutfitPieceDefs(state.form);
-  const totalPieces = activePieceDefs.length;
-  const onCount = activePieceDefs.reduce((acc, item) => acc + (state.outfitPieces[item.key] ? 1 : 0), 0);
+  const catsuitOn = !!state.outfitPieces.catsuit;
+  const standardPieceDefs = getActiveOutfitPieceDefs(state.form).filter((p) => p.key !== 'catsuit');
+  const totalPieces = standardPieceDefs.length;
+  const onCount = standardPieceDefs.reduce((acc, item) => acc + (state.outfitPieces[item.key] ? 1 : 0), 0);
   if (ui.btnOutfit) {
     if (ui.outfitBtnLabel) {
-      if (onCount === totalPieces) ui.outfitBtnLabel.textContent = '👗 ชุด';
+      if (catsuitOn) ui.outfitBtnLabel.textContent = '🖤 Catsuit';
+      else if (onCount === totalPieces) ui.outfitBtnLabel.textContent = '👗 ชุด';
       else if (onCount === 0) ui.outfitBtnLabel.textContent = '👗 ถอดหมด';
       else ui.outfitBtnLabel.textContent = `👗 ชุด (${onCount}/${totalPieces})`;
     }
-    ui.btnOutfit.classList.toggle('undressed', onCount < totalPieces);
+    ui.btnOutfit.classList.toggle('catsuit-active', catsuitOn);
+    ui.btnOutfit.classList.toggle('undressed', !catsuitOn && onCount < totalPieces);
   }
   renderOutfitPiecesUI();
 
@@ -9384,9 +9572,10 @@ function applyBodyAndAppearance(bodyM, faceM) {
     colors
   } = mannequin;
 
-  // 1. Morph Target ร่างกาย + จัดการสถานะถอดชุด/ใส่ชุดแยกชิ้นแบบ Zero Clipping 100%
+  // 1. Morph Target ร่างกาย + จัดการสถานะถอดชุด/ใส่ชุดแยกชิ้นและชุด Full Catsuit แบบ Zero Clipping 100%
   const pieces = state.outfitPieces;
   const suitOn = !!pieces.suit;
+  const catsuitOn = !!pieces.catsuit;
   const stockingsOn = !!pieces.stockings;
   const shoesOn = !!pieces.shoes;
   const glassesOn = !!pieces.glasses;
@@ -9398,15 +9587,22 @@ function applyBodyAndAppearance(bodyM, faceM) {
 
   bodyUniforms.uSuitMorph.value = bodyM;
   bodyUniforms.uSuitOn.value = suitOn ? 1.0 : 0.0;
+  bodyUniforms.uCatsuitOn.value = catsuitOn ? 1.0 : 0.0;
 
-  // ถุงน่องโปร่งแสงควบคุมแยกอิสระได้ทั้ง 2 ร่าง (ขนหน้าแข้งร่างปกติบนผิวจริงจะซ้อนอยู่ใต้ถุงน่องโดยอัตโนมัติ)
-  stockingOverlayMesh.visible = stockingsOn;
+  // ถุงน่องโปร่งแสงควบคุมแยกอิสระได้ทั้ง 2 ร่าง (ซ่อนอัตโนมัติเมื่อสวม Full Catsuit เพื่อไม่ให้บดบังความเงาของ Latex)
+  const showStockings = stockingsOn && !catsuitOn;
+  stockingOverlayMesh.visible = showStockings;
   for (const fm of mannequin.allFootStockingMeshes) {
-    fm.visible = stockingsOn;
+    fm.visible = showStockings;
   }
-  // ป้องกันการทะลุชุดเด็ดขาด (Zero Clipping): หัวนมและขนลับ 3D จะแสดงเฉพาะเมื่อถอดชุดวันพีซ/บอดี้สูทเท่านั้น
-  nippleSkinnedMesh.visible = !suitOn;
-  pubicHairShellMesh.visible = !suitOn && bodyM < 0.78;
+  // หัวนม 3D แสดงเมื่อถอดชุด หรือขึ้นรูปเงารัดแนบใต้ชุด Full Catsuit (ปิดสนิทเมื่อใส่ชุดปกติ) ส่วนขนลับ 3D แสดงเฉพาะเมื่อเปลือยร่างปกติ
+  nippleSkinnedMesh.visible = !suitOn || catsuitOn;
+  pubicHairShellMesh.visible = !suitOn && !catsuitOn && bodyM < 0.78;
+  if (mannequin.allToeNails) {
+    for (const tn of mannequin.allToeNails) {
+      tn.visible = !catsuitOn;
+    }
+  }
 
   // 2. สลับและเกลี่ยระดับรองเท้าระหว่างรองเท้าผ้าใบ (155 ซม.) <-> รองเท้าส้นสูงสีทองทรงหัวแบนโค้งมน (165 ซม.)
   // พร้อมสลับโมเดลเท้า: ถอดรองเท้า -> เท้าเปล่าแบนราบ 0° + นิ้วเท้า 5 นิ้ว | ใส่ส้นสูง -> เท้าโค้งทรงส้นสูงพอดีรองเท้าไม่ทะลุและข้อเท้ากลมกลืน
@@ -9577,6 +9773,7 @@ function applyBodyAndAppearance(bodyM, faceM) {
   mannequin.nailMat.clearcoat = THREE.MathUtils.lerp(0.18, 1.0, bodyM);
 
   for (const nail of mannequin.allNails) {
+    nail.mesh.visible = !catsuitOn;
     const nailLen = THREE.MathUtils.lerp(nail.shortLen, nail.longLen, bodyM);
     const nailWidth = nail.rT * THREE.MathUtils.lerp(0.86, 0.92, bodyM);
     const nailArch = nail.rT * THREE.MathUtils.lerp(0.68, 0.88, bodyM);

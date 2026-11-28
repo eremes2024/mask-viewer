@@ -396,6 +396,43 @@
             }
           ]
         }
+      ],
+      "catsuit_on": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "ชุดนี้มันรัดแนบไปกับตัวทุกส่วนเลยค่ะ... เหมือนผิวอีกชั้นเลย เขินจัง อย่าจ้องนานสิคะ!",
+              "sfx": "ฟืดด~ ✨",
+              "animation": "shy",
+              "expression": "shy",
+              "moodChange": 3
+            },
+            {
+              "text": "ว้าย... ชุดแนบสนิทตั้งแต่คอจนถึงปลายนิ้วเลยค่ะ เห็นสัดส่วนชัดไปหมดเลย!",
+              "sfx": "ฉ่าา~ ///",
+              "animation": "shy",
+              "expression": "shy",
+              "moodChange": 4
+            }
+          ]
+        }
+      ],
+      "catsuit_off": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "รูดซิปถอดชุดรัดรูปออกแล้วค่อยหายใจโล่งขึ้นหน่อยค่ะ...",
+              "sfx": "ฟู่วว~ 🍃",
+              "animation": "shy",
+              "expression": "shy",
+              "moodChange": 0
+            }
+          ]
+        }
       ]
     },
     "mask": {
@@ -747,6 +784,43 @@
               "animation": "sexy_pose",
               "expression": "smirk",
               "moodChange": 0
+            }
+          ]
+        }
+      ],
+      "catsuit_on": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "อืมม~ แคทสูทเงาวับรัดแนบทุกสัดส่วนแบบนี้ มันเข้ากับหุ่นฉันสุดๆ ไปเลยใช่ไหมล่ะจ๊ะ~",
+              "sfx": "ฟืดด~ 🖤",
+              "animation": "pose_glam",
+              "expression": "seductive",
+              "moodChange": 8
+            },
+            {
+              "text": "เป็นไงจ๊ะ? แนบสนิทเหมือนผิวชั้นที่สองจนเห็นครบทุกส่วนโค้ง... ห้ามกลืนน้ำลายเสียงดังล่ะ~",
+              "sfx": "วิ้งง~ 💋",
+              "animation": "pose_tease",
+              "expression": "seductive",
+              "moodChange": 8
+            }
+          ]
+        }
+      ],
+      "catsuit_off": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "แหม~ รีบให้ฉันรูดซิปถอดแคทสูทออกเชียวนะ ใจร้อนจังเลยที่รัก~",
+              "sfx": "ครืดด~ ✨",
+              "animation": "sexy_pose",
+              "expression": "smirk",
+              "moodChange": 4
             }
           ]
         }
