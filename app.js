@@ -1259,14 +1259,15 @@ function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float anatBlush = anatSample.g * inAnat;
         float anatRough = mix(0.54, anatSample.b, inAnat);
 
-        // เงาใต้แนวสันกรามและใต้คางรอบศีรษะเพื่อให้กรอบหน้าแยกจากลำคอชัดเจน
-        float underChinShade = smoothstep(-0.088, -0.114, vFaceLocalPos.y) * smoothstep(-0.045, 0.065, vFaceLocalPos.z) * isMainHeadMesh;
+        // เงาใต้คางอ่อนนุ่มมากในร่างปกติเพื่อให้โทนสีผิวหน้ากับลำคอเป็นเนื้อเดียวกัน (คงมิติเงาใต้กรามในร่างหน้ากาก)
+        float underChinShade = smoothstep(-0.092, -0.116, vFaceLocalPos.y) * smoothstep(-0.045, 0.065, vFaceLocalPos.z) * isMainHeadMesh;
+        float normAnatAO = min(anatAO, 1.0 - 0.05 * underChinShade);
         anatAO = min(anatAO, 1.0 - 0.22 * underChinShade);
 
-        // ร่างปกติ: ผิวหนังพร้อมเงาตามซอกกายวิภาค โทนอมชมพูระเรื่อที่แก้ม/ปลายจมูก และรอยสิวธรรมชาติ
+        // ร่างปกติ: ผิวหนังสีเดียวกับลำคอและร่างกาย 100% พร้อมเงาซอกกายวิภาคอ่อนละมุนและแก้มชมพูระเรื่อธรรมชาติ
         vAcneRoughBoost = 0.0;
-        vec3 normalFaceSkin = mix(uSkinCol * vec3(0.76, 0.58, 0.54), uSkinCol, mix(1.0, anatAO, 0.62));
-        normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(1.03, 0.78, 0.76), anatBlush * 0.34);
+        vec3 normalFaceSkin = mix(uSkinCol * vec3(0.88, 0.78, 0.75), uSkinCol, mix(1.0, normAnatAO, 0.32));
+        normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(1.02, 0.84, 0.82), anatBlush * 0.26);
 
         float faceFrontMask = smoothstep(0.035, 0.085, vFaceLocalPos.z)
                             * (1.0 - smoothstep(0.074, 0.086, abs(vFaceLocalPos.x))) * isMainHeadMesh;
@@ -4500,7 +4501,7 @@ function createSheerStockingOverlayMaterial(def, suitMorphUniform, suitOnUniform
         `#include <color_fragment>
         // เกลี่ยรอยต่อถุงน่องขากับส่วนเท้าแบบ Complementary Cross-Fade (+12..+20 มม. เหนือข้อเท้าจริงเป๊ะทั้ง 2 ร่าง) ไร้รอยต่อ 100%
         float ankleH = mix(vAnkleH.x, vAnkleH.y, uSuitMorph);
-        float legAnkleFade = smoothstep(0.012, 0.020, ankleH);
+        float legAnkleFade = smoothstep(0.012, 0.014, ankleH);
         if (legAnkleFade < 0.002) discard;
 
         float armNeckExcl = 1.0 - smoothstep(0.28, 0.52, vPartMask.x);
@@ -4685,7 +4686,7 @@ function createFootStockingMaterial(def, suitMorphUniform, usePolygonOffset = tr
         '#include <color_fragment>',
         `#include <color_fragment>
         // Complementary Cross-Fade คู่สมมาตรกับถุงน่องขาในช่วง y = +12..+24 มม. ให้ความทึบรวมคงที่ 100% ไร้เส้นช่องว่างและไร้แถบดำ
-        float footFade = smoothstep(0.020, 0.012, vFootLocalY);
+        float footFade = smoothstep(0.014, 0.012, vFootLocalY);
         if (footFade < 0.002) discard;
 
         vec3 fNorm = normalize(vFootHoseNormal);
@@ -4718,6 +4719,12 @@ function createFootStockingMaterial(def, suitMorphUniform, usePolygonOffset = tr
         '#include <metalnessmap_fragment>',
         `#include <metalnessmap_fragment>
         metalnessFactor = mix(0.15, 0.22, uSuitMorph) * (1.0 - vReinforce * 0.35);`
+      )
+      .replace(
+        '#include <lights_physical_fragment>',
+        `#include <lights_physical_fragment>
+        material.clearcoat = mix(0.90, 1.0, uSuitMorph) * vFootFade;
+        material.clearcoatRoughness = mix(0.075, 0.050, uSuitMorph);`
       )
       .replace(
         '#include <lights_fragment_end>',
@@ -5788,7 +5795,7 @@ function createShoePumpFootGeometry(side, ankleY, offset = 0, ankleProfile = nul
       let px = ankDX * collarAlign + medialShift + cx * rx;
       let py = cy + su * nyAxis * rProfile;
       const pz = cz + ankDZ * collarAlign + su * nzAxis * rProfile;
-      px = clampInstepInsideCollar(px, py, pz, su);
+      // ไม่บีบข้างหลังเท้าด้วย clamp แข็ง เพื่อให้ผิวข้างหลังเท้าโค้งเนียนสนิทไร้เส้นแนวตั้งทั้ง 2 ฝั่ง
 
       // ตรึงพื้นฝ่าเท้าในรองเท้าให้วางแนบสนิทบนพื้นซับในโค้ง (Insole) พอดี ไม่ลอยและไม่ทะลุพื้น
       if (insoleBlend > 0.01) {
@@ -7889,10 +7896,11 @@ function buildCharacter(charId) {
     clearcoat: 0.0,
     reflectivity: 0.48,
     specularIntensity: 1.0,
-    envMapIntensity: 0.52,
-    sheen: 0.42,
-    sheenRoughness: 0.78,
-    sheenColor: new THREE.Color(0xffaa8c)
+    // ปรับความสว่าง Environment และ Sheen ให้ตรงกับผิวลำคอ/ร่างกาย 100% (หน้ากากเขียวยังตัด specular/envMap เป็น 0 ใน shader)
+    envMapIntensity: 1.0,
+    sheen: 0.38,
+    sheenRoughness: 0.72,
+    sheenColor: new THREE.Color(0xffb494)
   });
   enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-anat-v8');
 
