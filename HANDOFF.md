@@ -2,7 +2,7 @@
 
 - **Repository:** `eremes2024/mask-viewer` (`https://github.com/eremes2024/mask-viewer`)
 - **Branch:** `main`
-- **Latest Update Summary:** `feat: add Second-Skin Form-Fitting Full Catsuit (vacuum-molded obsidian latex over entire body, 3D nipples, gloved hands/fingers, and footed/toe-molded feet across both Normal & Masked forms)`
+- **Latest Update Summary:** `fix: eliminate upper-arm kink when raising arm (glenohumeral-centered weights, tapered upperArm radius, Scapulohumeral Rhythm) + feat: add Episode 2 drama scene (Best Friend Secret with optional on-demand unmasking at any Masked-form beat)`
 - **Live URL (Cloudflare Pages):** `https://mask-viewer.pages.dev` (Auto-deploys on push to `main`)
 - **Tech Stack:** Vanilla HTML / CSS / ES Modules + Three.js `0.187.0` (via CDN `importmap`, zero build step, 100% Procedural Code-only — no external texture/HDRI/model files, Static JSON `responses.json`)
 - **Working Tree Status:** สะอาด 100% พร้อม `git pull` เพื่อทำงานต่อได้ทันที
@@ -11,7 +11,15 @@
 
 ## 1. งานที่เสร็จแล้ว (Completed Work)
 
-### 1.1 ระบบชุด Full Catsuit ขึ้นรูปรัดอวัยวะทุกสัดส่วนเหมือนผิวชั้นที่สอง (รอบปัจจุบัน)
+### 1.1 แก้รอยหักแขนท่อนบนเมื่อยกแขน & เพิ่มฉากละครตอนที่ 2 (รอบปัจจุบัน)
+1. **แก้รอยหัก/เว้าบนแขนท่อนบนเมื่อยกแขน (`Upper-Arm Kink Fix`):**
+   - ขยับจุดเปลี่ยนผ่านน้ำหนักกระดูกไหล่-ต้นแขนใน [`getOrBuildSeamlessBodyData`](file:///home/antigravity/eremes2024/mask-viewer/app.js#L3312-L3389) ให้กึ่งกลางอยู่ที่ข้อไหล่จริง (`sArm ≈ 0`) แทนที่จะเลยออกไปกลางแขนท่อนบน พร้อมไล่รัศมีน้ำหนัก `upperArmTaperR` จาก `0.064` (หัวไหล่) → `0.042` (ข้อศอก) และเกลี่ยผิว 6 รอบ (`diffW = 0.60` ช่วงไหล่ / `0.24` ช่วงข้อศอก)
+   - ปรับ Scapulohumeral Rhythm ใน [`applySkeletonPoseAndMaskProp`](file:///home/antigravity/eremes2024/mask-viewer/app.js#L10613-L10715) ให้กระดูกไหปลาร้ายกตามแขนได้สูงสุด `0.42 rad` และปรับองศาแขนขวาของ `pose_glam` (`rShZ = 0.38`, `rUpX = -0.34`, `rUpY = 0.58`, `rUpZ = 1.54`, `rFoX = -1.60`) — ทดสอบเส้นขอบแขนบนใน Node ได้โค้งเรียบต่อเนื่องไร้รอยหักทั้งท่ายกแขนและท่าพักแนบลำตัว
+2. **เพิ่มฉากละคร ตอนที่ 2: ความลับหลังเลิกงาน (`ep2_bestfriend_secret`):**
+   - เพิ่มใน [`STORY_SCENES`](file:///home/antigravity/eremes2024/mask-viewer/app.js#L9176-L9410) พร้อมบทพูดแปลงร่างเฉพาะตอน (`transformStoryBeats`), ป้ายผู้พูด `🧑 เพื่อนสนิทชาย` (`speaker-friend`), และปุ่ม **`✨ ถอดหน้ากากตอนนี้`** บนทุกจังหวะร่างหน้ากาก (`canUnmaskNow`, 8 จังหวะ) ใน [`renderStoryNode`](file:///home/antigravity/eremes2024/mask-viewer/app.js#L9580-L9665)
+   - เนื้อเรื่อง: เพื่อนสนิทชายหลอกให้ทดลองสวมหน้ากาก → เธอไม่เชื่อแต่รับสายโกหกสามีว่าติดงานกลับช้า → สวมหน้ากากกลายร่าง 3 มิติจริง → เพื่อนสนิทสารภาพรักจนเธอหวั่นไหว → ระหว่างอยู่ในร่างหน้ากาก **ผู้เล่นเลือกถอดหน้ากากตอนไหนก็ได้หรือไม่ถอดเลยก็ได้** (21 โหนด 0 ทางตัน, 4 ตอนจบ: คงร่างหน้ากาก 2 ตอนจบ + ถอดหน้ากากตามใจผู้เล่น 2 ตอนจบ)
+
+### 1.2 ระบบชุด Full Catsuit ขึ้นรูปรัดอวัยวะทุกสัดส่วนเหมือนผิวชั้นที่สอง
 - **Second-Skin Form-Fitting Full Catsuit (`🖤 Full Catsuit`):**
   - เพิ่มตัวเลือก **`🖤 Full Catsuit`** ในเมนูชุด `#outfit-drawer` ใช้ได้ทั้ง **ร่างปกติ** และ **ร่างหน้ากาก** (คงสถานะต่อเนื่องข้ามการแปลงร่าง และสลับกับชุดปกติอัตโนมัติไม่ทับซ้อนกัน พร้อมยังคงถอด/ใส่รองเท้าและแว่นตาแยกอิสระได้)
   - เขียน Shader `uCatsuitOn` ให้วัสดุ Latex/Spandex สีดำ Obsidian เงา (`roughness = 0.130`, `metalness = 0.14`, `clearcoat = 1.0`, `clearcoatRoughness = 0.065` + Dual-Lobe Specular + Grazing Fresnel Contour Rim) ซิงค์เหมือนกัน 100% ครบทั้ง 3 วัสดุ:
@@ -20,7 +28,7 @@
     - [`createBodyMatchedFootMaterial`](file:///home/antigravity/eremes2024/mask-viewer/app.js#L4694-L4800) (`v2`): หุ้มมือ+5 นิ้ว และเท้าเปล่า+5 นิ้ว/เท้าในรองเท้าส้นสูงเป็นเนื้อเดียวไร้รอยต่อข้อมือและข้อเท้า พร้อมซ่อนเล็บมือ/เล็บเท้าและเลเยอร์ถุงน่องอัตโนมัติเมื่อสวม Catsuit
   - เพิ่มบทพูดและ SFX เฉพาะ (`catsuit_on` / `catsuit_off`) ทั้ง 2 ร่างใน [`responses.json`](file:///home/antigravity/eremes2024/mask-viewer/responses.json)
 
-### 1.2 ระบบโพส 4 ท่าพร้อมบทพูดตามอารมณ์ และระบบฉากละครแบบโต้ตอบ
+### 1.3 ระบบโพส 4 ท่าพร้อมบทพูดตามอารมณ์ และระบบฉากละครแบบโต้ตอบ
 1. **เปลี่ยนคำสั่งท่าทางเดิมเป็นท่าทางโพส 4 ท่าพร้อมพูดตามระดับอารมณ์ปัจจุบัน:**
    - นำปุ่มเดิม (`ทักทาย`, `ชม`, `หยอกล้อ`) ออกจาก `#actions-drawer` ใน [`index.html`](file:///home/antigravity/eremes2024/mask-viewer/index.html#L71-L82) และเปลี่ยนปุ่มเปิดเมนูเป็น `💃 โพส` พร้อมจัดกริด 2×2 สำหรับ **4 ท่าโพส**:
      - `pose_glam` (`💃 โพสเซ็กซี่`), `pose_shy` (`🙈 โพสเขินอาย`), `pose_confident` (`👑 โพสมั่นใจ`), `pose_tease` (`✨ โพสยั่วเย้า`)

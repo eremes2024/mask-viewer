@@ -107,6 +107,7 @@ const state = {
   transformTimer: 0,
   transformMode: 'willing',
   transformStoryMode: false,
+  transformStoryBeats: null,
   onTransformComplete: null,
   beatStep: 0,
   currentAnim: 'idle',
@@ -3309,13 +3310,13 @@ function getOrBuildSeamlessBodyData(def) {
     { ax: 0, ay: neckW.y - 0.01, az: neckW.z, bx: 0, by: headW.y - 0.01, bz: headW.z, r: 0.060, side: 0 },
     { ax: 0, ay: headW.y, az: 0, bx: 0, by: headW.y + 0.10, bz: 0, r: 0.060, side: 0 },
 
-    { ax: shCollarL.x, ay: shCollarL.y, az: shCollarL.z, bx: -shPos.x, by: shPos.y, bz: shPos.z, r: 0.056, side: -1, arm: true, collar: true },
-    { ax: -shPos.x, ay: shPos.y, az: shPos.z, bx: -elPos.x, by: elPos.y, bz: elPos.z, r: 0.044, side: -1, arm: true },
+    { ax: shCollarL.x, ay: shCollarL.y, az: shCollarL.z, bx: -(shPos.x - 0.014), by: shPos.y + 0.006, bz: shPos.z, r: 0.052, side: -1, arm: true, collar: true },
+    { ax: -shPos.x, ay: shPos.y, az: shPos.z, bx: -elPos.x, by: elPos.y, bz: elPos.z, r: 0.064, side: -1, arm: true, upperArm: true },
     { ax: -elPos.x, ay: elPos.y, az: elPos.z, bx: -wrPos.x, by: wrPos.y, bz: wrPos.z, r: 0.036, side: -1, arm: true },
     { ax: -wrPos.x, ay: wrPos.y, az: wrPos.z, bx: -tipPos.x, by: tipPos.y, bz: tipPos.z, r: 0.038, side: -1, arm: true },
 
-    { ax: shCollarR.x, ay: shCollarR.y, az: shCollarR.z, bx: shPos.x, by: shPos.y, bz: shPos.z, r: 0.056, side: 1, arm: true, collar: true },
-    { ax: shPos.x, ay: shPos.y, az: shPos.z, bx: elPos.x, by: elPos.y, bz: elPos.z, r: 0.044, side: 1, arm: true },
+    { ax: shCollarR.x, ay: shCollarR.y, az: shCollarR.z, bx: shPos.x - 0.014, by: shPos.y + 0.006, bz: shPos.z, r: 0.052, side: 1, arm: true, collar: true },
+    { ax: shPos.x, ay: shPos.y, az: shPos.z, bx: elPos.x, by: elPos.y, bz: elPos.z, r: 0.064, side: 1, arm: true, upperArm: true },
     { ax: elPos.x, ay: elPos.y, az: elPos.z, bx: wrPos.x, by: wrPos.y, bz: wrPos.z, r: 0.036, side: 1, arm: true },
     { ax: wrPos.x, ay: wrPos.y, az: wrPos.z, bx: tipPos.x, by: tipPos.y, bz: tipPos.z, r: 0.038, side: 1, arm: true },
 
@@ -3339,9 +3340,11 @@ function getOrBuildSeamlessBodyData(def) {
     const sArm = (absX - shPos.x) * sinArmW + (shPos.y - py) * cosArmW;
     const qPerp = (absX - shPos.x) * cosArmW - (shPos.y - py) * sinArmW;
     const dPerpArm = Math.hypot(qPerp, pz - shPos.z);
-    const freeArmFactor = smoothstep01((sArm - 0.008) / 0.046) * (1.0 - smoothstep01((dPerpArm - 0.048) / 0.024));
+    // วางจุดเปลี่ยนผ่านไหล่-ต้นแขนตรงกึ่งกลางข้อไหล่ (sArm ≈ 0) เพื่อขจัดรอยหักบนท่อนแขนบนเมื่อยกแขนสูง
+    const freeArmFactor = smoothstep01((sArm + 0.018) / 0.056) * (1.0 - smoothstep01((dPerpArm - 0.054) / 0.026));
     const belowShoulderT = smoothstep01((shPos.y + 0.020 - py) / 0.056);
     const outFromRibT = smoothstep01((absX - 0.094) / 0.042);
+    const upperArmTaperR = THREE.MathUtils.lerp(0.064, 0.042, smoothstep01((sArm - 0.06) / 0.14));
 
     const base = i * B;
     for (let b = 0; b < B; b++) {
@@ -3354,24 +3357,25 @@ function getOrBuildSeamlessBodyData(def) {
       if (seg.torso) gate *= (1.0 - freeArmFactor);
       if (seg.arm) {
         gate *= THREE.MathUtils.lerp(1.0, outFromRibT, belowShoulderT);
-        if (seg.collar) gate *= (1.0 - smoothstep01((sArm - 0.025) / 0.055));
+        if (seg.collar) gate *= (1.0 - smoothstep01((sArm + 0.020) / 0.052));
       }
       if (gate <= 0.0001) continue;
 
       const dist = distToSegment(px, py, pz, seg.ax, seg.ay, seg.az, seg.bx, seg.by, seg.bz);
-      const u = dist / seg.r;
+      const effR = seg.upperArm ? upperArmTaperR : seg.r;
+      const u = dist / effR;
       weights[base + b] = gate * Math.exp(-u * u * 2.4);
     }
   }
 
-  // เกลี่ยน้ำหนักกระดูกตามเส้นเชื่อมพื้นผิว (Geodesic Diffusion): อ่อนโยนที่ไหล่/สะโพก และกระชับที่ข้อศอกเพื่อไม่ให้ข้อพับแขนย้วย
-  for (let pass = 0; pass < 5; pass++) {
+  // เกลี่ยน้ำหนักกระดูกตามเส้นเชื่อมพื้นผิว (Geodesic Diffusion): เนียนลื่นช่วงหัวไหล่-ต้นแขนบน และกระชับช่วงข้อศอก
+  for (let pass = 0; pass < 6; pass++) {
     for (let i = 0; i < nV; i++) {
       const px = posMaskWorld[i * 3], py = posMaskWorld[i * 3 + 1];
       const absX = Math.abs(px);
       const sArmV = (absX - shPos.x) * sinArmW + (shPos.y - py) * cosArmW;
-      const isLowerArm = (absX > shPos.x + 0.015 && sArmV > 0.11);
-      const diffW = isLowerArm ? 0.24 : 0.55;
+      const isLowerArm = (absX > shPos.x + 0.020 && sArmV > 0.14);
+      const diffW = isLowerArm ? 0.24 : 0.60;
       const keepW = 1.0 - diffW;
       const s = adjOff[i], e = adjOff[i + 1], inv = 1 / (e - s);
       const base = i * B;
@@ -8882,6 +8886,7 @@ function startMaskTransformation(dir, opts = {}) {
     forceTransformMode = null,
     startLine = null,
     startSfx = null,
+    transformBeats = null,
     onComplete = null
   } = opts;
 
@@ -8892,6 +8897,7 @@ function startMaskTransformation(dir, opts = {}) {
   state.beatStep = 0;
   state.transformDir = dir >= 0 ? 1 : -1;
   state.transformStoryMode = !!storyMode;
+  state.transformStoryBeats = transformBeats || null;
   state.onTransformComplete = typeof onComplete === 'function' ? onComplete : null;
   const charDef = CHARACTERS[state.activeChar];
 
@@ -8920,6 +8926,7 @@ const STORY_SPEAKER_STYLES = {
   narrator: { label: '📖 ผู้บรรยาย', cls: 'speaker-narrator' },
   villain: { label: '🕶️ คนร้าย', cls: 'speaker-villain' },
   husband: { label: '💔 สามี', cls: 'speaker-husband' },
+  friend: { label: '🧑 เพื่อนสนิทชาย', cls: 'speaker-friend' },
   normal: { label: '👓 เธอ (ร่างปกติ)', cls: 'speaker-normal' },
   mask: { label: '🎭 เธอ (ร่างหน้ากาก)', cls: 'speaker-mask' }
 };
@@ -9166,6 +9173,238 @@ const STORY_SCENES = [
         text: 'ขณะคนร้ายยังคงมึนงง สามีคว้ามือเธอแน่น “ผมเกือบคิดว่าเสียคุณไปแล้ว... ขอบคุณที่กลับมาเป็นคนเดิมนะที่รัก!” ทั้งสองรีบวิ่งหนีพ้นอันตรายไปด้วยกัน',
       }
     }
+  },
+  {
+    id: 'ep2_bestfriend_secret',
+    title: 'ตอนที่ 2: ความลับหลังเลิกงาน',
+    description: 'เพื่อนสนิทชายหลอกให้ลองสวมหน้ากาก เธอโกหกสามีว่าทำงานอยู่ก่อนกลายร่างและหวั่นไหว — เลือกถอดหน้ากากตอนไหนก็ได้ (ไม่บังคับถอด)',
+    initialForm: 'normal',
+    startNode: 'e2_01_intro',
+    nodes: {
+      e2_01_intro: {
+        act: 'องก์ 1 • คำชวนหลังเลิกงาน',
+        speaker: 'narrator',
+        pose: 'pose_shy',
+        expression: 'neutral',
+        text: 'ช่วงค่ำหลังเลิกงาน เพื่อนสนิทชายชวนเธอแวะมาที่ห้องพัก ก่อนหยิบหน้ากากไม้แปลกตาออกมาอ้างว่าเป็นของสะสมโบราณที่แค่ลองสวมจะช่วยให้หายเครียดและมั่นใจขึ้น',
+        next: 'e2_02_friend_trick'
+      },
+      e2_02_friend_trick: {
+        act: 'องก์ 1 • คำชวนหลังเลิกงาน',
+        speaker: 'friend',
+        pose: 'pose_shy',
+        expression: 'neutral',
+        sfx: 'ลองดูสิ~',
+        text: '“จริงนะ! หน้ากากนี่มันพิเศษมาก แค่ลองสวมแป๊บเดียวจะรู้สึกเหมือนได้ปลดปล่อยความเหนื่อยล้าเลย เธอลองสวมให้ฉันดูหน่อยสิ รับรองไม่อันตรายหรอก”',
+        next: 'e2_03_doubt'
+      },
+      e2_03_doubt: {
+        act: 'องก์ 1 • ไม่เชื่อคำหลอกล่อ',
+        speaker: 'normal',
+        pose: 'pose_confident',
+        expression: 'neutral',
+        sfx: 'หืมม? 🤔',
+        text: '“ตลกน่า... หน้ากากไม้ธรรมดาแบบนี้จะมีพลังอะไรได้ยังไง ฉันไม่เชื่อนายหรอกนะ อย่ามาหลอกกันเล่นเป็นเด็กๆ เลย”',
+        next: 'e2_04_phone_call'
+      },
+      e2_04_phone_call: {
+        act: 'องก์ 1 • สายเรียกเข้าจากสามี',
+        speaker: 'narrator',
+        pose: 'pose_shy',
+        expression: 'shy',
+        sfx: 'ครืดด~ 📱',
+        text: 'ระหว่างกำลังเถียงกัน มือถือของเธอก็ดังขึ้น — หน้าจอโชว์ชื่อสามีที่โทรมาถามว่าเธอจะกลับถึงบ้านกี่โมง เธอลังเลครู่หนึ่งก่อนกดรับสาย...',
+        next: 'e2_05_lie_husband'
+      },
+      e2_05_lie_husband: {
+        act: 'องก์ 1 • คำโกหกเล็กๆ',
+        speaker: 'normal',
+        pose: 'pose_shy',
+        expression: 'shy',
+        sfx: 'โกหก... 💧',
+        text: '“ฮัลโหลคะที่รัก... คืนนี้ฉันน่าจะกลับบ้านช้าหน่อยนะคะ พอดีที่ออฟฟิศมีงานด่วนต้องนั่งเคลียร์ให้เสร็จ อย่าเพิ่งรอเลยนะคะ...” เธอวางสายลงทั้งที่ในใจแอบรู้สึกผิด',
+        next: 'e2_06_choice_try'
+      },
+      e2_06_choice_try: {
+        act: 'องก์ 1 • ทดลองสวมหน้ากาก',
+        speaker: 'friend',
+        pose: 'pose_shy',
+        expression: 'shy',
+        text: 'เพื่อนสนิทชายยิ้มมุมปากแล้วยื่นหน้ากากไม้เข้ามาใกล้อีกครั้ง “ไหนๆ ก็บอกสามีไปแล้วว่าจะกลับช้า... ลองสวมเล่นๆ ดูสักนาทีเถอะน่า แค่แป๊บเดียวเอง”',
+        choices: [
+          { label: '🙄 "ก็ได้ๆ สวมให้ดูแป๊บเดียวนะ จะได้เลิกตื๊อสักที"', target: 'e2_07_transform_on' },
+          { label: '😳 "ถ้ารู้สึกแปลกๆ ฉันจะรีบถอดออกทันทีเลยนะ"', target: 'e2_07_transform_on' }
+        ]
+      },
+      e2_07_transform_on: {
+        act: 'องก์ 2 • กลายร่างเป็นสาวหน้ากาก',
+        speaker: 'narrator',
+        action: 'transform_on',
+        transformMode: 'willing',
+        startLine: 'แค่ลองแป๊บเดียวนะ... อ๊ะ! ทำไมหน้ากากมันอุ่นจัง...',
+        startSfx: 'วูบบบ~ 🎭',
+        transformBeats: {
+          beat1: 'เดี๋ยวก่อนสิ! ทำไมมันดูดแนบเข้าหน้าฉันเองล่ะ...!',
+          beat2: 'อ๊า... มันกำลังหุ้มไปทั่วหัวเลย... แต่ทำไมรู้สึกดีแปลกๆ ล่ะเนี่ย!',
+          beat3: 'อึก... ใจเต้นแรงจนแทบระเบิดแล้ว... ร่างกายฉันกำลังเปลี่ยนไป!',
+          beat4: 'ว้าว... นี่ฉันเปลี่ยนไปเป็นคนละคนเลยเหรอเนี่ย รู้สึกมั่นใจสุดๆ ไปเลย~'
+        },
+        text: 'ทันทีที่หน้ากากไม้แนบใบหน้า พลังสีเขียวลึกลับก็ห่อหุ้มร่างของเธอ... สาวเนิร์ดขี้อายแปรเปลี่ยนเป็นหญิงสาวร่างหน้ากากสุดเย้ายวนและเปี่ยมเสน่ห์!',
+        next: 'e2_08_transformed'
+      },
+      e2_08_transformed: {
+        act: 'องก์ 3 • ร่างหน้ากาก',
+        speaker: 'mask',
+        pose: 'pose_glam',
+        expression: 'smirk',
+        sfx: 'ปิ๊งง~ 💚',
+        canUnmaskNow: 'e2_unmask_early',
+        text: 'เธอลูบแก้มสีเขียวด้านของตัวเองแล้วหัวเราะแผ่วๆ “ว้าว... นายไม่ได้โกหกแฮะ รู้สึกดีชะมัดเลย เหมือนปลดล็อกอีกตัวตนของฉันออกมาเลยนะเนี่ย~”',
+        next: 'e2_09_confession'
+      },
+      e2_09_confession: {
+        act: 'องก์ 3 • คำสารภาพรัก',
+        speaker: 'friend',
+        pose: 'pose_glam',
+        expression: 'smirk',
+        sfx: 'ตึกตัก!! 💓',
+        canUnmaskNow: 'e2_unmask_early',
+        text: 'เพื่อนสนิทชายจ้องเธอตาไม่กะพริบก่อนก้าวเข้ามาคว้ามือเธอไว้แน่น “ความจริงที่ฉันหลอกให้เธอลองสวม... เพราะฉันแอบรักเธอมานานแล้ว ตั้งแต่ก่อนเธอแต่งงานด้วยซ้ำ! คืนนี้อยู่กับฉันได้ไหม?”',
+        next: 'e2_10_waver'
+      },
+      e2_10_waver: {
+        act: 'องก์ 3 • หัวใจที่หวั่นไหว',
+        speaker: 'mask',
+        pose: 'pose_shy',
+        expression: 'seductive',
+        sfx: 'หวั่นไหว... 💘',
+        canUnmaskNow: 'e2_unmask_early',
+        text: 'หัวใจภายใต้หน้ากากเต้นรัวแรงกว่าที่เคย ความยับยั้งชั่งใจค่อยๆ เลือนหายไปกับความตื่นเต้น... สายตาจริงจังของเพื่อนสนิทตรงหน้าทำให้เธอหวั่นไหวอย่างหนัก',
+        next: 'e2_11_choice_waver'
+      },
+      e2_11_choice_waver: {
+        act: 'องก์ 3 • ทางเลือกในร่างหน้ากาก',
+        speaker: 'mask',
+        pose: 'pose_tease',
+        expression: 'seductive',
+        canUnmaskNow: 'e2_unmask_early',
+        text: 'เธอจะตอบสนองต่อคำสารภาพรักของเพื่อนสนิทอย่างไร? (ระหว่างอยู่ในร่างหน้ากาก สามารถเลือกสวมต่อหรือกดถอดหน้ากากตอนไหนก็ได้)',
+        choices: [
+          { label: '💋 สวมหน้ากากต่อ — ยอมรับความหวั่นไหวและขยับเข้าไปใกล้เขา', target: 'e2_12a_closer' },
+          { label: '😏 สวมหน้ากากต่อ — แกล้งหยอกล้อเล่นเกมหัวใจกับเขาต่อ', target: 'e2_12b_tease' },
+          { label: '✨ ตัดสินใจถอดหน้ากากตอนนี้เลย เพื่อดึงสติกลับมา', target: 'e2_unmask_early' }
+        ]
+      },
+      e2_12a_closer: {
+        act: 'องก์ 4 • ปล่อยใจตามอารมณ์',
+        speaker: 'mask',
+        pose: 'pose_tease',
+        expression: 'seductive',
+        sfx: 'จุ๊บ~ 💋',
+        canUnmaskNow: 'e2_unmask_mid',
+        text: 'เธอเอียงตัวเข้าไปชิดเขาแล้วกระซิบแผ่วๆ “ร้ายนักนะ... หลอกฉันมาเพื่อสารภาพรักแบบนี้ ถ้าเป็นฉันคนเดิมคงรีบหนีกลับไปแล้ว แต่ตอนนี้... ฉันไม่อยากหนีเลยล่ะ~”',
+        next: 'e2_13_husband_ring'
+      },
+      e2_12b_tease: {
+        act: 'องก์ 4 • เกมหัวใจ',
+        speaker: 'mask',
+        pose: 'pose_confident',
+        expression: 'smirk',
+        sfx: 'ฮิๆ~ 💚',
+        canUnmaskNow: 'e2_unmask_mid',
+        text: 'เธอยิ้มมุมปากอย่างมีเสน่ห์ “แอบรักฉันมานานขนาดนั้นเชียว? งั้นคืนนี้ลองพิสูจน์ให้ฉันเห็นหน่อยสิ ว่านายทำให้ฉันลืมคนทางบ้านได้จริงหรือเปล่า~”',
+        next: 'e2_13_husband_ring'
+      },
+      e2_13_husband_ring: {
+        act: 'องก์ 4 • ข้อความจากสามี',
+        speaker: 'husband',
+        pose: 'pose_glam',
+        expression: 'cold',
+        sfx: 'ติ๊ง~ 📱',
+        canUnmaskNow: 'e2_unmask_mid',
+        text: 'ทันใดนั้นมือถือบนโต๊ะก็สว่างขึ้น — ข้อความจากสามีเด้งขึ้นมา: “ทำงานเหนื่อยไหมที่รัก? ผมอุ่นกับข้าวรออยู่นะ กลับถึงบ้านเมื่อไหร่บอกผมด้วย”',
+        next: 'e2_14_choice_night'
+      },
+      e2_14_choice_night: {
+        act: 'องก์ 4 • การตัดสินใจคืนนี้',
+        speaker: 'mask',
+        pose: 'pose_glam',
+        expression: 'seductive',
+        canUnmaskNow: 'e2_unmask_mid',
+        text: 'เพื่อนสนิทชายมองเธออย่างรอคอย ขณะหน้าจอมือถือจากสามียังสว่างอยู่... เธอจะเลือกสวมหน้ากากต่อไปหรือถอดออกในตอนนี้?',
+        choices: [
+          { label: '🖤 คว่ำหน้าจอมือถือและสวมหน้ากากต่อทั้งคืน — เลือกอยู่กับเพื่อนสนิท', target: 'e2_end_stay_mask' },
+          { label: '🎭 สวมหน้ากากต่ออีกพัก แล้วค่อยกลับบ้านทั้งที่ยังสวมหน้ากาก', target: 'e2_end_mask_home' },
+          { label: '✨ รู้สึกผิดต่อสามี — ตัดสินใจถอดหน้ากากออกเดี๋ยวนี้', target: 'e2_unmask_mid' }
+        ]
+      },
+      e2_unmask_early: {
+        act: 'ถอดหน้ากากคืนสติ',
+        speaker: 'narrator',
+        action: 'transform_off',
+        startLine: 'พอแล้ว... ฉันจะปล่อยให้ตัวเองหวั่นไหวไปมากกว่านี้ไม่ได้!',
+        startSfx: 'แคว่ก!! ✨',
+        transformBeats: {
+          peelPull: 'อึก... อย่าดึงรั้งสิ... ฉันต้องกลับเป็นคนเดิมเดี๋ยวนี้!',
+          reveal: 'ฟู่วว... กลับมาเป็นตัวเองสักที ใจเต้นรัวไม่หายเลย!'
+        },
+        text: 'เธอตัดสินใจดึงขอบหน้ากากสีเขียวลอกออกจากท้ายทอยก่อนที่ความหวั่นไหวจะพาให้ทุกอย่างเลยเถิด...',
+        next: 'e2_end_unmask_early'
+      },
+      e2_unmask_mid: {
+        act: 'ถอดหน้ากากคืนสติ',
+        speaker: 'narrator',
+        action: 'transform_off',
+        startLine: 'อึก... ข้อความของสามี... ฉันต้องถอดมันออกเดี๋ยวนี้!',
+        startSfx: 'แคว่ก!! 💧',
+        transformBeats: {
+          peelPull: 'อ๊า... รู้สึกผิดจัง... รีบหลุดออกไปสักทีสิ!',
+          reveal: 'แฮ่ก... เกือบไปแล้ว... ฉันต้องรีบกลับบ้านหาสามี!'
+        },
+        text: 'เธอรีบลอกหน้ากากสีเขียวออกจากใบหน้า ความรู้สึกผิดชอบชั่วดีและความรักต่อสามีถาโถมกลับมาเต็มหัวใจ',
+        next: 'e2_end_unmask_mid'
+      },
+      e2_end_stay_mask: {
+        act: 'จบบริบูรณ์ (คงร่างหน้ากาก)',
+        speaker: 'mask',
+        pose: 'pose_tease',
+        expression: 'seductive',
+        sfx: 'จุ๊บ~ 🖤',
+        endingTitle: '🖤 ตอนจบ A: ค่ำคืนต้องห้ามในร่างหน้ากาก',
+        isEnding: true,
+        text: 'เธอกดคว่ำหน้าจอมือถือลงแล้วหันมายิ้มเย้ายวนให้เพื่อนสนิทชาย “คืนนี้ฉันไม่รีบกลับหรอกจ้ะ... และฉันก็ยังไม่คิดจะถอดหน้ากากนี้ด้วย~” เธอปล่อยใจไปกับความหวั่นไหวในร่างหน้ากากจนสุดทาง'
+      },
+      e2_end_mask_home: {
+        act: 'จบบริบูรณ์ (คงร่างหน้ากาก)',
+        speaker: 'mask',
+        pose: 'pose_glam',
+        expression: 'smirk',
+        sfx: 'วิ้งง~ 🎭',
+        endingTitle: '🎭 ตอนจบ B: เสน่ห์ลับที่ยังไม่ยอมถอด',
+        isEnding: true,
+        text: 'เธอยิ้มขี้เล่นให้เพื่อนสนิท “คืนนี้สนุกมากเลยนะ แต่ฉันต้องแวะกลับไปหาสามีหน่อย... แต่ขอบอกไว้ก่อนว่าฉันยังไม่ถอดหน้ากากนี้หรอก ไว้เจอกันใหม่นะสุดหล่อ~”'
+      },
+      e2_end_unmask_early: {
+        act: 'จบบริบูรณ์ (ถอดหน้ากาก)',
+        speaker: 'normal',
+        pose: 'pose_shy',
+        expression: 'shy',
+        sfx: 'ฉ่าา~ 💚',
+        endingTitle: '💚 ตอนจบ C: ดึงสติกลับทันเวลา',
+        isEnding: true,
+        text: 'เมื่อหน้ากากหลุดออก เธอหน้าแดงก่ำและรีบถอยห่าง “มะ...เมื่อกี้ฉันเกือบเผลอใจไปแล้วนะ! ขอโทษด้วยนะ แต่ฉันรักสามีของฉัน... ฉันต้องรีบกลับบ้านแล้วล่ะ!”'
+      },
+      e2_end_unmask_mid: {
+        act: 'จบบริบูรณ์ (ถอดหน้ากาก)',
+        speaker: 'normal',
+        pose: 'story_plead',
+        expression: 'plead',
+        sfx: 'ฮึก... 💔',
+        endingTitle: '💔 ตอนจบ D: ความลับที่เกือบเลยเถิด',
+        isEnding: true,
+        text: 'เธอกอดอกหอบหายใจด้วยหัวใจเต้นรัวหลังหน้ากากหลุดออก “เกือบไปแล้ว... ถ้าข้อความของสามีไม่เด้งขึ้นมา ฉันคงเผลอใจไปจริงๆ แน่... เรื่องคืนนี้เก็บเป็นความลับระหว่างเรานะ ฉันต้องรีบกลับไปหาเขาแล้ว!”'
+      }
+    }
   }
 ];
 
@@ -9344,6 +9583,7 @@ function renderStoryNode(nodeId) {
       forceTransformMode: node.transformMode || 'resist',
       startLine: node.startLine || null,
       startSfx: node.startSfx || null,
+      transformBeats: node.transformBeats || null,
       onComplete: () => {
         if (state.story.active && state.story.nodeId === nodeId && nextTarget) {
           renderStoryNode(nextTarget);
@@ -9394,15 +9634,31 @@ function renderStoryNode(nodeId) {
   }
 
   const nextId = resolveStoryNextId(node);
-  if (nextId) {
-    const nextBtn = document.createElement('button');
-    nextBtn.type = 'button';
-    nextBtn.className = 'story-next-btn';
-    nextBtn.textContent = 'ต่อไป ▶';
-    nextBtn.addEventListener('click', () => {
-      if (!state.isTransforming) renderStoryNode(nextId);
-    });
-    ui.storyControls.appendChild(nextBtn);
+  const canUnmask = node.canUnmaskNow && state.form === 'mask' && sc.nodes[node.canUnmaskNow];
+  if (nextId || canUnmask) {
+    const row = document.createElement('div');
+    row.className = 'story-action-row';
+    if (canUnmask) {
+      const unmaskBtn = document.createElement('button');
+      unmaskBtn.type = 'button';
+      unmaskBtn.className = 'btn-story-unmask';
+      unmaskBtn.textContent = '✨ ถอดหน้ากากตอนนี้';
+      unmaskBtn.addEventListener('click', () => {
+        if (!state.isTransforming) renderStoryNode(node.canUnmaskNow);
+      });
+      row.appendChild(unmaskBtn);
+    }
+    if (nextId) {
+      const nextBtn = document.createElement('button');
+      nextBtn.type = 'button';
+      nextBtn.className = 'story-next-btn';
+      nextBtn.textContent = 'ต่อไป ▶';
+      nextBtn.addEventListener('click', () => {
+        if (!state.isTransforming) renderStoryNode(nextId);
+      });
+      row.appendChild(nextBtn);
+    }
+    ui.storyControls.appendChild(row);
   }
 }
 
@@ -9413,6 +9669,7 @@ function exitStoryScene() {
   state.story.flags = {};
   state.onTransformComplete = null;
   state.transformStoryMode = false;
+  state.transformStoryBeats = null;
 
   if (!state.isTransforming) {
     state.activePose = null;
@@ -9840,10 +10097,11 @@ function updateTransformation(dt) {
       magicLight.intensity = p * 0.75;
     } else if (t < 3.9) {
       const p = (t - 1.9) / 2.0;
+      const sb = state.transformStoryBeats;
       if (state.beatStep < 1) {
         state.beatStep = 1;
         if (state.transformStoryMode) {
-          setCustomSpeech(normalName, 'อึก... หน้ากากมันดูดติดหน้าฉันแน่นเลย...!', 'normal');
+          setCustomSpeech(normalName, (sb && sb.beat1) || 'อึก... หน้ากากมันดูดติดหน้าฉันแน่นเลย...!', 'normal');
           spawnFloatingSFX('หมับ!! 🎭', 'sfx-accent');
         } else {
           triggerInteraction(
@@ -9856,7 +10114,7 @@ function updateTransformation(dt) {
       if (p > 0.45 && state.beatStep < 2) {
         state.beatStep = 2;
         const growLine = state.transformStoryMode
-          ? 'ไม่นะ... หัวใจฉันมันเริ่มเย็นเฉียบไปหมดแล้ว...!'
+          ? ((sb && sb.beat2) || 'ไม่นะ... หัวใจฉันมันเริ่มเย็นเฉียบไปหมดแล้ว...!')
           : (state.transformMode === 'resist'
             ? charDef.transformBeats.woodGrowResist
             : charDef.transformBeats.woodGrowWilling);
@@ -9878,10 +10136,11 @@ function updateTransformation(dt) {
       updateSwirlEffects(dt, p * 0.35);
     } else if (t < 5.8) {
       const p = (t - 3.9) / 1.9;
+      const sb = state.transformStoryBeats;
       if (state.beatStep < 3) {
         state.beatStep = 3;
         const painLine = state.transformStoryMode
-          ? 'อ๊าา!! ความทรงจำ... ความรักของฉัน... กำลังถูกกลืนกิน!'
+          ? ((sb && sb.beat3) || 'อ๊าา!! ความทรงจำ... ความรักของฉัน... กำลังถูกกลืนกิน!')
           : charDef.transformBeats.pain;
         setCustomSpeech(normalName, painLine, 'normal');
         spawnFloatingSFX(charDef.transformSfx.pain, 'sfx-mask');
@@ -9900,10 +10159,11 @@ function updateTransformation(dt) {
       updateSwirlEffects(dt, 0.42 + p * 0.42);
     } else if (t < 9.2) {
       const p = (t - 5.8) / 3.4;
+      const sb = state.transformStoryBeats;
       if (state.beatStep < 4) {
         state.beatStep = 4;
         const shiftLine = state.transformStoryMode
-          ? 'ฮึ... อ่อนแอชะมัด ทำไมฉันต้องไปรักผู้ชายน่าเบื่อคนนั้นด้วยนะ~'
+          ? ((sb && sb.beat4) || 'ฮึ... อ่อนแอชะมัด ทำไมฉันต้องไปรักผู้ชายน่าเบื่อคนนั้นด้วยนะ~')
           : charDef.transformBeats.moan;
         setCustomSpeech(maskName, shiftLine, 'mask');
         spawnFloatingSFX(state.transformStoryMode ? 'หึ... 💚' : charDef.transformSfx.moan, 'sfx-mask');
@@ -9946,6 +10206,7 @@ function updateTransformation(dt) {
         const doneCb = state.onTransformComplete;
         state.onTransformComplete = null;
         state.transformStoryMode = false;
+        state.transformStoryBeats = null;
         magicLight.intensity = 0;
         clearSwirlEffects();
         updateHUD(0);
@@ -9974,10 +10235,11 @@ function updateTransformation(dt) {
       magicLight.intensity = p * 0.65;
     } else if (t < 3.75) {
       const p = (t - 1.25) / 2.50;
+      const sb = state.transformStoryBeats;
       if (state.beatStep < 1) {
         state.beatStep = 1;
         const peelLine = state.transformStoryMode
-          ? 'อ๊าา!! ปล่อยนะ... อย่าดึงมันออก... อึก!'
+          ? ((sb && sb.peelPull) || 'อ๊าา!! ปล่อยนะ... อย่าดึงมันออก... อึก!')
           : charDef.transformBeats.peelPull;
         setCustomSpeech(maskName, peelLine, 'mask');
         spawnFloatingSFX(charDef.transformSfx.peelPull, 'sfx-accent');
@@ -10000,6 +10262,7 @@ function updateTransformation(dt) {
       updateSwirlEffects(dt, peelP * 0.42);
     } else {
       const p = Math.min(1, (t - 3.75) / 2.25);
+      const sb = state.transformStoryBeats;
       if (state.beatStep < 2) {
         state.beatStep = 2;
         state.form = 'normal';
@@ -10048,7 +10311,7 @@ function updateTransformation(dt) {
       if (p > 0.58 && state.beatStep < 3) {
         state.beatStep = 3;
         if (state.transformStoryMode) {
-          setCustomSpeech(normalName, 'แฮ่ก... คะ...คุณคะ! ฉันกลับมาแล้ว!', 'normal');
+          setCustomSpeech(normalName, (sb && sb.reveal) || 'แฮ่ก... คะ...คุณคะ! ฉันกลับมาแล้ว!', 'normal');
         } else {
           triggerInteraction('transform_off', 'normal');
         }
@@ -10059,6 +10322,7 @@ function updateTransformation(dt) {
         const doneCb = state.onTransformComplete;
         state.onTransformComplete = null;
         state.transformStoryMode = false;
+        state.transformStoryBeats = null;
         state.morphCurrent = 0;
         state.faceMorphCurrent = 0;
         state.browsHidden = false;
@@ -10608,14 +10872,14 @@ function applySkeletonPoseAndMaskProp(t, dt) {
     } else if (state.currentAnim === 'nod') {
       headPitchOffset = Math.sin(state.animTimer * 10) * 0.15;
     } else if (state.currentAnim === 'sexy_pose' || state.currentAnim === 'pose_glam') {
-      // โพส 1 (โพสเซ็กซี่): ซ้ายเท้าเอวอย่างผ่อนคลาย ขวายกไหปลาร้าและพับศอกประคองหลังศีรษะ + ทิ้งสะโพกมีจังหวะหายใจ
+      // โพส 1 (โพสเซ็กซี่): ซ้ายเท้าเอวอย่างผ่อนคลาย ขวายกไหปลาร้าและพับศอกประคองข้างศีรษะอย่างเนียนลื่นไร้รอยหักต้นแขน
       hipsX = 0.022 + sway2 * 0.004;
       spineRoll = -0.038 - sway2 * 0.008;
       lShZ = -0.04; lShY = 0.0;
       lUpX = 0.10; lUpY = 1.08; lUpZ = -0.60; lFoX = -1.36; lFoZ = 0.0;
       lHandY = 0.22; lHandZ = -0.18;
-      rShZ = 0.24; rShY = -0.06;
-      rUpX = -0.24; rUpY = 0.96; rUpZ = 1.72 + sway * 0.025; rFoX = -1.62; rFoZ = 0.0;
+      rShZ = 0.38; rShY = -0.06;
+      rUpX = -0.34; rUpY = 0.58; rUpZ = 1.54 + sway * 0.025; rFoX = -1.60; rFoZ = 0.0;
       rHandY = -0.16; rHandZ = -0.12;
       rThX = -0.06; rCfX = 0.12; rFootX = -0.06;
       headPitchOffset = -0.04 + sway * 0.015;
@@ -10700,8 +10964,8 @@ function applySkeletonPoseAndMaskProp(t, dt) {
   }
 
   // บังคับขีดจำกัดกระดูกข้อศอกและไหปลาร้ามนุษย์จริงทุกเฟรม (1-DOF Hinge Elbow + Scapulohumeral Rhythm)
-  const autoLShZ = -clamp(Math.max(0, (-lUpZ - 0.35) * 0.18) + Math.max(0, (-lUpX - 0.60) * 0.10), 0, 0.30);
-  const autoRShZ = clamp(Math.max(0, (rUpZ - 0.35) * 0.18) + Math.max(0, (-rUpX - 0.60) * 0.10), 0, 0.30);
+  const autoLShZ = -clamp(Math.max(0, (-lUpZ - 0.45) * 0.30) + Math.max(0, (-lUpX - 0.60) * 0.12), 0, 0.42);
+  const autoRShZ = clamp(Math.max(0, (rUpZ - 0.45) * 0.30) + Math.max(0, (-rUpX - 0.60) * 0.12), 0, 0.42);
   lShZ = Math.min(lShZ, autoLShZ);
   rShZ = Math.max(rShZ, autoRShZ);
   lFoX = clamp(lFoX, -2.35, -0.04);
