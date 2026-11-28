@@ -1311,6 +1311,17 @@ function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         roughnessFactor = mix(normRoughFinal, 1.0, vLocalMaskFactor);`
       )
       .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        // เฉพาะร่างปกติ: ปรับทิศแสง Normal บริเวณใต้คาง/ฐานศีรษะที่เชื่อมลำคอให้เอนขนานลำคอ ลบเงาตัด 90 องศาให้หัวกับคอเป็นเนื้อเดียวกัน 100%
+        float normalNeckBlend = smoothstep(-0.062, -0.108, vFaceLocalPos.y) * smoothstep(0.050, 0.075, length(vFaceLocalPos)) * (1.0 - vLocalMaskFactor);
+        if (normalNeckBlend > 0.001) {
+          vec3 upV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+          vec3 horizN = normalize(normal - upV * dot(normal, upV) * (0.78 * normalNeckBlend) + vec3(0.0001));
+          normal = normalize(mix(normal, horizN, normalNeckBlend));
+        }`
+      )
+      .replace(
         '#include <lights_fragment_end>',
         `#include <lights_fragment_end>
         float localSss = 1.0 - vLocalMaskFactor;
@@ -2591,7 +2602,7 @@ function makeBodySDFEvaluator(p, restPts, opts = {}) {
 
     // 2. ลำคอเพรียวสมส่วนรับกับไหล่และแนวสันกรามใหม่ (สีผิวมนุษย์ 100% ไร้สีเขียวล้นลงลำคอ)
     if (yt > 1.20) {
-      const dNeck = sdRoundCone(ax, yt, z, 0.0, 1.258, -0.006, 0.0, 1.474, -0.003, 0.045, 0.036);
+      const dNeck = sdRoundCone(ax, yt, z, 0.0, 1.258, -0.006, 0.0, 1.488, -0.003, 0.045, 0.041);
       d = smin(d, dNeck, 0.036);
     }
 
@@ -4566,7 +4577,8 @@ function createSheerStockingOverlayMaterial(def, suitMorphUniform, suitOnUniform
 
         diffuseColor.rgb = finalHoseCol;
         diffuseColor.a = hoseAlpha;
-        vHoseGlow = exposedHose * mix(0.92, 1.0, uSuitMorph) * legAnkleFade;
+        // คงความสว่างเงาเต็ม 100% (ไม่คูณ legAnkleFade ซ้ำ เพราะ alpha = 1-(1-a)^t เกลี่ยความทึบแบบคู่สมมาตรสมบูรณ์อยู่แล้ว)
+        vHoseGlow = exposedHose * mix(0.92, 1.0, uSuitMorph);
         vBandMatte = bandWeight;`
       )
       .replace(
@@ -4619,12 +4631,11 @@ function createSheerStockingOverlayMaterial(def, suitMorphUniform, suitOnUniform
             satinTint * (0.70 * satinKey + 0.42 * satinFill + 0.38 * fresnelSheen)
             + metallicTint * (0.76 * metalKey)
           ) * vHoseGlow * (1.0 - vBandMatte * 0.78);
-        }
-        reflectedLight.indirectSpecular *= vHoseGlow;`
+        }`
       );
   };
 
-  mat.customProgramCacheKey = () => 'shiny-full-pantyhose-v8';
+  mat.customProgramCacheKey = () => 'shiny-full-pantyhose-v9';
   return mat;
 }
 
@@ -4727,7 +4738,7 @@ function createFootStockingMaterial(def, suitMorphUniform, usePolygonOffset = tr
       .replace(
         '#include <lights_physical_fragment>',
         `#include <lights_physical_fragment>
-        material.clearcoat = mix(0.90, 1.0, uSuitMorph) * vFootFade;
+        material.clearcoat = mix(0.90, 1.0, uSuitMorph);
         material.clearcoatRoughness = mix(0.075, 0.050, uSuitMorph);`
       )
       .replace(
@@ -4756,12 +4767,11 @@ function createFootStockingMaterial(def, suitMorphUniform, usePolygonOffset = tr
         reflectedLight.directSpecular += (
           fTint * (0.70 * fSatin + 0.42 * fSatinFill + 0.38 * fFresnel)
           + fMetalTint * (0.76 * fMetal)
-        ) * mix(0.92, 1.0, uSuitMorph) * (1.0 - vReinforce * 0.35) * vFootFade;
-        reflectedLight.indirectSpecular *= vFootFade;`
+        ) * mix(0.92, 1.0, uSuitMorph) * (1.0 - vReinforce * 0.35);`
       );
   };
 
-  mat.customProgramCacheKey = () => 'shiny-foot-pantyhose-v7';
+  mat.customProgramCacheKey = () => 'shiny-foot-pantyhose-v8';
   return mat;
 }
 
@@ -5240,10 +5250,10 @@ function createArticulatedFingerGeometry(len, rBase, rTip, mcpBend, pipBend, dip
     const s = ir / rings;
     let u, capScale = 1.0;
     if (s < 0.16) {
-      // ผายโคนนิ้วสอดลึกเข้าไปในฝ่ามือ (+0.16) เพื่อให้ข้อต่อ MCP กลมกลืนเป็นเนื้อเดียวกับสันหมัด
+      // สอดโคนนิ้วลึกเข้าไปในฝ่ามือพร้อมเรียวปลายซ่อนด้านใน ไม่บานทะลุหลังมือหรือฝ่ามือ
       const kt = s / 0.16;
-      u = -0.18 * (1 - kt);
-      capScale = 1.18 - 0.18 * smoothstep01(kt);
+      u = -0.16 * (1 - kt);
+      capScale = 0.78 + 0.22 * smoothstep01(kt);
     } else if (s > 0.88) {
       const kt = (s - 0.88) / 0.12;
       u = 0.88 + 0.12 * kt;
@@ -5301,12 +5311,13 @@ function createArticulatedFingerGeometry(len, rBase, rTip, mcpBend, pipBend, dip
 
 // สร้างนิ้วโป้ง 3 มิติจากเส้นโค้งกายวิภาคจริง กางออกอย่างผ่อนคลายตามธรรมชาติไม่เบ้หักเข้านิ้วชี้
 function createAnatomicalThumbGeometry(side) {
+  // โคนนิ้วโป้งฝังสนิทกลางเนินฝ่ามือ (Thenar) แล้วโค้งออกรับฝ่ามือตามกายวิภาคจริง ไม่ลอยหลุดจากข้อมือ
   const curve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-side * 0.0038, -0.014, 0.0085),
-    new THREE.Vector3(-side * 0.0080, -0.032, 0.0265),
-    new THREE.Vector3(-side * 0.0106, -0.052, 0.0365),
-    new THREE.Vector3(-side * 0.0110, -0.070, 0.0418),
-    new THREE.Vector3(-side * 0.0102, -0.084, 0.0432)
+    new THREE.Vector3(-side * 0.0012, -0.024, 0.0080),
+    new THREE.Vector3(-side * 0.0055, -0.038, 0.0215),
+    new THREE.Vector3(-side * 0.0086, -0.054, 0.0310),
+    new THREE.Vector3(-side * 0.0094, -0.068, 0.0355),
+    new THREE.Vector3(-side * 0.0088, -0.080, 0.0365)
   ]);
 
   const rings = 22;
@@ -5315,7 +5326,7 @@ function createAnatomicalThumbGeometry(side) {
   const uvs = [];
   const indices = [];
 
-  const rProfile = [0.0124, 0.0108, 0.0086, 0.0073, 0.0059];
+  const rProfile = [0.0112, 0.0102, 0.0085, 0.0072, 0.0058];
   const dorsalRef = new THREE.Vector3(side * 0.56, 0.08, 0.82).normalize();
   const pt = new THREE.Vector3();
   const tang = new THREE.Vector3();
@@ -5329,9 +5340,10 @@ function createAnatomicalThumbGeometry(side) {
     const s = ir / rings;
     let u = s;
     let capScale = 1.0;
-    if (s < 0.14) {
-      const kt = s / 0.14;
-      capScale = 1.14 - 0.14 * smoothstep01(kt);
+    if (s < 0.12) {
+      // ปิดโคนนิ้วโป้งซ่อนในเนื้อเนินฝ่ามืออย่างเนียนสนิท ไม่บานเป็นใบมีดยื่นข้างข้อมือ
+      const kt = s / 0.12;
+      capScale = 0.55 + 0.45 * smoothstep01(kt);
     } else if (s > 0.90) {
       const kt = (s - 0.90) / 0.10;
       capScale = Math.sqrt(Math.max(0.02, 1 - kt * kt));
@@ -5382,8 +5394,8 @@ function createAnatomicalThumbGeometry(side) {
       const b = a + 1;
       const c = a + stride;
       const d = c + 1;
-      if (side > 0) indices.push(a, b, c, b, d, c);
-      else indices.push(a, c, b, b, c, d);
+      // เฟรม (nrmDorsal, binorm, tang) เป็นมือขวา (det=+1) ทั้งสองข้าง จึงใช้ winding ออกด้านนอกเหมือนกันทั้งซ้ายและขวา (แก้บั๊กนิ้วโป้งซ้ายกลับด้าน!)
+      indices.push(a, c, b, b, c, d);
     }
   }
 
@@ -5591,7 +5603,7 @@ function createAnatomicalFootBodyGeometry(side, offset = 0, ankleProfile = null)
   const ankRZ = ankleProfile ? ankleProfile.rz : 0.0256;
   const ankDX = ankleProfile && isFinite(ankleProfile.dx) ? side * ankleProfile.dx : 0.0;
   const ankDZ = ankleProfile && isFinite(ankleProfile.dz) ? ankleProfile.dz : 0.0;
-  const topTuck = offset > 0 ? 0.0 : -0.00025;
+  const topTuck = 0.0;
 
   // เส้นแกนกายวิภาคจากหน้าแข้งล่าง (v=0: y=+0.024 -> v=0.12: y=+0.012 ระนาบต่อชนเป๊ะ -> ข้อเท้า/ส้นเท้า/อุ้งเท้า -> หน้าเท้า)
   const knotsV = [0.00, 0.12, 0.22, 0.34, 0.48, 0.64, 0.80, 0.93, 1.00];
@@ -5716,7 +5728,7 @@ function createShoePumpFootGeometry(side, ankleY, offset = 0, ankleProfile = nul
   const ankRZ = ankleProfile ? ankleProfile.rz : 0.0250;
   const ankDX = ankleProfile && isFinite(ankleProfile.dx) ? side * ankleProfile.dx : 0.0;
   const ankDZ = ankleProfile && isFinite(ankleProfile.dz) ? ankleProfile.dz : 0.0;
-  const topTuck = offset > 0 ? 0.0 : -0.00025;
+  const topTuck = 0.0;
 
   function evalPumpInsoleY(z) {
     const archT = smoothstep01((z - (-0.016)) / (0.054 - (-0.016)));
@@ -7907,7 +7919,7 @@ function buildCharacter(charId) {
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb494)
   });
-  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-anat-v9');
+  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-anat-v10');
 
   const headAnchor = new THREE.Group();
   headAnchor.position.set(0, 0.018, 0.0);
