@@ -3575,15 +3575,14 @@ function getOrBuildSeamlessBodyData(def) {
   pubicHairShellGeo.setIndex(pubIndices);
   pubicHairShellGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.75, 0), 1.0);
 
-  // 5C. สร้างเลเยอร์ถุงน่องไนลอนโปร่งแสงพร้อมขอบยางยืดต้นขาแบบมีมิติ 3 มิติ (Outer Sheer Thigh-High Stockings + 3D Top Band Rim)
-  // เพื่อให้ขนหน้าแข้งร่างปกติอยู่ "ใต้เนื้อผ้าถุงน่อง" และเห็นขอบถุงน่องบนต้นขาชัดเจนพ้นขอบบอดี้สูทไร้ Mesh Clipping
+  // 5C. สร้างเลเยอร์ถุงน่องเต็มตัวถึงเอวแบบเงาวาว (Outer Shiny Full Pantyhose to Waist + 3D Elastic Waistband Rim)
+  // ครอบคลุมตั้งแต่ข้อเท้า เรียวขา สะโพก แก้มก้น ถึงเอว (y <= 0.964) ทั้ง 2 ร่าง โดยขนหน้าแข้งร่างปกติอยู่ใต้ถุงน่องและไร้ Mesh Clipping
   const hoseTriVerts = [];
   for (let t = 0; t < indices.length; t += 3) {
     const a = indices[t], b = indices[t + 1], c = indices[t + 2];
     const minY = Math.min(restPosAttr[a * 3 + 1], restPosAttr[b * 3 + 1], restPosAttr[c * 3 + 1]);
     const maxArm = Math.max(partMask[a * 2], partMask[b * 2], partMask[c * 2]);
-    const maxLeg = Math.max(partMask[a * 2 + 1], partMask[b * 2 + 1], partMask[c * 2 + 1]);
-    if (minY < 0.675 && maxArm < 0.45 && maxLeg > 0.35) {
+    if (minY < 0.990 && maxArm < 0.45) {
       hoseTriVerts.push(a, b, c);
     }
   }
@@ -3601,7 +3600,7 @@ function getOrBuildSeamlessBodyData(def) {
   }
 
   const HOSE_OFFSET = 0.00065;
-  const CUFF_RIM_EXTRA = 0.00155; // ความหนาขอบยางยืดถุงน่อง 3 มิติ (+1.55 มม.) บริเวณต้นขาส่วนบน y = 0.598..0.638
+  const WAIST_RIM_EXTRA = 0.00145; // ความหนาขอบยางยืดรัดเอว 3 มิติ (+1.45 มม.) บริเวณเอว y = 0.936..0.964
   const hNV = hoseSrcList.length;
   const hosePosNorm = new Float32Array(hNV * 3);
   const hosePosMaskBind = new Float32Array(hNV * 3);
@@ -3619,11 +3618,11 @@ function getOrBuildSeamlessBodyData(def) {
 
     const ry = restPosAttr[s3 + 1];
     const ny = posNorm[s3 + 1];
-    const legW = smoothstep01((partMask[s2 + 1] - 0.45) / 0.35);
-    const cuffMaskNorm = smoothstep01((ny - 0.594) / 0.008) * (1.0 - smoothstep01((ny - 0.634) / 0.008)) * legW;
-    const cuffMaskRest = smoothstep01((ry - 0.594) / 0.008) * (1.0 - smoothstep01((ry - 0.634) / 0.008)) * legW;
-    const offNorm = HOSE_OFFSET + CUFF_RIM_EXTRA * cuffMaskNorm;
-    const offMask = HOSE_OFFSET + CUFF_RIM_EXTRA * cuffMaskRest;
+    const torsoOnlyW = 1.0 - smoothstep01((partMask[s2] - 0.30) / 0.25);
+    const waistCuffNorm = smoothstep01((ny - 0.932) / 0.006) * (1.0 - smoothstep01((ny - 0.966) / 0.006)) * torsoOnlyW;
+    const waistCuffRest = smoothstep01((ry - 0.932) / 0.006) * (1.0 - smoothstep01((ry - 0.966) / 0.006)) * torsoOnlyW;
+    const offNorm = HOSE_OFFSET + WAIST_RIM_EXTRA * waistCuffNorm;
+    const offMask = HOSE_OFFSET + WAIST_RIM_EXTRA * waistCuffRest;
 
     hosePosNorm[j3] = posNorm[s3] + normNormals[s3] * offNorm;
     hosePosNorm[j3 + 1] = posNorm[s3 + 1] + normNormals[s3 + 1] * offNorm;
@@ -4002,8 +4001,8 @@ function createSeamlessBodyMaterial(def, bodyData) {
   return { mat, uniforms };
 }
 
-// เลเยอร์ถุงน่องไนลอนโปร่งแสงพร้อมขอบยางยืดต้นขา (Outer Sheer Thigh-High Stockings + 3D Top Band Cuff, renderOrder = 2):
-// ใช้ vHoseNormal จาก vertex shader เพื่อให้คอมไพล์ผ่าน 100% ทุก WebGL GPU และแยกความต่างจากผิวเปลือยชัดเจนทั้ง 2 ร่าง
+// เลเยอร์ถุงน่องเต็มตัวถึงเอวแบบเงาวาว (Shiny Full Pantyhose to Waist + 3D Elastic Waistband + Control-Top, renderOrder = 2):
+// รองรับทั้งร่างปกติ (Shiny Suntan/Caramel Sheer Pantyhose) และร่างหน้ากาก (Shiny Smoky Black Nylon Pantyhose) เต็มตัวถึงเอว y = 0.964
 function createSheerStockingOverlayMaterial(def, suitMorphUniform, suitOnUniform) {
   const uniforms = {
     uStockingColor: { value: new THREE.Color(def.stockingHex) },
@@ -4014,10 +4013,10 @@ function createSheerStockingOverlayMaterial(def, suitMorphUniform, suitOnUniform
 
   const mat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
-    roughness: 0.20,
+    roughness: 0.14,
     metalness: 0.0,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.06,
+    clearcoatRoughness: 0.055,
     transparent: true,
     depthWrite: false,
     side: THREE.FrontSide,
@@ -4073,7 +4072,6 @@ function createSheerStockingOverlayMaterial(def, suitMorphUniform, suitOnUniform
         '#include <color_fragment>',
         `#include <color_fragment>
         float armNeckExcl = 1.0 - smoothstep(0.28, 0.52, vPartMask.x);
-        float legOnlyMask = smoothstep(0.42, 0.72, vPartMask.y) * armNeckExcl;
         float ang = atan(vSuitPos.x, vSuitPos.z);
         float dF = abs(ang) / 6.28318530718;
 
@@ -4086,62 +4084,69 @@ function createSheerStockingOverlayMaterial(def, suitMorphUniform, suitOnUniform
                         * torsoAllow
                         * uSuitOn;
 
-        // ขอบบนของถุงน่องไนลอนแบบต้นขาสูง (Thigh-High Stocking Top Edge & Woven Elastic Band: y = 0.598..0.638 พ้นขอบบอดี้สูทชัดเจน)
-        float yCuffTop = 0.638;
-        float yCuffBot = 0.598;
-        float aaCuff = max(fwidth(vSuitPos.y - yCuffTop), 0.0018);
-        float belowCuffTop = smoothstep(yCuffTop + aaCuff, yCuffTop - aaCuff, vSuitPos.y);
-        float exposedHose = belowCuffTop * legOnlyMask * (1.0 - suitCover);
+        // ขอบเอวถุงน่องเต็มตัวถึงเอว (Full Pantyhose Elastic Waistband: y = 0.936..0.964) ทั้งสองร่าง
+        float yWaistTop = 0.964;
+        float yWaistBot = 0.936;
+        float aaWaist = max(fwidth(vSuitPos.y - yWaistTop), 0.0018);
+        float belowWaistTop = smoothstep(yWaistTop + aaWaist, yWaistTop - aaWaist, vSuitPos.y);
+        float exposedHose = belowWaistTop * armNeckExcl * (1.0 - suitCover);
         if (exposedHose < 0.004) discard;
 
         vec3 hNorm = normalize(vHoseNormal);
         vec3 viewDirH = normalize(vViewPosition);
         float ndvH = clamp(dot(hNorm, viewDirH), 0.0, 1.0);
-        float denierEdge = pow(1.0 - ndvH, 1.28);
+        float denierEdge = pow(1.0 - ndvH, 1.24);
 
-        // แถบขอบยางยืด/ผ้าทอเนื้อแน่นด้านบน (Stocking Top Band / Cuff) พร้อมเส้นขอบบน-ล่างและลายทอละเอียด
-        float bandZone = smoothstep(yCuffBot - 0.003, yCuffBot + 0.003, vSuitPos.y) * belowCuffTop;
-        float cuffTopTrim = exp(-pow((vSuitPos.y - (yCuffTop - 0.0045)) / 0.0024, 2.0));
-        float cuffBotTrim = exp(-pow((vSuitPos.y - (yCuffBot + 0.0040)) / 0.0024, 2.0));
-        float cuffRib = 0.5 + 0.5 * sin(ang * 48.0);
-        float bandWeight = clamp(bandZone * (0.86 + 0.14 * cuffRib) + (cuffTopTrim + cuffBotTrim) * 0.25, 0.0, 1.0);
+        // แถบยางยืดขอบเอว (Woven Elastic Waistband) พร้อมลายทอละเอียดและตะเข็บขอบบน-ล่าง
+        float waistBandZone = smoothstep(yWaistBot - 0.003, yWaistBot + 0.003, vSuitPos.y) * belowWaistTop;
+        float waistTopTrim = exp(-pow((vSuitPos.y - (yWaistTop - 0.0038)) / 0.0020, 2.0));
+        float waistBotTrim = exp(-pow((vSuitPos.y - (yWaistBot + 0.0038)) / 0.0020, 2.0));
+        float waistRib = 0.5 + 0.5 * sin(ang * 60.0);
+        float bandWeight = clamp(waistBandZone * (0.86 + 0.14 * waistRib) + (waistTopTrim + waistBotTrim) * 0.25, 0.0, 1.0);
 
-        // เนื้อถุงน่องไนลอนโปร่งแสง (Sheer Tint + Denier Edge) แยกความต่างจากผิวเปลือยชัดเจนทั้ง 2 ร่าง
-        float centerAlpha = mix(0.32, 0.48, uSuitMorph);
-        float edgeAlpha = mix(0.66, 0.90, uSuitMorph);
+        // ช่วงกางเกง Control-Top Panty Brief ด้านบนของถุงน่องเต็มตัว (y ~ 0.65..0.936 เฉียงโค้งรับต้นขา)
+        float legCreaseRise = smoothstep(0.030, 0.135, abs(vSuitPos.x)) * 0.036;
+        float controlTopY = 0.654 + legCreaseRise;
+        float controlTopZone = smoothstep(controlTopY - 0.012, controlTopY + 0.014, vSuitPos.y) * (1.0 - waistBandZone);
+
+        // เนื้อถุงน่องเต็มตัว Shiny Sheer Nylon ทั้ง 2 ร่าง (สว่างเงาวาวและแยกจากผิวเปลือยชัดเจนทันที)
+        float centerAlpha = mix(0.34, 0.48, uSuitMorph);
+        float edgeAlpha = mix(0.72, 0.90, uSuitMorph);
         float hoseAlpha = mix(centerAlpha, edgeAlpha, denierEdge);
-        hoseAlpha = clamp(mix(hoseAlpha, mix(0.86, 0.95, uSuitMorph), bandZone), 0.0, 0.96) * exposedHose;
+        hoseAlpha = clamp(hoseAlpha + controlTopZone * 0.15, 0.0, 0.92);
+        hoseAlpha = clamp(mix(hoseAlpha, mix(0.88, 0.96, uSuitMorph), waistBandZone), 0.0, 0.96) * exposedHose;
 
-        vec3 normSheerCol = mix(uStockingColor * vec3(0.92, 0.78, 0.68), uStockingColor * vec3(0.50, 0.39, 0.32), 0.65 * denierEdge);
+        vec3 normSheerCol = mix(uStockingColor * vec3(0.95, 0.80, 0.68), uStockingColor * vec3(0.52, 0.40, 0.32), 0.62 * denierEdge);
         vec3 maskSheerCol = mix(vec3(0.22, 0.15, 0.14), vec3(0.05, 0.035, 0.042), 0.78 * denierEdge);
         vec3 finalHoseCol = mix(normSheerCol, maskSheerCol, uSuitMorph);
+        finalHoseCol = mix(finalHoseCol, finalHoseCol * 0.80, controlTopZone * 0.45);
 
-        vec3 normBandCol = uStockingColor * vec3(0.46, 0.34, 0.28) * (0.94 + 0.08 * cuffRib);
-        vec3 maskBandCol = vec3(0.045, 0.032, 0.038) * (0.90 + 0.16 * cuffRib);
+        vec3 normBandCol = uStockingColor * vec3(0.42, 0.31, 0.25) * (0.92 + 0.10 * waistRib);
+        vec3 maskBandCol = vec3(0.045, 0.032, 0.038) * (0.90 + 0.16 * waistRib);
         vec3 bandCol = mix(normBandCol, maskBandCol, uSuitMorph);
-        bandCol = mix(bandCol, bandCol * 0.68, clamp(cuffTopTrim + cuffBotTrim, 0.0, 1.0) * 0.55);
-        finalHoseCol = mix(finalHoseCol, bandCol, bandZone);
+        bandCol = mix(bandCol, bandCol * 0.66, clamp(waistTopTrim + waistBotTrim, 0.0, 1.0) * 0.55);
+        finalHoseCol = mix(finalHoseCol, bandCol, waistBandZone);
 
         diffuseColor.rgb = finalHoseCol;
         diffuseColor.a = hoseAlpha;
-        vHoseGlow = exposedHose * mix(0.55, 1.0, uSuitMorph);
+        vHoseGlow = exposedHose * mix(0.92, 1.0, uSuitMorph);
         vBandMatte = bandWeight;`
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-        roughnessFactor = mix(mix(0.30, 0.125, uSuitMorph), 0.56, vBandMatte);`
+        roughnessFactor = mix(mix(0.145, 0.110, uSuitMorph), 0.44, vBandMatte);`
       )
       .replace(
         '#include <metalnessmap_fragment>',
         `#include <metalnessmap_fragment>
-        metalnessFactor = mix(0.06, 0.20, uSuitMorph) * (1.0 - vBandMatte);`
+        metalnessFactor = mix(0.15, 0.22, uSuitMorph) * (1.0 - vBandMatte);`
       )
       .replace(
         '#include <lights_physical_fragment>',
         `#include <lights_physical_fragment>
-        material.clearcoat = mix(0.45, 1.0, uSuitMorph) * vHoseGlow * (1.0 - vBandMatte * 0.75);
-        material.clearcoatRoughness = mix(0.14, 0.055, uSuitMorph);`
+        material.clearcoat = mix(0.90, 1.0, uSuitMorph) * vHoseGlow * (1.0 - vBandMatte * 0.65);
+        material.clearcoatRoughness = mix(0.075, 0.050, uSuitMorph);`
       )
       .replace(
         '#include <lights_fragment_end>',
@@ -4158,8 +4163,8 @@ function createSheerStockingOverlayMaterial(def, suitMorphUniform, suitOnUniform
           float nhKey = max(dot(normal, hKey), 0.001);
           float thKey = dot(fiberT, hKey);
           float bhKey = dot(fiberB, hKey);
-          float satinKey = exp(-((thKey * thKey) / 0.180 + (bhKey * bhKey) / 0.0090) / max(nhKey * nhKey, 0.045)) * ndlKey;
-          float metalKey = exp(-((thKey * thKey) / 0.080 + (bhKey * bhKey) / 0.0022) / max(nhKey * nhKey, 0.045)) * ndlKey;
+          float satinKey = exp(-((thKey * thKey) / 0.170 + (bhKey * bhKey) / 0.0085) / max(nhKey * nhKey, 0.045)) * ndlKey;
+          float metalKey = exp(-((thKey * thKey) / 0.075 + (bhKey * bhKey) / 0.0020) / max(nhKey * nhKey, 0.045)) * ndlKey;
 
           vec3 fillDirV = normalize(vec3(-0.38, 0.34, 0.86));
           vec3 hFill = normalize(fillDirV + vDirN);
@@ -4167,25 +4172,25 @@ function createSheerStockingOverlayMaterial(def, suitMorphUniform, suitOnUniform
           float nhFill = max(dot(normal, hFill), 0.001);
           float thFill = dot(fiberT, hFill);
           float bhFill = dot(fiberB, hFill);
-          float satinFill = exp(-((thFill * thFill) / 0.190 + (bhFill * bhFill) / 0.0105) / max(nhFill * nhFill, 0.045)) * ndlFill;
+          float satinFill = exp(-((thFill * thFill) / 0.185 + (bhFill * bhFill) / 0.0100) / max(nhFill * nhFill, 0.045)) * ndlFill;
 
-          // แสงสะท้อนขอบโค้งต้นขาและน่องแบบไนลอนซาติน (Fresnel Nylon Sheen) ให้เห็นเนื้อถุงน่องชัดทุกมุมกล้อง
-          float fresnelSheen = pow(1.0 - clamp(dot(normal, vDirN), 0.0, 1.0), 2.1) * (0.40 + 0.60 * ndlKey);
-          vec3 satinTint = mix(vec3(1.00, 0.88, 0.76), vec3(0.95, 0.85, 0.80), uSuitMorph);
-          vec3 metallicTint = vec3(1.00, 0.96, 0.92);
+          // แสงสะท้อนเงาวาว Shiny Full Pantyhose (Anisotropic Specular + Fresnel Glossy Sheen) ชัดเจนทั้งสองร่าง
+          float fresnelSheen = pow(1.0 - clamp(dot(normal, vDirN), 0.0, 1.0), 2.0) * (0.42 + 0.58 * ndlKey);
+          vec3 satinTint = mix(vec3(1.00, 0.90, 0.80), vec3(0.95, 0.86, 0.82), uSuitMorph);
+          vec3 metallicTint = vec3(1.00, 0.97, 0.94);
           reflectedLight.directSpecular += (
-            satinTint * (0.64 * satinKey + 0.38 * satinFill + 0.36 * fresnelSheen)
-            + metallicTint * (0.62 * metalKey)
-          ) * vHoseGlow * (1.0 - vBandMatte * 0.80);
+            satinTint * (0.70 * satinKey + 0.42 * satinFill + 0.38 * fresnelSheen)
+            + metallicTint * (0.76 * metalKey)
+          ) * vHoseGlow * (1.0 - vBandMatte * 0.78);
         }`
       );
   };
 
-  mat.customProgramCacheKey = () => 'sheer-stocking-overlay-v3';
+  mat.customProgramCacheKey = () => 'shiny-full-pantyhose-v4';
   return mat;
 }
 
-// วัสดุถุงน่องไนลอนเฉพาะส่วนเท้าและนิ้วเท้าทั้ง 5 (แนบสนิทไร้ Clipping + เพิ่มโทนทึบอ่อนๆ ช่วงปลายนิ้วเท้าและส้นเท้าเมื่อถอดรองเท้า)
+// วัสดุถุงน่อง Shiny Full Pantyhose ส่วนเท้าและนิ้วเท้าทั้ง 5 (แนบสนิทไร้ Clipping + เงาวาวเข้าชุด + เสริมความหนาปลายนิ้ว/ส้นเท้าเมื่อถอดรองเท้า)
 function createFootStockingMaterial(def, suitMorphUniform) {
   const uniforms = {
     uStockingColor: { value: new THREE.Color(def.stockingHex) },
@@ -4195,10 +4200,10 @@ function createFootStockingMaterial(def, suitMorphUniform) {
 
   const mat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
-    roughness: 0.22,
+    roughness: 0.145,
     metalness: 0.0,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.08,
+    clearcoat: 0.94,
+    clearcoatRoughness: 0.06,
     transparent: true,
     depthWrite: false,
     side: THREE.FrontSide,
@@ -4245,18 +4250,18 @@ function createFootStockingMaterial(def, suitMorphUniform) {
         vec3 fNorm = normalize(vFootHoseNormal);
         vec3 fView = normalize(vViewPosition);
         float ndvF = clamp(dot(fNorm, fView), 0.0, 1.0);
-        float denierF = pow(1.0 - ndvF, 1.28);
+        float denierF = pow(1.0 - ndvF, 1.24);
 
-        float centerA = mix(0.32, 0.48, uSuitMorph);
-        float edgeA = mix(0.66, 0.90, uSuitMorph);
-        float reinfBoost = vReinforce * mix(0.20, 0.26, uSuitMorph);
+        float centerA = mix(0.34, 0.48, uSuitMorph);
+        float edgeA = mix(0.72, 0.90, uSuitMorph);
+        float reinfBoost = vReinforce * mix(0.18, 0.24, uSuitMorph);
         float alphaF = clamp(mix(centerA, edgeA, denierF) + reinfBoost, 0.0, 0.94);
 
-        vec3 normCol = mix(uStockingColor * vec3(0.92, 0.78, 0.68), uStockingColor * vec3(0.50, 0.39, 0.32), 0.65 * denierF);
+        vec3 normCol = mix(uStockingColor * vec3(0.95, 0.80, 0.68), uStockingColor * vec3(0.52, 0.40, 0.32), 0.62 * denierF);
         vec3 maskCol = mix(vec3(0.22, 0.15, 0.14), vec3(0.05, 0.035, 0.042), 0.78 * denierF);
         vec3 finalCol = mix(normCol, maskCol, uSuitMorph);
         // เพิ่มโทนทึบอ่อนๆ ช่วงปลายนิ้วเท้าและส้นเท้า (Reinforced Toe & Heel Denier)
-        finalCol = mix(finalCol, finalCol * 0.72, vReinforce * 0.55);
+        finalCol = mix(finalCol, finalCol * 0.74, vReinforce * 0.50);
 
         diffuseColor.rgb = finalCol;
         diffuseColor.a = alphaF;`
@@ -4264,7 +4269,12 @@ function createFootStockingMaterial(def, suitMorphUniform) {
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-        roughnessFactor = mix(mix(0.30, 0.14, uSuitMorph), 0.44, vReinforce * 0.6);`
+        roughnessFactor = mix(mix(0.15, 0.115, uSuitMorph), 0.38, vReinforce * 0.55);`
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+        metalnessFactor = mix(0.15, 0.22, uSuitMorph) * (1.0 - vReinforce * 0.45);`
       )
       .replace(
         '#include <lights_fragment_end>',
@@ -4272,13 +4282,13 @@ function createFootStockingMaterial(def, suitMorphUniform) {
         vec3 fkDir = normalize((viewMatrix * vec4(uKeyDirWorld, 0.0)).xyz);
         vec3 fvDir = normalize(vViewPosition);
         float fNdl = max(dot(normal, fkDir), 0.0);
-        float fFresnel = pow(1.0 - clamp(dot(normal, fvDir), 0.0, 1.0), 2.1) * (0.40 + 0.60 * fNdl);
-        vec3 fTint = mix(vec3(1.00, 0.88, 0.76), vec3(0.95, 0.85, 0.80), uSuitMorph);
-        reflectedLight.directSpecular += fTint * (0.34 * fFresnel) * mix(0.55, 1.0, uSuitMorph) * (1.0 - vReinforce * 0.45);`
+        float fFresnel = pow(1.0 - clamp(dot(normal, fvDir), 0.0, 1.0), 2.0) * (0.42 + 0.58 * fNdl);
+        vec3 fTint = mix(vec3(1.00, 0.90, 0.80), vec3(0.95, 0.86, 0.82), uSuitMorph);
+        reflectedLight.directSpecular += fTint * (0.42 * fFresnel) * mix(0.92, 1.0, uSuitMorph) * (1.0 - vReinforce * 0.40);`
       );
   };
 
-  mat.customProgramCacheKey = () => 'foot-sheer-stocking-v1';
+  mat.customProgramCacheKey = () => 'shiny-foot-pantyhose-v2';
   return mat;
 }
 
@@ -7885,7 +7895,7 @@ function getActiveOutfitPieceDefs(formKey = state.form) {
   }
   const list = [
     { key: 'suit', label: '👙 ชุดวันพีซ' },
-    { key: 'stockings', label: '🧦 ถุงน่อง' },
+    { key: 'stockings', label: '🦵 ถุงน่องเต็มตัว' },
     { key: 'shoes', label: '👟 รองเท้าผ้าใบ' }
   ];
   if (charDef && charDef.hasGlasses) {
