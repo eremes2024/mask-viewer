@@ -2,8 +2,8 @@
 
 - **Repository:** `eremes2024/mask-viewer` (`https://github.com/eremes2024/mask-viewer`)
 - **Branch:** `main`
-- **Previous Baseline Commit:** `64f94ba`
-- **Latest Update Summary:** `feat: 13-item anatomy, skin, hair, footwear, stockings, nails, piece-wise outfit popover & alternating overhead floating speech bubbles`
+- **Previous Baseline Commit:** `39d68fc`
+- **Latest Update Summary:** `feat: semi-realistic stylized head & 3D ears, facial AO/blush/roughness texture, strict ultra-matte green rubber with jawline cutoff, seamless close glutes & crisp vertical cleft, and 50A normal bust`
 - **Live URL (Cloudflare Pages):** `https://mask-viewer.pages.dev` (Auto-deploys on push to `main`)
 - **Tech Stack:** Vanilla HTML / CSS / ES Modules + Three.js `0.187.0` (via CDN `importmap`, zero build step, 100% Procedural Code-only — no external texture/HDRI/model files, Static JSON `responses.json`)
 
@@ -11,47 +11,36 @@
 
 ## 1. งานที่เสร็จแล้ว (Completed Work)
 
-### 1.1 อัปเดตล่าสุดครบทั้ง 13 รายการ (รอบปัจจุบัน)
-1. **หัวไหล่โค้งมนไร้เส้นและเหลี่ยมทั้งสองร่าง (`Seamless Organic Shoulders`):**
-   - เปลี่ยนฝาปิดปลายแขนด้านหัวไหล่ใน `makeBodySDFEvaluator` (`~1921`) จากระนาบตัดเป็นฝาโค้งทรงรีต่อเนื่อง C1 ผสานเนินบ่า-หัวไหล่ (Trapezius + Deltoid Dome) ลบรอยต่อและสันเหลี่ยมทั้งด้านหน้าและด้านหลัง
-   - ขยายการเกลี่ยผิว (`smoothArmRegionPasses`) และผสม Vertex Normals 3 รอบ (`computeBlendedSmoothNormals`) ครอบคลุมตั้งแต่ฐานลำคอ บ่า หัวไหล่ จนถึงข้อมือใน `getOrBuildSeamlessBodyData` (`~2547`)
-2. **ร่องก้นและแนวโค้งใต้แก้มก้นทั้งสองร่าง (`Gluteal Cleft & Infragluteal Fold`):**
-   - ปั้นร่องก้นแนวกลางสะโพกด้านหลัง (`glutealCleft`) และแนวโค้งใต้แก้มก้น (`infraglutealFold`) ลงในเรขาคณิต SDF จริงทั้ง 2 ร่าง พร้อมคงความคมชัดบริเวณรอยเชื่อมต้นขา (`rearFoldGuard`)
-   - เสริมเฉด Ambient Occlusion / Crevice Shading โทนอบอุ่นอย่างนุ่มนวลใน `createSeamlessBodyMaterial` (`~3515`) รับแสงเงาสมจริงจากด้านหลังและมุมเฉียง
-3. **รายละเอียดร่องรักตามสรีระทั้งสองร่าง (`Anatomical Pelvic Cleft`):**
-   - ปั้นร่องรักเชิงกรานจริงลงใน `makeBodySDFEvaluator` (`~1921`) และเฉดเงาใน `createSeamlessBodyMaterial` (`~3515`):
-     - **ร่างปกติ (`morph = 0`):** รูปทรงนุ่มและผ่อนคลายกว่า ซ้อนกลมกลืนอยู่ใต้ชั้นขนธรรมชาติ
-     - **ร่างหน้ากาก (`morph = 1`):** เนียนเรียบ ไร้ขน กระชับได้รูป พร้อมเฉดผิวอมชมพูอ่อนบริเวณร่องอย่างเป็นธรรมชาติ
-4. **ลบกรอบสี่เหลี่ยมบริเวณเนินอวัยวะเพศร่างปกติ 100% (`Feathered Zero-Edge Pubic Layer`):**
-   - ขยายขอบเมช `pubicHairShellGeo` ใน `getOrBuildSeamlessBodyData` (`~2547`) ให้ออกนอกโซนขน, เฟเธอร์ขอบทั้งใน `createPubicHairTextures` (`~891`) และ UV ภายนอกให้เป็น Alpha `0%` สนิท, ตั้ง `depthWrite: false`, `envMapIntensity: 0.05` และคูณ Specular ด้วย `diffuseColor.a * diffuseColor.a` ใน `createPubicHairShellMaterial` (`~4035`) เพื่อตัดกรอบสี่เหลี่ยมและแสงสะท้อนโปร่งใสในทุกมุมกล้อง
-5. **ปรับขนาดและสีหัวนม/ลานนมในร่างหน้ากาก (`Enlarged Healthy Rose-Pink Mask Nipples & Areolae`):**
-   - ขยายฐานหัวนม 3 มิติร่างหน้ากาก (`rSkirt1 = 0.0076, h1 = 0.0066`) ใน `getOrBuildSeamlessBodyData` (`~2547`) และขยายรัศมีลานนมใน `createSeamlessBodyMaterial` (`~3515`, `0.0178`)
-   - ปรับโทนสีลานนมและหัวนมในร่างหน้ากากจากชมพูซีดเป็นสีชมพูระเรื่อสุขภาพดี (Healthy Rose-Pink) ใน `createMorphingNippleMaterial` (`~3963`) และ `buildCharacter` (`~6236`) พร้อม Fake SSS
-6. **เพิ่มความชัดขนหน้าแข้ง + เพิ่มขนแขนด้านนอกเฉพาะร่างปกติ (`Enhanced Leg Hair + Outer Forearm Hair`):**
-   - ยกระดับ `createFeminineLegHairTexture` (`~777`, 620 เส้นขนเรียวละเอียด) และสร้าง `createFeminineArmHairTexture` (`~835`, 460 เส้นขนบางตามแนวท่อนแขนล่างด้านนอก) ผสมใน `createSeamlessBodyMaterial` (`~3515`) เฉพาะร่างปกติ และค่อยๆ จางหายจนเกลี้ยงเกลา 100% ในร่างหน้ากาก
-7. **เพิ่มความชัดรอยสิวเก่าแผ่นหลังเฉพาะร่างปกติ (`Clearer Back Acne Marks`):**
-   - ปรับ `createBackAcneScarsTexture` (`~711`, 54 จุดบนหลังส่วนบนและกลาง) พร้อมแรงคอนทราสต์ + micro-roughness/relief shading บนแผ่นหลังร่างปกติใน `createSeamlessBodyMaterial` (`~3515`) และค่อยๆ จางหายจนเนียนไร้ตำหนิ 100% ในร่างหน้ากาก
-8. **อุดช่องโหว่/โพรงกลวงทรงผมหางม้าและมวยบันทั้งสองร่าง (`Watertight Ponytail & Bun Hair`):**
-   - แก้ Winding Order ที่กลับด้านใน `createHighPonytailGeometry` (`~5437`) จาก `(a, c, b, b, c, d)` เป็น `(a, b, c, b, d, c)` เพื่อให้ Normal ชี้ออกด้านนอกครบ 100% พร้อมปิดหัว-ท้ายทรงหางม้าแบบ Watertight
-   - เพิ่มแกนโคนผมด้านใน (`ponytailRootCore`, `bunRootCore`) ใน `buildCharacter` (`~6236`) และเก็บขอบผมหน้าม้าใน `createMaskSideSweptBangsGeometry` (`~5570`) ให้แนบสนิทไร้ช่องโหว่ทุกมุมกล้อง
-9. **ปรับรองเท้าส้นสูงสีทองร่างหน้ากากให้เพรียวแนบเท้า (`Sleek Fitted Gold High-Heel Pumps`):**
-   - ปรับหัวรองเท้าใน `buildGoldHighHeelPump` (`~4765`) ให้เรียวบาง แบนแนบหลังเท้า ปลายโค้งมนแอลมอนด์พอดีสัดส่วน ไม่บวมพอง ไม่ยื่นเกินจริง พร้อมปรับระยะหลังเท้าใน `makeBodySDFEvaluator` (`~1921`) ไม่ให้ปลายเท้าทะลุรองเท้า และคงส้นสูง + วัสดุทองเมทัลลิกเดิม
-10. **ปรับถุงน่องร่างหน้ากากให้เห็นเด่นชัดมีมิติ (`Clearly Visible Satin-Sheen Mask Stockings`):**
-    - อัปเกรด `createSheerStockingOverlayMaterial` (`~3798`) ด้วยโทนไนลอนน้ำตาลโกโก้เข้มโปร่งแสงชัดเจนกว่าสีผิว, Fresnel Satin Sheen + Specular Highlight และขอบเอว/Control-Top Band เหนือสะโพก (`HOSE_OFFSET = 0.00060`) โดยผูกกับ `bodyUniforms.uSuitOn` เพื่อแยกการถอด/ใส่ชุดกับถุงน่องได้อย่างอิสระไร้การทะลุ
-11. **ปรับเล็บร่างหน้ากากให้เรียวยาวชัดเจน (`Longer Sleek Almond Mask Nails`):**
-    - ขัดเกลาทรงแอลมอนด์ใน `getSharedAlmondNailGeometry` (`~4112`) และเพิ่มความยาวเล็บร่างหน้ากาก (`longLen: sp.len * 0.56` นิ้วมือ, `0.48` นิ้วโป้ง) ให้ยื่นพ้นปลายนิ้วชัดเจนและเงางาม ในขณะที่ร่างปกติยังคงเล็บสั้นธรรมชาติ
-12. **ระบบเมนูถอด/ใส่ชุดแบบเลือกได้ทั้ง "ทั้งหมด" และ "แยกชิ้น" (`Collapsible Outfit Popover`):**
-    - อัปเกรดปุ่ม `#btn-outfit` เป็นเมนูป๊อปโอเวอร์พับเก็บได้ `#outfit-drawer` (`index.html`, `style.css`) สไตล์เดียวกับ `#actions-drawer` พร้อมปุ่มด่วน **✨ ใส่ทั้งหมด / 🔓 ถอดทั้งหมด** และปุ่มแยกชิ้นตามจริงของแต่ละร่าง (`getActiveOutfitPieceDefs`, `renderOutfitPiecesUI`, `setOutfitPiece` `~7291`, `setAllOutfitPieces` `~7319`):
-      - **ร่างปกติ:** `ชุดวันพีซ`, `ถุงน่อง`, `รองเท้าผ้าใบ`, `แว่นตา`
-      - **ร่างหน้ากาก:** `บอดี้สูท`, `ถุงน่องไนลอน`, `รองเท้าส้นสูง`
-    - คงสถานะชิ้นส่วนสม่ำเสมอข้ามการแปลงร่างใน `applyBodyAndAppearance` (`~7637`) และปรับการตรึงพื้นเวที `y = 0` ใน `applySkeletonPoseAndMaskProp` (`~8310`) ให้ทั้งตอนสวมรองเท้าและตอนเท้าเปล่าแตะพื้นพอดีเป๊ะไม่ลอยและไม่จม
-13. **เปลี่ยนกล่องคำพูดล่างเป็นคำพูดลอยเหนือหัวสลับซ้าย-ขวา (`Alternating Overhead Floating Speech Bubbles`):**
-    - ลบกล่อง `#speech-box` ด้านล่างออกทั้งหมด ย้าย `#mood-delta` ไปไว้ใน `#left-mood-hud` และสร้างเลเยอร์ `#speech-layer` (`index.html`, `style.css`)
-    - สร้าง `showFloatingSpeech` (`~6999`) ที่สลับฝั่ง **ซ้าย <-> ขวา** ทุกครั้งที่มีประโยคใหม่ (ข้อความเก่าค่อยๆ ลอยขึ้นและจางหายอัตโนมัติพร้อม Auto-Dismiss), คำนวณพิกัดศีรษะตัวละครแบบ Real-time ผ่านกล้องเพื่อไม่ให้ทับใบหน้า ทรงผม ลำตัว เสียงประกอบข้างลำตัว (`spawnFloatingSFX`) หรือ `#left-mood-hud` ทั้งบน PC และมือถือ
+### 1.1 อัปเดตล่าสุดครบทั้ง 6 รายการ (รอบปัจจุบัน)
+1. **ปั้นโครงสร้างศีรษะและกายวิภาคใบหน้าใหม่ (`Semi-Realistic Stylized Human Head`, Morph ต่อเนื่องทั้ง 2 ร่าง):**
+   - เพิ่มความละเอียดเมชศีรษะเป็น `160×112` ใน `createSculptedHeadGeometry` (`~1436`) พร้อมโฟกัสความหนาแน่นโซนใบหน้า (~1.5 มม.)
+   - อัปเกรด `sculptHeadSurfacePoint` (`~1263`) และ `sculptMaskLatexHeadPoint` (`~1377`):
+     - **กะโหลกและขมับ (Cranium & Temples):** คงความโค้งมนท้ายทอยและกดช่วงขมับให้แคบลงตามโครงกะโหลกมนุษย์แทนทรงไข่
+     - **โหนกแก้มและใต้โหนกแก้ม (Zygomatic & Sub-Malar Hollow):** ดันโหนกแก้มรับแสงและยุบใต้โหนกแก้มเกิดมิติแสงเงาชัดเจนในมุมเฉียง/ด้านข้าง
+     - **แนวกราม มุมขากรรไกร คาง และรอยเว้าใต้ปาก (Jawline / Chin / Mentolabial Crease):** เหลากรอบหน้าช่วงล่างเรียวคมพร้อมสันใต้คาง (`submentalShelf`) แยกจากลำคอชัดเจน ปลายคางมีมิติไม่ยาวเป็นทรงไข่ พร้อมรอยเว้าใต้ริมฝีปากล่าง
+     - **เบ้าตาลึกจริง สันคิ้ว และขอบตา (Orbital Sockets & Brow Ridge):** กดเบ้าตายุบลึกจริง (`-0.0074`) พร้อมสันคิ้วโค้งรับด้านบน และวางลูกตาฝังเข้าในเบ้าตา (`z = 0.1112`) ให้ขอบตาบน-ล่างโอบกระชับไม่ลอยแบน
+     - **จมูก ร่องเหนือปาก และใบหู 3 มิติ:** สันจมูกเชื่อมจากหว่างคิ้ว ปลายจมูกมน ปีกจมูก/ร่องปีกจมูก/รูจมูกชัดเจน ร่อง `Philtrum` + สันขอบรับหยัก `Cupid's Bow` ของริมฝีปาก 3 มิติ และสร้างใบหู 3 มิติตามกายวิภาค (`createSculptedEarGeometry` `~1511` มี Helix, Concha, Tragus, Earlobe) แนบข้างศีรษะในตำแหน่งถูกต้อง
+2. **พื้นผิวและมิติของ "ร่างปกติ" (Normal Form):**
+   - สร้าง `createFaceAnatomyTextures` (`~995`, 512×512 Procedural Canvas Texture: `R = Anatomical AO`, `G = Soft Rosy Blush`, `B = Facial Roughness Variation`) ผสมเข้ากับ PBR + Fake SSS + รอยสิวธรรมชาติใน `enhanceFaceMaterialWithPeelAndSSS` (`~1109`) พร้อมแยก `isMainHeadMesh` ไม่ให้ใบหู/เปลือกตาที่แชร์วัสดุไปดึง UV กลางใบหน้า
+   - ปรับแว่นตากลมสีแดงใน `buildCharacter` (`~6450`) เพิ่มแป้นรองจมูก (`nosePadL`/`nosePadR`) วางรับสันจมูกใหม่ ขยับกรอบพ้นโหนกแก้มและคิ้ว และดัดขาแว่นรับขมับและพาดเกี่ยวยอดใบหู 3 มิติใหม่
+   - ปรับ `createNormalPonytailCapGeometry` (`~5618`) ให้หน้าม้าและโดมผมคลุมกระหม่อมแนบสนิทรับศีรษะใหม่ไร้ช่องว่างและไม่ทะลุหน้าผาก
+3. **หน้ากากยางสีเขียวด้านสนิทไม่สะท้อนแสง + จบคมที่แนวกรามไม่ล้นลงคอ (`Strict Ultra-Matte Green Rubber + Zero Neck Bleed`):**
+   - บังคับ `roughness = 1.0`, `metalness = 0.0`, `clearcoat = 0.0`, `reflectivity = 0.0`, `specularIntensity = 0.0`, `envMapIntensity = 0.0`, `sheen = 0.0` และ `bumpScale = 0.0` ทั้งบน `faceMat` และ `cranialShell.shellMat` ใน `applyBodyAndAppearance` (`~7871`) ร่วมกับ `directSpecular *= (1.0 - vLocalMaskFactor)` และ `indirectSpecular *= (1.0 - vLocalMaskFactor)` ใน Shader (ใช้เฉพาะ Soft Diffuse Shading + Procedural AO Map)
+   - เคลือบหน้ากากยางสีเขียวด้านสนิทเต็มศีรษะรวมใบหูและหนังศีรษะใต้ผม และจบคมกริบที่แนวสันกรามและสันใต้คาง (`submentalShelf` + `neckCutY`) โดยลำคอทั้งหมดบน `bodySkinnedMesh` เป็นสีผิวมนุษย์ปกติพร้อม SSS 100% ไร้สีเขียวล้นลงลำคอ
+   - ปรับ `createMaskFullCoverageCapGeometry` (`~5762`), `createMaskSideSweptBangsGeometry` (`~5785`) และ `createMaskCurvedSideLockGeometry` (`~5877`) ให้คลุมกระหม่อมสนิทไร้สีเขียวทะลุ และปลายผมบ๊อบไม่จมทะลุโหนกแก้มหรือแนวกรามใหม่
+4. **แก้ไขโครงสร้างสะโพก แก้มก้น และร่องก้นทั้งสองร่าง (`Seamless Close Glutes & Crisp Vertical Gluteal Cleft`):**
+   - ขยับจุดศูนย์กลางแก้มก้นซ้าย-ขวาให้ชิดกัน (`gCx = 0.047 + 0.012 * gT`) ใน `makeBodySDFEvaluator` (`~2130`) และหดปลายหลังของ `dPerineum` ไม่ให้ป่องคั่นช่วงล่างของร่องก้น
+   - แกะร่องก้นแนวตั้งเรียวคม (`cleftCoreW = 0.0072..0.0078`) ต่อเนื่องลงไปถึงใต้ก้นหลังจากรวมขา (ไม่แผ่เป็นรูปตัว U และไม่บวมคั่นด้านล่าง) คู่กับ AO แนวตั้งเรียวคมใน `createSeamlessBodyMaterial` (`~3730`)
+   - กำจัดรอยโค้งกลมบนสะโพกด้านบน-ข้างและรอยบุ๋มย่นใต้ก้นด้วย `kGluteBlend = 0.066..0.082`, แนวโค้งใต้ก้นนุ่มนวล (`sigma = 0.022`) และขยาย `computeBlendedSmoothNormals` ใน `getOrBuildSeamlessBodyData` (`~2755`) ให้เกลี่ย Normal ช่วงต่อเอว-สะโพก-แก้มก้น-ต้นขาหลัง (โดยเว้นแนวร่องก้นตรงกลางไว้ให้คมชัด)
+5. **ปรับลดขนาดหน้าอก "ร่างปกติ" เป็นขนาดเล็ก 50A (`Petite Small A-Cup`):**
+   - ลด `CHARACTERS.nerd.normalBody.bustSize` เหลือ `0.008` (`bustY: 1.142`, `bustDroop: 0.04`) และสเกลเรขาคณิตหน้าอกใน `makeBodySDFEvaluator` (`~2130`) ผ่าน `bT` ให้ร่างปกติเป็นอกเล็กกระชับ 50A ขณะคงสเปกหน้าอกนางแบบของร่างหน้ากาก (`bustSize: 0.056`, `bT = 1.0`) ไว้ครบถ้วน 100%
+   - ปรับขอบบนชุดวันพีซร่างปกติใน `SUIT_NECKLINE_GLSL` (`~3701`), พิกัดยอดอก `apexNormR` (`~3342`) และขนาดลานนมร่างปกติ (`0.0172`) ให้แนบพอดีกับอก 50A ไม่ลอยพองและไม่ทะลุผิว
+6. **ความต่อเนื่องของแอนิเมชันแปลงร่าง 4 จังหวะ / ถอดหน้ากาก 3 จังหวะ & Eye Tracking:**
+   - ปรับ `faceMaskSocket` (`z = 0.1312`) และ `buildCranialMaskShell` (`~1579`) ให้หน้ากากไม้และเปลือกยางแนบรับสันจมูกและสันคิ้วใหม่ได้ลื่นไหลไม่ลอยไม่ค้าง พร้อมคง Eye Tracking และการขยับสีหน้า/ริมฝีปาก 3 มิติครบทั้งสองร่าง
 
-### 1.2 ระบบพื้นฐานเดิมที่คงไว้ครบถ้วน
-- แขนเรียบเนียนไร้รอยคลื่น (`Monotonic C2 Spline Taper`), หน้าอกทรงนางแบบ + ร่องอก, ริมฝีปากร่างหน้ากากอวบอิ่ม Morph ต่อเนื่อง + ลิปสติกฉ่ำ 3 เฉด (`red`, `black`, `green`), จมูกโค้งมนไร้รอยต่อ, ม่านตาร่างหน้ากากสีแดงสดใสมีมิติ, รอยสิวบนใบหน้าร่างปกติ
-- PBR + Studio PMREM + Fake SSS ผิวหนัง, หน้ากากสีเขียวด้าน (`roughness = 0.83`, `clearcoat = 0`), แสง Three-Point Studio, กล้อง Orbit 360°, ดวงตามองตามเมาส์/สัมผัส, แอนิเมชันสวมหน้ากาก 4 จังหวะ และถอดหน้ากาก 3 จังหวะด้วย `solveTwoBoneArmGrabIK`, การตรึงพื้น `y = 0` ทุกเฟรม, หลอดอารมณ์แนวตั้งซ้าย `1–100` และโครงสร้าง Multi-Character (`CHARACTERS`, `charStates`, `switchCharacter`)
+### 1.2 ระบบก่อนหน้าทั้งหมดที่คงไว้ครบถ้วน
+- อัปเกรด 13 รายการก่อนหน้า (หัวไหล่โค้งมนไร้เส้นเหลี่ยม, ร่องรักแยก 2 ร่าง, ลบกรอบสี่เหลี่ยมเนินอวัยวะเพศ, หัวนม/ลานนมร่างหน้ากากสีชมพูระเรื่อสุขภาพดี, ขนหน้าแข้ง + ขนแขนด้านนอกเฉพาะร่างปกติ, รอยสิวแผ่นหลังชัดเจนเฉพาะร่างปกติ, หางม้า/มวยบันทึบไร้โพรงกลวง, รองเท้าส้นสูงสีทองทรงเพรียวแนบเท้า, ถุงน่องร่างหน้ากากเด่นชัดพร้อมขอบเอว, เล็บร่างหน้ากากเรียวยาว, เมนูถอด/ใส่ชุดแบบทั้งหมด+แยกชิ้น `#outfit-drawer`, และคำพูดลอยเหนือหัวสลับซ้าย-ขวา `#speech-layer`)
+- แขน C2 Spline ไร้รอยคลื่น, ม่านตาร่างหน้ากากสีแดงสดใส, ลิปสติกฉ่ำ 3 เฉด (`red`, `black`, `green`), แสง Three-Point Studio, กล้อง Orbit 360°, การตรึงพื้น `y = 0` ทั้งตอนสวมรองเท้าและเท้าเปล่า, หลอดอารมณ์ซ้าย `1–100`, เสียงประกอบข้างลำตัว `spawnFloatingSFX` และ Multi-Character Switcher
 
 ---
 
@@ -59,41 +48,39 @@
 
 | ไฟล์ | จำนวนบรรทัด | สถานะ | รายละเอียดจุดสำคัญในโค้ด |
 | :--- | :---: | :--- | :--- |
-| `app.js` | `8,785` | อัปเดตสมบูรณ์ | `createDefaultOutfitPieces` (`~70`), `createBackAcneScarsTexture` (`~711`), `createFeminineLegHairTexture` (`~777`), `createFeminineArmHairTexture` (`~835`), `createPubicHairTextures` (`~891`), `makeBodySDFEvaluator` (`~1921`), `getOrBuildSeamlessBodyData` (`~2547`), `createSeamlessBodyMaterial` (`~3515`), `createSheerStockingOverlayMaterial` (`~3798`), `createMorphingNippleMaterial` (`~3963`), `createPubicHairShellMaterial` (`~4035`), `getSharedAlmondNailGeometry` (`~4112`), `buildGoldHighHeelPump` (`~4765`), `createHighPonytailGeometry` (`~5437`), `createMaskSideSweptBangsGeometry` (`~5570`), `buildCharacter` (`~6236`), `showFloatingSpeech` (`~6999`), `setOutfitPiece` (`~7291`), `setAllOutfitPieces` (`~7319`), `applyBodyAndAppearance` (`~7637`), `applySkeletonPoseAndMaskProp` (`~8310`) |
-| `index.html` | `104` | อัปเดตสมบูรณ์ | ลบ `#speech-box`, เพิ่ม `#speech-layer`, ย้าย `#mood-delta` เข้า `#left-mood-hud`, เพิ่ม `#outfit-drawer` (`#btn-outfit-all-on`, `#btn-outfit-all-off`, `#outfit-pieces-grid`) และอัปเกรดปุ่ม `#btn-outfit` พร้อม `#outfit-btn-label` |
-| `style.css` | `738` | อัปเดตสมบูรณ์ | เพิ่ม `.speech-layer` / `.speech-bubble` (`.side-left`, `.side-right`, `.is-mask`, `.is-visible`, `.is-exiting`), `.collapsible-drawer`, `.outfit-panel`, `.outfit-quick-row`, `.outfit-pieces-grid`, `.piece-btn` (`.is-on`, `.is-off`) และ Responsive มือถือ |
-| `responses.json` | `484` | คงสภาพสมบูรณ์ | บทพูดโต้ตอบและ `"sfx"` ครบทุก action (`greet`, `praise`, `tease`, `outfit_off`, `outfit_on`, hit zones) ทั้งร่าง `"normal"` และ `"mask"` |
-| `HANDOFF.md` | เอกสารนี้ | อัปเดตสมบูรณ์ | สรุปสถานะส่งต่องานฉบับสมบูรณ์ครบทั้ง 13 รายการสำหรับเซสชันถัดไป |
+| `app.js` | `9,024` | อัปเดตสมบูรณ์ | `CHARACTERS.nerd.normalBody` (`~26`), `createFaceAnatomyTextures` (`~995`), `enhanceFaceMaterialWithPeelAndSSS` (`~1109`), `sculptHeadSurfacePoint` (`~1263`), `sculptMaskLatexHeadPoint` (`~1377`), `createSculptedHeadGeometry` (`~1436`), `createSculptedEarGeometry` (`~1511`), `buildCranialMaskShell` (`~1579`), `makeBodySDFEvaluator` (`~2130`), `getOrBuildSeamlessBodyData` (`~2755`), `SUIT_NECKLINE_GLSL` (`~3701`), `createSeamlessBodyMaterial` (`~3730`), `createNormalPonytailCapGeometry` (`~5618`), `createMaskFullCoverageCapGeometry` (`~5762`), `createMaskSideSweptBangsGeometry` (`~5785`), `createMaskCurvedSideLockGeometry` (`~5877`), `buildCharacter` (`~6450`), `applyBodyAndAppearance` (`~7871`) |
+| `index.html` | `104` | คงสภาพสมบูรณ์ | `#speech-layer`, `#left-mood-hud`, `#outfit-drawer`, `#actions-drawer` |
+| `style.css` | `738` | คงสภาพสมบูรณ์ | สไตล์ HUD, `.speech-bubble`, `.outfit-panel`, Responsive มือถือ |
+| `responses.json` | `484` | คงสภาพสมบูรณ์ | บทพูดโต้ตอบและ `"sfx"` ครบทุก action ทั้ง 2 ร่าง |
+| `HANDOFF.md` | เอกสารนี้ | อัปเดตสมบูรณ์ | สรุปสถานะส่งต่องานฉบับล่าสุด |
 
 ---
 
 ## 3. บั๊กหรือจุดที่ค้างอยู่ (Known Bugs / Pending Items)
 
-- **บั๊กทางโค้ด / Syntax / Schema / GLSL:** **ไม่มีบั๊กค้าง** — ผ่านการตรวจสอบ `node --check app.js`, ตรวจ JSON `responses.json`, ตรวจความตรงกันของ DOM IDs ทั้งหมดระหว่าง `app.js` และ `index.html`, ตรวจไม่พบตัวแปรเก่าค้าง (`uOutfitOn`, `state.outfitOn`, `ui.speakerName`, `ui.speechText`, `speech-box`), ตรวจความสมดุลวงเล็บ/ปีกกาของ GLSL ทั้ง 44 บล็อก + Uniform bindings ครบ 100% และตรวจสมดุลปีกกา CSS ครบถ้วน
+- **บั๊กทางโค้ด / Syntax / Schema / GLSL:** **ไม่มีบั๊กค้าง** — ผ่านการตรวจสอบ `node --check app.js`, ตรวจ JSON `responses.json`, ตรวจความตรงกันของทุก DOM ID ระหว่าง `app.js` และ `index.html`, ตรวจความสมดุลวงเล็บ/ปีกกาของ GLSL ทั้ง 44 บล็อก + Uniform bindings ของ `enhanceFaceMaterialWithPeelAndSSS`, `buildCranialMaskShell` และ `createSeamlessBodyMaterial` ครบ 100%
 - **จุดที่รอผลตรวจด้วยสายตาจากผู้ใช้บน Live URL (`https://mask-viewer.pages.dev`):**
-  - ตามกฎประหยัดโทเคน เอเจนต์ไม่ได้เปิดเบราว์เซอร์เรนเดอร์ภาพตรวจเอง หากผู้ใช้ดูผลจริงบน Cloudflare Pages แล้วต้องการจูนรายละเอียดเพิ่มเติม (เช่น ความลึกของร่องก้น/ร่องรัก, ความชัดของขนแขน/ขา/รอยสิว, ความทึบของถุงน่องร่างหน้ากาก, ความยาวเล็บ หรือระยะตำแหน่งบับเบิลคำพูด) สามารถสั่งปรับจูนต่อได้ทันที
+  - ตามกฎประหยัดโทเคน เอเจนต์ไม่ได้เปิดเบราว์เซอร์เรนเดอร์ภาพตรวจเอง หากผู้ใช้ตรวจดูบน Cloudflare Pages แล้วต้องการจูนรายละเอียดจุดใดเพิ่มเติม (เช่น ความลึกเบ้าตา/โหนกแก้ม/แนวกราม, ความเข้ม AO ใบหน้า, ความชิด/ลึกของร่องก้น หรือทรงหน้าอก 50A) สามารถสั่งปรับพารามิเตอร์ต่อได้ทันที
 
 ---
 
 ## 4. กฎสำคัญของโปรเจกต์ (Project Rules & Strict Constraints)
 
 1. **กฎประหยัดโทเคน (Token-Saving Execution Rules):**
-   - ห้ามเปิดเบราว์เซอร์พรีวิว ห้ามรันการเรนเดอร์ WebGL ทดสอบ และห้ามแคปภาพหน้าจอเพื่อตรวจภาพเองโดยเด็ดขาด ให้แก้ไขเฉพาะโค้ด ตรวจสอบด้วย static syntax/math check แล้ว push ขึ้น `main` เพื่อให้ผู้ใช้ดูผลบน Cloudflare Pages เอง
+   - ห้ามเปิดเบราว์เซอร์พรีวิว ห้ามรันการเรนเดอร์ WebGL ทดสอบ และห้ามแคปภาพหน้าจอเพื่อตรวจภาพเองโดยเด็ดขาด ให้แก้ไขเฉพาะโค้ด ตรวจสอบด้วย static syntax/math check แล้ว push ขึ้น `main`
 2. **ห้ามเพิ่ม Paid API หรือ Backend:**
-   - ต้องทำงานเป็น 100% Static Client-side (HTML/CSS/JS + `responses.json`) ไม่มีขั้นตอน build และไม่พึ่งไฟล์ texture/HDRI/3D asset ภายนอก
-3. **ห้ามทำลายระบบหลักเดิม (Strict Preservation):**
-   - คงระบบ PBR + Studio Environment + Fake SSS ผิวหนัง, หน้ากากสีเขียวแบบด้าน (`roughness 0.83, clearcoat 0`), ลิปสติกฉ่ำ 3 เฉด, ระบบแสง Three-Point Studio, พื้นเวที, กล้อง Orbit 360°, ดวงตามองตามเมาส์/สัมผัส, แอนิเมชันสวมหน้ากาก 4 จังหวะ / ถอดหน้ากาก 3 จังหวะ, การตรึงพื้น `y = 0` ทุกเฟรม (ทั้งสวมรองเท้าและเท้าเปล่า), ระบบอารมณ์ `1–100`, ระบบถอดชุดแยกชิ้น/ทั้งหมดแบบ Zero Clipping และโครงสร้าง Multi-Character
-4. **กฎระบบบทพูดและเสียงประกอบ:**
-   - คำพูดของตัวละครแสดงผ่านบับเบิลลอยเหนือหัว `#speech-layer` (`showFloatingSpeech`) สลับฝั่งซ้าย <-> ขวา พร้อม Auto-Dismiss โดยห้ามใส่คำบรรยายสเปกโมเดลหรือขั้นตอนเทคนิค
-   - เสียงประกอบ/อุทานเอฟเฟกต์แสดงผ่าน `spawnFloatingSFX` ในโซนว่างด้านข้างลำตัว ห้ามทับศีรษะ/ลำตัว/บับเบิลคำพูด และห้ามทับ `#left-mood-hud` ด้านซ้าย
+   - ต้องทำงานเป็น 100% Static Client-side (HTML/CSS/JS + `responses.json`) ไม่มีขั้นตอน build และไม่พึ่ง asset ภายนอก
+3. **กฎเหล็กหน้ากากยางสีเขียวด้านสนิทและขอบเขตแนวกราม:**
+   - หน้ากากยางสีเขียวต้องเป็น Strict Ultra-Matte (`roughness = 1.0`, `metalness = 0.0`, `clearcoat = 0.0`, `reflectivity = 0.0`, `specularIntensity = 0.0`, `envMapIntensity = 0.0`, `directSpecular = 0`, `indirectSpecular = 0`) และจบคมที่แนวกราม/ใต้คาง ห้ามมีสีเขียวล้นลงลำคอเด็ดขาด
+4. **ห้ามทำลายระบบหลักเดิม (Strict Preservation):**
+   - คง PBR + Environment + Fake SSS (สำหรับผิวร่างกายและใบหน้าร่างปกติ), แสง Three-Point Studio, กล้อง Orbit 360°, Eye Tracking, แอนิเมชันสวม/ถอดหน้ากาก, การตรึงพื้น `y = 0`, ระบบอารมณ์ `1–100`, เมนูชุดแยกชิ้น/ทั้งหมด, คำพูดลอยเหนือหัวสลับซ้าย-ขวา และ Multi-Character Switcher
 
 ---
 
 ## 5. ขั้นตอนถัดไป (Next Steps)
 
-1. **ในเซสชันใหม่:** อ่านไฟล์ `HANDOFF.md` นี้ก่อนเริ่มงานเพื่อทราบพิกัดบรรทัดและโครงสร้างล่าสุด
+1. **ในเซสชันใหม่:** อ่านไฟล์ `HANDOFF.md` นี้ก่อนเริ่มงานเพื่อทราบพิกัดบรรทัดล่าสุด
 2. **รับฟีดแบ็กจากผู้ใช้หลังตรวจบน `https://mask-viewer.pages.dev`:**
-   - ปรับสรีระไหล่/ร่องก้น/ร่องรัก/เท้า -> `makeBodySDFEvaluator` (`~1921`) และ `getOrBuildSeamlessBodyData` (`~2547`)
-   - ปรับหัวนม/ลานนม/ขนแขน-ขา/รอยสิวหลัง/ถุงน่อง/ขนลับไร้ขอบ -> `createSeamlessBodyMaterial` (`~3515`), `createSheerStockingOverlayMaterial` (`~3798`), `createMorphingNippleMaterial` (`~3963`), `createPubicHairShellMaterial` (`~4035`)
-   - ปรับทรงผม/รองเท้าส้นสูง/เล็บ -> `createHighPonytailGeometry` (`~5437`), `buildGoldHighHeelPump` (`~4765`), `getSharedAlmondNailGeometry` (`~4112`)
-   - ปรับเมนูชุดแยกชิ้นหรือคำพูดลอยเหนือหัว -> `showFloatingSpeech` (`~6999`), `setOutfitPiece` (`~7291`), `applyBodyAndAppearance` (`~7637`), `applySkeletonPoseAndMaskProp` (`~8310`)
+   - จูนโครงหน้า/เบ้าตา/โหนกแก้ม/แนวกราม/ใบหู -> `sculptHeadSurfacePoint` (`~1263`), `sculptMaskLatexHeadPoint` (`~1377`), `createSculptedEarGeometry` (`~1511`), `createFaceAnatomyTextures` (`~995`)
+   - จูนหน้ากากยางด้านสนิท/ขอบกราม -> `enhanceFaceMaterialWithPeelAndSSS` (`~1109`), `buildCranialMaskShell` (`~1579`), `applyBodyAndAppearance` (`~7871`)
+   - จูนสะโพก/แก้มก้น/ร่องก้น/อก 50A -> `CHARACTERS.nerd.normalBody` (`~26`), `makeBodySDFEvaluator` (`~2130`), `getOrBuildSeamlessBodyData` (`~2755`), `createSeamlessBodyMaterial` (`~3730`)
