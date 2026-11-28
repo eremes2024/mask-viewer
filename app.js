@@ -3407,6 +3407,24 @@ function getOrBuildSeamlessBodyData(def) {
   const partMask = new Float32Array(nV * 2); // x = arm/neck exclusion, y = leg weight
   const posMaskBind = new Float32Array(nV * 3);
 
+  // ล็อกน้ำหนักกระดูกหน้าแข้งส่วนล่างสุดให้เคลื่อนตามกระดูกเท้า 100% ที่ระนาบตัดข้อเท้า (ตรงกับโมเดลเท้าที่ติดกระดูกเท้าแข็ง)
+  // แล้วไล่กลับสู่น้ำหนักธรรมชาติขึ้นไปตามหน้าแข้ง -> ไม่เกิดรอยพับ/ช่องว่าง/ขั้นที่ข้อต่อเท้า-ขาเมื่อข้อเท้าเหยียด-งอ
+  const FOOT_BONE_L = 15, FOOT_BONE_R = 18;
+  for (let i = 0; i < nV; i++) {
+    const px = posMaskWorld[i * 3];
+    if (Math.abs(px) < 0.02) continue;
+    const hAbove = posMaskWorld[i * 3 + 1] - akPos.y;
+    const lockT = 1.0 - smoothstep01((hAbove - 0.016) / 0.070);
+    if (lockT <= 0.0001) continue;
+    const base = i * B;
+    let tot = 0;
+    for (let b = 0; b < B; b++) tot += weights[base + b];
+    if (tot <= 0) continue;
+    const footB = px < 0 ? FOOT_BONE_L : FOOT_BONE_R;
+    for (let b = 0; b < B; b++) weights[base + b] *= (1.0 - lockT);
+    weights[base + footB] += lockT * tot;
+  }
+
   for (let i = 0; i < nV; i++) {
     const base = i * B;
     let totalW = 0, armNeckW = 0, legW = 0;
@@ -4440,8 +4458,8 @@ function createSheerStockingOverlayMaterial(def, suitMorphUniform, suitOnUniform
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        // เกลี่ยรอยต่อถุงน่องขากับส่วนเท้าแบบ Complementary Cross-Fade (+12..+20 มม. เหนือข้อเท้า) ไร้ทั้งเส้นช่องว่าง 1px และแถบซ้อนทับ 100%
-        float legAnkleFade = smoothstep(uAnkleCutY + 0.012, uAnkleCutY + 0.020, vRestPos.y);
+        // เกลี่ยรอยต่อถุงน่องขากับส่วนเท้าแบบ Complementary Cross-Fade (+12..+24 มม. เหนือข้อเท้า คู่สมมาตรเต็มช่วงเดียวกัน) ไร้ทั้งเส้นช่องว่าง 1px และแถบซ้อนทับ 100%
+        float legAnkleFade = smoothstep(uAnkleCutY, uAnkleCutY + 0.012, vRestPos.y);
         if (legAnkleFade < 0.002) discard;
 
         float armNeckExcl = 1.0 - smoothstep(0.28, 0.52, vPartMask.x);
@@ -4565,7 +4583,7 @@ function createSheerStockingOverlayMaterial(def, suitMorphUniform, suitOnUniform
 }
 
 // วัสดุถุงน่อง Shiny Full Pantyhose ส่วนเท้าและนิ้วเท้าทั้ง 5 (Complementary Cross-Fade ต่อเนื่องจากถุงน่องขาไร้เส้นช่องว่างและไร้แถบซ้อนทับ 100%)
-function createFootStockingMaterial(def, suitMorphUniform) {
+function createFootStockingMaterial(def, suitMorphUniform, usePolygonOffset = true) {
   const uniforms = {
     uStockingColor: { value: new THREE.Color(def.stockingHex) },
     uSuitMorph: suitMorphUniform,
@@ -4581,9 +4599,9 @@ function createFootStockingMaterial(def, suitMorphUniform) {
     transparent: true,
     depthWrite: false,
     side: THREE.FrontSide,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -2
+    polygonOffset: usePolygonOffset,
+    polygonOffsetFactor: usePolygonOffset ? -1 : 0,
+    polygonOffsetUnits: usePolygonOffset ? -2 : 0
   });
 
   mat.onBeforeCompile = (shader) => {
@@ -4625,8 +4643,8 @@ function createFootStockingMaterial(def, suitMorphUniform) {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        // Complementary Cross-Fade คู่สมมาตรกับถุงน่องขาในช่วง y = +12..+20 มม. ให้ความทึบรวมคงที่ 100% ไร้เส้นช่องว่างและไร้แถบดำ
-        float footFade = smoothstep(0.020, 0.012, vFootLocalY);
+        // Complementary Cross-Fade คู่สมมาตรกับถุงน่องขาในช่วง y = +12..+24 มม. ให้ความทึบรวมคงที่ 100% ไร้เส้นช่องว่างและไร้แถบดำ
+        float footFade = smoothstep(0.024, 0.012, vFootLocalY);
         if (footFade < 0.002) discard;
 
         vec3 fNorm = normalize(vFootHoseNormal);
@@ -4690,7 +4708,7 @@ function createFootStockingMaterial(def, suitMorphUniform) {
       );
   };
 
-  mat.customProgramCacheKey = () => 'shiny-foot-pantyhose-v5';
+  mat.customProgramCacheKey = () => 'shiny-foot-pantyhose-v6';
   return mat;
 }
 
@@ -5592,6 +5610,20 @@ function createShoePumpFootGeometry(side, ankleY, offset = 0, ankleProfile = nul
     return THREE.MathUtils.lerp(yFloor + heelHeight, yFloor, archT) + toeSpring + soleTopPad;
   }
 
+  // กันหลังเท้า/หน้าเท้าด้านบนไม่ให้ล้นออกนอกวงปากรองเท้า (collar ellipse ของ buildGoldHighHeelPump) -> เท้าไม่ทะลุผนังรองเท้าที่มุมใดๆ (เหลือช่องว่าง >= 2.5 มม.)
+  function clampInstepInsideCollar(x, z, su) {
+    if (su <= 0.15 || z < 0.0 || z > 0.056) return x;
+    const ct = clamp((z - 0.011) / 0.051, -1, 1);
+    const w = 0.0295 - 0.0030 * Math.pow(Math.max(0, ct), 2.0);
+    const hw = Math.sqrt(Math.max(0, 1 - ct * ct)) * w;
+    const c = -side * 0.0016 * smoothstep01((ct + 0.10) / 1.10);
+    const lim = Math.max(0.006, hw - 0.0032);
+    const dx = x - c;
+    if (Math.abs(dx) <= lim) return x;
+    const t = Math.min(1, su / 0.5);
+    return c + Math.sign(dx) * (Math.abs(dx) * (1 - t) + lim * t);
+  }
+
   // หน้าตัดต่อชนเป๊ะกับข้อเท้าร่างหน้ากาก ณ y=+0.012 แล้วโค้งลงรับส้นเท้าเต็มลูกบนฐานส้นรองเท้า -> อุ้งเท้า -> ปลายเท้าใต้หัวคัทชู
   const knotsV = [0.00, 0.12, 0.22, 0.34, 0.48, 0.66, 0.84, 0.95, 1.00];
   const spY = createMonotoneSpline(knotsV, [
@@ -5640,9 +5672,10 @@ function createShoePumpFootGeometry(side, ankleY, offset = 0, ankleProfile = nul
       const rLocal = su >= 0 ? rF : rB;
       const uDist = su * rLocal;
 
-      const px = medialShift + cx * rx;
+      let px = medialShift + cx * rx;
       let py = cy + sa * uDist;
       const pz = cz + ca * uDist;
+      px = clampInstepInsideCollar(px, pz, su);
 
       // ตรึงพื้นฝ่าเท้าในรองเท้าให้วางแนบสนิทบนพื้นซับในโค้ง (Insole) พอดี ไม่ลอยและไม่ทะลุพื้น
       if (insoleBlend > 0.01) {
@@ -5723,7 +5756,7 @@ function createAnatomicalToeGeometry(len, rW, rH, offset = 0) {
 }
 
 // ประกอบเท้า 3 มิติทั้งโหมดเท้าเปล่า (5 นิ้วเรียงชิดสมจริง + เล็บเท้าสั้นแนบนิ้ว) และโหมดส้นสูง (ส้นเท้าเต็มชิ้นเดียวต่อเนื่อง)
-function buildAnatomicalFootAndToes(side, ankleY, footSkinMat, toeNailMat, footStockingMat, normAnkleProfile = null, maskAnkleProfile = null) {
+function buildAnatomicalFootAndToes(side, ankleY, footSkinMat, toeNailMat, footStockingMat, normAnkleProfile = null, maskAnkleProfile = null, shoeStockingMat = null) {
   const medialSign = -side; // ฝั่งนิ้วโป้ง
   const footArchPivot = new THREE.Group();
   footArchPivot.name = side < 0 ? 'footArchPivotL' : 'footArchPivotR';
@@ -5799,11 +5832,13 @@ function buildAnatomicalFootAndToes(side, ankleY, footSkinMat, toeNailMat, footS
   shoeFootSkinMesh.renderOrder = 1;
   shoeFootGroup.add(shoeFootSkinMesh);
 
-  const shoeFootHoseMesh = new THREE.Mesh(createShoePumpFootGeometry(side, ankleY, 0.00065, maskAnkleProfile), footStockingMat);
+  const shoeFootHoseMesh = new THREE.Mesh(createShoePumpFootGeometry(side, ankleY, 0.00065, maskAnkleProfile), shoeStockingMat || footStockingMat);
   shoeFootHoseMesh.renderOrder = 2;
   shoeFootGroup.add(shoeFootHoseMesh);
   toeStockingMeshes.push(shoeFootHoseMesh);
 
+  // จัดแกนหมุน Z ของเท้าในรองเท้าให้ตรงกับรองเท้าส้นสูงเป๊ะ (รองเท้า ±0.012 เทียบกับเท้า ±REST_LEG_Z) เท้าจึงไม่เบี้ยวทะลุผนังรองเท้า
+  shoeFootGroup.rotation.z = side * (REST_LEG_Z - 0.012);
   shoeFootGroup.visible = false;
   footArchPivot.add(shoeFootGroup);
 
@@ -7593,8 +7628,10 @@ function buildCharacter(charId) {
     side: THREE.DoubleSide
   });
   const footStockingMat = createFootStockingMaterial(def, bodyUniforms.uSuitMorph);
-  const leftFootDetail = buildAnatomicalFootAndToes(-1, maskAnkleY, limbSkinMat, toeNailMat, footStockingMat, bodyData.normAnkleProfile, bodyData.maskAnkleProfile);
-  const rightFootDetail = buildAnatomicalFootAndToes(1, maskAnkleY, limbSkinMat, toeNailMat, footStockingMat, bodyData.normAnkleProfile, bodyData.maskAnkleProfile);
+  // ถุงน่องเท้าในรองเท้าส้นสูง: ปิด polygonOffset ไม่ให้ดึงชั้นถุงน่องทะลุผนังรองเท้ามาทับด้านหน้าตามมุมกล้อง
+  const shoeFootStockingMat = createFootStockingMaterial(def, bodyUniforms.uSuitMorph, false);
+  const leftFootDetail = buildAnatomicalFootAndToes(-1, maskAnkleY, limbSkinMat, toeNailMat, footStockingMat, bodyData.normAnkleProfile, bodyData.maskAnkleProfile, shoeFootStockingMat);
+  const rightFootDetail = buildAnatomicalFootAndToes(1, maskAnkleY, limbSkinMat, toeNailMat, footStockingMat, bodyData.normAnkleProfile, bodyData.maskAnkleProfile, shoeFootStockingMat);
   leftFootDetail.footArchPivot.rotation.z = REST_LEG_Z;
   rightFootDetail.footArchPivot.rotation.z = -REST_LEG_Z;
   rig.joints.legL.foot.add(leftFootDetail.footArchPivot);
@@ -8369,7 +8406,7 @@ function showFloatingSpeech(speaker, text, delta = 0, formOverride = null) {
     ? ui.leftMoodHud.getBoundingClientRect()
     : { top: vh * 0.30, bottom: vh * 0.65, right: 54 };
   const topSafe = (ui.charSwitcher && ui.charSwitcher.style.display !== 'none') ? 54 : 12;
-  const rightSafe = vw - 12;
+  const rightSafe = getRightHudSafeX(vw);
 
   const yGrowth = 0.10 * state.morphCurrent;
   const pTop = projectRootPointToScreen(0, 1.72 + yGrowth, 0, vw, vh);
@@ -8410,7 +8447,7 @@ function showFloatingSpeech(speaker, text, delta = 0, formOverride = null) {
     }
   }
 
-  el.style.left = `${Math.round(clamp(posX, 10, Math.max(10, vw - bw - 10)))}px`;
+  el.style.left = `${Math.round(clamp(posX, 10, Math.max(10, rightSafe - bw)))}px`;
   el.style.top = `${Math.round(clamp(posY, topSafe, Math.max(topSafe, vh - bh - 110)))}px`;
 
   requestAnimationFrame(() => {
@@ -8421,6 +8458,15 @@ function showFloatingSpeech(speaker, text, delta = 0, formOverride = null) {
 
   const holdMs = clamp(3800 + text.length * 46, 4200, 7400);
   el._dismissTimer = setTimeout(() => dismissSpeechBubble(el), holdMs);
+}
+
+// ขอบขวาปลอดภัยของบับเบิล/SFX = ขอบซ้ายของแผงควบคุมด้านขวา (ถ้าแผงซ่อนอยู่ตอนฉากละครให้ใช้ขอบจอ)
+function getRightHudSafeX(vw) {
+  const hud = ui.bottomHud;
+  if (!hud || hud.classList.contains('is-hidden-for-story')) return vw - 12;
+  const r = hud.getBoundingClientRect();
+  if (!r.width || r.left < vw * 0.45) return vw - 12;
+  return r.left - 10;
 }
 
 // แสดงข้อความเสียงประกอบลอยด้านข้างตัวละคร (Floating Side SFX):
@@ -8437,9 +8483,10 @@ function spawnFloatingSFX(sfxText, variant = '') {
   const vh = window.innerHeight;
 
   const moodRect = ui.leftMoodHud ? ui.leftMoodHud.getBoundingClientRect() : { right: 54 };
-  const bottomRect = ui.bottomHud ? ui.bottomHud.getBoundingClientRect() : { top: vh - 120 };
+  // แผงควบคุมย้ายไปอยู่ขอบขวาแล้ว -> พื้นที่ด้านล่างโล่งเต็ม (เห็นเท้า/ส้นรองเท้า) ส่วนขอบขวาปลอดภัยคำนวณจากขอบซ้ายของแผงขวา
+  const rightSafe = getRightHudSafeX(vw);
   const leftHudSafeRight = Math.max(54, moodRect.right) + 12;
-  const bottomSafeTop = (bottomRect.top > 80 ? bottomRect.top : vh - 120) - 20;
+  const bottomSafeTop = vh - 56;
 
   // คำนวณกรอบหน้าจอของศีรษะและลำตัวตัวละครจริงผ่านกล้องปัจจุบัน
   let charMinX = vw * 0.37;
@@ -8481,7 +8528,7 @@ function spawnFloatingSFX(sfxText, variant = '') {
   const leftMinCenter = leftHudSafeRight + estHalfW;
   const leftMaxCenter = charMinX - estHalfW;
   const rightMinCenter = charMaxX + estHalfW;
-  const rightMaxCenter = vw - 12 - estHalfW;
+  const rightMaxCenter = rightSafe - estHalfW;
 
   const leftFits = leftMaxCenter >= leftMinCenter + 4;
   const rightFits = rightMaxCenter >= rightMinCenter + 4;
@@ -8497,7 +8544,7 @@ function spawnFloatingSFX(sfxText, variant = '') {
 
   let posX;
   if (useRight) {
-    const lo = Math.min(rightMinCenter, Math.max(charMaxX + 18, vw - estHalfW - 10));
+    const lo = Math.min(rightMinCenter, Math.max(charMaxX + 18, rightSafe - estHalfW - 4));
     const hi = Math.max(lo, rightMaxCenter);
     posX = THREE.MathUtils.lerp(lo, hi, 0.25 + Math.random() * 0.45);
   } else {
@@ -8505,7 +8552,7 @@ function spawnFloatingSFX(sfxText, variant = '') {
     const lo = Math.min(leftMinCenter, hi);
     posX = THREE.MathUtils.lerp(lo, hi, 0.30 + Math.random() * 0.45);
   }
-  posX = clamp(posX, leftHudSafeRight + estHalfW * 0.75, vw - 10 - estHalfW * 0.75);
+  posX = clamp(posX, leftHudSafeRight + estHalfW * 0.75, Math.max(leftHudSafeRight + estHalfW * 0.75, rightSafe - 4 - estHalfW * 0.75));
 
   const activeCount = ui.sfxLayer.children.length;
   const bandFrac = 0.25 + ((activeCount * 0.19 + Math.random() * 0.14) % 0.44);

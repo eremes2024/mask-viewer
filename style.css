@@ -324,23 +324,30 @@ body {
 
 /* แผงด้านล่างโปร่งโล่งกะทัดรัด (ไม่มีกล่องข้อความทึบด้านล่างเพื่อให้เห็นตัวละครเต็มตัว) */
 .bottom-hud {
+  /* แผงควบคุมแนวตั้งชิดขอบขวา กึ่งกลางความสูงจอ -> เห็นตัวละครเต็มตัวถึงปลายเท้า/ส้นรองเท้าไม่ถูกบัง */
   position: fixed;
-  bottom: 12px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(92vw, 460px);
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 122px;
   display: flex;
   flex-direction: column;
   gap: 7px;
   z-index: 12;
+  transition: opacity 0.25s ease, transform 0.25s ease;
 }
 
 /* แผง Popover / Drawer พับเก็บได้สำหรับเมนูชุดและเมนูท่าทาง */
 .collapsible-drawer {
+  /* เมนูย่อยเด้งออกทางซ้ายของแผงขวา กึ่งกลางความสูงจอ */
+  position: absolute;
+  right: calc(100% + 10px);
+  top: 50%;
+  width: min(300px, calc(100vw - 150px));
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
-  transform: translateY(6px);
+  transform: translate(10px, -50%);
   pointer-events: none;
   transition:
     grid-template-rows 0.26s cubic-bezier(0.22, 1, 0.36, 1),
@@ -351,12 +358,15 @@ body {
 .collapsible-drawer.open {
   grid-template-rows: 1fr;
   opacity: 1;
-  transform: translateY(0);
+  transform: translate(0, -50%);
   pointer-events: auto;
 }
 
 .drawer-inner {
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  max-height: calc(100dvh - 32px);
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: 7px;
@@ -654,9 +664,15 @@ body {
 
 /* แถวปุ่มหลักด้านล่างสุด (4 ปุ่ม: หน้ากาก + ชุด + โพส + ฉาก) */
 .primary-controls-row {
-  display: grid;
-  grid-template-columns: 1fr auto auto auto;
+  display: flex;
+  flex-direction: column;
   gap: 7px;
+}
+
+.primary-controls-row .btn {
+  width: 100%;
+  justify-content: center;
+  text-align: center;
 }
 
 .btn {
@@ -695,7 +711,8 @@ body {
   background: linear-gradient(135deg, rgba(46, 125, 50, 0.90), rgba(100, 181, 43, 0.90));
   border-color: rgba(163, 255, 92, 0.58);
   box-shadow: 0 4px 14px rgba(100, 181, 43, 0.30);
-  white-space: nowrap;
+  white-space: normal;
+  line-height: 1.25;
 }
 
 .btn-mask:hover:not(:disabled) {
@@ -789,11 +806,11 @@ body {
   transform: rotate(180deg);
 }
 
-/* ซ่อน bottom-hud อย่างนุ่มนวลขณะเข้าสู่โหมดละคร */
+/* ซ่อนแผงควบคุมขวาอย่างนุ่มนวลขณะเข้าสู่โหมดละคร */
 .bottom-hud.is-hidden-for-story {
   opacity: 0;
   pointer-events: none;
-  transform: translate(-50%, 16px);
+  transform: translate(16px, -50%);
   transition: opacity 0.25s ease, transform 0.25s ease;
 }
 
@@ -1118,8 +1135,13 @@ body {
   }
 
   .bottom-hud {
-    width: 95vw;
-    bottom: 10px;
+    width: 88px;
+    right: 6px;
+  }
+
+  .collapsible-drawer {
+    right: calc(100% + 8px);
+    width: calc(100vw - 114px);
   }
 
   .primary-controls-row {
@@ -1127,8 +1149,8 @@ body {
   }
 
   .primary-controls-row .btn {
-    padding: 9px 7px;
-    font-size: 0.76rem;
+    padding: 8px 4px;
+    font-size: 0.72rem;
     gap: 3px;
   }
 

@@ -89,3 +89,8 @@
 
 1. **ในเซสชันถัดไป:** อ่านไฟล์ `HANDOFF.md` นี้ก่อนเริ่มงานเพื่อทราบพิกัดฟังก์ชันล่าสุด
 2. **รอฟีดแบ็กจากผู้ใช้หลังตรวจ 9 รายการล่าสุดบน `https://mask-viewer.pages.dev`** เพื่อปรับจูนละเอียดเพิ่มเติม (หากต้องการ)
+
+## Update: ankle seam, pump clipping, right-side HUD
+- **Ankle/foot seam**: `getOrBuildSeamlessBodyData` now locks the lowest shin skin weights to the foot bone (100% at the cut plane, ramping to natural weights over ~7 cm) so the leg mesh moves rigidly with the foot mesh when the ankle flexes. Stocking cross-fade ranges are now exactly complementary (`legAnkleFade`: cut..cut+12 mm; `footFade`: 24..12 mm) – the old 4 mm un-stockinged band is gone.
+- **Foot vs gold pump**: `createFootStockingMaterial(def, morph, usePolygonOffset)`; the in-shoe hose uses a material without polygonOffset (it no longer gets pulled in front of the pump walls). `createShoePumpFootGeometry` clamps the instep inside the pump collar ellipse (`clampInstepInsideCollar`, >= 2.5 mm clearance, checked numerically for both skin and hose layers); `shoeFootGroup.rotation.z` aligns the foot with the pump's ±0.012 rad yaw. Pump geometry untouched.
+- **UI**: `#bottom-hud` is now a vertical dock at the right edge (122 px, 88 px on <=480 px); drawers open to its left (absolute, vertically centred). `getRightHudSafeX()` keeps speech bubbles / SFX out of the dock.
