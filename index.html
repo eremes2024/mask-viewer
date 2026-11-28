@@ -22,6 +22,9 @@
   <!-- เลเยอร์เสียงประกอบลอยด้านข้างตัวละคร (จัดวางในโซนว่างข้างลำตัว ไม่ทับตัวละครและไม่ทับหลอดอารมณ์ซ้าย) -->
   <div id="sfx-layer" class="sfx-layer" aria-hidden="true"></div>
 
+  <!-- เลเยอร์คำพูดลอยเหนือศีรษะสลับซ้าย-ขวา (Alternating Overhead Floating Speech Bubbles) -->
+  <div id="speech-layer" class="speech-layer" aria-live="polite"></div>
+
   <!-- ปุ่มสลับตัวละครด้านบน (ซ่อนอัตโนมัติเมื่อมีตัวละครหลักตัวเดียว) -->
   <header class="top-hud">
     <div class="char-switcher" id="char-switcher" style="display: none;">
@@ -36,22 +39,28 @@
       <div id="mood-bar-fill" class="mood-bar-vertical-fill" style="height: 50%;"></div>
     </div>
     <span id="mood-text" class="mood-value-text">50</span>
+    <span id="mood-delta" class="mood-delta"></span>
     <span class="mood-label-mini">อารมณ์</span>
   </aside>
 
-  <!-- กล่องคำพูดและแผงปุ่มควบคุมด้านล่างแบบพับเก็บได้ -->
+  <!-- แผงควบคุมด้านล่างแบบโปร่งโล่งและพับเก็บได้ (ย้ายบทพูดไปลอยเหนือหัวเพื่อให้เห็นตัวละครเต็มตัว) -->
   <footer class="bottom-hud" id="bottom-hud">
-    <div id="speech-box" class="speech-box">
-      <div class="speech-header">
-        <span id="speaker-name">สาวเนิร์ด (ร่างปกติ)</span>
-        <span id="mood-delta" class="mood-delta"></span>
+    <!-- เมนูถอด/ใส่ชุดแบบเลือกได้ทั้งทั้งหมดและแยกชิ้น (Collapsible Outfit Popover) -->
+    <div id="outfit-drawer" class="collapsible-drawer outfit-drawer" aria-hidden="true">
+      <div class="drawer-inner">
+        <div class="outfit-panel">
+          <div class="outfit-quick-row">
+            <button id="btn-outfit-all-on" type="button" class="btn btn-outfit-quick btn-outfit-on">✨ ใส่ทั้งหมด</button>
+            <button id="btn-outfit-all-off" type="button" class="btn btn-outfit-quick btn-outfit-off">🔓 ถอดทั้งหมด</button>
+          </div>
+          <div id="outfit-pieces-grid" class="outfit-pieces-grid" role="group" aria-label="สลับชิ้นส่วนชุด"></div>
+        </div>
       </div>
-      <p id="speech-text">...กำลังโหลดข้อมูลตัวละคร...</p>
     </div>
 
     <!-- แผงปุ่มท่าทางและตัวเลือกสีลิปสติก (ซ่อน/แสดงได้ ค่าเริ่มต้นพับเก็บไว้เพื่อความโปร่งโล่ง) -->
-    <div id="actions-drawer" class="actions-drawer" aria-hidden="true">
-      <div class="actions-drawer-inner">
+    <div id="actions-drawer" class="collapsible-drawer actions-drawer" aria-hidden="true">
+      <div class="drawer-inner">
         <div class="action-grid">
           <button class="btn btn-action" data-action="greet">👋 ทักทาย</button>
           <button class="btn btn-action" data-action="praise">✨ ชม</button>
@@ -75,10 +84,13 @@
       </div>
     </div>
 
-    <!-- แถวปุ่มหลักแสดงตลอดเวลา: สวม/ถอดหน้ากาก + ถอด/ใส่ชุด + ปุ่มซ่อน/แสดงเมนูท่าทาง -->
+    <!-- แถวปุ่มหลักแสดงตลอดเวลา: สวม/ถอดหน้ากาก + เมนูชุด (ทั้งหมด/แยกชิ้น) + เมนูท่าทาง -->
     <div class="primary-controls-row">
       <button id="btn-mask" class="btn btn-mask">🎭 สวมหน้ากาก</button>
-      <button id="btn-outfit" type="button" class="btn btn-outfit" aria-pressed="false">👗 ถอดชุด</button>
+      <button id="btn-outfit" type="button" class="btn btn-outfit" aria-expanded="false" aria-controls="outfit-drawer">
+        <span id="outfit-btn-label">👗 ชุด</span>
+        <span class="toggle-chevron">▴</span>
+      </button>
       <button id="btn-toggle-actions" type="button" class="btn btn-toggle-menu" aria-expanded="false" aria-controls="actions-drawer">
         <span>🎛️ ท่าทาง</span>
         <span id="toggle-chevron" class="toggle-chevron">▴</span>
