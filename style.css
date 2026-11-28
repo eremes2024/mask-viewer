@@ -393,7 +393,7 @@ body {
 /* แถวปุ่มหลักด้านล่างสุด */
 .primary-controls-row {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1fr auto auto;
   gap: 8px;
 }
 
@@ -408,7 +408,7 @@ body {
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  transition: transform 0.12s ease, background 0.2s ease, opacity 0.2s ease, border-color 0.2s ease;
+  transition: transform 0.12s ease, background 0.2s ease, opacity 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .btn-action {
@@ -433,6 +433,7 @@ body {
   background: linear-gradient(135deg, rgba(46, 125, 50, 0.90), rgba(100, 181, 43, 0.90));
   border-color: rgba(163, 255, 92, 0.58);
   box-shadow: 0 4px 14px rgba(100, 181, 43, 0.30);
+  white-space: nowrap;
 }
 
 .btn-mask:hover:not(:disabled) {
@@ -445,12 +446,33 @@ body {
   box-shadow: none;
 }
 
+.btn-outfit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 10px 13px;
+  background: rgba(24, 33, 50, 0.72);
+  border-color: rgba(255, 255, 255, 0.20);
+  white-space: nowrap;
+}
+
+.btn-outfit.undressed {
+  background: linear-gradient(135deg, rgba(159, 18, 57, 0.78), rgba(190, 24, 93, 0.78));
+  border-color: rgba(253, 164, 175, 0.62);
+  box-shadow: 0 3px 12px rgba(225, 29, 72, 0.26);
+}
+
+.btn-outfit.undressed:hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(190, 18, 60, 0.88), rgba(219, 39, 119, 0.88));
+}
+
 .btn-toggle-menu {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 10px 14px;
+  padding: 10px 13px;
   background: rgba(15, 23, 42, 0.68);
   border-color: rgba(255, 255, 255, 0.20);
   white-space: nowrap;
@@ -487,6 +509,15 @@ body {
   .bottom-hud {
     width: 94vw;
     bottom: 10px;
+  }
+
+  .primary-controls-row {
+    gap: 6px;
+  }
+
+  .primary-controls-row .btn {
+    padding: 9px 9px;
+    font-size: 0.80rem;
   }
 
   .lipstick-bar {

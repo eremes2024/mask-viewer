@@ -230,6 +230,43 @@
             }
           ]
         }
+      ],
+      "outfit_off": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "ดะ...เดี๋ยวสิคะ! อย่าจ้องกันใกล้ขนาดนั้นสิ ฉันอายจะแย่อยู่แล้วค่ะ!",
+              "sfx": "พรึ่บ~ ///",
+              "animation": "shy",
+              "expression": "shy",
+              "moodChange": 0
+            },
+            {
+              "text": "ลมเย็นวาบเลยค่ะ... ขอเวลาฉันทำใจหน่อยนะคะ อย่าเพิ่งแซวกันเลยนะ",
+              "sfx": "ฉ่าา~ 😳",
+              "animation": "shy",
+              "expression": "shy",
+              "moodChange": 0
+            }
+          ]
+        }
+      ],
+      "outfit_on": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "ค่อยอุ่นใจขึ้นเยอะเลยค่ะ... ขอบคุณที่ให้ใส่ชุดกลับนะคะ",
+              "sfx": "ฟึ่บ~ ✨",
+              "animation": "nod",
+              "expression": "neutral",
+              "moodChange": 2
+            }
+          ]
+        }
       ]
     },
     "mask": {
@@ -401,6 +438,43 @@
               "animation": "tease_spin",
               "expression": "seductive",
               "moodChange": 10
+            }
+          ]
+        }
+      ],
+      "outfit_off": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "แหม~ ใจร้อนกว่าที่คิดนะเนี่ย จ้องขนาดนี้ระวังหัวใจวายเอาล่ะสุดหล่อ~",
+              "sfx": "ว้าวว~ 💋",
+              "animation": "sexy_pose",
+              "expression": "seductive",
+              "moodChange": 4
+            },
+            {
+              "text": "เป็นไงจ๊ะ พอใจสายตาคุณหรือยังเอ่ย? ห้ามกะพริบตาแม้แต่วินาทีเดียวเลยนะ~",
+              "sfx": "ปิ๊งง~ ✨",
+              "animation": "sexy_pose",
+              "expression": "smirk",
+              "moodChange": 4
+            }
+          ]
+        }
+      ],
+      "outfit_on": [
+        {
+          "moodMin": 1,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "กลับมาจัดเต็มในชุดตัวเก่งเหมือนเดิมแล้วจ้ะ พร้อมลุยต่อหรือยังที่รัก~",
+              "sfx": "วิ้งง~ ✨",
+              "animation": "sexy_pose",
+              "expression": "smirk",
+              "moodChange": 0
             }
           ]
         }
