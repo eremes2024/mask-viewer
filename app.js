@@ -3338,11 +3338,11 @@ function getOrBuildSeamlessBodyData(def) {
     { ax: elPos.x, ay: elPos.y, az: elPos.z, bx: wrPos.x, by: wrPos.y, bz: wrPos.z, r: 0.036, side: 1, arm: true },
     { ax: wrPos.x, ay: wrPos.y, az: wrPos.z, bx: tipPos.x, by: tipPos.y, bz: tipPos.z, r: 0.038, side: 1, arm: true },
 
-    { ax: -hpPos.x, ay: hpPos.y, az: hpPos.z, bx: -knPos.x, by: knPos.y, bz: knPos.z, r: 0.072, side: -1, thigh: true },
+    { ax: -hpPos.x, ay: hpPos.y, az: hpPos.z, bx: -knPos.x, by: knPos.y, bz: knPos.z, r: 0.106, side: -1, thigh: true },
     { ax: -knPos.x, ay: knPos.y, az: knPos.z, bx: -akPos.x, by: akPos.y, bz: akPos.z, r: 0.056, side: -1, calf: true },
     { ax: -akPos.x, ay: akPos.y, az: akPos.z, bx: -akPos.x, by: akPos.y - 0.086, bz: akPos.z + 0.080, r: 0.044, side: -1, foot: true },
 
-    { ax: hpPos.x, ay: hpPos.y, az: hpPos.z, bx: knPos.x, by: knPos.y, bz: knPos.z, r: 0.072, side: 1, thigh: true },
+    { ax: hpPos.x, ay: hpPos.y, az: hpPos.z, bx: knPos.x, by: knPos.y, bz: knPos.z, r: 0.106, side: 1, thigh: true },
     { ax: knPos.x, ay: knPos.y, az: knPos.z, bx: akPos.x, by: akPos.y, bz: akPos.z, r: 0.056, side: 1, calf: true },
     { ax: akPos.x, ay: akPos.y, az: akPos.z, bx: akPos.x, by: akPos.y - 0.086, bz: akPos.z + 0.080, r: 0.044, side: 1, foot: true }
   ];
@@ -3377,7 +3377,10 @@ function getOrBuildSeamlessBodyData(def) {
         gate *= THREE.MathUtils.lerp(1.0, outFromRibT, belowShoulderT);
         if (seg.collar) gate *= (1.0 - smoothstep01((sArm + 0.020) / 0.052));
       }
-      // กั้นขอบเขตข้อเข่า-น่องตามกายวิภาคจริง ไม่ให้น้ำหนักต้นขารั่วลงไปดึงหลังน่องบนจนบุ๋มเวลางอเข่า
+      // กั้นขอบเขตสะโพก-ต้นขา-ข้อเข่า-น่องตามกายวิภาคจริง:
+      // 1) ให้สะโพก (hips) ค่อยๆ ปล่อยมือใต้ข้อสะโพก ไม่ตรึงต้นขาบนไว้จนงอเป็น 2 ท่อน
+      if (b === 0) gate *= smoothstep01((py - (hpPos.y - 0.078)) / 0.100);
+      // 2) กั้นข้อเข่าไม่ให้น้ำหนักต้นขารั่วลงไปดึงหลังน่องบนจนบุ๋มเวลางอเข่า
       if (seg.thigh) gate *= smoothstep01((py - (knPos.y - 0.032)) / 0.064);
       if (seg.calf) gate *= (1.0 - smoothstep01((py - (knPos.y - 0.030)) / 0.064));
       if (gate <= 0.0001) continue;
@@ -3396,8 +3399,8 @@ function getOrBuildSeamlessBodyData(def) {
       const absX = Math.abs(px);
       const sArmV = (absX - shPos.x) * sinArmW + (shPos.y - py) * cosArmW;
       const isLowerArm = (absX > shPos.x + 0.020 && sArmV > 0.14);
-      const isLegJoint = (py < hpPos.y - 0.04);
-      const diffW = isLowerArm ? 0.24 : (isLegJoint ? 0.28 : 0.60);
+      const isKneeAnkle = (py < knPos.y + 0.10);
+      const diffW = isLowerArm ? 0.24 : (isKneeAnkle ? 0.26 : 0.56);
       const keepW = 1.0 - diffW;
       const s = adjOff[i], e = adjOff[i + 1], inv = 1 / (e - s);
       const base = i * B;
@@ -5674,8 +5677,8 @@ function createAnatomicalFootBodyGeometry(side, offset = 0, ankleProfile = null)
     }
   }
 
-  // ลบรอยพับหน้าข้อเท้าโดยเริ่มต่ำกว่าขอบต่อข้อเท้า (v >= 0.20) เพื่อไม่ให้ดึงคอข้อเท้าหดเข้าเป็นขั้น
-  smoothGridCreaseRegion(pos, uSegs, vSegs, 0.20, 0.52, 22, 0.50);
+  // ลบรอยพับหน้าข้อเท้าแบบนุ่มนวลโดยเริ่มต่ำกว่าคอข้อเท้า (v >= 0.24) เพื่อคงรูปข้อเท้ากลมกลืนเป็นเนื้อเดียวกับหน้าแข้ง
+  smoothGridCreaseRegion(pos, uSegs, vSegs, 0.24, 0.50, 12, 0.36);
   for (let i = 1; i < pos.length; i += 3) {
     if (pos[i] < soleY - offset) pos[i] = soleY - offset;
   }
@@ -5709,13 +5712,14 @@ function createShoePumpFootGeometry(side, ankleY, offset = 0, ankleProfile = nul
   }
 
   // กันหลังเท้า/หน้าเท้าด้านบนไม่ให้ล้นออกนอกวงปากรองเท้า (collar ellipse ของ buildGoldHighHeelPump) -> เท้าไม่ทะลุผนังรองเท้าที่มุมใดๆ (เหลือช่องว่าง >= 2.5 มม.)
-  function clampInstepInsideCollar(x, z, su) {
-    if (su <= 0.15 || z < 0.0 || z > 0.056) return x;
+  function clampInstepInsideCollar(x, y, z, su) {
+    // ห้ามบีบช่วงข้อเท้าด้านบน (y > -0.022) เพื่อไม่ให้เกิดรอยคอดเป็นคอขวดใต้หน้าแข้ง
+    if (y > -0.022 || su <= 0.15 || z < 0.008 || z > 0.056) return x;
     const ct = clamp((z - 0.011) / (z < 0.011 ? 0.0415 : 0.051), -1, 1);
     const w = 0.0286 - 0.0030 * Math.pow(Math.max(0, ct), 2.0);
     const hw = Math.sqrt(Math.max(0, 1 - ct * ct)) * w;
     const c = -side * 0.0016 * smoothstep01((ct + 0.10) / 1.10);
-    const lim = Math.max(0.006, hw - 0.0026);
+    const lim = Math.max(0.006, hw - 0.0018);
     const dx = x - c;
     if (Math.abs(dx) <= lim) return x;
     const t = Math.min(1, su / 0.5);
@@ -5734,15 +5738,16 @@ function createShoePumpFootGeometry(side, ankleY, offset = 0, ankleProfile = nul
   const spAlpha = createMonotoneSpline(knotsV, [
     0.000,  0.000,  0.000,  0.340,  0.740,  1.060,  1.400,  1.520,           1.550
   ]);
+  // ขยายหน้าเท้าและอุ้งเท้าในรองเท้าส้นสูงให้อิ่มเต็มตามกายวิภาคจริง (ไร้ช่องโหว่โปร่งด้านข้างและใต้ฝ่าเท้า) และคอข้อเท้ากลมกลืนไร้รอยคอด
   const spRX = createMonotoneSpline(knotsV, [
-    ankRX + topTuck, ankRX, ankRX, Math.max(ankRX * 0.97, 0.0238), 0.0224, 0.0232, 0.0236, 0.0200, 0.0130
+    ankRX + topTuck, ankRX, ankRX, Math.max(ankRX * 0.99, 0.0258), 0.0260, 0.0264, 0.0254, 0.0210, 0.0134
   ]);
   const spRFront = createMonotoneSpline(knotsV, [
-    ankRZ + topTuck, ankRZ, ankRZ, Math.max(ankRZ * 0.97, 0.0240), 0.0188, 0.0132, 0.0076, 0.0044, 0.0024
+    ankRZ + topTuck, ankRZ, ankRZ, Math.max(ankRZ * 0.98, 0.0246), 0.0194, 0.0136, 0.0076, 0.0044, 0.0024
   ]);
-  // rB ช่วง v=0.34 ปั้นส้นเท้ากลมเต็มลูกยื่นหลังถึง z ≈ -0.033 วางแนบในส้นรองเท้าคัทชูพอดีไม่โหว่ไม่ลอย
+  // rB ช่วงส้นเท้าและอุ้งเท้าอิ่มเต็มวางแนบสนิทบนพื้นซับในรองเท้าส้นสูงไม่โหว่ไม่โปร่ง
   const spRBack = createMonotoneSpline(knotsV, [
-    ankRZ + topTuck, ankRZ, ankRZ, 0.0325, 0.0198, 0.0112, 0.0070, 0.0044, 0.0024
+    ankRZ + topTuck, ankRZ, ankRZ, 0.0328, 0.0246, 0.0190, 0.0116, 0.0062, 0.0032
   ]);
 
   const pos = [];
@@ -5775,7 +5780,7 @@ function createShoePumpFootGeometry(side, ankleY, offset = 0, ankleProfile = nul
       let px = ankDX * collarAlign + medialShift + cx * rx;
       let py = cy + sa * uDist;
       const pz = cz + ankDZ * collarAlign + ca * uDist;
-      px = clampInstepInsideCollar(px, pz, su);
+      px = clampInstepInsideCollar(px, py, pz, su);
 
       // ตรึงพื้นฝ่าเท้าในรองเท้าให้วางแนบสนิทบนพื้นซับในโค้ง (Insole) พอดี ไม่ลอยและไม่ทะลุพื้น
       if (insoleBlend > 0.01) {
@@ -5809,8 +5814,8 @@ function createShoePumpFootGeometry(side, ankleY, offset = 0, ankleProfile = nul
     }
   }
 
-  // ลบรอยพับหน้าข้อเท้าในรองเท้าส้นสูงโดยเริ่มต่ำกว่าขอบต่อข้อเท้า (v >= 0.20) เพื่อไม่ให้คอข้อเท้าหดเป็นขั้น
-  smoothGridCreaseRegion(pos, uSegs, vSegs, 0.20, 0.48, 16, 0.46);
+  // เกลี่ยหน้าข้อเท้าในรองเท้าส้นสูงอย่างนุ่มนวล (v >= 0.26) เพื่อไม่ให้คอข้อเท้าคอดเป็นคอขวดใต้หน้าแข้ง
+  smoothGridCreaseRegion(pos, uSegs, vSegs, 0.26, 0.46, 8, 0.30);
   for (let iv = 0; iv <= vSegs; iv++) {
     const insoleBlendRow = smoothstep01((iv / vSegs - 0.28) / 0.12);
     if (insoleBlendRow <= 0.01) continue;
@@ -10792,12 +10797,13 @@ function applySkeletonPoseAndMaskProp(t, dt) {
 
   // ท่าพักแขนทิ้งตัวแนบข้างลำตัวเป็นธรรมชาติ (ลดมุมกางแขน Idle Pose ลงตามสัดส่วนมนุษย์จริง โดยพ้นแนวซี่โครงและสะโพกไร้ Mesh Clipping)
   let lShZ = 0.0, lShY = 0.0, rShZ = 0.0, rShY = 0.0;
-  let lUpX = 0.02, lUpY = 0.14, lUpZ = THREE.MathUtils.lerp(-0.155, -0.185, m);
-  let lFoX = -0.15, lFoZ = 0.0;
-  let lHandY = 0.16, lHandZ = 0.02;
-  let rUpX = -0.05, rUpY = -0.12, rUpZ = THREE.MathUtils.lerp(0.168, 0.190, m);
-  let rFoX = -0.22, rFoZ = 0.0;
-  let rHandY = -0.12, rHandZ = -0.02;
+  // กางแขนพักพ้นแนวสะโพกและต้นขาร่างหน้ากากอย่างน้อย ~2.5 ซม. เพื่อไม่ให้ฝ่ามือ นิ้ว หรือเล็บยาวแทงเข้าไปในเนื้อ
+  let lUpX = 0.02, lUpY = 0.12, lUpZ = THREE.MathUtils.lerp(-0.205, -0.295, m);
+  let lFoX = -0.14, lFoZ = 0.0;
+  let lHandY = 0.14, lHandZ = -0.05;
+  let rUpX = -0.04, rUpY = -0.10, rUpZ = THREE.MathUtils.lerp(0.215, 0.305, m);
+  let rFoX = -0.18, rFoZ = 0.0;
+  let rHandY = -0.14, rHandZ = 0.05;
 
   let lThZ = -0.012, rThZ = 0.012;
   let lThX = 0, rThX = 0, lCfX = 0, rCfX = 0;
@@ -10967,9 +10973,9 @@ function applySkeletonPoseAndMaskProp(t, dt) {
       const p = smoothstep01(tt / 1.25);
       lShZ = -0.16 * p; rShZ = 0.16 * p;
       lShY = -0.06 * p; rShY = 0.06 * p;
-      lUpX = -0.04; lUpY = 0.06; lUpZ = -0.185; lFoZ = 0.0; lFoX = -0.18;
+      lUpX = -0.04; lUpY = 0.06; lUpZ = -0.295; lFoZ = 0.0; lFoX = -0.18;
       lHandY = 0.18; lHandZ = -0.03;
-      rUpX = -0.05; rUpY = -0.06; rUpZ = 0.185; rFoZ = 0.0; rFoX = -0.18;
+      rUpX = -0.05; rUpY = -0.06; rUpZ = 0.305; rFoZ = 0.0; rFoX = -0.18;
       rHandY = -0.18; rHandZ = 0.03;
 
       unmaskIKWeight = smoothstep01(tt / 1.05);
