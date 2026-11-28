@@ -329,10 +329,10 @@ body {
   right: 10px;
   top: 50%;
   transform: translateY(-50%);
-  width: 122px;
+  width: 98px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 4px;
   z-index: 12;
   transition: opacity 0.25s ease, transform 0.25s ease;
 }
@@ -341,9 +341,9 @@ body {
 .collapsible-drawer {
   /* เมนูย่อยเด้งออกทางซ้ายของแผงขวา กึ่งกลางความสูงจอ */
   position: absolute;
-  right: calc(100% + 10px);
+  right: calc(100% + 8px);
   top: 50%;
-  width: min(300px, calc(100vw - 150px));
+  width: min(280px, calc(100vw - 126px));
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
@@ -666,7 +666,15 @@ body {
 .primary-controls-row {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 4px;
+}
+
+/* ปุ่มหลักฝั่งขวาแบบกะทัดรัด */
+.primary-controls-row .btn {
+  padding: 6px 5px;
+  font-size: 0.74rem;
+  border-radius: 10px;
+  line-height: 1.15;
 }
 
 .primary-controls-row .btn {
@@ -1135,13 +1143,13 @@ body {
   }
 
   .bottom-hud {
-    width: 88px;
-    right: 6px;
+    width: 76px;
+    right: 5px;
   }
 
   .collapsible-drawer {
     right: calc(100% + 8px);
-    width: calc(100vw - 114px);
+    width: calc(100vw - 96px);
   }
 
   .primary-controls-row {
@@ -1149,9 +1157,9 @@ body {
   }
 
   .primary-controls-row .btn {
-    padding: 8px 4px;
-    font-size: 0.72rem;
-    gap: 3px;
+    padding: 5px 3px;
+    font-size: 0.66rem;
+    gap: 2px;
   }
 
   .piece-btn {
