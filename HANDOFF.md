@@ -2,10 +2,11 @@
 
 - **Repository:** `eremes2024/mask-viewer` (`https://github.com/eremes2024/mask-viewer`)
 - **Branch:** `main`
-- **Previous Baseline Commit:** `39d68fc`
-- **Latest Update Summary:** `feat: semi-realistic stylized head & 3D ears, facial AO/blush/roughness texture, strict ultra-matte green rubber with jawline cutoff, seamless close glutes & crisp vertical cleft, and 50A normal bust`
+- **Latest Code Commit:** `b30eb48` (ต่อจาก `39d68fc` และ `64f94ba`)
+- **Latest Update Summary:** `feat: stylized human head & 3D ears, facial AO/blush map, ultra-matte green rubber with jawline cutoff, close seamless glutes & 50A normal bust`
 - **Live URL (Cloudflare Pages):** `https://mask-viewer.pages.dev` (Auto-deploys on push to `main`)
 - **Tech Stack:** Vanilla HTML / CSS / ES Modules + Three.js `0.187.0` (via CDN `importmap`, zero build step, 100% Procedural Code-only — no external texture/HDRI/model files, Static JSON `responses.json`)
+- **Working Tree Status:** สะอาด 100% พร้อมสลับไอดีและ `git pull` เพื่อทำงานต่อได้ทันที
 
 ---
 
