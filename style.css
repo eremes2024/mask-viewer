@@ -95,77 +95,49 @@ body {
 }
 
 .speech-bubble {
+  /* คำพูดล้วนไม่มีกรอบ: ตัวอักษรขาวมีเงาขอบบางๆ ให้อ่านได้บนทุกพื้นหลัง */
   position: absolute;
-  max-width: min(255px, 43vw);
-  min-width: 120px;
-  padding: 8px 13px 9px;
-  border-radius: 16px;
-  background: rgba(15, 20, 32, 0.68);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.20);
-  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.32);
+  max-width: min(270px, 43vw);
+  min-width: 0;
+  padding: 2px 4px;
+  background: none;
+  border: 0;
+  box-shadow: none;
   color: #f8fafc;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85), 0 0 10px rgba(0, 0, 0, 0.55);
   opacity: 0;
-  transform: translateY(10px) scale(0.92);
+  transform: translateY(6px);
   transition:
-    opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 1.1s ease,
+    transform 1.3s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.speech-bubble.side-left {
-  border-bottom-right-radius: 5px;
-}
-
-.speech-bubble.side-right {
-  border-bottom-left-radius: 5px;
-}
+.speech-bubble.side-left { text-align: right; }
+.speech-bubble.side-right { text-align: left; }
 
 .speech-bubble.is-mask {
-  background: rgba(14, 28, 20, 0.72);
-  border-color: rgba(134, 239, 172, 0.45);
-  box-shadow: 0 8px 28px rgba(34, 197, 94, 0.18), 0 6px 20px rgba(0, 0, 0, 0.30);
+  color: #eafff1;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85), 0 0 12px rgba(34, 197, 94, 0.55);
 }
 
 .speech-bubble.is-visible {
   opacity: 1;
-  transform: translateY(0) scale(1);
+  transform: translateY(0);
 }
 
+/* ประโยคก่อนหน้าค่อยๆ เฟดหายช้าๆ */
 .speech-bubble.is-exiting {
   opacity: 0;
-  transform: translateY(-18px) scale(0.95);
+  transform: translateY(-8px);
   transition:
-    opacity 0.55s ease,
-    transform 0.60s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.speech-bubble-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 3px;
-}
-
-.speech-bubble-speaker {
-  font-size: 0.70rem;
-  font-weight: 700;
-  color: #cbd5e1;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.speech-bubble.is-mask .speech-bubble-speaker {
-  color: #a7f3d0;
+    opacity 2.2s ease,
+    transform 2.2s ease-out;
 }
 
 .speech-bubble-delta {
   font-size: 0.70rem;
   font-weight: 800;
-  flex-shrink: 0;
+  opacity: 0.75;
 }
 
 .speech-bubble-delta.plus { color: #86efac; }
@@ -681,6 +653,8 @@ body {
   width: 100%;
   justify-content: center;
   text-align: center;
+  padding: 7px 4px;
+  font-size: 0.78rem;
 }
 
 .btn {
@@ -1134,7 +1108,7 @@ body {
 
   .speech-bubble {
     max-width: min(230px, 66vw);
-    padding: 7px 11px 8px;
+    padding: 2px 4px;
   }
 
   .speech-bubble-text {

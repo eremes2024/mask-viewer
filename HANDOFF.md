@@ -131,3 +131,9 @@
 - **Anatomical thumb & fingers**: fixed inverted triangle winding in `createAnatomicalThumbGeometry` (verified in Node: `outward = 16, inward = 0` on both `side = -1` and `side = +1`), moved thumb root cleanly inside the fleshy thenar palm (`y = -0.024, z = 0.008`) with inward root cap (`0.55 -> 1.0`), and tapered hidden finger MCP roots inward (`0.78 -> 1.0`) so fingers emerge naturally from the palm.
 - **Normal-form seamless head-to-neck**: added `normalNeckBlend` in `#include <normal_fragment_maps>` of `enhanceFaceMaterialWithPeelAndSSS` (Normal form only, `1.0 - vLocalMaskFactor`) to smoothly tilt downward-facing lower-jaw normals toward horizontal, erasing the 90° shadow crease where head meets neck; widened upper `dNeck` (`0.045 -> 0.041`, up to `1.488`).
 - **Zero-line ankle cross-fade**: fixed the exact mathematical NormalBlending complementarity in `createSheerStockingOverlayMaterial` (`v9`) and `createFootStockingMaterial` (`v8`) by keeping `vHoseGlow`, `clearcoat`, `directSpecular`, and `indirectSpecular` unscaled (`C1 === C2`) while `alpha1 = 1 - (1-a)^t` and `alpha2 = 1 - (1-a)^(1-t)` handle the blend identically to a single layer; set `topTuck = 0.0` on both foot geometries so bare skin and catsuit have 0.00 mm step too.
+## รอบล่าสุด
+- Catsuit v19: ไม่มีตะเข็บ/ลวดลาย คอสูงถึงกลางคอ
+- คำพูดแบบไม่มีกรอบ ไม่มีชื่อ ค่อยๆ เฟด; ไม่มีคำทักทายตอนเข้า; `random_pool` 20 ชุดต่อร่าง (responses.json)
+- `TRANSFORM_SLOWDOWN` = 1.75 ยืดการแปลงร่าง
+- ข้อมูลเกด ตาม lorebook (ไม่ใส่แว่น, ตาเขียวมรกต, ไม่ใช้แม่)
+- ปรับรองเท้า/ข้อเท้า/ปลายนิ้วเท้า, ลดสะโพกและก้นลง 1 ระดับ + smooth 18 passes, HUD ขวากระชับ

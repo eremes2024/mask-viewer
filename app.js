@@ -14,15 +14,15 @@ const CHARACTERS = {
   // โครงสร้างแบบ Multi-Character: สามารถคัดลอกบล็อก 'nerd' เพื่อเพิ่มตัวละครใหม่ต่อท้ายได้ทันที
   nerd: {
     id: 'nerd',
-    label: 'สาวเนิร์ด',
-    hasGlasses: true,
-    skinHex: '#f6ccb6',
+    label: 'เกด',
+    hasGlasses: false, // โดยปกติเกดไม่สวมแว่นตา
+    skinHex: '#f2cfae', // ผิวขาวเหลือง นวลโทนอุ่น
     stockingHex: '#bf8860',
-    hairHex: 0x1e191b,
-    maskHairHex: 0x422618,
+    hairHex: 0x24170f, // น้ำตาลเข้มเกือบดำ
+    maskHairHex: 0x0a090c, // ดำเข้ม หนา เงางาม
     suitBaseHex: '#d39a52',
     glassesHex: 0xc92a3e,
-    hairStyleNormal: 'high_ponytail',
+    hairStyleNormal: 'ponytail',
     normalBody: {
       // สรีระมนุษย์เพศหญิงธรรมชาติ สูง 155 ซม. ไหล่-รักแร้แนบลำตัวสมส่วน หน้าอกคัพ B ทรงหยดน้ำธรรมชาติคล้อยเล็กน้อย (Natural Modest B-Cup)
       lowerHipX: 0.150, lowerHipZ: 0.090, pelvisBackZ: 0.095,
@@ -46,14 +46,14 @@ const CHARACTERS = {
       armScale: 1.04, legScale: 1.12
     },
     transformBeats: {
-      liftResist: 'เดี๋ยวสิ... ทำไมมือฉันถึงขยับยกมันขึ้นมาเองแบบนี้ล่ะคะ?!',
-      liftWilling: 'ทำไมรู้สึกเหมือนมันกำลังเรียกหาฉันเลยนะ... ลองดูสักหน่อยคงไม่เป็นไรหรอกมั้งคะ',
-      woodGrowResist: 'ไม่นะ! มันรัดแน่นไปหมดเลย ใครก็ได้ช่วยดึงออกทีค่ะ!',
-      woodGrowWilling: 'เดี๋ยวนะคะ... มันแน่นจนขยับไม่ได้เลย ถอดไม่ออกแล้ว!',
-      pain: 'ร้อนวูบไปทั้งหน้าเลยค่ะ... หัวหมุนไปหมดแล้ว ทนไม่ไหวแล้วนะ!',
-      moan: 'ความรู้สึกซู่ซ่านี่มันอะไรกันเนี่ย... วิเศษชะมัดเลย~',
-      peelStart: 'สนุกพอหอมปากหอมคอแล้ว... ได้เวลากลับไปพักก่อนดีกว่าจ้ะ~',
-      peelPull: 'ติดแน่นชะมัดเลยแฮะ... ยอมหลุดออกมาดีๆ สักทีสิ!'
+      liftResist: 'เดี๋ยวสิ... ทำไมมือเกดขยับเองแบบนี้!',
+      liftWilling: 'ทำไมรู้สึกเหมือนมันเรียกหาเกดเลย... ลองดูหน่อยคงไม่เป็นไรมั้ง',
+      woodGrowResist: 'ไม่นะ! มันรัดแน่นไปหมดเลย ใครก็ได้ช่วยดึงออกที!',
+      woodGrowWilling: 'เดี๋ยว... มันแน่นจนขยับไม่ได้เลย ถอดไม่ออกแล้ว!',
+      pain: 'ร้อนวูบไปทั้งหน้าเลย... หัวหมุนไปหมด ทนไม่ไหวแล้วนะ!',
+      moan: 'ความรู้สึกซู่ซ่านี่มันอะไรกัน... ดีชะมัดเลย~',
+      peelStart: 'สนุกพอหอมปากหอมคอแล้ว... ได้เวลากลับไปพักก่อนดีกว่า~',
+      peelPull: 'ติดแน่นชะมัด... ยอมหลุดออกมาดีๆ สักทีสิ!'
     },
     transformSfx: {
       lift: 'วูบบบ~ ✨',
@@ -68,7 +68,7 @@ const CHARACTERS = {
 };
 
 function createDefaultOutfitPieces() {
-  return { suit: true, catsuit: false, stockings: true, shoes: true, glasses: true };
+  return { suit: true, catsuit: false, stockings: true, shoes: true, glasses: false };
 }
 
 // เก็บสถานะแยกตามตัวละครอัตโนมัติจาก CHARACTERS
@@ -115,6 +115,7 @@ const state = {
   animDuration: 2.4,
   expression: 'neutral',
   responses: null,
+  lastSpeechAt: 0,
   lastPicked: {},
   mouseNDC: new THREE.Vector2(0, 0),
   sfxSideToggle: 1,
@@ -4145,7 +4146,7 @@ function createSeamlessBodyMaterial(def, bodyData) {
         float suitMask = inTop * inBot * torsoAllow * uSuitOn * (1.0 - uCatsuitOn);
 
         // หน้ากากชุด Full Catsuit รัดแนบทุกสัดส่วนเหมือนผิวชั้นที่สอง (คอเต่าจบคมที่ vNormPos.y = 1.288 ไม่ล้นขึ้นคางหรือหน้ากาก)
-        float yCollar = 1.288;
+        float yCollar = 1.352; // กลางลำคอ
         float aaCollar = max(fwidth(vNormPos.y - yCollar), 0.0018);
         float catMask = smoothstep(yCollar + aaCollar, yCollar - aaCollar, vNormPos.y) * uCatsuitOn;
 
@@ -4317,30 +4318,9 @@ function createSeamlessBodyMaterial(def, bodyData) {
         if (catMask > 0.001) {
           vec3 catCol = vec3(0.032, 0.035, 0.044);
 
-          // ขอบคอเต่าแบบเย็บม้วนกระชับรอบลำคอ (4.5 มม. ใต้แนว yCollar)
-          float collarBand = smoothstep(yCollar - 0.0060, yCollar - 0.0038, vNormPos.y)
-                           * smoothstep(yCollar + 0.0005, yCollar - 0.0012, vNormPos.y);
-          float collarSeam = 1.0 - smoothstep(0.0008, 0.0022, abs(vNormPos.y - (yCollar - 0.0048)));
-          catCol = mix(catCol, vec3(0.016, 0.018, 0.024), clamp(collarBand * 0.45 + collarSeam * 0.65, 0.0, 0.85));
-          vCatsuitTrim = collarBand;
-
-          // ซิปไมโครสีกันเมทัลเรียบหรูกลางอกตั้งแต่คอเต่าลงถึงเหนือสะดือ (อ่านเป็นชุด Catsuit ชัดเจนแต่ไม่บดบังส่วนโค้ง)
-          float zipZoneY = smoothstep(0.955, 0.968, vNormPos.y) * smoothstep(yCollar - 0.001, yCollar - 0.006, vNormPos.y);
-          float zipFront = smoothstep(0.025, 0.055, vRestPos.z) * armNeckExcl;
-          float zipBand = (1.0 - smoothstep(0.0020, 0.0038, abs(vRestPos.x))) * zipZoneY * zipFront;
-          float zipTeeth = 0.55 + 0.45 * sin(vNormPos.y * 540.0);
-          if (zipBand > 0.01) {
-            vec3 zipMetal = mix(vec3(0.06, 0.065, 0.08), vec3(0.24, 0.26, 0.32), zipTeeth);
-            catCol = mix(catCol, zipMetal, zipBand * 0.82);
-            vCatsuitZip = zipBand;
-          }
-
-          // ตะเข็บขึ้นรูปแนบสรีระช่วงข้างลำตัวและกลางหลังแบบละเอียด (Contour Panel Seams)
-          float spineSeam = (1.0 - smoothstep(0.0009, 0.0024, abs(vRestPos.x)))
-                          * smoothstep(-0.020, -0.050, vRestPos.z)
-                          * smoothstep(0.790, 0.825, vNormPos.y) * smoothstep(yCollar - 0.002, yCollar - 0.015, vNormPos.y)
-                          * armNeckExcl;
-          catCol = mix(catCol, vec3(0.014, 0.016, 0.022), spineSeam * 0.55);
+          // ผิวเดียวต่อเนื่องทั้งชุด: ไม่มีตะเข็บ ซิป ขอบคอเย็บ หรือลวดลายใดๆ (คอเต่าสูงถึงกลางลำคอ จบด้วยขอบเนียนเรียบ)
+          vCatsuitTrim = 0.0;
+          vCatsuitZip = 0.0;
 
           // เงาลึกตามร่องสรีระที่ชุดรัดแนบลงไป (ร่องอก, ร่องก้น, แนวร่องกลางขาหนีบ) เพื่อเน้นมิติขึ้นรูปเหมือนผิวชั้นที่สอง
           float catCrevice = 0.0;
@@ -4357,7 +4337,7 @@ function createSeamlessBodyMaterial(def, bodyData) {
             float clY = smoothstep(1.025, 1.065, vNormPos.y) * (1.0 - smoothstep(1.135, 1.175, vNormPos.y));
             catCrevice = max(catCrevice, exp(-pow(vRestPos.x / 0.010, 2.0)) * clY * 0.58);
           }
-          catCol *= (1.0 - catCrevice * 0.62);
+          catCol *= (1.0 - catCrevice * 0.30);
 
           baseCol = mix(baseCol, catCol, catMask);
           vCatsuitFlag = catMask;
@@ -4430,7 +4410,7 @@ function createSeamlessBodyMaterial(def, bodyData) {
       );
   };
 
-  mat.customProgramCacheKey = () => 'seamless-skin-bodysuit-v18';
+  mat.customProgramCacheKey = () => 'seamless-skin-bodysuit-v19';
   return { mat, uniforms };
 }
 
@@ -5627,6 +5607,10 @@ function createAnatomicalFootBodyGeometry(side, offset = 0, ankleProfile = null)
     ankRZ + topTuck, ankRZ, ankRZ, 0.0405, 0.0260, 0.0155, 0.0110, 0.0085, 0.0062
   ]);
 
+  const knotsD = [0.00, 0.12, 0.20, 0.28, 0.36, 0.46, 0.52, 0.60, 0.65, 0.70, 0.80, 0.93, 1.00];
+  const dorsumDz = createMonotoneSpline(knotsD, [0.0, 0.0001, 0.0020, 0.0050, 0.0107, 0.0108, 0.0076, 0.0012, 0.0, 0.0, 0.0, 0.0, 0.0]);
+  const dorsumDy = createMonotoneSpline(knotsD, [0.0, 0.0, 0.0036, 0.0067, 0.0037, 0.0019, 0.0033, 0.0056, 0.0063, 0.0065, 0.0040, 0.0036, 0.0018]);
+
   const pos = [];
   const reinf = [];
   const idx = [];
@@ -5672,6 +5656,13 @@ function createAnatomicalFootBodyGeometry(side, offset = 0, ankleProfile = null)
 
       let py = cy + sa * uDist + archLift;
       let pz = cz + centerZOff + ca * uDist;
+
+      // ปั้นแนวหลังเท้า (Dorsum) ให้โค้งมนต่อเนื่องจากหน้าแข้งแบบมุมโค้งรัศมีใหญ่ ไม่มีมุมหักที่ข้อพับเท้า และหลังเท้าหนาอวบเป็นธรรมชาติ
+      if (su > 0) {
+        const wF = smoothstep01(su * 1.15);
+        py += dorsumDy(v) * wF;
+        pz += dorsumDz(v) * wF;
+      }
 
       // ตรึงฝ่าเท้าด้านล่างให้แนบระนาบพื้นเวที y = soleY พอดี (ยกเว้นอุ้งเท้าด้านใน)
       const floorLimit = soleY - offset + archLift;
@@ -5895,7 +5886,7 @@ function createAnatomicalToeGeometry(len, rW, rH, offset = 0) {
       const px = cx * rw;
       const nailFlat = (sy > 0 && v > 0.54 && v < 0.94) ? 0.86 : 1.0;
       const padFlat = sy < 0 ? 0.84 : 1.0;
-      const py = Math.max(-offset, centerY + sy * rh * nailFlat * padFlat);
+      const py = Math.max(-offset + 0.0007, centerY + sy * rh * nailFlat * padFlat);
       pos.push(px, py, z);
       reinf.push(0.88);
     }
@@ -7722,9 +7713,9 @@ function buildCharacter(charId) {
   const skinColorNormal = new THREE.Color(def.skinHex);
   const maskColorGreen = new THREE.Color(0x55cf28);
   const irisColorNormal = new THREE.Color(0x5c3826);
-  const irisColorMask = new THREE.Color(0xff1e38);     // สีแดงสดใสมีมิติ (Vibrant Luminous Ruby-Red)
+  const irisColorMask = new THREE.Color(0x1ee07c);     // ดวงตาสีเขียวมรกต (Emerald) ตามข้อมูลตัวละคร
   const irisEmissiveNormal = new THREE.Color(0x000000);
-  const irisEmissiveMask = new THREE.Color(0x960b1e);  // เรืองแสงเส้นใยม่านตาแดงทับทิมมีชีวิตชีวา
+  const irisEmissiveMask = new THREE.Color(0x087a3c);  // เรืองแสงเส้นใยม่านตาเขียวมรกต
   const lipColorNormal = new THREE.Color(0xdf9f93);
   const nailColorNormal = new THREE.Color(0xf2cbbd);
   const nailColorMask = new THREE.Color(0x0a0a0e);
@@ -8520,7 +8511,7 @@ function dismissSpeechBubble(el) {
   el.classList.add('is-exiting');
   setTimeout(() => {
     if (el.parentNode) el.remove();
-  }, 640);
+  }, 2300);
 }
 
 function showFloatingSpeech(speaker, text, delta = 0, formOverride = null) {
@@ -8532,7 +8523,7 @@ function showFloatingSpeech(speaker, text, delta = 0, formOverride = null) {
 
   // จำกัดไม่ให้มีบับเบิลที่กำลังจางออกสะสมเกิน 2 ชิ้น
   const allBubbles = ui.speechLayer.querySelectorAll('.speech-bubble');
-  if (allBubbles.length >= 3) {
+  if (allBubbles.length >= 5) {
     allBubbles[0].remove();
   }
 
@@ -8547,27 +8538,18 @@ function showFloatingSpeech(speaker, text, delta = 0, formOverride = null) {
   const el = document.createElement('div');
   el.className = `speech-bubble ${isRight ? 'side-right' : 'side-left'}${isMaskStyle ? ' is-mask' : ''}`;
 
-  const metaEl = document.createElement('div');
-  metaEl.className = 'speech-bubble-meta';
-
-  const speakerEl = document.createElement('span');
-  speakerEl.className = 'speech-bubble-speaker';
-  speakerEl.textContent = speaker || CHARACTERS[state.activeChar].label;
-  metaEl.appendChild(speakerEl);
-
-  if (delta !== 0) {
-    const deltaEl = document.createElement('span');
-    deltaEl.className = `speech-bubble-delta ${delta > 0 ? 'plus' : 'minus'}`;
-    deltaEl.textContent = delta > 0 ? `+${delta}` : `${delta}`;
-    metaEl.appendChild(deltaEl);
-  }
-
+  // ไม่แสดงชื่อตัวละคร และไม่มีกรอบ: แสดงเฉพาะข้อความ (ตัวเลขอารมณ์เป็นตัวเล็กจางต่อท้าย)
   const textEl = document.createElement('div');
   textEl.className = 'speech-bubble-text';
   textEl.textContent = text;
-
-  el.appendChild(metaEl);
+  if (delta !== 0) {
+    const deltaEl = document.createElement('span');
+    deltaEl.className = `speech-bubble-delta ${delta > 0 ? 'plus' : 'minus'}`;
+    deltaEl.textContent = delta > 0 ? ` +${delta}` : ` ${delta}`;
+    textEl.appendChild(deltaEl);
+  }
   el.appendChild(textEl);
+  state.lastSpeechAt = performance.now();
   ui.speechLayer.appendChild(el);
 
   // วัดขนาดจริงของบับเบิลหลังใส่ข้อความเพื่อคำนวณตำแหน่งไม่ให้ทับใบหน้า ทรงผม และ HUD
@@ -8630,7 +8612,8 @@ function showFloatingSpeech(speaker, text, delta = 0, formOverride = null) {
     }
   });
 
-  const holdMs = clamp(3800 + text.length * 46, 4200, 7400);
+  // ค้างอ่านนานขึ้น (ไม่รัวคำพูด) แล้วจางหายช้าๆ
+  const holdMs = clamp(7200 + text.length * 120, 8500, 16000);
   el._dismissTimer = setTimeout(() => dismissSpeechBubble(el), holdMs);
 }
 
@@ -8930,6 +8913,8 @@ function setCustomSpeech(speaker, text, formOverride = null) {
   if (ui.moodDelta) ui.moodDelta.textContent = '';
 }
 
+const TRANSFORM_SLOWDOWN = 1.75;
+
 const HELD_POSES = new Set([
   'pose_glam',
   'pose_shy',
@@ -9014,6 +8999,29 @@ function updateHUD(delta = 0, customBadge = null) {
   }
 }
 
+// คำพูดสุ่ม 20 ชุดต่อร่าง (responses.json -> random_pool) พูดเองเป็นจังหวะห่างๆ ไม่ซ้ำประโยคเดิมติดกัน
+function pickRandomPoolLine() {
+  const pool = state.responses?.[state.activeChar]?.[state.form]?.random_pool;
+  if (!pool || pool.length === 0) return null;
+  const key = `${state.activeChar}_${state.form}_pool`;
+  let idx = Math.floor(Math.random() * pool.length);
+  if (pool.length > 1 && state.lastPicked[key] === idx) idx = (idx + 1 + Math.floor(Math.random() * (pool.length - 1))) % pool.length;
+  state.lastPicked[key] = idx;
+  return pool[idx];
+}
+
+function scheduleAmbientSpeech() {
+  const wait = 20000 + Math.random() * 16000;
+  setTimeout(() => {
+    const quiet = performance.now() - (state.lastSpeechAt || 0) > 12000;
+    if (quiet && !state.isTransforming && !state.story.active && !document.hidden) {
+      const line = pickRandomPoolLine();
+      if (line) showFloatingSpeech('', line, 0, state.form);
+    }
+    scheduleAmbientSpeech();
+  }, wait);
+}
+
 function triggerInteraction(actionKey, forceForm = null) {
   if (!state.responses) return;
   const charData = state.responses[state.activeChar];
@@ -9042,7 +9050,7 @@ function triggerInteraction(actionKey, forceForm = null) {
   state.currentAnim = nextAnim;
   state.activePose = HELD_POSES.has(nextAnim) ? nextAnim : null;
   state.animTimer = 0;
-  state.animDuration = 2.6;
+  state.animDuration = 4.4;
   state.expression = picked.expression || 'neutral';
 
   showFloatingSpeech(formData.name, picked.text, delta, formKey);
@@ -9091,11 +9099,6 @@ function switchCharacter(charId) {
   applyBodyAndAppearance(state.morphCurrent, state.faceMorphCurrent);
 
   ui.charBtns.forEach((b) => b.classList.toggle('active', b.dataset.char === charId));
-  const formName = state.responses?.[charId]?.[state.form]?.name || CHARACTERS[charId].label;
-  const greetText = state.form === 'mask'
-    ? 'เรียกหาฉันเหรอจ๊ะ? พร้อมสนุกกันต่อแล้วล่ะ~'
-    : 'สวัสดีค่ะ มีอะไรให้ฉันช่วยหรือเปล่าคะ?';
-  showFloatingSpeech(formName, greetText, 0, state.form);
   updateHUD(0);
 }
 
@@ -9470,7 +9473,7 @@ const STORY_SCENES = [
           beat3: 'อึก... ใจเต้นแรงจนแทบระเบิดแล้ว... ร่างกายฉันกำลังเปลี่ยนไป!',
           beat4: 'ว้าว... นี่ฉันเปลี่ยนไปเป็นคนละคนเลยเหรอเนี่ย รู้สึกมั่นใจสุดๆ ไปเลย~'
         },
-        text: 'ทันทีที่หน้ากากไม้แนบใบหน้า พลังสีเขียวลึกลับก็ห่อหุ้มร่างของเธอ... สาวเนิร์ดขี้อายแปรเปลี่ยนเป็นหญิงสาวร่างหน้ากากสุดเย้ายวนและเปี่ยมเสน่ห์!',
+        text: 'ทันทีที่หน้ากากไม้แนบใบหน้า พลังสีเขียวลึกลับก็ห่อหุ้มร่างของเธอ... หญิงสาวผู้ปากหนักแปรเปลี่ยนเป็นหญิงสาวร่างหน้ากากสุดเย้ายวนและเปี่ยมเสน่ห์!',
         next: 'e2_08_transformed'
       },
       e2_08_transformed: {
@@ -9747,7 +9750,10 @@ function renderStoryNode(nodeId) {
   if (ui.storyActBadge) ui.storyActBadge.textContent = node.act || '';
   const sp = STORY_SPEAKER_STYLES[node.speaker] || STORY_SPEAKER_STYLES.narrator;
   if (ui.storySpeakerBadge) {
-    ui.storySpeakerBadge.textContent = sp.label;
+    // ไม่บอกชื่อ/ป้ายตัวละครหลัก (ร่างปกติ/ร่างหน้ากาก)
+    const hideBadge = node.speaker === 'normal' || node.speaker === 'mask';
+    ui.storySpeakerBadge.textContent = hideBadge ? '' : sp.label;
+    ui.storySpeakerBadge.style.display = hideBadge ? 'none' : '';
     ui.storySpeakerBadge.className = `story-speaker-badge ${sp.cls}`;
   }
   if (ui.storyEndingTag) {
@@ -9765,7 +9771,7 @@ function renderStoryNode(nodeId) {
     state.currentAnim = node.pose;
     state.activePose = HELD_POSES.has(node.pose) ? node.pose : null;
     state.animTimer = 0;
-    state.animDuration = 2.8;
+    state.animDuration = 4.6;
   }
   if (node.expression) {
     state.expression = node.expression;
@@ -9918,14 +9924,11 @@ fetch('./responses.json')
   .then((res) => res.json())
   .then((data) => {
     state.responses = data;
-    const initChar = data[state.activeChar];
-    const initSpeaker = initChar?.normal?.name || CHARACTERS[state.activeChar].label;
-    showFloatingSpeech(initSpeaker, 'สวัสดีค่ะ... แวะมาคุยกับฉันวันนี้ ลองเลือกท่าโพสหรือเปิดฉากละครดูไหมคะ?', 0, 'normal');
+    // ไม่พูดต้อนรับตอนเข้ามา: เริ่มจากความเงียบแล้วค่อยมีคำพูดสุ่มเป็นจังหวะห่างๆ
     updateHUD(0);
+    scheduleAmbientSpeech();
   })
-  .catch(() => {
-    showFloatingSpeech(CHARACTERS[state.activeChar].label, 'ขอโทษนะคะ เหมือนตอนนี้ฉันยังรวบรวมคำพูดไม่ทันเลยค่ะ', 0, 'normal');
-  });
+  .catch(() => {});
 
 ui.charBtns.forEach((btn) => {
   btn.addEventListener('click', () => switchCharacter(btn.dataset.char));
@@ -10295,7 +10298,7 @@ function updateTransformation(dt) {
     return;
   }
 
-  state.transformTimer += dt;
+  state.transformTimer += dt / TRANSFORM_SLOWDOWN; // ยืดกระบวนการสวม/ถอดให้นานขึ้น
   const t = state.transformTimer;
   const charDef = CHARACTERS[state.activeChar];
   const normalName = state.responses?.[state.activeChar]?.normal?.name || `${charDef.label} (ร่างปกติ)`;
