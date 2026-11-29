@@ -16,6 +16,8 @@ import {
   LEG_HEIGHT_GROWTH,
   TOTAL_HEIGHT_GROWTH,
   FOOT_SOLE_DROP,
+  HEAD_SCALE_NORM,
+  HEAD_SCALE_MASK,
   mannequin,
   getMannequin
 } from "./config.js";
@@ -136,6 +138,13 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   stockingOverlayMesh.morphTargetInfluences[0] = bodyM;
   nippleSkinnedMesh.morphTargetInfluences[0] = bodyM;
   pubicHairShellMesh.morphTargetInfluences[0] = bodyM;
+
+  // ปรับอัตราส่วนขนาดศีรษะเทียบกับลำตัว (Head-to-Body Ratio) ให้สมดุลทั้งร่างปกติ (155 ซม.) และร่างหน้ากาก (~173.6 ซม.) โดยคงความสูงรวมยอดศีรษะเดิม
+  if (mannequin.headAnchor) {
+    const curHeadScale = THREE.MathUtils.lerp(HEAD_SCALE_NORM, HEAD_SCALE_MASK, bodyM);
+    mannequin.headAnchor.scale.setScalar(curHeadScale);
+    mannequin.headAnchor.position.y = 0.018 + (1.0 - curHeadScale) * 0.120;
+  }
 
   bodyUniforms.uSuitMorph.value = bodyM;
   bodyUniforms.uSuitOn.value = suitOn ? 1.0 : 0.0;
@@ -359,7 +368,7 @@ export function updateTransformation(dt) {
   if (!state.isTransforming) {
     const isMask = state.form === 'mask';
     mannequin.woodenMaskGroup.visible = !isMask;
-    mannequin.woodenMaskGroup.scale.setScalar(1);
+    mannequin.woodenMaskGroup.scale.setScalar(HEAD_SCALE_NORM);
     mannequin.glowEyeMat.opacity = 0;
     state.browsHidden = isMask;
     state.shellVisible = false;
@@ -383,7 +392,7 @@ export function updateTransformation(dt) {
     if (t < 1.9) {
       const p = t / 1.9;
       mannequin.woodenMaskGroup.visible = true;
-      mannequin.woodenMaskGroup.scale.setScalar(1);
+      mannequin.woodenMaskGroup.scale.setScalar(HEAD_SCALE_NORM);
       state.shellVisible = false;
       state.shellWoodGrow = 0;
       state.shellRubberInfuse = 0;
@@ -594,7 +603,7 @@ export function updateTransformation(dt) {
         const hp = smoothstep01((p - 0.48) / 0.52);
         state.shellVisible = false;
         mannequin.woodenMaskGroup.visible = true;
-        mannequin.woodenMaskGroup.scale.setScalar(1);
+        mannequin.woodenMaskGroup.scale.setScalar(HEAD_SCALE_NORM);
         mannequin.glowEyeMat.opacity = Math.max(0, (1 - hp * 2.5) * 0.35);
         state.maskBlendToFace = (1.0 - hp) * 0.54;
         state.faceMorphCurrent = 0.0;
@@ -794,7 +803,9 @@ const _ikX1 = new THREE.Vector3();
 const _ikY1 = new THREE.Vector3();
 const _ikZ1 = new THREE.Vector3();
 const _ikDir2Local = new THREE.Vector3();
-const _ikRestForeDir = new THREE.Vector3(0, -0.198, 0.010).normalize();
+const _ikRestUpperDir = new THREE.Vector3(0, -0.212, 0.005).normalize();
+const _ikRestForeDir = new THREE.Vector3(0, -0.198, 0.005).normalize();
+const _ikQUpperRest = new THREE.Quaternion();
 const _ikHandX = new THREE.Vector3();
 const _ikHandY = new THREE.Vector3();
 const _ikHandZ = new THREE.Vector3();
@@ -881,9 +892,13 @@ export function solveTwoBoneArmGrabIK(
 
   _ikMat4.makeBasis(_ikX1, _ikY1, _ikZ1);
   _ikQUpper.setFromRotationMatrix(_ikMat4);
+  _ikRestUpperDir.copy(armChain.foreArm.position).normalize();
+  _ikQUpperRest.setFromUnitVectors(_ikRestUpperDir, _ikZ1.set(0, -1, 0));
+  _ikQUpper.multiply(_ikQUpperRest);
 
   _ikQUpperInv.copy(_ikQUpper).invert();
   _ikDir2Local.copy(_ikDir2).applyQuaternion(_ikQUpperInv).normalize();
+  _ikRestForeDir.copy(armChain.hand.position).normalize();
   _ikQFore.setFromUnitVectors(_ikRestForeDir, _ikDir2Local);
 
   _ikQForeW.copy(_ikQShoulderW).multiply(_ikQUpper).multiply(_ikQFore);
@@ -1286,13 +1301,13 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
         : 1.28;
       lFootX = puppyFootPitch; rFootX = puppyFootPitch;
 
-      // เหยียดแขนทั้งสองข้างลงแนวดิ่งจากหัวไหล่ ฝ่ามือและนิ้วทั้ง 5 คว่ำราบแนบพื้นเวที ปลายนิ้วชี้ตรงไปด้านหน้า (+Z)
+      // เฉียงแนวแขนไปด้านหน้าเล็กน้อย (~12–14 องศา) เพื่อลดมุมหักข้อมือจาก 90° เหลือมุมธรรมชาติ (~72–75°) โดยส้นฝ่ามือและนิ้ววางแนบพื้น y = 0 สนิท
       lShZ = -0.08; rShZ = 0.08;
       lShY = 0.0; rShY = 0.0;
-      lUpX = -1.52; rUpX = -1.52;
-      lUpY = 0.10; rUpY = -0.10;
+      lUpX = -1.72; rUpX = -1.72;
+      lUpY = 0.08; rUpY = -0.08;
       lUpZ = -0.06; rUpZ = 0.06;
-      lFoX = -0.06; rFoX = -0.06;
+      lFoX = -0.07; rFoX = -0.07;
       lFoZ = 0.0; rFoZ = 0.0;
 
       lHandX = 0.06; rHandX = 0.06;
@@ -1301,8 +1316,8 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
 
       headPitchOffset = THREE.MathUtils.lerp(-1.16, -1.24, m);
 
-      // เหยียดฝ่ามือและนิ้วมือราบแนบพื้นเวที ไม่งอจิกทะลุพื้น
-      lGrip = -0.32; rGrip = -0.32; lSplay = 0.18; rSplay = 0.18; lThumbFlex = 0.04; rThumbFlex = 0.04;
+      // เหยียดฝ่ามือและนิ้วมือราบแนบระนาบเดียวกับส้นมือบนพื้นเวที y = 0 (ไม่ชี้กระดกและไม่จิกทะลุพื้น)
+      lGrip = -0.31; rGrip = -0.31; lSplay = 0.18; rSplay = 0.18; lThumbFlex = 0.04; rThumbFlex = 0.04;
     } else if (state.currentAnim === 'pose_walk') {
       // โพส 4 (ท่าเดินเยื้องย่าง Catwalk ไปข้างหน้าตามหลักชีวกลศาสตร์จริง):
       // - Stance Phase (เท้าแตะพื้น): กวาดขาจากด้านหน้า (+Z, thX < 0) ไปด้านหลัง (-Z, thX > 0) เข่าเหยียดตรง เพื่อส่งแรงขับเคลื่อนไปข้างหน้า
@@ -1746,9 +1761,10 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
     const orientHandsFlatToStage = () => {
       for (const [side, arm] of [[-1, armL], [1, armR]]) {
         arm.foreArm.updateWorldMatrix(true, false);
-        _ikHandX.set(0, side, 0);
-        _ikHandY.set(-side * 0.10, 0, -1.0).normalize();
-        _ikHandZ.crossVectors(_ikHandX, _ikHandY).normalize();
+        // ชดเชยความเรียวของฝ่ามือจากส้นข้อมือ (~15.2 มม.) สู่ข้อนิ้วและปลายนิ้ว ให้ทั้งส้นมือและนิ้ววางราบแนบพื้น y = 0 พร้อมกันสนิท
+        _ikHandY.set(-side * 0.10, 0.098, -1.0).normalize();
+        _ikHandZ.set(-side, 0.0, 0.10).normalize();
+        _ikHandX.crossVectors(_ikHandY, _ikHandZ).normalize();
         _ikMat4.makeBasis(_ikHandX, _ikHandY, _ikHandZ);
         _ikQHandHead.setFromRotationMatrix(_ikMat4);
         arm.foreArm.getWorldQuaternion(_ikQShoulderW);
@@ -1771,18 +1787,23 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
       let pyMin = Infinity;
       for (const [side, arm, fRig] of [[-1, armL, leftFingerRig], [1, armR, rightFingerRig]]) {
         const palmSamples = [
-          [-side * 0.0112, -0.022,  0.000],
-          [-side * 0.0096, -0.058,  0.014],
-          [-side * 0.0096, -0.058, -0.014],
-          [-side * 0.0068, -0.114,  0.000]
+          [-side * 0.0150, -0.004,  0.000],
+          [-side * 0.0138, -0.028,  0.012],
+          [-side * 0.0128, -0.028, -0.012],
+          [-side * 0.0096, -0.062,  0.014],
+          [-side * 0.0096, -0.062, -0.014]
         ];
         for (const [lx, ly, lz] of palmSamples) {
           _footProbe.set(lx, ly, lz).applyMatrix4(arm.hand.matrixWorld);
           if (_footProbe.y < pyMin) pyMin = _footProbe.y;
         }
-        if (fRig && fRig.middle && fRig.middle[2]) {
-          _footProbe.set(-side * 0.0056, -0.016, 0).applyMatrix4(fRig.middle[2].matrixWorld);
-          if (_footProbe.y < pyMin) pyMin = _footProbe.y;
+        if (fRig) {
+          for (const fname of ['index', 'middle', 'ring']) {
+            if (fRig[fname] && fRig[fname][2]) {
+              _footProbe.set(-side * 0.0056, -0.016, 0).applyMatrix4(fRig[fname][2].matrixWorld);
+              if (_footProbe.y < pyMin) pyMin = _footProbe.y;
+            }
+          }
         }
       }
       return pyMin;
@@ -1815,12 +1836,12 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
     let p0 = hips.rotation.x;
     let f0 = evalPalmMinusKnee(p0);
     if (Math.abs(f0) > 0.0002) {
-      let p1 = clamp(p0 + clamp(f0 / 0.35, -0.30, 0.30), 0.50, 1.38);
-      if (Math.abs(p1 - p0) < 1e-4) p1 = clamp(p0 + 0.03, 0.50, 1.38);
+      let p1 = clamp(p0 + clamp(f0 / 0.35, -0.30, 0.30), 0.45, 1.56);
+      if (Math.abs(p1 - p0) < 1e-4) p1 = clamp(p0 + 0.03, 0.45, 1.56);
       let f1 = evalPalmMinusKnee(p1);
-      for (let it = 0; it < 3; it++) {
+      for (let it = 0; it < 4; it++) {
         if (Math.abs(f1) <= 0.00015 || Math.abs(f1 - f0) < 1e-7) break;
-        const pNext = clamp(p1 - f1 * ((p1 - p0) / (f1 - f0)), 0.50, 1.38);
+        const pNext = clamp(p1 - f1 * ((p1 - p0) / (f1 - f0)), 0.45, 1.56);
         p0 = p1; f0 = f1;
         p1 = pNext;
         f1 = evalPalmMinusKnee(p1);

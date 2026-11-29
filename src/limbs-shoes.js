@@ -73,18 +73,25 @@ export function createSculptedPalmGeometry(side) {
   const indices = [];
 
   for (let ir = 0; ir <= rings; ir++) {
-    const u = ir / rings; // 0 = สอดเข้าปลายท่อนแขน (y=+0.032), ~0.33 = ข้อต่อข้อมือ (y=0), 1 = แนวข้อนิ้วสันหมัด (y=-0.065)
-    const yBase = THREE.MathUtils.lerp(0.032, -0.0650, u);
-    const palmT = smoothstep01((u - 0.30) / 0.70); // 0 บริเวณข้อมือ -> 1 บริเวณฝ่ามือและสันหมัด
-    const wristBlend = smoothstep01((u - 0.34) / 0.32);
-    // สอดปลายบน (u < 0.14) เข้าด้านในท่อนแขนเล็กน้อย -0.8 มม. ให้ผิวท่อนแขนไหลทับกลมกลืนไร้ขั้นขอบ
-    const topTuck = (1.0 - smoothstep01(u / 0.14)) * 0.0009;
+    const u = ir / rings; // 0..0.28 = ฝาครอบข้อต่อข้อมือทรงกลมมน (Rounded Carpal Wrist Cap ศูนย์กลาง y=0), 0.28..1 = ฝ่ามือถึงแนวข้อนิ้ว (y=-0.065)
+    let yBase, palmT, wristHalfX, wristHalfZ;
+    if (u <= 0.28) {
+      const capLat = (1.0 - u / 0.28) * (Math.PI * 0.5);
+      const capCos = Math.max(0.0006, Math.cos(capLat));
+      yBase = 0.0158 * Math.sin(capLat);
+      palmT = 0.0;
+      wristHalfX = 0.0152 * capCos;
+      wristHalfZ = 0.0178 * capCos;
+    } else {
+      const palmU = (u - 0.28) / 0.72;
+      yBase = -0.0650 * palmU;
+      palmT = smoothstep01(palmU);
+      wristHalfX = 0.0152;
+      wristHalfZ = 0.0178;
+    }
+    const wristBlend = smoothstep01((u - 0.32) / 0.34);
     const tipCap = u > 0.94 ? Math.sqrt(Math.max(0.45, 1.0 - Math.pow((u - 0.94) / 0.06, 2) * 0.55)) : 1.0;
 
-    // ปลอกข้อมือไล่ขนาดตรงตามหน้าตัดปลายท่อนแขนจริง (rPerp 0.0162 -> 0.0151, rZ 0.0192 -> 0.0179) แล้วค่อยๆ ผายออกเป็นฝ่ามือ
-    const foreToWristT = smoothstep01(u / 0.33);
-    const wristHalfX = THREE.MathUtils.lerp(0.0162, 0.0151, foreToWristT) - topTuck;
-    const wristHalfZ = THREE.MathUtils.lerp(0.0192, 0.0179, foreToWristT) - topTuck;
     const halfThickX = THREE.MathUtils.lerp(wristHalfX, 0.0094, palmT) * (0.78 + 0.22 * tipCap);
     const halfWidthZ = THREE.MathUtils.lerp(wristHalfZ, 0.0296, Math.pow(palmT, 0.82)) * (0.86 + 0.14 * tipCap);
     const palmCupShiftX = -side * 0.0018 * palmT * palmT;
@@ -563,10 +570,11 @@ export function createAnatomicalFootBodyGeometry(side, offset = 0, ankleProfile 
   const ankDZ = ankleProfile && isFinite(ankleProfile.dz) ? ankleProfile.dz : 0.0;
   const topTuck = 0.0;
 
-  // เส้นแกนกายวิภาคจากหน้าแข้งล่าง (v=0: y=+0.024 -> v=0.12: y=+0.012 ระนาบต่อชนเป๊ะ -> ข้อเท้า/ส้นเท้า/อุ้งเท้า -> หน้าเท้า)
+  // เส้นแกนกายวิภาค: v=0..0.22 คือโดมข้อเท้าทรงกลมมน (Rounded Talus Ankle Dome ศูนย์กลาง y=0 สอดลึก +2.05 ซม. ในปลายน่อง) -> ส้นเท้า/อุ้งเท้า -> หน้าเท้า
+  const TALUS_DOME_H = 0.0205;
   const knotsV = [0.00, 0.12, 0.22, 0.34, 0.48, 0.64, 0.80, 0.93, 1.00];
   const spY = createMonotoneSpline(knotsV, [
-    0.024,  0.012,  0.000, -0.019, -0.030, -0.0355, -0.0385, -0.0405, -0.0415
+    TALUS_DOME_H, 0.011, 0.000, -0.019, -0.030, -0.0355, -0.0385, -0.0405, -0.0415
   ]);
   const spZ = createMonotoneSpline(knotsV, [
     0.000,  0.000,  0.000,  0.002,  0.024,  0.056,   0.088,   0.108,   0.114
@@ -574,7 +582,6 @@ export function createAnatomicalFootBodyGeometry(side, offset = 0, ankleProfile 
   const spAlpha = createMonotoneSpline(knotsV, [
     0.000,  0.000,  0.000,  0.540,  1.280,  1.5708,  1.5708,  1.5708,  1.5708
   ]);
-  // คงขนาดหน้าตัดข้อเท้าเท่ากับหน้าแข้งเป๊ะตลอดช่วง v=0.12..0.22 ไม่คอดเข้าให้เกิดเส้นขั้นหนาเหนือข้อเท้า
   const spRX = createMonotoneSpline(knotsV, [
     ankRX + topTuck, ankRX, ankRX, Math.max(ankRX * 0.98, 0.0242), 0.0248, 0.0276, 0.0348, 0.0360, 0.0315
   ]);
@@ -586,8 +593,8 @@ export function createAnatomicalFootBodyGeometry(side, offset = 0, ankleProfile 
   ]);
 
   const knotsD = [0.00, 0.12, 0.20, 0.28, 0.36, 0.46, 0.52, 0.60, 0.65, 0.70, 0.80, 0.93, 1.00];
-  const dorsumDz = createMonotoneSpline(knotsD, [0.0, 0.0001, 0.0020, 0.0050, 0.0107, 0.0108, 0.0076, 0.0012, 0.0, 0.0, 0.0, 0.0, 0.0]);
-  const dorsumDy = createMonotoneSpline(knotsD, [0.0, 0.0, 0.0036, 0.0067, 0.0037, 0.0019, 0.0033, 0.0056, 0.0063, 0.0065, 0.0040, 0.0036, 0.0018]);
+  const dorsumDz = createMonotoneSpline(knotsD, [0.0, 0.0, 0.0008, 0.0050, 0.0107, 0.0108, 0.0076, 0.0012, 0.0, 0.0, 0.0, 0.0, 0.0]);
+  const dorsumDy = createMonotoneSpline(knotsD, [0.0, 0.0, 0.0015, 0.0067, 0.0037, 0.0019, 0.0033, 0.0056, 0.0063, 0.0065, 0.0040, 0.0036, 0.0018]);
 
   const pos = [];
   const reinf = [];
@@ -595,16 +602,19 @@ export function createAnatomicalFootBodyGeometry(side, offset = 0, ankleProfile 
 
   for (let iv = 0; iv <= vSegs; iv++) {
     const v = iv / vSegs;
-    const cy = spY(v);
-    const cz = spZ(v);
-    const alpha = spAlpha(v);
+    const isDome = v <= 0.22;
+    const domeLat = isDome ? (1.0 - v / 0.22) * (Math.PI * 0.5) : 0.0;
+    const domeCos = isDome ? Math.max(0.0008, Math.cos(domeLat)) * 0.992 : 1.0;
+    const cy = isDome ? TALUS_DOME_H * Math.sin(domeLat) : spY(v);
+    const cz = isDome ? 0.0 : spZ(v);
+    const alpha = isDome ? 0.0 : spAlpha(v);
     const sa = Math.sin(alpha);
     const ca = Math.cos(alpha);
 
     const endCapFront = v > 0.92 ? Math.sqrt(Math.max(0.06, 1.0 - Math.pow((v - 0.92) / 0.08, 2.0))) : 1.0;
-    const rx = (spRX(v) + offset) * (0.36 + 0.64 * endCapFront);
-    const rF = (spRFront(v) + offset) * (0.30 + 0.70 * endCapFront);
-    const rB = (spRBack(v) + offset) * (0.30 + 0.70 * endCapFront);
+    const rx = (spRX(v) * domeCos + offset) * (0.36 + 0.64 * endCapFront);
+    const rF = (spRFront(v) * domeCos + offset) * (0.30 + 0.70 * endCapFront);
+    const rB = (spRBack(v) * domeCos + offset) * (0.30 + 0.70 * endCapFront);
 
     // จัดศูนย์กลางคอข้อเท้าให้ตรงกับแกนหน้าแข้งจริง 0.00 มม. แล้วค่อยๆ เกลี่ยสู่แนวกลางหน้าเท้า
     const collarAlign = 1.0 - smoothstep01((v - 0.16) / 0.20);
@@ -752,10 +762,13 @@ export function createShoePumpFootGeometry(side, ankleY, offset = 0, ankleProfil
 
   for (let iv = 0; iv <= vSegs; iv++) {
     const v = iv / vSegs;
-    const yF = spYF(v);
-    const zF = spZF(v);
-    const yB = spYB(v);
-    const zB = spZB(v);
+    const isDome = v <= 0.22;
+    const domeLat = isDome ? (1.0 - v / 0.22) * (Math.PI * 0.5) : 0.0;
+    const domeCos = isDome ? Math.max(0.0008, Math.cos(domeLat)) * 0.992 : 1.0;
+    const yF = isDome ? 0.0205 * Math.sin(domeLat) : spYF(v);
+    const zF = isDome ? ankRZ * domeCos : spZF(v);
+    const yB = isDome ? 0.0205 * Math.sin(domeLat) - (v / 0.22) * 0.002 : spYB(v);
+    const zB = isDome ? -ankRZ * domeCos : spZB(v);
 
     const cy = 0.5 * (yF + yB);
     const cz = 0.5 * (zF + zB);
@@ -766,7 +779,7 @@ export function createShoePumpFootGeometry(side, ankleY, offset = 0, ankleProfil
     const nzAxis = dzHalf / axisLen;
 
     const endCapFront = v > 0.92 ? Math.sqrt(Math.max(0.05, 1.0 - Math.pow((v - 0.92) / 0.08, 2.0))) : 1.0;
-    const rx = (spRX(v) + offset) * (0.30 + 0.70 * endCapFront);
+    const rx = (spRX(v) * domeCos + offset) * (0.30 + 0.70 * endCapFront);
     const rProfile = (axisLen + offset) * (0.30 + 0.70 * endCapFront);
 
     const collarAlign = 1.0 - smoothstep01((v - 0.16) / 0.22);

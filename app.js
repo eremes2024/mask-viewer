@@ -9,6 +9,7 @@ import {
   clamp,
   smoothstep01,
   REST_LEG_Z,
+  HEAD_SCALE_NORM,
   hitTargets,
   tagHitZone,
   mannequin,
@@ -536,7 +537,8 @@ function buildCharacter(charId) {
   enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-anat-v10');
 
   const headAnchor = new THREE.Group();
-  headAnchor.position.set(0, 0.018, 0.0);
+  headAnchor.position.set(0, 0.018 + (1.0 - HEAD_SCALE_NORM) * 0.120, 0.0);
+  headAnchor.scale.setScalar(HEAD_SCALE_NORM);
   rig.joints.head.add(headAnchor);
 
   const headGeo = createSculptedHeadGeometry(0.128);
@@ -718,19 +720,19 @@ function buildCharacter(charId) {
   // แกนชั้นในโคนหางม้าทึบสนิท (Solid Root Core) ปิดช่องว่างบริเวณโคนรัดผมและยอดหางม้าทุกมุมมอง
   const ponytailRootCore = new THREE.Mesh(new THREE.SphereGeometry(0.035, 22, 18), normalHairMat);
   ponytailRootCore.scale.set(1.06, 0.96, 1.12);
-  ponytailRootCore.position.set(0.0, 0.118, -0.112);
+  ponytailRootCore.position.set(0.0, 0.116, -0.098);
   ponytailRootCore.castShadow = true;
   ponytailRootCore.receiveShadow = true;
 
   const ponytailCrownPlug = new THREE.Mesh(new THREE.SphereGeometry(0.030, 18, 14), normalHairMat);
   ponytailCrownPlug.scale.set(1.10, 0.88, 1.05);
-  ponytailCrownPlug.position.set(0.0, 0.130, -0.136);
+  ponytailCrownPlug.position.set(0.0, 0.128, -0.122);
   ponytailCrownPlug.castShadow = true;
   ponytailCrownPlug.receiveShadow = true;
 
   const bunTieMat = new THREE.MeshStandardMaterial({ color: 0x151216, roughness: 0.72 });
   const ponytailTie = new THREE.Mesh(new THREE.TorusGeometry(0.030, 0.0072, 12, 28), bunTieMat);
-  ponytailTie.position.set(0.0, 0.114, -0.110);
+  ponytailTie.position.set(0.0, 0.112, -0.096);
   ponytailTie.rotation.x = Math.PI * 0.28;
   ponytailTie.castShadow = true;
   ponytailGroup.add(ponytailMesh, ponytailRootCore, ponytailCrownPlug, ponytailTie);
@@ -765,7 +767,7 @@ function buildCharacter(charId) {
   maskHairGroup.add(maskBangsMesh);
 
   const lowBunGroup = new THREE.Group();
-  lowBunGroup.position.set(0, -0.068, -0.114);
+  lowBunGroup.position.set(0, -0.064, -0.096);
   const lowBunMesh = new THREE.Mesh(createSculptedBunGeometry(0.068, 5, 0.026), maskHairMat);
   lowBunMesh.scale.set(1.06, 0.94, 0.98);
   lowBunMesh.castShadow = true;

@@ -202,6 +202,8 @@ export const FOOT_SOLE_DROP = 0.0485;   // ระยะดิ่งจากข�
 export const SNEAKER_SOLE_H = 0.020;
 export const PUMP_INSTEP_DROP = 0.096;
 export const ANKLE_STUB_DROP = 0.022;
+export const HEAD_SCALE_NORM = 0.89;    // สัดส่วนศีรษะสมดุลกับร่างปกติ 155 ซม. (~7.0 ช่วงศีรษะ)
+export const HEAD_SCALE_MASK = 0.92;    // สัดส่วนศีรษะสมดุลกับร่างหน้ากาก ~173.6 ซม. (~7.5 ช่วงศีรษะ)
 
 export const TRANSFORM_SLOWDOWN = 1.75;
 

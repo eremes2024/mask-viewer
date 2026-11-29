@@ -320,12 +320,13 @@ export function sculptHeadSurfacePoint(nx, ny, nz, radius, outVec, withEyeSocket
   const backWeight = smoothstep01((-nz - 0.12) / 0.68);
   const scaleR = radius / 0.128;
 
-  // 1. กะโหลก (Cranium) คงความโค้งมนท้ายทอย + กดช่วงขมับ (Temples) ให้แคบลงอย่างมีโครงสร้างกะโหลกมนุษย์
-  const craniumTopTaper = ny > 0.25 ? 0.026 * Math.pow((ny - 0.25) / 0.75, 1.7) : 0.0;
+  // 1. กะโหลก (Cranium) ลดอาการกะโหลกหลังบวมเกินส่วน + เก็บฐานท้ายทอย (Sub-occipital Nape) เรียวรับโคนคอ + กดช่วงขมับตามกายวิภาค
+  const craniumTopTaper = ny > 0.25 ? 0.030 * Math.pow((ny - 0.25) / 0.75, 1.7) : 0.0;
   const templePinch = Math.exp(-Math.pow((ny - 0.30) / 0.23, 2))
     * smoothstep01((axN - 0.50) / 0.30)
     * smoothstep01((nz + 0.05) / 0.42) * (1.0 - smoothstep01((nz - 0.56) / 0.30));
-  const occipitalFull = Math.exp(-Math.pow((ny + 0.04) / 0.46, 2)) * backWeight;
+  const occipitalTrim = Math.exp(-Math.pow((ny - 0.06) / 0.50, 2)) * backWeight;
+  const nuchalTaper = smoothstep01((-ny - 0.10) / 0.78) * backWeight;
 
   // 2. โหนกแก้ม (Zygomatic Cheekbones) นูนรับแสง + ยุบใต้โหนกแก้ม (Sub-malar Hollow) เกิดมิติแสงเงาชัดเจนในมุมเฉียง/ด้านข้าง
   const zygomaMask = Math.exp(-Math.pow((ny + 0.075) / 0.145, 2))
@@ -335,33 +336,34 @@ export function sculptHeadSurfacePoint(nx, ny, nz, radius, outVec, withEyeSocket
     * Math.exp(-Math.pow((axN - 0.48) / 0.19, 2))
     * smoothstep01((nz - 0.14) / 0.44);
 
-  // 3. แนวกราม มุมขากรรไกร (Mandibular Angle) คางมีมิติไม่ยาวเป็นทรงไข่ และรอยเว้าใต้ริมฝีปากล่าง (Mentolabial Crease)
+  // 3. แนวกราม มุมขากรรไกร (Mandibular Angle) คางได้สัดส่วนสมดุลกับลำตัว และรอยเว้าใต้ริมฝีปากล่าง (Mentolabial Crease)
   const jawT = smoothstep01((-ny - 0.06) / 0.88);
-  const jawNarrow = jawT * (0.138 + 0.182 * frontWeight * Math.pow(jawT, 1.05));
+  const jawNarrow = jawT * (0.148 + 0.188 * frontWeight * Math.pow(jawT, 1.05));
   const jawAngleRidge = Math.exp(-Math.pow((ny + 0.44) / 0.14, 2))
     * Math.exp(-Math.pow((axN - 0.62) / 0.18, 2))
     * smoothstep01((nz + 0.28) / 0.40) * (1.0 - smoothstep01((nz - 0.36) / 0.32));
 
-  // คางสมดุลรับแนวริมฝีปากล่างและปลายจมูกในมุมด้านข้าง พร้อมรอยเว้าเหนือคางละมุนและสันใต้แนวกราม (Submental Shelf) คมชัดไม่ล้นลงคอ
-  const chinPad = Math.exp(-Math.pow((ny + 0.775) / 0.138, 2)) * Math.exp(-Math.pow(nx / 0.27, 2)) * frontFactor;
+  // คางสมดุลกระชับรับแนวริมฝีปากล่างและปลายจมูก พร้อมสันใต้แนวกราม (Submental Shelf) เชื่อมสู่โคนคอเรียบเนียน
+  const chinPad = Math.exp(-Math.pow((ny + 0.775) / 0.136, 2)) * Math.exp(-Math.pow(nx / 0.26, 2)) * frontFactor;
   const underLipDip = Math.exp(-Math.pow((ny + 0.545) / 0.088, 2)) * Math.exp(-Math.pow(nx / 0.22, 2)) * frontFactor;
-  const chinDrop = 0.0044 * Math.pow(smoothstep01((-ny - 0.56) / 0.44), 1.35) * frontWeight;
-  const submentalShelf = 0.0115 * Math.pow(smoothstep01((-ny - 0.78) / 0.22), 1.45) * (0.45 + 0.55 * (1.0 - frontWeight));
+  const chinDrop = 0.0022 * Math.pow(smoothstep01((-ny - 0.56) / 0.44), 1.35) * frontWeight;
+  const submentalShelf = 0.0132 * Math.pow(smoothstep01((-ny - 0.76) / 0.24), 1.45) * (0.48 + 0.52 * (1.0 - frontWeight));
 
   // สันหน้าผากเรียบเนียนเชื่อมรับสันคิ้ว
   const foreheadPlane = Math.exp(-Math.pow((ny - 0.48) / 0.22, 2)) * Math.exp(-Math.pow(axN / 0.46, 2)) * frontFactor;
 
-  let x = (nx * radius) * (0.788 - craniumTopTaper - jawNarrow)
-    + signX * (-0.0046 * templePinch + 0.0044 * zygomaMask - 0.0036 * subMalarMask + 0.0026 * jawAngleRidge) * scaleR;
-  let y = (ny * radius) * 0.992 - chinDrop * scaleR + submentalShelf * scaleR;
-  let z = (nz * radius) * (1.0 - jawT * 0.032)
+  const backDepthScale = nz < 0.0 ? (0.895 - 0.165 * nuchalTaper) : 1.0;
+  let x = (nx * radius) * (0.782 - craniumTopTaper - jawNarrow - 0.055 * nuchalTaper)
+    + signX * (-0.0046 * templePinch + 0.0044 * zygomaMask - 0.0036 * subMalarMask + 0.0024 * jawAngleRidge) * scaleR;
+  let y = (ny * radius) * 0.986 - chinDrop * scaleR + submentalShelf * scaleR;
+  let z = (nz * radius) * (1.0 - jawT * 0.036) * backDepthScale
     + (
-      -0.0044 * occipitalFull
+      +0.0032 * occipitalTrim
       + 0.0018 * foreheadPlane
       + 0.0046 * zygomaMask
       - 0.0030 * subMalarMask
       + 0.0016 * jawAngleRidge
-      + 0.0098 * chinPad
+      + 0.0092 * chinPad
       - 0.0010 * underLipDip
     ) * scaleR;
 
@@ -1158,15 +1160,15 @@ export function createNormalPonytailCapGeometry() {
 // 1B. ช่อผมหางม้าสูงทึบสนิท 3 มิติ (Watertight Capped High Ponytail Cascade — แก้ทิศ Normal ชี้ออกด้านนอกและปิดหัว-ท้ายทึบ 100%)
 export function createHighPonytailGeometry() {
   const curve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.0, 0.082, -0.074),
-    new THREE.Vector3(0.0, 0.102, -0.098),
-    new THREE.Vector3(0.0, 0.138, -0.136),
-    new THREE.Vector3(0.0, 0.134, -0.178),
-    new THREE.Vector3(0.0, 0.058, -0.200),
-    new THREE.Vector3(0.0, -0.044, -0.192),
-    new THREE.Vector3(0.0, -0.136, -0.178),
-    new THREE.Vector3(0.0, -0.196, -0.190),
-    new THREE.Vector3(0.0, -0.224, -0.222)
+    new THREE.Vector3(0.0, 0.082, -0.062),
+    new THREE.Vector3(0.0, 0.102, -0.086),
+    new THREE.Vector3(0.0, 0.136, -0.122),
+    new THREE.Vector3(0.0, 0.132, -0.164),
+    new THREE.Vector3(0.0, 0.058, -0.186),
+    new THREE.Vector3(0.0, -0.044, -0.178),
+    new THREE.Vector3(0.0, -0.136, -0.165),
+    new THREE.Vector3(0.0, -0.196, -0.176),
+    new THREE.Vector3(0.0, -0.224, -0.208)
   ]);
 
   const rings = 48;

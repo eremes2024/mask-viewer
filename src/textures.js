@@ -449,29 +449,29 @@ export function createFeminineLegHairTexture() {
     return (seed - 1) / 2147483646;
   };
 
-  const hairCount = 980;
+  const hairCount = 1320;
   for (let i = 0; i < hairCount; i++) {
     const x0 = rnd() * S;
     const y0 = rnd() * S;
-    const len = 30 + rnd() * 36;
-    const tilt = (rnd() - 0.5) * 0.44;
-    const bend = (rnd() - 0.5) * 6.5;
+    const len = 42 + rnd() * 48;
+    const tilt = (rnd() - 0.5) * 0.42;
+    const bend = (rnd() - 0.5) * 9.0;
     const dx = Math.sin(tilt) * len;
     const dy = Math.cos(tilt) * len;
-    const alpha = 0.42 + rnd() * 0.36;
-    const rootW = 1.30 + rnd() * 0.85;
+    const alpha = 0.56 + rnd() * 0.36;
+    const rootW = 2.60 + rnd() * 1.65;
 
     for (const ox of [-S, 0, S]) {
       for (const oy of [-S, 0, S]) {
         const sx = x0 + ox;
         const sy = y0 + oy;
-        if (sx < -75 || sx > S + 75 || sy < -75 || sy > S + 75) continue;
+        if (sx < -95 || sx > S + 95 || sy < -95 || sy > S + 95) continue;
 
         const g = ctx.createLinearGradient(sx, sy, sx + dx, sy + dy);
-        g.addColorStop(0.0, `rgba(28, 19, 17, ${(alpha * 0.72).toFixed(3)})`);
-        g.addColorStop(0.32, `rgba(22, 14, 13, ${alpha.toFixed(3)})`);
-        g.addColorStop(0.75, `rgba(34, 24, 21, ${(alpha * 0.48).toFixed(3)})`);
-        g.addColorStop(1.0, 'rgba(36, 26, 22, 0.0)');
+        g.addColorStop(0.0, `rgba(26, 17, 15, ${(alpha * 0.78).toFixed(3)})`);
+        g.addColorStop(0.35, `rgba(20, 13, 11, ${Math.min(0.96, alpha * 1.05).toFixed(3)})`);
+        g.addColorStop(0.76, `rgba(30, 21, 18, ${(alpha * 0.56).toFixed(3)})`);
+        g.addColorStop(1.0, 'rgba(32, 22, 19, 0.0)');
 
         ctx.strokeStyle = g;
         ctx.lineWidth = rootW;
@@ -507,29 +507,29 @@ export function createFeminineArmHairTexture() {
     return (seed - 1) / 2147483646;
   };
 
-  const hairCount = 920;
+  const hairCount = 1220;
   for (let i = 0; i < hairCount; i++) {
     const x0 = rnd() * S;
     const y0 = rnd() * S;
-    const len = 24 + rnd() * 28;
+    const len = 34 + rnd() * 38;
     const tilt = (rnd() - 0.5) * 0.38;
-    const bend = (rnd() - 0.5) * 5.2;
+    const bend = (rnd() - 0.5) * 7.2;
     const dx = Math.sin(tilt) * len;
     const dy = Math.cos(tilt) * len;
-    const alpha = 0.36 + rnd() * 0.32;
-    const rootW = 1.15 + rnd() * 0.75;
+    const alpha = 0.50 + rnd() * 0.34;
+    const rootW = 2.30 + rnd() * 1.45;
 
     for (const ox of [-S, 0, S]) {
       for (const oy of [-S, 0, S]) {
         const sx = x0 + ox;
         const sy = y0 + oy;
-        if (sx < -60 || sx > S + 60 || sy < -60 || sy > S + 60) continue;
+        if (sx < -80 || sx > S + 80 || sy < -80 || sy > S + 80) continue;
 
         const g = ctx.createLinearGradient(sx, sy, sx + dx, sy + dy);
-        g.addColorStop(0.0, `rgba(32, 22, 19, ${(alpha * 0.68).toFixed(3)})`);
-        g.addColorStop(0.35, `rgba(26, 17, 15, ${alpha.toFixed(3)})`);
-        g.addColorStop(0.78, `rgba(38, 27, 24, ${(alpha * 0.44).toFixed(3)})`);
-        g.addColorStop(1.0, 'rgba(40, 30, 26, 0.0)');
+        g.addColorStop(0.0, `rgba(30, 20, 17, ${(alpha * 0.74).toFixed(3)})`);
+        g.addColorStop(0.35, `rgba(24, 15, 13, ${Math.min(0.92, alpha * 1.04).toFixed(3)})`);
+        g.addColorStop(0.78, `rgba(34, 24, 21, ${(alpha * 0.50).toFixed(3)})`);
+        g.addColorStop(1.0, 'rgba(36, 26, 22, 0.0)');
 
         ctx.strokeStyle = g;
         ctx.lineWidth = rootW;
@@ -564,38 +564,38 @@ export function createFeminineUnderarmHairTexture() {
     return seed / 4294967296;
   };
 
-  const bgGrad = ctx.createRadialGradient(W * 0.50, H * 0.50, 8, W * 0.50, H * 0.50, H * 0.46);
-  bgGrad.addColorStop(0.0, 'rgba(34, 24, 21, 0.24)');
-  bgGrad.addColorStop(0.55, 'rgba(38, 27, 24, 0.12)');
-  bgGrad.addColorStop(1.0, 'rgba(38, 27, 24, 0.0)');
+  const bgGrad = ctx.createRadialGradient(W * 0.50, H * 0.50, 8, W * 0.50, H * 0.50, H * 0.44);
+  bgGrad.addColorStop(0.0, 'rgba(30, 20, 18, 0.36)');
+  bgGrad.addColorStop(0.52, 'rgba(34, 24, 21, 0.18)');
+  bgGrad.addColorStop(1.0, 'rgba(36, 26, 22, 0.0)');
   ctx.fillStyle = bgGrad;
   ctx.beginPath();
-  ctx.ellipse(W * 0.50, H * 0.50, W * 0.36, H * 0.44, 0, 0, Math.PI * 2);
+  ctx.ellipse(W * 0.50, H * 0.50, W * 0.32, H * 0.42, 0, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.lineCap = 'round';
-  for (let i = 0; i < 680; i++) {
+  for (let i = 0; i < 1050; i++) {
     const ang = rnd() * Math.PI * 2;
-    const rad = Math.pow(rnd(), 0.62);
+    const rad = Math.pow(rnd(), 0.64);
     const nx = Math.cos(ang) * rad;
     const ny = Math.sin(ang) * rad;
-    const sx = W * (0.50 + nx * 0.32);
-    const sy = H * (0.50 + ny * 0.40);
+    const sx = W * (0.50 + nx * 0.28);
+    const sy = H * (0.50 + ny * 0.38);
     const dens = Math.max(0, 1.0 - rad * rad);
-    if (dens < 0.06) continue;
+    if (dens < 0.05) continue;
 
-    const len = (10 + rnd() * 20) * (0.55 + 0.45 * dens);
-    const dirAng = (ny < 0 ? Math.PI * 0.42 : Math.PI * 0.58) + nx * 0.45 + (rnd() - 0.5) * 0.95;
-    const curl = (rnd() - 0.5) * 10.0;
+    const len = (18 + rnd() * 28) * (0.55 + 0.45 * dens);
+    const dirAng = (ny < 0 ? Math.PI * 0.42 : Math.PI * 0.58) + nx * 0.45 + (rnd() - 0.5) * 0.90;
+    const curl = (rnd() - 0.5) * 13.0;
     const ex = sx + Math.cos(dirAng) * len;
     const ey = sy + Math.sin(dirAng) * len;
     const mx = (sx + ex) * 0.5 + curl;
-    const my = (sy + ey) * 0.5 + (rnd() - 0.5) * 6.5;
+    const my = (sy + ey) * 0.5 + (rnd() - 0.5) * 8.0;
 
-    const shade = 20 + ((rnd() * 24) | 0);
-    const alpha = Math.min(0.80, (0.26 + rnd() * 0.52) * Math.pow(dens, 0.55));
-    ctx.strokeStyle = `rgba(${shade + 8}, ${shade + 2}, ${shade}, ${alpha.toFixed(3)})`;
-    ctx.lineWidth = 1.0 + rnd() * 1.25;
+    const shade = 16 + ((rnd() * 22) | 0);
+    const alpha = Math.min(0.90, (0.38 + rnd() * 0.54) * Math.pow(dens, 0.50));
+    ctx.strokeStyle = `rgba(${shade + 6}, ${shade + 1}, ${shade}, ${alpha.toFixed(3)})`;
+    ctx.lineWidth = 2.00 + rnd() * 2.20;
     ctx.beginPath();
     ctx.moveTo(sx, sy);
     ctx.quadraticCurveTo(mx, my, ex, ey);
@@ -629,16 +629,19 @@ export function createPubicHairTextures() {
     return (seed - 1) / 2147483646;
   };
 
-  function evalEscutcheonDensity(u, v) {
-    const du = (u - 0.50) / 0.28;
-    const dv = (v - 0.52) / 0.32;
-    const topW = THREE.MathUtils.smoothstep(v, 0.20, 0.44);
-    const wLimit = THREE.MathUtils.lerp(0.36, 0.72, topW);
-    const dRad = Math.sqrt(Math.pow(du / wLimit, 2) + Math.pow(dv, 2));
+  // หมายเหตุ: ใน Canvas py=0 (cy=0) คือด้านบนเนินหัวหน่าว (UV.y=1) และ py=S (cy=1) คือปลายแหลมด้านล่าง (UV.y=0)
+  // รูปทรงสามเหลี่ยมคว่ำโค้งธรรมชาติแบบผู้หญิง: ด้านบนกว้างโค้งละมุน แล้วค่อยๆ เรียวสอบลงสู่จุดยอดด้านล่าง
+  function evalEscutcheonDensity(u, cy) {
+    const du = (u - 0.50) / 0.31;
+    const topArch = 0.21 + 0.035 * (1.0 - Math.min(1.0, du * du));
+    const taperT = THREE.MathUtils.smoothstep(cy, 0.30, 0.86);
+    const wLimit = THREE.MathUtils.lerp(0.82, 0.20, Math.pow(taperT, 0.92));
+    const dv = (cy - 0.48) / 0.37;
+    const dRad = Math.sqrt(Math.pow(du / Math.max(0.14, wLimit), 2) + Math.pow(dv, 2));
     if (dRad >= 1.0) return 0.0;
-    const baseD = Math.pow(1.0 - dRad, 1.45);
-    const topClip = THREE.MathUtils.smoothstep(v, 0.22, 0.30);
-    const botFade = THREE.MathUtils.smoothstep(v, 0.86, 0.68);
+    const baseD = Math.pow(1.0 - dRad, 1.32);
+    const topClip = THREE.MathUtils.smoothstep(cy, topArch - 0.03, topArch + 0.08);
+    const botFade = THREE.MathUtils.smoothstep(cy, 0.88, 0.72);
     return baseD * topClip * botFade;
   }
 
@@ -650,46 +653,48 @@ export function createPubicHairTextures() {
       const dens = evalEscutcheonDensity(u, cy);
       if (dens <= 0.002) continue;
       const idx = (py * S + px) * 4;
-      coreImg.data[idx] = 24;
-      coreImg.data[idx + 1] = 18;
-      coreImg.data[idx + 2] = 20;
-      coreImg.data[idx + 3] = Math.round(Math.min(1.0, Math.pow(dens, 1.35) * 0.80) * 255);
+      coreImg.data[idx] = 22;
+      coreImg.data[idx + 1] = 16;
+      coreImg.data[idx + 2] = 18;
+      coreImg.data[idx + 3] = Math.round(Math.min(1.0, Math.pow(dens, 1.18) * 0.88) * 255);
     }
   }
   bCtx.putImageData(coreImg, 0, 0);
 
-  for (let i = 0; i < 2800; i++) {
-    const u = 0.16 + rnd() * 0.68;
-    const cy = 0.22 + rnd() * 0.62;
+  bCtx.lineCap = 'round';
+  sCtx.lineCap = 'round';
+  for (let i = 0; i < 3400; i++) {
+    const u = 0.14 + rnd() * 0.72;
+    const cy = 0.18 + rnd() * 0.68;
     const dens = evalEscutcheonDensity(u, cy);
-    if (dens < 0.05 || rnd() > dens * 1.15) continue;
+    if (dens < 0.04 || rnd() > dens * 1.22) continue;
 
     const sx = u * S;
     const sy = cy * S;
-    const len = (18 + rnd() * 32) * (0.55 + 0.45 * dens);
-    const inwardBias = (0.5 - u) * 0.92;
-    const ang = inwardBias + (rnd() - 0.5) * 1.25;
-    const curl1X = (rnd() - 0.5) * 18;
-    const curl1Y = len * 0.36 + (rnd() - 0.5) * 8;
-    const curl2X = -curl1X * 0.72 + (rnd() - 0.5) * 14;
-    const curl2Y = len * 0.70 + (rnd() - 0.5) * 8;
-    const endX = THREE.MathUtils.clamp(sx + Math.sin(ang) * len, S * 0.12, S * 0.88);
-    const endY = THREE.MathUtils.clamp(sy + Math.cos(ang) * len * 0.86, S * 0.16, S * 0.88);
+    const len = (24 + rnd() * 40) * (0.55 + 0.45 * dens);
+    const inwardBias = (0.5 - u) * 1.05;
+    const ang = inwardBias + (rnd() - 0.5) * 1.15;
+    const curl1X = (rnd() - 0.5) * 22;
+    const curl1Y = len * 0.36 + (rnd() - 0.5) * 10;
+    const curl2X = -curl1X * 0.72 + (rnd() - 0.5) * 16;
+    const curl2Y = len * 0.72 + (rnd() - 0.5) * 10;
+    const endX = THREE.MathUtils.clamp(sx + Math.sin(ang) * len, S * 0.10, S * 0.90);
+    const endY = THREE.MathUtils.clamp(sy + Math.cos(ang) * len * 0.88, S * 0.14, S * 0.90);
 
-    const shade = 14 + ((rnd() * 22) | 0);
-    const alphaBase = (0.42 + rnd() * 0.46) * Math.min(1.0, dens * 1.35);
+    const shade = 12 + ((rnd() * 20) | 0);
+    const alphaBase = (0.50 + rnd() * 0.46) * Math.min(1.0, dens * 1.40);
     bCtx.strokeStyle = `rgba(${shade + 4}, ${shade}, ${shade + 2}, ${alphaBase.toFixed(3)})`;
-    bCtx.lineWidth = 1.30 + rnd() * 1.60;
+    bCtx.lineWidth = 2.10 + rnd() * 2.30;
     bCtx.beginPath();
     bCtx.moveTo(sx, sy);
     bCtx.bezierCurveTo(sx + curl1X, sy + curl1Y, sx + curl2X, sy + curl2Y, endX, endY);
     bCtx.stroke();
 
-    if (dens > 0.14 && i % 2 === 0) {
-      const shellReach = THREE.MathUtils.clamp((0.35 + rnd() * 0.65) * Math.pow(dens, 0.65), 0.12, 1.0);
-      const sShade = 16 + ((rnd() * 26) | 0);
+    if (dens > 0.10) {
+      const shellReach = THREE.MathUtils.clamp((0.46 + rnd() * 0.54) * Math.pow(dens, 0.58), 0.18, 1.0);
+      const sShade = 14 + ((rnd() * 24) | 0);
       sCtx.strokeStyle = `rgba(${sShade + 5}, ${sShade + 1}, ${sShade + 3}, ${shellReach.toFixed(3)})`;
-      sCtx.lineWidth = 1.40 + rnd() * 1.70;
+      sCtx.lineWidth = 2.30 + rnd() * 2.40;
       sCtx.beginPath();
       sCtx.moveTo(sx, sy);
       sCtx.bezierCurveTo(sx + curl1X * 1.10, sy + curl1Y, sx + curl2X * 1.10, sy + curl2Y, endX, endY);
