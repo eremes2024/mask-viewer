@@ -549,7 +549,7 @@ export function renderSceneList() {
 
     const titleEl = document.createElement('span');
     titleEl.className = 'scene-ep-title';
-    titleEl.textContent = `🎭 ${sc.title}`;
+    titleEl.textContent = sc.title;
 
     const descEl = document.createElement('span');
     descEl.className = 'scene-ep-desc';
@@ -560,7 +560,7 @@ export function renderSceneList() {
 
     const playEl = document.createElement('span');
     playEl.className = 'scene-ep-play';
-    playEl.textContent = '▶ เริ่มแสดง';
+    playEl.textContent = '▶ เริ่ม';
 
     btn.appendChild(info);
     btn.appendChild(playEl);

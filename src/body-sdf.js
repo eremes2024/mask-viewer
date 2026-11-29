@@ -757,11 +757,11 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
       // เชื่อมรอยพับรักแร้แนบลำตัวเป็นธรรมชาติ ไม่สร้างพังผืดส่วนเกินใต้รักแร้
       const dAxillaWeb = sdRoundCone(
         ax, y, z,
-        0.092, shPos.y - 0.022, 0.002,
-        shPos.x - 0.008, shPos.y - 0.008, shPos.z,
-        0.016, 0.018
+        0.096, shPos.y - 0.016, 0.002,
+        shPos.x - 0.006, shPos.y - 0.006, shPos.z,
+        0.010, 0.012
       );
-      d = smin(d, dAxillaWeb, 0.016);
+      d = smin(d, dAxillaWeb, 0.010);
 
       // แขนทั้งท่อนจากตาราง C2 Monotonic Spline พร้อมปิดปลายบนด้วยโดมทรงรีโค้งมน (ลบฝาตัดแบนที่เป็นต้นเหตุเส้นเหลี่ยมหัวไหล่!)
       const relAx = ax - shPos.x;
@@ -1398,12 +1398,12 @@ export function getOrBuildSeamlessBodyData(def) {
     { ax: 0, ay: neckW.y - 0.01, az: neckW.z, bx: 0, by: headW.y - 0.01, bz: headW.z, r: 0.060, side: 0 },
     { ax: 0, ay: headW.y, az: 0, bx: 0, by: headW.y + 0.10, bz: 0, r: 0.060, side: 0 },
 
-    { ax: shCollarL.x, ay: shCollarL.y, az: shCollarL.z, bx: -(shPos.x - 0.014), by: shPos.y + 0.006, bz: shPos.z, r: 0.052, side: -1, arm: true, collar: true },
+    { ax: shCollarL.x, ay: shCollarL.y, az: shCollarL.z, bx: -(shPos.x - 0.004), by: shPos.y + 0.005, bz: shPos.z, r: 0.058, side: -1, arm: true, collar: true },
     { ax: -shPos.x, ay: shPos.y, az: shPos.z, bx: -elPos.x, by: elPos.y, bz: elPos.z, r: 0.064, side: -1, arm: true, upperArm: true },
     { ax: -elPos.x, ay: elPos.y, az: elPos.z, bx: -wrPos.x, by: wrPos.y, bz: wrPos.z, r: 0.036, side: -1, arm: true },
     { ax: -wrPos.x, ay: wrPos.y, az: wrPos.z, bx: -tipPos.x, by: tipPos.y, bz: tipPos.z, r: 0.038, side: -1, arm: true },
 
-    { ax: shCollarR.x, ay: shCollarR.y, az: shCollarR.z, bx: shPos.x - 0.014, by: shPos.y + 0.006, bz: shPos.z, r: 0.052, side: 1, arm: true, collar: true },
+    { ax: shCollarR.x, ay: shCollarR.y, az: shCollarR.z, bx: shPos.x - 0.004, by: shPos.y + 0.005, bz: shPos.z, r: 0.058, side: 1, arm: true, collar: true },
     { ax: shPos.x, ay: shPos.y, az: shPos.z, bx: elPos.x, by: elPos.y, bz: elPos.z, r: 0.064, side: 1, arm: true, upperArm: true },
     { ax: elPos.x, ay: elPos.y, az: elPos.z, bx: wrPos.x, by: wrPos.y, bz: wrPos.z, r: 0.036, side: 1, arm: true },
     { ax: wrPos.x, ay: wrPos.y, az: wrPos.z, bx: tipPos.x, by: tipPos.y, bz: tipPos.z, r: 0.038, side: 1, arm: true },
@@ -1432,36 +1432,39 @@ export function getOrBuildSeamlessBodyData(def) {
     const qPerp = (absX - shPos.x) * cosArmW - (shPos.y - py) * sinArmW;
     const dPerpArm = Math.hypot(qPerp, pz - shPos.z);
     // วางจุดเปลี่ยนผ่านไหล่-ต้นแขนตรงกึ่งกลางข้อไหล่ (sArm ≈ 0) เพื่อขจัดรอยหักบนท่อนแขนบนเมื่อยกแขนสูง
-    const freeArmFactor = smoothstep01((sArm + 0.018) / 0.056) * (1.0 - smoothstep01((dPerpArm - 0.054) / 0.026));
-    const belowShoulderT = smoothstep01((shPos.y + 0.020 - py) / 0.056);
-    const outFromRibT = smoothstep01((absX - 0.114) / 0.032);
+    const freeArmFactor = smoothstep01((sArm + 0.008) / 0.058) * (1.0 - smoothstep01((dPerpArm - 0.056) / 0.026));
+    const belowShoulderT = smoothstep01((shPos.y - 0.005 - py) / 0.045);
+    const outFromRibT = smoothstep01((absX - 0.136) / 0.026);
     const upperArmTaperR = THREE.MathUtils.lerp(0.064, 0.042, smoothstep01((sArm - 0.06) / 0.14));
 
-    // แนวรอยพับขาหนีบกายวิภาค (Inguinal Crease) เฉียงลงสู่หัวเหน่า
-    const yInguinal = hpPos.y - 0.022 - (absX - 0.04) * 0.32 + (pz > 0 ? 0.012 : -0.014);
+    // แนวรอยพับขาหนีบกายวิภาค (Inguinal Crease ด้านหน้า + Gluteal Fold ด้านหลัง)
+    const tFront = smoothstep01((pz + 0.02) / 0.04);
+    const yFrontInguinal = hpPos.y - 0.032 + (absX - 0.035) * 0.48;
+    const yBackGluteal = hpPos.y - 0.050 - absX * 0.08;
+    const yCrease = THREE.MathUtils.lerp(yBackGluteal, yFrontInguinal, tFront);
 
     const base = i * B;
     for (let b = 0; b < B; b++) {
       const seg = boneSegs[b];
-      if (seg.side === -1 && px > 0.02) continue;
-      if (seg.side === 1 && px < -0.02) continue;
+      if (seg.side === -1 && px > 0.015) continue;
+      if (seg.side === 1 && px < -0.015) continue;
       let gate = 1.0;
-      if (seg.side === -1) gate *= smoothstep01((0.02 - px) / 0.045);
-      if (seg.side === 1) gate *= smoothstep01((px + 0.02) / 0.045);
+      if (seg.side === -1) gate *= smoothstep01((0.015 - px) / 0.030);
+      if (seg.side === 1) gate *= smoothstep01((px + 0.015) / 0.030);
       if (seg.torso) gate *= (1.0 - freeArmFactor);
       if (seg.arm) {
         gate *= THREE.MathUtils.lerp(1.0, outFromRibT, belowShoulderT);
-        if (seg.collar) gate *= (1.0 - smoothstep01((sArm - 0.010) / 0.058));
+        if (seg.collar) gate *= (1.0 - smoothstep01((sArm - 0.016) / 0.058));
       }
       // กั้นขอบเขตสะโพก-ต้นขา-ข้อเข่า-น่องตามกายวิภาคจริง:
-      // 1) สะโพก (hips): ถือครองกระดูกเชิงกรานและลำตัวล่างลงมาจนถึงแนวรอยพับขาหนีบ
-      if (b === 0) gate *= smoothstep01((py - (yInguinal - 0.048)) / 0.082);
-      // 2) ต้นขา (thigh): รับช่วงต่อจากแนวขาหนีบ ไม่ดึงข้ามฝั่งหรือดึงรอยต่อฝีเย็บตรงกลาง
+      // 1) สะโพก (hips): ถือครองกระดูกเชิงกราน ลำตัวล่าง และกึ่งกลางฝีเย็บ
+      if (b === 0) gate *= smoothstep01((py - (yCrease - 0.035)) / 0.065);
+      // 2) ต้นขา (thigh): รับช่วงต่อจากแนวรอยพับขาหนีบ ไม่ดึงข้ามฝั่งหรือดึงรอยต่อฝีเย็บตรงกลาง
       if (seg.thigh) {
-        gate *= (1.0 - smoothstep01((py - (yInguinal + 0.025)) / 0.065));
+        gate *= (1.0 - smoothstep01((py - (yCrease + 0.018)) / 0.050));
         gate *= smoothstep01((py - (knPos.y - 0.032)) / 0.064);
-        if (absX < 0.038 && pz < 0.015) {
-          gate *= smoothstep01((absX - 0.018) / 0.020);
+        if (absX < 0.035 && pz < 0.020) {
+          gate *= smoothstep01((absX - 0.015) / 0.020);
         }
       }
       if (seg.calf) gate *= (1.0 - smoothstep01((py - (knPos.y - 0.030)) / 0.064));
@@ -1488,9 +1491,13 @@ export function getOrBuildSeamlessBodyData(def) {
       const isElbowZone = dElbow < 0.075;
       const isLowerForeArm = (absX > shPos.x + 0.020 && sArmV > 0.28);
       const isKneeAnkle = (py < knPos.y + 0.10);
+      const dShoulderDome = Math.hypot(absX - shPos.x, py - shPos.y, pz - shPos.z);
+      const isShoulderDome = dShoulderDome < 0.065;
 
-      let diffW = 0.56;
-      if (isElbowZone) {
+      let diffW = 0.54;
+      if (isShoulderDome) {
+        diffW = 0.58; // เกลี่ยน้ำหนักโดมหัวไหล่-ไหปลาร้า-ต้นแขนให้เนียนต่อเนื่อง ไม่บุ๋มเป็นร่องลึกเวลายกแขน
+      } else if (isElbowZone) {
         diffW = 0.52; // ขยายรัศมีเปลี่ยนผ่านน้ำหนักข้อศอกให้นุ่มนวล ไม่บีบเนื้อข้อพับเป็นหลุมบุ๋ม
       } else if (isLowerForeArm) {
         diffW = 0.28; // ท่อนแขนล่างใกล้ข้อมือให้กระชับ
@@ -1591,26 +1598,30 @@ export function getOrBuildSeamlessBodyData(def) {
   }
 
   // สัดส่วน Hybrid DQS (aDqsWeight) แยกตามข้อต่อ:
-  // - ลดเหลือ 0.20–0.28 ที่หัวไหล่/รักแร้ และสะโพก/ขาหนีบ (กำจัดรักแร้บวมและต้นขาพองเวลาขยับมุมกว้าง)
-  // - คงค่า 0.72–0.75 ที่ข้อศอกและหัวเข่า (รักษาปริมาตรข้อพับไม่ให้ยุบแบน)
+  // - ลดเหลือ 0.20–0.28 ที่หัวไหล่/รักแร้ และสะโพก/ขาหนีบ/ต้นขาบน (กำจัดรักแร้บวมและต้นขาพองเวลางอมุมกว้าง)
+  // - คงค่า 0.68–0.74 ที่ข้อศอก ท่อนแขน และหัวเข่า (รักษาปริมาตรข้อพับไม่ให้ยุบแบน)
   const dqsWeights = new Float32Array(nV);
   for (let i = 0; i < nV; i++) {
     const px = posMaskWorld[i * 3], py = posMaskWorld[i * 3 + 1], pz = posMaskWorld[i * 3 + 2];
     const absX = Math.abs(px);
-    const dAxilla = Math.hypot(absX - shPos.x, py - (shPos.y - 0.035), pz - shPos.z);
+    const dAxilla = Math.hypot(absX - shPos.x, py - (shPos.y - 0.025), pz - shPos.z);
     const dGroin = Math.hypot(absX - hpPos.x * 0.65, py - hpPos.y, pz * 0.8);
+    const dUpperThigh = Math.hypot(absX - hpPos.x, py - (hpPos.y - 0.06), pz * 0.9);
     const dElbow = Math.hypot(absX - elPos.x, py - elPos.y, pz - elPos.z);
     const dKnee = Math.hypot(absX - knPos.x, py - knPos.y, pz - knPos.z);
 
-    let w = 0.66;
-    const axFactor = 1.0 - smoothstep01(dAxilla / 0.115);
+    let w = 0.68;
+    const axFactor = 1.0 - smoothstep01(dAxilla / 0.125);
     if (axFactor > 0.0) w = THREE.MathUtils.lerp(w, 0.24, axFactor);
 
-    const grFactor = 1.0 - smoothstep01(dGroin / 0.135);
+    const grFactor = Math.max(
+      1.0 - smoothstep01(dGroin / 0.140),
+      1.0 - smoothstep01(dUpperThigh / 0.135)
+    );
     if (grFactor > 0.0) w = THREE.MathUtils.lerp(w, 0.24, grFactor);
 
     const hingeFactor = Math.max(1.0 - smoothstep01(dElbow / 0.075), 1.0 - smoothstep01(dKnee / 0.085));
-    if (hingeFactor > 0.0) w = THREE.MathUtils.lerp(w, 0.74, hingeFactor);
+    if (hingeFactor > 0.0) w = THREE.MathUtils.lerp(w, 0.72, hingeFactor);
 
     dqsWeights[i] = w;
   }

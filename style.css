@@ -316,20 +316,22 @@ body {
   top: 50%;
   bottom: auto;
   width: 124px;
-  display: grid;
-  grid-template-rows: 0fr;
+  max-height: 78dvh;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
   opacity: 0;
   transform: translateY(-50%) translateX(10px);
   pointer-events: none;
   z-index: 15;
   transition:
-    grid-template-rows 0.25s cubic-bezier(0.22, 1, 0.36, 1),
     opacity 0.20s ease,
     transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .collapsible-drawer.open {
-  grid-template-rows: 1fr;
   opacity: 1;
   transform: translateY(-50%) translateX(0);
   pointer-events: auto;
@@ -337,26 +339,25 @@ body {
 
 .drawer-inner {
   overflow-x: hidden;
-  overflow-y: auto;
-  max-height: 78dvh;
-  overscroll-behavior: contain;
+  overflow-y: visible;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   padding: 2px;
+  width: 100%;
 }
 
 /* แผงควบคุมการถอด/ใส่ชุด (แถวแนวตั้งแคบ) */
 .outfit-panel {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   background: rgba(15, 19, 28, 0.68);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 12px;
-  padding: 6px 5px;
+  padding: 5px 4px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
 }
 
@@ -369,7 +370,7 @@ body {
 .btn-outfit-quick {
   width: 100%;
   padding: 6px 4px;
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-weight: 700;
   border-radius: 8px;
   white-space: nowrap;
@@ -402,16 +403,17 @@ body {
 
 .piece-btn {
   width: 100%;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
   gap: 4px;
-  padding: 6px 6px;
+  padding: 5px 5px;
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: rgba(30, 41, 59, 0.68);
   color: #f1f5f9;
-  font-size: 0.72rem;
+  font-size: 0.70rem;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -435,11 +437,12 @@ body {
 }
 
 .piece-state-pill {
-  font-size: 0.62rem;
+  font-size: 0.60rem;
   font-weight: 700;
-  padding: 1px 5px;
+  padding: 1px 4px;
   border-radius: 999px;
   background: rgba(15, 23, 42, 0.55);
+  flex-shrink: 0;
 }
 
 .piece-btn.is-on .piece-state-pill {
@@ -461,16 +464,26 @@ body {
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.13);
   border-radius: 12px;
-  padding: 6px 5px;
+  padding: 5px 4px;
   width: 100%;
 }
 
 .btn-action {
   width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   padding: 6px 4px;
-  font-size: 0.74rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(30, 41, 59, 0.68);
+  color: #f1f5f9;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
   white-space: nowrap;
-  text-align: center;
+  transition: all 0.16s ease;
 }
 
 .btn-pose.is-active {
@@ -566,13 +579,14 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   background: rgba(15, 19, 28, 0.68);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 10px;
-  padding: 5px 4px;
+  padding: 4px 4px;
+  width: 100%;
 }
 
 .lipstick-label {
@@ -584,23 +598,26 @@ body {
 
 .lipstick-options {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
   gap: 3px;
   width: 100%;
 }
 
 .lip-btn {
+  width: 100%;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 3px 5px;
+  justify-content: center;
+  gap: 4px;
+  padding: 3px 4px;
   border-radius: 6px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: rgba(30, 41, 59, 0.65);
   color: #e2e8f0;
-  font-size: 0.66rem;
+  font-size: 0.68rem;
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
   transition: all 0.18s ease;
 }
 
@@ -1190,24 +1207,28 @@ body {
   }
 
   .piece-btn {
-    min-width: 96px;
-    padding: 6px 8px;
-    font-size: 0.74rem;
+    min-width: 0;
+    width: 100%;
+    padding: 5px 4px;
+    font-size: 0.68rem;
   }
 
   .lipstick-bar {
-    flex-wrap: wrap;
-    justify-content: center;
-    padding: 6px 8px;
+    padding: 4px 4px;
+    width: 100%;
   }
 
   .lipstick-options {
-    justify-content: center;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    width: 100%;
   }
 
   .lip-btn {
-    padding: 4px 8px;
-    font-size: 0.73rem;
+    width: 100%;
+    padding: 3px 4px;
+    font-size: 0.68rem;
   }
 
   .sfx-pop {

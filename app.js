@@ -1348,20 +1348,20 @@ function getActiveOutfitPieceDefs(formKey = state.form) {
   const charDef = CHARACTERS[state.activeChar];
   if (formKey === 'mask') {
     return [
-      { key: 'suit', label: '🐆 บอดี้สูท' },
-      { key: 'catsuit', label: '🖤 Catsuit' },
-      { key: 'stockings', label: '🦵 ถุงน่อง' },
-      { key: 'shoes', label: '👠 รองเท้า' }
+      { key: 'suit', label: 'บอดี้สูท' },
+      { key: 'catsuit', label: 'Catsuit' },
+      { key: 'stockings', label: 'ถุงน่อง' },
+      { key: 'shoes', label: 'รองเท้า' }
     ];
   }
   const list = [
-    { key: 'suit', label: '👙 วันพีซ' },
-    { key: 'catsuit', label: '🖤 Catsuit' },
-    { key: 'stockings', label: '🦵 ถุงน่อง' },
-    { key: 'shoes', label: '👟 รองเท้า' }
+    { key: 'suit', label: 'วันพีซ' },
+    { key: 'catsuit', label: 'Catsuit' },
+    { key: 'stockings', label: 'ถุงน่อง' },
+    { key: 'shoes', label: 'รองเท้า' }
   ];
   if (charDef && charDef.hasGlasses) {
-    list.push({ key: 'glasses', label: '👓 แว่น' });
+    list.push({ key: 'glasses', label: 'แว่น' });
   }
   return list;
 }
