@@ -912,6 +912,8 @@ export function buildAnatomicalFootAndToes(side, ankleY, footSkinMat, toeNailMat
   footHoseGeo.morphAttributes.normal = [footHoseMaskGeo.attributes.normal.clone()];
   const footHoseMesh = new THREE.Mesh(footHoseGeo, footStockingMat);
   footHoseMesh.morphTargetInfluences = [0];
+  footHoseMesh.castShadow = false;
+  footHoseMesh.receiveShadow = false;
   footHoseMesh.renderOrder = 2;
   bareFootGroup.add(footHoseMesh);
 
@@ -942,6 +944,8 @@ export function buildAnatomicalFootAndToes(side, ankleY, footSkinMat, toeNailMat
     toeHolder.add(toeSkinMesh);
 
     const toeHoseMesh = new THREE.Mesh(createAnatomicalToeGeometry(sp.len, sp.rW, sp.rH, 0.00060), footStockingMat);
+    toeHoseMesh.castShadow = false;
+    toeHoseMesh.receiveShadow = false;
     toeHoseMesh.renderOrder = 2;
     toeHolder.add(toeHoseMesh);
     toeStockingMeshes.push(toeHoseMesh);
@@ -972,6 +976,8 @@ export function buildAnatomicalFootAndToes(side, ankleY, footSkinMat, toeNailMat
   shoeFootGroup.add(shoeFootSkinMesh);
 
   const shoeFootHoseMesh = new THREE.Mesh(createShoePumpFootGeometry(side, ankleY, 0.00065, maskAnkleProfile), shoeStockingMat || footStockingMat);
+  shoeFootHoseMesh.castShadow = false;
+  shoeFootHoseMesh.receiveShadow = false;
   shoeFootHoseMesh.renderOrder = 2;
   shoeFootGroup.add(shoeFootHoseMesh);
   toeStockingMeshes.push(shoeFootHoseMesh);

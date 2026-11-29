@@ -31,10 +31,10 @@ export const CHARACTERS = {
       bustSize: 0.026, bustY: 1.108, bustDroop: 0.24,
       gluteDepth: 0.024, backArch: 0.012,
       thighOuter: 0.092, thighInner: 0.076, thighFront: 0.085, thighBack: 0.094,
-      armScale: 1.10, legScale: 1.04
+      armScale: 1.00, legScale: 1.04
     },
     maskBody: {
-      // สรีระนางแบบสะโพกทรงหัวใจคว่ำ (A-shaped Heart Glutes) สูง 165 ซม. สัดส่วน Soft Firm Pear เฟิร์มสมส่วน
+      // สรีระนางแบบสะโพกทรงหัวใจคว่ำ (A-shaped Heart Glutes) สูง ~173.6 ซม. สัดส่วน Soft Firm Pear เฟิร์มสมส่วนสง่างาม
       lowerHipX: 0.208, lowerHipZ: 0.108, pelvisBackZ: 0.138,
       waistX: 0.122, waistZ: 0.092, waistBackZ: 0.064, chestBackZ: 0.088,
       chestX: 0.124, chestZ: 0.084,
@@ -42,7 +42,7 @@ export const CHARACTERS = {
       bustSize: 0.054, bustY: 1.108, bustDroop: 0.14,
       gluteDepth: 0.056, backArch: 0.034,
       thighOuter: 0.132, thighInner: 0.104, thighFront: 0.120, thighBack: 0.134,
-      armScale: 1.20, legScale: 1.16
+      armScale: 1.06, legScale: 1.16
     },
     transformBeats: {
       liftResist: 'เดี๋ยวสิ... ทำไมมือเกดขยับเองแบบนี้!',
@@ -184,14 +184,20 @@ export function createMonotoneSpline(xs, ys) {
 export const REST_ARM_Z = 0.62;
 export const REST_LEG_Z = 0.022;
 export const HIPS_BASE_Y = 0.8065;
+export const BASE_SPINE_Y = 0.134;
+export const BASE_CHEST_Y = 0.160;
 export const BASE_THIGH_LEN = 0.362;
 export const BASE_CALF_LEN = 0.358;
 export const MORPH_GROWTH = {
-  thighExtend: 0.024,   // ยืดต้นขา +2.4 ซม.
-  calfExtend: 0.024,    // ยืดน่อง +2.4 ซม.
-  heelLift: 0.052       // ยกระดับข้อเท้ารองรับส้นสูงสีทอง +5.2 ซม. (รวมเพิ่มความสูง 155 -> 165 ซม. พอดีเป๊ะ)
+  thighExtend: 0.056,   // ยืดต้นขา +5.6 ซม.
+  calfExtend: 0.054,    // ยืดน่อง +5.4 ซม.
+  heelLift: 0.054,      // ยกระดับข้อเท้ารองรับส้นสูงสีทอง +5.4 ซม.
+  spineExtend: 0.011,   // ยืดลำตัวช่วงเอว +1.1 ซม.
+  chestExtend: 0.011    // ยืดลำตัวช่วงอก +1.1 ซม. (รวมเพิ่มความสูง 155.0 -> 173.6 ซม.)
 };
-export const TOTAL_HEIGHT_GROWTH = MORPH_GROWTH.thighExtend + MORPH_GROWTH.calfExtend + MORPH_GROWTH.heelLift;
+export const LEG_HEIGHT_GROWTH = MORPH_GROWTH.thighExtend + MORPH_GROWTH.calfExtend + MORPH_GROWTH.heelLift;
+export const TORSO_HEIGHT_GROWTH = MORPH_GROWTH.spineExtend + MORPH_GROWTH.chestExtend;
+export const TOTAL_HEIGHT_GROWTH = LEG_HEIGHT_GROWTH + TORSO_HEIGHT_GROWTH;
 export const FOOT_SOLE_DROP = 0.0485;   // ระยะดิ่งจากข้อเท้าลงสู่ฝ่าเท้าแบนราบ (0 องศา) ให้ฝ่าเท้าแตะ y = 0 พอดีเมื่อถอดรองเท้า
 export const SNEAKER_SOLE_H = 0.020;
 export const PUMP_INSTEP_DROP = 0.096;

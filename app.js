@@ -162,18 +162,18 @@ controls.minDistance = 1.05;
 controls.maxDistance = 7.2;
 controls.maxPolarAngle = Math.PI / 1.92;
 
-// จัดระยะกล้องเริ่มต้นให้เห็นตัวละครเต็มตัว (155 ซม. -> 165 ซม.) ตั้งแต่รองเท้าบนพื้น (y = 0) ถึงศีรษะชัดเจนทั้งจอมือถือและคอม
+// จัดระยะกล้องเริ่มต้นให้เห็นตัวละครเต็มตัว (155 ซม. -> ~173.6 ซม.) ตั้งแต่ปลายรองเท้าบนพื้น (y = 0) ถึงศีรษะได้สบายไม่ตกเฟรมทั้งจอมือถือและคอม
 (function setInitialCameraFraming() {
   const aspect = window.innerWidth / Math.max(1, window.innerHeight);
   if (aspect < 0.75) {
-    camera.position.set(0, 0.88, 5.15);
-    controls.target.set(0, 0.78, 0);
+    camera.position.set(0, 0.92, 5.38);
+    controls.target.set(0, 0.83, 0);
   } else if (aspect < 1.1) {
-    camera.position.set(0, 0.92, 4.62);
-    controls.target.set(0, 0.81, 0);
+    camera.position.set(0, 0.96, 4.82);
+    controls.target.set(0, 0.86, 0);
   } else {
-    camera.position.set(0, 0.95, 4.25);
-    controls.target.set(0, 0.84, 0);
+    camera.position.set(0, 0.99, 4.46);
+    controls.target.set(0, 0.88, 0);
   }
   controls.update();
 })();
@@ -188,10 +188,10 @@ keyLight.shadow.camera.near = 0.5;
 keyLight.shadow.camera.far = 10.0;
 keyLight.shadow.camera.left = -1.25;
 keyLight.shadow.camera.right = 1.25;
-keyLight.shadow.camera.top = 2.35;
+keyLight.shadow.camera.top = 2.45;
 keyLight.shadow.camera.bottom = -0.25;
-keyLight.shadow.bias = -0.0001;
-keyLight.shadow.normalBias = 0.015;
+keyLight.shadow.bias = -0.0004;
+keyLight.shadow.normalBias = 0.024;
 keyLight.shadow.radius = 1.6;
 scene.add(keyLight);
 
@@ -354,10 +354,12 @@ function buildCharacter(charId) {
   tagHitZone(bodySkinnedMesh, 'touch_body');
   root.add(bodySkinnedMesh);
 
-  // เลเยอร์ถุงน่องเต็มตัวถึงเอวแยกชั้นเหนือผิวจริง (+0.65 มม., renderOrder = 2) ตัดจบพอดีข้อเท้า normAnkleY เพื่อเชื่อมไร้แถบซ้อนกับถุงน่องส่วนเท้า
+  // เลเยอร์ถุงน่องเต็มตัวถึงเอวแยกชั้นเหนือผิวจริง (+0.65..1.15 มม., renderOrder = 2) ปิด castShadow เพื่อไม่ให้ทอดเงาเส้นแตกใส่ผิวกายด้านใน
   const stockingOverlayMat = createSheerStockingOverlayMaterial(def, bodyUniforms.uSuitMorph, bodyUniforms.uSuitOn, normAnkleY);
   const stockingOverlayMesh = new THREE.SkinnedMesh(bodyData.stockingOverlayGeo, stockingOverlayMat);
   stockingOverlayMesh.frustumCulled = false;
+  stockingOverlayMesh.castShadow = false;
+  stockingOverlayMesh.receiveShadow = false;
   stockingOverlayMesh.renderOrder = 2;
   stockingOverlayMesh.bind(skeleton);
   stockingOverlayMesh.morphTargetInfluences[0] = 0;
@@ -367,6 +369,8 @@ function buildCharacter(charId) {
   const nippleMat = createMorphingNippleMaterial(def, bodyUniforms.uSuitMorph, bodyUniforms.uCatsuitOn);
   const nippleSkinnedMesh = new THREE.SkinnedMesh(bodyData.nippleGeo, nippleMat);
   nippleSkinnedMesh.frustumCulled = false;
+  nippleSkinnedMesh.castShadow = false;
+  nippleSkinnedMesh.receiveShadow = true;
   nippleSkinnedMesh.renderOrder = 2;
   nippleSkinnedMesh.visible = false;
   nippleSkinnedMesh.bind(skeleton);
@@ -377,6 +381,8 @@ function buildCharacter(charId) {
   const pubicHairShellMat = createPubicHairShellMaterial(bodyUniforms.uSuitMorph);
   const pubicHairShellMesh = new THREE.SkinnedMesh(bodyData.pubicHairShellGeo, pubicHairShellMat);
   pubicHairShellMesh.frustumCulled = false;
+  pubicHairShellMesh.castShadow = false;
+  pubicHairShellMesh.receiveShadow = false;
   pubicHairShellMesh.renderOrder = 3;
   pubicHairShellMesh.visible = false;
   pubicHairShellMesh.bind(skeleton);

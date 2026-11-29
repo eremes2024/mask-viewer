@@ -8,9 +8,12 @@ import {
   state,
   TRANSFORM_SLOWDOWN,
   HIPS_BASE_Y,
+  BASE_SPINE_Y,
+  BASE_CHEST_Y,
   BASE_THIGH_LEN,
   BASE_CALF_LEN,
   MORPH_GROWTH,
+  LEG_HEIGHT_GROWTH,
   TOTAL_HEIGHT_GROWTH,
   FOOT_SOLE_DROP,
   mannequin,
@@ -1220,33 +1223,32 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
     } else if (state.currentAnim === 'nod') {
       headPitchOffset = Math.sin(state.animTimer * 10) * 0.15;
     } else if (state.currentAnim === 'sexy_pose' || state.currentAnim === 'pose_glam') {
-      // โพส 1 (โพสยกแขน): ซ้ายเท้าเอวอย่างผ่อนคลาย ขวายกไหปลาร้าและพับศอกประคองข้างศีรษะอย่างเนียนลื่นไร้รอยหักต้นแขน
+      // โพส 1 (โพสยกแขน): ซ้ายเท้าเอวโค้งรับเอวอย่างเป็นธรรมชาติไร้การบิดแกนท่อนแขน ขวายกไหปลาร้าและพับศอกประคองข้างศีรษะอย่างอ่อนช้อย
       hipsX = 0.022 + sway2 * 0.004;
       spineRoll = -0.038 - sway2 * 0.008;
-      lShZ = -0.04; lShY = 0.0;
-      lUpX = 0.10; lUpY = 1.08; lUpZ = -0.60; lFoX = -1.36; lFoZ = 0.0;
-      lHandY = 0.22; lHandZ = -0.18;
-      rShZ = 0.38; rShY = -0.06;
-      rUpX = -0.34; rUpY = 0.58; rUpZ = 1.54 + sway * 0.025; rFoX = -1.60; rFoZ = 0.0;
+      lShZ = -0.08; lShY = 0.16;
+      lUpX = 0.22; lUpY = 0.56; lUpZ = -0.48; lFoX = -1.32; lFoZ = 0.0;
+      lHandX = -0.08; lHandY = 0.24; lHandZ = -0.28;
+      rShZ = 0.36; rShY = -0.08;
+      rUpX = -0.32; rUpY = 0.44; rUpZ = 1.50 + sway * 0.025; rFoX = -1.52; rFoZ = 0.0;
       rHandY = -0.16; rHandZ = -0.12;
       rThX = -0.06; rCfX = 0.12; rFootX = -0.06;
       headPitchOffset = -0.04 + sway * 0.015;
       lGrip = 0.15; rGrip = -0.12; lSplay = 0.10; rSplay = 0.35;
     } else if (state.currentAnim === 'pose_sit') {
-      // โพส 2 (ท่านั่งยองเต็มรูปแบบ - Deep Squat): ฝ่าเท้าและส้นเท้าทั้งสองข้างแนบพื้นเวที y = 0 มั่นคง ย่อสะโพกต่ำใกล้ส้นเท้า แยกเข่าออกพอดี ลำตัวโน้มไปข้างหน้าสมดุล แขนวางพักบนหัวเข่า
-      hipsYOffset = -(0.58 + 0.04 * m);
+      // โพส 2 (ท่านั่งยองเต็มรูปแบบ - Deep Squat): ฝ่าเท้าและส้นรองเท้าทั้งสองข้างแนบพื้นเวที y = 0 มั่นคง ย่อสะโพกต่ำใกล้ส้นเท้า แยกเข่าออกพอดี
+      hipsYOffset = -(0.58 + 0.06 * m);
       hipsX = 0.0;
       hipsZ = -0.04;
       spinePitch = 0.42;
       chestPitch = -0.08;
       spineRoll = 0.0;
 
-      // พับต้นขาและน่องย่อลงเป็นท่านั่งยองเต็มรูปแบบ (Deep Squat)
+      // พับต้นขาและน่องย่อลงเป็นท่านั่งยองเต็มรูปแบบ พร้อมตั้งข้อเท้าขนานพื้นเวทีทั้ง 2 ร่าง
       lThX = -2.18; rThX = -2.18;
       lThZ = -0.22; rThZ = 0.22;
       lCfX = 2.45;  rCfX = 2.45;
-      const squatFootX = THREE.MathUtils.lerp(-0.38, -0.06, m);
-      lFootX = squatFootX; rFootX = squatFootX;
+      lFootX = -0.27; rFootX = -0.27;
 
       // วางท่อนแขนทั้งสองข้างพาดพักบนหัวเข่า/ต้นขาอย่างเป็นธรรมชาติ ไม่จมทะลุเนื้อ
       lShZ = -0.04; rShZ = 0.04;
@@ -1262,43 +1264,45 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
       headPitchOffset = -0.12 + sway * 0.010;
       lGrip = 0.08; rGrip = 0.08; lSplay = 0.15; rSplay = 0.15;
     } else if (state.currentAnim === 'pose_puppy') {
-      // โพส 3 (ท่าคุกเข่าโน้มตัวยันพื้นแอ่นหลังเงยหน้าแบบนางแบบ - Runway Model Arched Crawl):
-      // กระจายมุมโค้งผ่าน hips (0.88) -> spine (0.56) -> chest (-0.26) อย่างสมดุล
-      // ขจัดรอยพับหักมุมเดี่ยวที่ทำให้หน้าท้องพับยุบ และรักษาสะโพกและก้นทรงหัวใจคว่ำให้อิ่มกลม
-      hipsYOffset = -(0.42 + 0.06 * m);
-      hipsZ = -0.15;
+      // โพส 3 (ท่าคุกเข่าโน้มตัวยันพื้นแอ่นหลังเงยหน้า - Multi-Point Grounded Arched Crawl):
+      // เหยียดข้อเท้า (Plantarflexion) ให้หลังเท้าและปลายรองเท้าทอดราบไปด้านหลัง ไม่ทิ่มจมพื้น และประสานมุมสะโพกให้เข่า-หน้าแข้ง-เท้า-ฝ่ามือแตะ y = 0 พร้อมกันทั้ง 2 ร่าง
+      hipsYOffset = -(0.42 + 0.11 * m);
+      hipsZ = -0.14;
       hipsX = 0.0;
-      hipsPitch = 0.88;
-      spinePitch = 0.56;
-      chestPitch = -0.26;
+      hipsPitch = THREE.MathUtils.lerp(0.86, 0.94, m);
+      spinePitch = THREE.MathUtils.lerp(0.52, 0.48, m);
+      chestPitch = THREE.MathUtils.lerp(-0.24, -0.30, m);
       spineRoll = 0.0;
 
-      // จัดต้นขาทั้งสองข้างในปริภูมิ hips: หมุนย้อนรับการก้มของ hips ให้ท่อนขาตั้งดิ่งลงสู่หัวเข่าที่คุกบนพื้นเวที
-      lThX = -1.02; rThX = -1.02;
-      lThZ = -0.12; rThZ = 0.12;
-      // พับน่องราบขนานไปด้านหลังตามพื้นเวที (y = 0)
-      lCfX = 1.68; rCfX = 1.68;
-      lFootX = 0.18; rFootX = 0.18;
+      // ในร่างหน้ากากที่ขายาวขึ้น (+11 ซม.) ถอยสะโพกเฉียงไปด้านหลังอย่างสง่างามเพื่อให้ความสูงหัวไหล่สัมพันธ์กับความยาวแขนจริง ฝ่ามือจึงแตะพื้นพร้อมเข่า 100%
+      const puppyThighRelX = THREE.MathUtils.lerp(-1.10, -1.54, m);
+      lThX = puppyThighRelX; rThX = puppyThighRelX;
+      lThZ = -0.11; rThZ = 0.11;
+      lCfX = THREE.MathUtils.lerp(1.66, 2.12, m);
+      rCfX = lCfX;
+      const puppyShoesOn = !!state.outfitPieces.shoes;
+      const puppyFootPitch = puppyShoesOn
+        ? THREE.MathUtils.lerp(1.18, 0.72, m)
+        : 1.28;
+      lFootX = puppyFootPitch; rFootX = puppyFootPitch;
 
-      // เหยียดแขนทั้งสองข้างลงแนวดิ่งจากหัวไหล่ ฝ่ามือคว่ำราบแนบพื้น ปลายนิ้วชี้ตรงไปด้านหน้า (+Z)
-      lShZ = -0.10; rShZ = 0.10;
+      // เหยียดแขนทั้งสองข้างลงแนวดิ่งจากหัวไหล่ ฝ่ามือและนิ้วทั้ง 5 คว่ำราบแนบพื้นเวที ปลายนิ้วชี้ตรงไปด้านหน้า (+Z)
+      lShZ = -0.08; rShZ = 0.08;
       lShY = 0.0; rShY = 0.0;
-      lUpX = -1.54; rUpX = -1.54;
-      lUpY = 0.12; rUpY = -0.12;
+      lUpX = -1.52; rUpX = -1.52;
+      lUpY = 0.10; rUpY = -0.10;
       lUpZ = -0.06; rUpZ = 0.06;
       lFoX = -0.06; rFoX = -0.06;
       lFoZ = 0.0; rFoZ = 0.0;
 
-      // จัดการหมุนข้อมือให้ฝ่ามือคว่ำราบแนบพื้น (-Y) ปลายนิ้วชี้ตรงไปด้านหน้า (+Z) และนิ้วโป้งหันเข้าหากันตามกายวิภาค
       lHandX = 0.06; rHandX = 0.06;
       lHandY = 1.35; rHandY = -1.35;
       lHandZ = -1.20; rHandZ = 1.20;
 
-      // เงยลำคอและศีรษะขึ้นมองตรงมาด้านหน้า (+Z) อย่างสง่างาม ทำงานร่วมกับ Eye Tracking
-      headPitchOffset = -1.20;
+      headPitchOffset = THREE.MathUtils.lerp(-1.16, -1.24, m);
 
-      // ฝ่ามือและนิ้วมือเหยียดตรงแนบพื้นอย่างเป็นธรรมชาติ ไม่กำหรือหักงอ
-      lGrip = -0.02; rGrip = -0.02; lSplay = 0.15; rSplay = 0.15;
+      // เหยียดฝ่ามือและนิ้วมือราบแนบพื้นเวที ไม่งอจิกทะลุพื้น
+      lGrip = -0.32; rGrip = -0.32; lSplay = 0.18; rSplay = 0.18; lThumbFlex = 0.04; rThumbFlex = 0.04;
     } else if (state.currentAnim === 'pose_walk') {
       // โพส 4 (ท่าเดินเยื้องย่าง Catwalk ไปข้างหน้าตามหลักชีวกลศาสตร์จริง):
       // - Stance Phase (เท้าแตะพื้น): กวาดขาจากด้านหน้า (+Z, thX < 0) ไปด้านหลัง (-Z, thX > 0) เข่าเหยียดตรง เพื่อส่งแรงขับเคลื่อนไปข้างหน้า
@@ -1459,7 +1463,7 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
   lFoZ = clamp(lFoZ, -0.06, 0.06);
   rFoZ = clamp(rFoZ, -0.06, 0.06);
 
-  // อัปเดตความยาวต้นขา น่อง และความสูงสะโพกตามค่า morph (155 ซม. -> 165 ซม.)
+  // อัปเดตความยาวต้นขา น่อง ลำตัว และความสูงสะโพกตามค่า morph (155.0 ซม. -> ~173.6 ซม.)
   const curThighLen = BASE_THIGH_LEN + MORPH_GROWTH.thighExtend * m;
   const curCalfLen = BASE_CALF_LEN + MORPH_GROWTH.calfExtend * m;
   legL.calf.position.y = -curThighLen;
@@ -1467,17 +1471,18 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
   legL.foot.position.y = -curCalfLen;
   legR.foot.position.y = -curCalfLen;
 
-  swirlGroup.position.y = 0.92 + 0.07 * m;
+  swirlGroup.position.y = 0.92 + 0.11 * m;
 
   const kLerp = 1 - Math.exp(-10.5 * dtSafe);
   const kBody = 1 - Math.exp(-8.0 * dtSafe);
   hips.position.x = THREE.MathUtils.lerp(hips.position.x, hipsX, kBody);
   hips.position.z = THREE.MathUtils.lerp(hips.position.z, hipsZ, kBody);
-  hips.position.y = HIPS_BASE_Y + TOTAL_HEIGHT_GROWTH * m + hipsYOffset;
+  hips.position.y = HIPS_BASE_Y + LEG_HEIGHT_GROWTH * m + hipsYOffset;
   hips.rotation.x = THREE.MathUtils.lerp(hips.rotation.x, hipsPitch, kBody);
   hips.rotation.y = THREE.MathUtils.lerp(hips.rotation.y, hipsYaw, kBody);
   hips.rotation.z = THREE.MathUtils.lerp(hips.rotation.z, hipsRoll, kBody);
-  chest.position.y = 0.160 + breath * 0.0020;
+  spine.position.y = BASE_SPINE_Y + MORPH_GROWTH.spineExtend * m;
+  chest.position.y = BASE_CHEST_Y + MORPH_GROWTH.chestExtend * m + breath * 0.0020;
   root.rotation.y = THREE.MathUtils.lerp(root.rotation.y, rootRotY, kBody);
 
   spine.rotation.x = THREE.MathUtils.lerp(spine.rotation.x, spinePitch, kBody);
@@ -1508,13 +1513,12 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
   armR.hand.rotation.y = THREE.MathUtils.lerp(armR.hand.rotation.y, rHandY, kLerp);
   armR.hand.rotation.z = THREE.MathUtils.lerp(armR.hand.rotation.z, rHandZ, kLerp);
 
-  // ระบบกันชนผิวหนังแบบ Real-time สำหรับฝ่ามือ นิ้วทั้ง 5 (ที่โค้งเข้าหาตัว) และเล็บยาว:
-  // ตรวจจุดปลายนิ้ว/เล็บด้านในเทียบกับขอบเขตสะโพก-ต้นขา-ลำตัวจริง หากเข้าใกล้เกิน 1.6 ซม. จะดันแขนกางออกอัตโนมัติไม่ให้ทะลุเนื้อเด็ดขาด
-  if (!state.isTransforming) {
+  // ระบบกันชนผิวหนังแบบ Real-time สำหรับฝ่ามือ นิ้วทั้ง 5 และเล็บยาว (ยกเว้นท่าคุกเข่าวางมือบนพื้น)
+  if (!state.isTransforming && state.currentAnim !== 'pose_puppy') {
     rig.joints.hips.updateMatrixWorld(true);
     const hipHalfW = THREE.MathUtils.lerp(0.156, 0.228, m);
     const waistHalfW = 0.118;
-    const yOffBody = TOTAL_HEIGHT_GROWTH * m;
+    const yOffBody = LEG_HEIGHT_GROWTH * m;
     const probePt = new THREE.Vector3();
     for (const [side, arm] of [[-1, armL], [1, armR]]) {
       let maxPen = 0.0;
@@ -1574,11 +1578,86 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
   leftEye.pupil.rotation.x = targetPitch * 0.14;
   rightEye.pupil.rotation.x = targetPitch * 0.14;
 
-  // ตรึงพื้นรองเท้าหรือฝ่าเท้าเปล่าแบนราบ (0 องศา) ให้แตะระนาบเวที (y = 0) พอดีเป๊ะทุกเฟรม ไม่ลอยเหนือพื้นและเงาสัมผัสพื้นจริง
+  // Apply Finger Bones Articulation with Strict Human Flexion Limits BEFORE Grounding Solver
+  const applyFingerRig = (fRig, grip, splay, thumbFlex, side) => {
+    if (!fRig) return;
+    const fingerBase = [
+      { mcp: 0.12, pip: 0.22, dip: 0.14 }, // index
+      { mcp: 0.14, pip: 0.26, dip: 0.16 }, // middle
+      { mcp: 0.18, pip: 0.32, dip: 0.20 }, // ring
+      { mcp: 0.22, pip: 0.38, dip: 0.24 }  // pinky
+    ];
+    const fingers = ['index', 'middle', 'ring', 'pinky'];
+    for (let i = 0; i < 4; i++) {
+      const fName = fingers[i];
+      const bones = fRig[fName];
+      if (bones) {
+        const fb = fingerBase[i];
+        const curlMCP = clamp(fb.mcp + grip * 0.95, -0.08, 1.45);
+        const curlPIP = clamp(fb.pip + grip * 1.25, 0.00, 1.65);
+        const curlDIP = clamp(fb.dip + grip * 0.95, 0.00, 1.25);
+
+        bones[0].rotation.z = -side * curlMCP;
+        bones[1].rotation.z = -side * curlPIP;
+        bones[2].rotation.z = -side * curlDIP;
+
+        const splayAng = (i - 1.5) * splay * 0.12;
+        bones[0].rotation.x = splayAng;
+        bones[0].rotation.y = 0;
+        bones[1].rotation.x = 0;
+        bones[1].rotation.y = 0;
+        bones[2].rotation.x = 0;
+        bones[2].rotation.y = 0;
+      }
+    }
+    if (fRig.thumb) {
+      const tMCP = clamp(thumbFlex * 0.45, 0.0, 1.10);
+      const tPIP = clamp(thumbFlex * 0.65, 0.0, 1.25);
+      const tDIP = clamp(thumbFlex * 0.55, 0.0, 1.05);
+
+      fRig.thumb[0].rotation.y = -side * tMCP;
+      fRig.thumb[0].rotation.z = -side * (tMCP * 0.35);
+      fRig.thumb[0].rotation.x = tMCP * 0.15;
+
+      fRig.thumb[1].rotation.y = -side * tPIP;
+      fRig.thumb[1].rotation.z = -side * (tPIP * 0.25);
+      fRig.thumb[1].rotation.x = 0;
+
+      fRig.thumb[2].rotation.y = -side * tDIP;
+      fRig.thumb[2].rotation.z = -side * (tDIP * 0.20);
+      fRig.thumb[2].rotation.x = 0;
+    }
+  };
+
+  applyFingerRig(leftFingerRig, lGrip, lSplay, lThumbFlex, -1);
+  applyFingerRig(rightFingerRig, rGrip, rSplay, rThumbFlex, 1);
+
+  // ระบบลงน้ำหนักพื้นจริง (Multi-Point Grounding) ทุกท่าโพส
   root.position.set(0, 0, 0);
   root.updateWorldMatrix(true, true);
 
   const shoesOn = !!state.outfitPieces.shoes;
+
+  // ท่านั่งยอง (pose_sit): ปรับระนาบฝ่าเท้าและส้นรองเท้าทั้ง 2 ข้างให้ขนานแนบพื้น y = 0 สนิททั้ง 2 ร่าง
+  if (state.currentAnim === 'pose_sit' && !state.isTransforming) {
+    for (const leg of [legL, legR]) {
+      leg.calf.updateWorldMatrix(true, false);
+      leg.foot.updateWorldMatrix(true, false);
+      _ikHandZ.set(0, 0, 1).applyQuaternion(leg.foot.getWorldQuaternion(_ikQHandW));
+      _ikHandZ.y = 0;
+      if (_ikHandZ.lengthSq() < 1e-6) _ikHandZ.set(0, 0, 1);
+      else _ikHandZ.normalize();
+      _ikHandY.set(0, 1, 0);
+      _ikHandX.crossVectors(_ikHandY, _ikHandZ).normalize();
+      _ikMat4.makeBasis(_ikHandX, _ikHandY, _ikHandZ);
+      _ikQHandHead.setFromRotationMatrix(_ikMat4);
+      leg.calf.getWorldQuaternion(_ikQShoulderW);
+      _ikQShoulderW.invert().multiply(_ikQHandHead);
+      leg.foot.quaternion.slerp(_ikQShoulderW, 0.94);
+    }
+    root.updateWorldMatrix(true, true);
+  }
+
   let heelLocalY;
   let toeLocalY;
   let heelZ;
@@ -1587,46 +1666,214 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
     heelLocalY = -THREE.MathUtils.lerp(mannequin.normAnkleY, mannequin.maskAnkleY, m);
     toeLocalY = heelLocalY;
     heelZ = THREE.MathUtils.lerp(-0.046, -0.032, m);
-    toeZ = THREE.MathUtils.lerp(0.118, 0.092, m);
+    toeZ = THREE.MathUtils.lerp(0.128, 0.102, m);
   } else {
     heelLocalY = -FOOT_SOLE_DROP;
     toeLocalY = -FOOT_SOLE_DROP;
     heelZ = -0.042;
     toeZ = 0.148;
   }
+
   let minGroundY = Infinity;
-  for (const footBone of [legL.foot, legR.foot]) {
-    _footProbe.set(0, heelLocalY, heelZ).applyMatrix4(footBone.matrixWorld);
-    if (_footProbe.y < minGroundY) minGroundY = _footProbe.y;
-    _footProbe.set(0, toeLocalY, toeZ).applyMatrix4(footBone.matrixWorld);
-    if (_footProbe.y < minGroundY) minGroundY = _footProbe.y;
-  }
 
-  if (state.currentAnim === 'pose_puppy') {
-    // โพสคุกเข่าโน้มตัวยันพื้น: ชดเชยรัศมีผิวจริงตาม morphCurrent และ legScale
-    // (เข่า: 0.052 + 0.008*m, หน้าแข้ง: 0.042 + 0.008*m, ฝ่ามือ: 0.012) แตะพื้น y >= 0.000 พอดีทั้งสองร่าง
-    const kneeSkinR = 0.052 + 0.008 * m;
-    const shinSkinR = 0.042 + 0.008 * m;
+  if (state.currentAnim === 'pose_puppy' && !state.isTransforming) {
+    // Two-Point + Exact 3D Footwear Hull Ground Alignment Solver:
+    // สกัดจุดยอดขอบเขตจริงของรองเท้าผ้าใบ รองเท้าส้นสูง และเท้าเปล่าในปริภูมิกระดูกข้อเท้า (Cache ครั้งเดียว ไร้ GC)
+    // เพื่อปรับ pitch สะโพกและมุมน่องให้เข่า ฝ่ามือ และส่วนต่ำสุดจริงของรองเท้าแตะ y = 0.000 พร้อมกันเป๊ะทั้ง 2 ร่าง
+    if (!mannequin._puppyFootHulls) {
+      const dirs = [];
+      for (let i = 0; i < 54; i++) {
+        const yD = 1 - (2 * (i + 0.5)) / 54;
+        const rD = Math.sqrt(Math.max(0, 1 - yD * yD));
+        const phi = i * 2.399963229728653;
+        dirs.push([Math.cos(phi) * rD, yD, Math.sin(phi) * rD]);
+      }
+      const extractHull = (footBone, grp) => {
+        if (!grp) return new Float32Array([0, -FOOT_SOLE_DROP, 0.10]);
+        footBone.updateWorldMatrix(true, true);
+        const invFoot = new THREE.Matrix4().copy(footBone.matrixWorld).invert();
+        const relMat = new THREE.Matrix4();
+        const vTmp = new THREE.Vector3();
+        const localPts = [];
+        const walkGrp = (o) => {
+          if (o.geometry && o.geometry.attributes && o.geometry.attributes.position && o.geometry.attributes.position.count > 2) {
+            relMat.multiplyMatrices(invFoot, o.matrixWorld);
+            const arr = o.geometry.attributes.position.array;
+            for (let k = 0; k < arr.length; k += 3) {
+              vTmp.set(arr[k], arr[k + 1], arr[k + 2]).applyMatrix4(relMat);
+              localPts.push(vTmp.x, vTmp.y, vTmp.z);
+            }
+          }
+          for (const ch of o.children) walkGrp(ch);
+        };
+        walkGrp(grp);
+        if (localPts.length === 0) return new Float32Array([0, -FOOT_SOLE_DROP, 0.10]);
+        const chosen = new Set();
+        for (const [dx, dy, dz] of dirs) {
+          let bestIdx = 0, bestDot = -Infinity;
+          for (let p = 0; p < localPts.length; p += 3) {
+            const d = localPts[p] * dx + localPts[p + 1] * dy + localPts[p + 2] * dz;
+            if (d > bestDot) { bestDot = d; bestIdx = p; }
+          }
+          chosen.add(bestIdx);
+        }
+        const out = new Float32Array(chosen.size * 3);
+        let oi = 0;
+        for (const idx of chosen) {
+          out[oi++] = localPts[idx];
+          out[oi++] = localPts[idx + 1];
+          out[oi++] = localPts[idx + 2];
+        }
+        return out;
+      };
+      mannequin._puppyFootHulls = {
+        sneakerL: extractHull(legL.foot, mannequin.leftSneakerGroup),
+        sneakerR: extractHull(legR.foot, mannequin.rightSneakerGroup),
+        pumpL: extractHull(legL.foot, mannequin.leftPumpGroup),
+        pumpR: extractHull(legR.foot, mannequin.rightPumpGroup),
+        bareL: extractHull(legL.foot, mannequin.leftFootDetail && mannequin.leftFootDetail.bareFootGroup),
+        bareR: extractHull(legR.foot, mannequin.rightFootDetail && mannequin.rightFootDetail.bareFootGroup)
+      };
+    }
+
+    const kneeSkinR = THREE.MathUtils.lerp(0.0468, 0.0528, m);
+    const shinSkinR = THREE.MathUtils.lerp(0.0300, 0.0345, m);
+    const usePumpMesh = shoesOn && m >= 0.5;
+    const hulls = mannequin._puppyFootHulls;
+    const hullL = !shoesOn ? hulls.bareL : (usePumpMesh ? hulls.pumpL : hulls.sneakerL);
+    const hullR = !shoesOn ? hulls.bareR : (usePumpMesh ? hulls.pumpR : hulls.sneakerR);
+
+    const orientHandsFlatToStage = () => {
+      for (const [side, arm] of [[-1, armL], [1, armR]]) {
+        arm.foreArm.updateWorldMatrix(true, false);
+        _ikHandX.set(0, side, 0);
+        _ikHandY.set(-side * 0.10, 0, -1.0).normalize();
+        _ikHandZ.crossVectors(_ikHandX, _ikHandY).normalize();
+        _ikMat4.makeBasis(_ikHandX, _ikHandY, _ikHandZ);
+        _ikQHandHead.setFromRotationMatrix(_ikMat4);
+        arm.foreArm.getWorldQuaternion(_ikQShoulderW);
+        _ikQShoulderW.invert().multiply(_ikQHandHead);
+        arm.hand.quaternion.copy(_ikQShoulderW);
+      }
+    };
+
+    const evalKneesMinY = () => {
+      let ky = Infinity;
+      for (const calf of [legL.calf, legR.calf]) {
+        _footProbe.set(0, 0, 0).applyMatrix4(calf.matrixWorld);
+        const yk = _footProbe.y - kneeSkinR;
+        if (yk < ky) ky = yk;
+      }
+      return ky;
+    };
+
+    const evalPalmsMinY = () => {
+      let pyMin = Infinity;
+      for (const [side, arm, fRig] of [[-1, armL, leftFingerRig], [1, armR, rightFingerRig]]) {
+        const palmSamples = [
+          [-side * 0.0112, -0.022,  0.000],
+          [-side * 0.0096, -0.058,  0.014],
+          [-side * 0.0096, -0.058, -0.014],
+          [-side * 0.0068, -0.114,  0.000]
+        ];
+        for (const [lx, ly, lz] of palmSamples) {
+          _footProbe.set(lx, ly, lz).applyMatrix4(arm.hand.matrixWorld);
+          if (_footProbe.y < pyMin) pyMin = _footProbe.y;
+        }
+        if (fRig && fRig.middle && fRig.middle[2]) {
+          _footProbe.set(-side * 0.0056, -0.016, 0).applyMatrix4(fRig.middle[2].matrixWorld);
+          if (_footProbe.y < pyMin) pyMin = _footProbe.y;
+        }
+      }
+      return pyMin;
+    };
+
+    const evalFootEnvelopeMinY = (footBone, hullArr) => {
+      const e = footBone.matrixWorld.elements;
+      const e1 = e[1], e5 = e[5], e9 = e[9], e13 = e[13];
+      let fyMin = Infinity;
+      for (let i = 0; i < hullArr.length; i += 3) {
+        const wy = e1 * hullArr[i] + e5 * hullArr[i + 1] + e9 * hullArr[i + 2] + e13;
+        if (wy < fyMin) fyMin = wy;
+      }
+      return fyMin;
+    };
+
+    const desiredWorldThighX = THREE.MathUtils.lerp(-0.24, -0.60, m);
+    const evalPalmMinusKnee = (testPitch) => {
+      hips.rotation.x = testPitch;
+      legL.thigh.rotation.x = desiredWorldThighX - testPitch;
+      legR.thigh.rotation.x = desiredWorldThighX - testPitch;
+      hips.updateWorldMatrix(true, true);
+      orientHandsFlatToStage();
+      armL.hand.updateWorldMatrix(true, true);
+      armR.hand.updateWorldMatrix(true, true);
+      return evalPalmsMinY() - evalKneesMinY();
+    };
+
+    // 1) ปรับ pitch สะโพกแบบ 2-step Secant จนฝ่ามือทั้ง 2 ข้างแตะระนาบเดียวกับหัวเข่าทั้ง 2 ข้างเป๊ะ (< 0.2 มม.)
+    let p0 = hips.rotation.x;
+    let f0 = evalPalmMinusKnee(p0);
+    if (Math.abs(f0) > 0.0002) {
+      let p1 = clamp(p0 + clamp(f0 / 0.35, -0.30, 0.30), 0.50, 1.38);
+      if (Math.abs(p1 - p0) < 1e-4) p1 = clamp(p0 + 0.03, 0.50, 1.38);
+      let f1 = evalPalmMinusKnee(p1);
+      for (let it = 0; it < 3; it++) {
+        if (Math.abs(f1) <= 0.00015 || Math.abs(f1 - f0) < 1e-7) break;
+        const pNext = clamp(p1 - f1 * ((p1 - p0) / (f1 - f0)), 0.50, 1.38);
+        p0 = p1; f0 = f1;
+        p1 = pNext;
+        f1 = evalPalmMinusKnee(p1);
+      }
+    }
+
+    // 2) ปรับมุมน่อง (calf.rotation.x) ทั้งซ้าย-ขวา ให้ส่วนต่ำสุดจริงของรองเท้า/หลังเท้าแตะระนาบเดียวกับหัวเข่าและฝ่ามือเป๊ะ
+    const targetGroundPlaneY = evalKneesMinY();
+    for (const [leg, hullArr] of [[legL, hullL], [legR, hullR]]) {
+      let c0 = (Math.PI * 0.5) - desiredWorldThighX;
+      leg.calf.rotation.x = c0;
+      leg.calf.updateWorldMatrix(true, true);
+      let g0 = evalFootEnvelopeMinY(leg.foot, hullArr) - targetGroundPlaneY;
+      if (Math.abs(g0) > 0.0002) {
+        let c1 = clamp(c0 - clamp(g0 / Math.max(0.20, curCalfLen), -0.28, 0.28), 1.05, 2.45);
+        if (Math.abs(c1 - c0) < 1e-4) c1 = clamp(c0 + 0.03, 1.05, 2.45);
+        leg.calf.rotation.x = c1;
+        leg.calf.updateWorldMatrix(true, true);
+        let g1 = evalFootEnvelopeMinY(leg.foot, hullArr) - targetGroundPlaneY;
+        for (let it = 0; it < 3; it++) {
+          if (Math.abs(g1) <= 0.00015 || Math.abs(g1 - g0) < 1e-7) break;
+          const cNext = clamp(c1 - g1 * ((c1 - c0) / (g1 - g0)), 1.05, 2.45);
+          c0 = c1; g0 = g1;
+          c1 = cNext;
+          leg.calf.rotation.x = c1;
+          leg.calf.updateWorldMatrix(true, true);
+          g1 = evalFootEnvelopeMinY(leg.foot, hullArr) - targetGroundPlaneY;
+        }
+      }
+    }
+
+    root.updateWorldMatrix(true, true);
+
+    const kMin = evalKneesMinY();
+    const pMin = evalPalmsMinY();
+    const fMinL = evalFootEnvelopeMinY(legL.foot, hullL);
+    const fMinR = evalFootEnvelopeMinY(legR.foot, hullR);
+    minGroundY = Math.min(kMin, pMin, fMinL, fMinR);
     for (const calf of [legL.calf, legR.calf]) {
-      _footProbe.set(0, 0, 0).applyMatrix4(calf.matrixWorld);
-      const kneeLowestY = _footProbe.y - kneeSkinR;
-      if (kneeLowestY < minGroundY) minGroundY = kneeLowestY;
-
       _footProbe.set(0, -curCalfLen * 0.45, 0).applyMatrix4(calf.matrixWorld);
       const shinLowestY = _footProbe.y - shinSkinR;
       if (shinLowestY < minGroundY) minGroundY = shinLowestY;
     }
-    // ตรวจสอบแผ่นฝ่ามือที่คว่ำแนบพื้น
-    _footProbe.set(0.008, -0.045, 0.010).applyMatrix4(armL.hand.matrixWorld);
-    const palmLowestYL = _footProbe.y - 0.012;
-    if (palmLowestYL < minGroundY) minGroundY = palmLowestYL;
-
-    _footProbe.set(-0.008, -0.045, 0.010).applyMatrix4(armR.hand.matrixWorld);
-    const palmLowestYR = _footProbe.y - 0.012;
-    if (palmLowestYR < minGroundY) minGroundY = palmLowestYR;
+  } else {
+    for (const footBone of [legL.foot, legR.foot]) {
+      _footProbe.set(0, heelLocalY, heelZ).applyMatrix4(footBone.matrixWorld);
+      if (_footProbe.y < minGroundY) minGroundY = _footProbe.y;
+      _footProbe.set(0, toeLocalY, toeZ).applyMatrix4(footBone.matrixWorld);
+      if (_footProbe.y < minGroundY) minGroundY = _footProbe.y;
+    }
   }
 
-  if (Number.isFinite(minGroundY) && Math.abs(minGroundY) > 1e-6 && Math.abs(minGroundY) < 0.8) {
+  if (Number.isFinite(minGroundY) && Math.abs(minGroundY) > 1e-6 && Math.abs(minGroundY) < 0.95) {
     hips.position.y -= minGroundY;
     root.updateWorldMatrix(true, true);
   }
@@ -1709,66 +1956,6 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
       state.shellRubberInfuse
     );
   }
-
-  // Apply Finger Bones Articulation with Strict Human Flexion Limits
-  const applyFingerRig = (rig, grip, splay, thumbFlex, side) => {
-    if (!rig) return;
-    const fingerBase = [
-      { mcp: 0.12, pip: 0.22, dip: 0.14 }, // index
-      { mcp: 0.14, pip: 0.26, dip: 0.16 }, // middle
-      { mcp: 0.18, pip: 0.32, dip: 0.20 }, // ring
-      { mcp: 0.22, pip: 0.38, dip: 0.24 }  // pinky
-    ];
-    const fingers = ['index', 'middle', 'ring', 'pinky'];
-    for (let i = 0; i < 4; i++) {
-      const fName = fingers[i];
-      const bones = rig[fName];
-      if (bones) {
-        const fb = fingerBase[i];
-        // Hard Anatomical Clamps:
-        // MCP: hyperextension not exceeding -0.08 rad, flexion up to +1.45 rad
-        const curlMCP = clamp(fb.mcp + grip * 0.95, -0.08, 1.45);
-        // PIP: no backward bending allowed (0.00 to +1.65 rad)
-        const curlPIP = clamp(fb.pip + grip * 1.25, 0.00, 1.65);
-        // DIP: no backward bending allowed (0.00 to +1.25 rad)
-        const curlDIP = clamp(fb.dip + grip * 0.95, 0.00, 1.25);
-
-        // Bending axis: -side * curl folds towards Palmar (ฝ่ามือ) on both left and right hands!
-        bones[0].rotation.z = -side * curlMCP;
-        bones[1].rotation.z = -side * curlPIP;
-        bones[2].rotation.z = -side * curlDIP;
-
-        const splayAng = (i - 1.5) * splay * 0.12;
-        bones[0].rotation.x = splayAng;
-        bones[0].rotation.y = 0;
-        bones[1].rotation.x = 0;
-        bones[1].rotation.y = 0;
-        bones[2].rotation.x = 0;
-        bones[2].rotation.y = 0;
-      }
-    }
-    if (rig.thumb) {
-      // Thumb anatomical flexion into palm without backward hyperextension
-      const tMCP = clamp(thumbFlex * 0.45, 0.0, 1.10);
-      const tPIP = clamp(thumbFlex * 0.65, 0.0, 1.25);
-      const tDIP = clamp(thumbFlex * 0.55, 0.0, 1.05);
-
-      rig.thumb[0].rotation.y = -side * tMCP;
-      rig.thumb[0].rotation.z = -side * (tMCP * 0.35);
-      rig.thumb[0].rotation.x = tMCP * 0.15;
-
-      rig.thumb[1].rotation.y = -side * tPIP;
-      rig.thumb[1].rotation.z = -side * (tPIP * 0.25);
-      rig.thumb[1].rotation.x = 0;
-
-      rig.thumb[2].rotation.y = -side * tDIP;
-      rig.thumb[2].rotation.z = -side * (tDIP * 0.20);
-      rig.thumb[2].rotation.x = 0;
-    }
-  };
-
-  applyFingerRig(leftFingerRig, lGrip, lSplay, lThumbFlex, -1);
-  applyFingerRig(rightFingerRig, rGrip, rSplay, rThumbFlex, 1);
 
   // Secondary Physics: Spring-Damper for Ponytail, Side Locks, and Breasts
   const springUpdate = (st, target, accel, k, d, limitMin, limitMax) => {
