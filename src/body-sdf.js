@@ -1440,7 +1440,7 @@ export function getOrBuildSeamlessBodyData(def) {
     // แนวรอยพับขาหนีบกายวิภาค (Inguinal Crease ด้านหน้า + Gluteal Fold ด้านหลัง)
     const tFront = smoothstep01((pz + 0.02) / 0.04);
     const yFrontInguinal = hpPos.y - 0.032 + (absX - 0.035) * 0.48;
-    const yBackGluteal = hpPos.y - 0.050 - absX * 0.08;
+    const yBackGluteal = hpPos.y - 0.145 - absX * 0.12;
     const yCrease = THREE.MathUtils.lerp(yBackGluteal, yFrontInguinal, tFront);
 
     const base = i * B;
@@ -1457,14 +1457,26 @@ export function getOrBuildSeamlessBodyData(def) {
         if (seg.collar) gate *= (1.0 - smoothstep01((sArm - 0.016) / 0.058));
       }
       // กั้นขอบเขตสะโพก-ต้นขา-ข้อเข่า-น่องตามกายวิภาคจริง:
-      // 1) สะโพก (hips): ถือครองกระดูกเชิงกราน ลำตัวล่าง และกึ่งกลางฝีเย็บ
-      if (b === 0) gate *= smoothstep01((py - (yCrease - 0.035)) / 0.065);
-      // 2) ต้นขา (thigh): รับช่วงต่อจากแนวรอยพับขาหนีบ ไม่ดึงข้ามฝั่งหรือดึงรอยต่อฝีเย็บตรงกลาง
+      // 1) สะโพก (hips): ถือครองกระดูกเชิงกราน ลำตัวล่าง กึ่งกลางฝีเย็บ และก้นกบ/แก้มก้นทั้งหมด
+      if (b === 0) {
+        gate *= smoothstep01((py - (yCrease - 0.040)) / 0.070);
+        // ก้นกบและร่องก้นแนวกึ่งกลาง (Sacrum & Coccyx Midline): เป็นของกระดูกเชิงกราน 100% ป้องกันจุดยอดยืดเป็นหาง
+        if (pz < -0.015 && absX < 0.055 && py > hpPos.y - 0.180) {
+          gate = Math.max(gate, 0.98);
+        }
+      }
+      // กระดูกสันหลัง (spine): ไม่ดึงเนื้อก้นกบหรือแก้มก้นด้านหลัง
+      if (b === 1) {
+        if (pz < -0.015 && py < hipsW.y + 0.04) {
+          gate *= smoothstep01((py - (hipsW.y - 0.01)) / 0.05);
+        }
+      }
+      // 2) ต้นขา (thigh): รับช่วงต่อจากแนวรอยพับขาหนีบ/รอยพับใต้ก้น ไม่ดึงข้ามฝั่งหรือดึงรอยต่อฝีเย็บ/ก้นกบตรงกลาง
       if (seg.thigh) {
         gate *= (1.0 - smoothstep01((py - (yCrease + 0.018)) / 0.050));
         gate *= smoothstep01((py - (knPos.y - 0.032)) / 0.064);
-        if (absX < 0.035 && pz < 0.020) {
-          gate *= smoothstep01((absX - 0.015) / 0.020);
+        if (absX < 0.045 && pz < 0.020) {
+          gate *= smoothstep01((absX - 0.020) / 0.025);
         }
       }
       if (seg.calf) gate *= (1.0 - smoothstep01((py - (knPos.y - 0.030)) / 0.064));
@@ -1598,27 +1610,30 @@ export function getOrBuildSeamlessBodyData(def) {
   }
 
   // สัดส่วน Hybrid DQS (aDqsWeight) แยกตามข้อต่อ:
-  // - ลดเหลือ 0.20–0.28 ที่หัวไหล่/รักแร้ และสะโพก/ขาหนีบ/ต้นขาบน (กำจัดรักแร้บวมและต้นขาพองเวลางอมุมกว้าง)
-  // - คงค่า 0.68–0.74 ที่ข้อศอก ท่อนแขน และหัวเข่า (รักษาปริมาตรข้อพับไม่ให้ยุบแบน)
+  // - ลดเหลือ 0.26–0.28 ที่หัวไหล่/รักแร้ และรอยพับขาหนีบด้านใน (กำจัดรักแร้บวมและรอยพับปูดล้น)
+  // - คงค่า 0.52–0.56 ที่ข้างสะโพกและแก้มก้น เพื่อรักษาความโค้งมนไม่ให้เนื้อด้านข้างยุบเป็นรอยบีบ
+  // - คงค่า 0.70–0.74 ที่ข้อศอก ท่อนแขน และหัวเข่า (รักษาปริมาตรข้อพับไม่ให้ยุบแบน)
   const dqsWeights = new Float32Array(nV);
   for (let i = 0; i < nV; i++) {
     const px = posMaskWorld[i * 3], py = posMaskWorld[i * 3 + 1], pz = posMaskWorld[i * 3 + 2];
     const absX = Math.abs(px);
     const dAxilla = Math.hypot(absX - shPos.x, py - (shPos.y - 0.025), pz - shPos.z);
-    const dGroin = Math.hypot(absX - hpPos.x * 0.65, py - hpPos.y, pz * 0.8);
-    const dUpperThigh = Math.hypot(absX - hpPos.x, py - (hpPos.y - 0.06), pz * 0.9);
+    const isInnerGroin = (pz > -0.015 && absX < hpPos.x * 0.85);
+    const dInnerGroin = Math.hypot(absX - hpPos.x * 0.55, py - hpPos.y, pz * 0.8);
+    const isLateralHip = (absX > hpPos.x * 0.70 || pz < -0.02) && Math.hypot(absX - hpPos.x, py - hpPos.y, pz - hpPos.z) < 0.16;
     const dElbow = Math.hypot(absX - elPos.x, py - elPos.y, pz - elPos.z);
     const dKnee = Math.hypot(absX - knPos.x, py - knPos.y, pz - knPos.z);
 
     let w = 0.68;
     const axFactor = 1.0 - smoothstep01(dAxilla / 0.125);
-    if (axFactor > 0.0) w = THREE.MathUtils.lerp(w, 0.24, axFactor);
+    if (axFactor > 0.0) w = THREE.MathUtils.lerp(w, 0.26, axFactor);
 
-    const grFactor = Math.max(
-      1.0 - smoothstep01(dGroin / 0.140),
-      1.0 - smoothstep01(dUpperThigh / 0.135)
-    );
-    if (grFactor > 0.0) w = THREE.MathUtils.lerp(w, 0.24, grFactor);
+    if (isInnerGroin) {
+      const grFactor = 1.0 - smoothstep01(dInnerGroin / 0.120);
+      if (grFactor > 0.0) w = THREE.MathUtils.lerp(w, 0.28, grFactor);
+    } else if (isLateralHip) {
+      w = 0.54;
+    }
 
     const hingeFactor = Math.max(1.0 - smoothstep01(dElbow / 0.075), 1.0 - smoothstep01(dKnee / 0.085));
     if (hingeFactor > 0.0) w = THREE.MathUtils.lerp(w, 0.72, hingeFactor);
@@ -2051,9 +2066,16 @@ export const SUIT_NECKLINE_GLSL = `
   float yBotMask = 0.672 + hipArchMask;
   float yBot = mix(yBotNorm, yBotMask, uSuitMorph);
 
+  // ขยายการคลุมบริเวณเป้ากลาง (Leotard Gusset / Crotch Strap) ให้ต่อเนื่องเป็นชิ้นเดียวจากด้านหน้าลอดใต้หว่างขาไปเชื่อมด้านหลัง
+  float crotchCenterT = 1.0 - smoothstep(0.032, 0.046, abs(vRestPos.x));
+  float groinCreaseNormAdj = smoothstep(0.038, 0.142, abs(vSuitPos.x));
+  float yBotNormAdj = mix(0.676 + 0.142 * groinCreaseNormAdj, 0.628, crotchCenterT);
+  float yBotMaskAdj = mix(0.672 + hipArchMask, 0.628, crotchCenterT);
+  yBot = mix(yBotNormAdj, yBotMaskAdj, uSuitMorph);
+
   float outerLegMask = smoothstep(0.050, 0.082, abs(vRestPos.x)) * smoothstep(0.706, 0.674, vSuitPos.y);
-  float deepThighExcl = smoothstep(0.674, 0.644, vSuitPos.y);
-  float legOnlyExcl = 1.0 - clamp(outerLegMask + deepThighExcl, 0.0, 1.0) * smoothstep(0.45, 0.78, vPartMask.y);
+  float deepThighExcl = smoothstep(0.674, 0.644, vSuitPos.y) * (1.0 - crotchCenterT);
+  float legOnlyExcl = 1.0 - clamp(outerLegMask + deepThighExcl, 0.0, 1.0) * smoothstep(0.45, 0.78, vPartMask.y) * (1.0 - crotchCenterT);
   float torsoAllow = armNeckExcl * legOnlyExcl;
 `;
 

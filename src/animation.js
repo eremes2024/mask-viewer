@@ -235,23 +235,24 @@ export function applyBodyAndAppearance(bodyM, faceM) {
       mannequin.maskHairGroup.visible = false;
     } else {
       mannequin.normalHairGroup.visible = false;
-      const maskHairAppear = smoothstep01(clamp((bodyM - 0.15) / 0.45, 0, 1));
-      mannequin.maskHairGroup.visible = maskHairAppear > 0.02;
+      const maskHairAppear = smoothstep01(clamp((bodyM - 0.15) / 0.50, 0, 1));
+      mannequin.maskHairGroup.visible = maskHairAppear > 0.01;
       const hs = Math.max(0.001, maskHairAppear);
-      mannequin.maskHairGroup.scale.setScalar(0.92 + 0.08 * hs);
-      mannequin.maskBangsMesh.scale.set(1, hs, 1);
+      mannequin.maskHairGroup.scale.setScalar(hs);
+      mannequin.maskBangsMesh.scale.setScalar(hs);
       mannequin.lowBunGroup.scale.setScalar(hs);
-      mannequin.maskSideHairGroup.scale.set(1, hs, 1);
+      mannequin.maskSideHairGroup.scale.setScalar(hs);
     }
   } else {
     const tt = state.transformTimer;
     if (tt < 1.25) {
-      const maskRetract = 1.0 - smoothstep01(clamp((tt - 0.25) / 0.80, 0, 1));
-      mannequin.maskHairGroup.visible = maskRetract > 0.02;
+      const maskRetract = 1.0 - smoothstep01(clamp((tt - 0.20) / 0.85, 0, 1));
+      mannequin.maskHairGroup.visible = maskRetract > 0.01;
       const mr = Math.max(0.001, maskRetract);
-      mannequin.maskBangsMesh.scale.set(1, mr, 1);
+      mannequin.maskHairGroup.scale.setScalar(mr);
+      mannequin.maskBangsMesh.scale.setScalar(mr);
       mannequin.lowBunGroup.scale.setScalar(mr);
-      mannequin.maskSideHairGroup.scale.set(1, mr, 1);
+      mannequin.maskSideHairGroup.scale.setScalar(mr);
       mannequin.normalHairGroup.visible = false;
     } else if (tt < 3.75) {
       mannequin.maskHairGroup.visible = false;
@@ -1231,104 +1232,127 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
       headPitchOffset = -0.04 + sway * 0.015;
       lGrip = 0.15; rGrip = -0.12; lSplay = 0.10; rSplay = 0.35;
     } else if (state.currentAnim === 'pose_sit') {
-      // โพส 2 (ท่านั่งพื้นชันเข่าตามแบบกายวิภาค): ก้นแนบพื้นเวที y = 0, ต้นขาชี้ไปข้างหน้าเฉียงขึ้น, เข่าสองข้างชันขึ้นระดับหน้าอกล่าง, น่องเฉียงลงฝ่าเท้าแตะพื้น y = 0
-      hipsYOffset = -(0.67 + 0.08 * m);
+      // โพส 2 (ท่านั่งยองเต็มรูปแบบ - Deep Squat): ฝ่าเท้าและส้นเท้าทั้งสองข้างแนบพื้นเวที y = 0 มั่นคง ย่อสะโพกต่ำใกล้ส้นเท้า แยกเข่าออกพอดี ลำตัวโน้มไปข้างหน้าสมดุล แขนวางพักบนหัวเข่า
+      hipsYOffset = -(0.58 + 0.04 * m);
       hipsX = 0.0;
-      hipsZ = -0.06;
-      spinePitch = 0.10;
-      chestPitch = -0.05;
+      hipsZ = -0.04;
+      spinePitch = 0.42;
+      chestPitch = -0.08;
       spineRoll = 0.0;
 
-      // พับต้นขาชี้ไปด้านหน้าและเฉียงขึ้นด้านบน (ชันเข่าขึ้นด้านหน้าระดับหน้าอกล่าง แยกห่างกันเล็กน้อยอย่างเป็นธรรมชาติ)
-      lThX = -2.28; rThX = -2.25;
-      lThZ = -0.16; rThZ = 0.16;
-      // พับน่องเฉียงลงไปด้านหน้า ให้ส้นเท้าและฝ่าเท้าวางแนบบนพื้นเวที y = 0 ในระนาบเดียวกับก้น
-      lCfX = 2.68; rCfX = 2.65;
-      lFootX = -0.04; rFootX = -0.04;
+      // พับต้นขาและน่องย่อลงเป็นท่านั่งยองเต็มรูปแบบ (Deep Squat)
+      lThX = -2.18; rThX = -2.18;
+      lThZ = -0.22; rThZ = 0.22;
+      lCfX = 2.45;  rCfX = 2.45;
+      const squatFootX = THREE.MathUtils.lerp(-0.38, -0.06, m);
+      lFootX = squatFootX; rFootX = squatFootX;
 
-      // วางท่อนแขนทั้งสองข้างพาดพักบนหัวเข่า/หน้าแข้งอย่างเป็นธรรมชาติ ไม่จมทะลุต้นขาหรือหัวเข่า
-      lShZ = -0.08; lShY = 0.02;
-      lUpX = -0.70; lUpY = 0.38; lUpZ = -0.30; lFoX = -1.25; lFoZ = 0.0;
-      lHandX = 0.0; lHandY = 0.22; lHandZ = -0.12;
+      // วางท่อนแขนทั้งสองข้างพาดพักบนหัวเข่า/ต้นขาอย่างเป็นธรรมชาติ ไม่จมทะลุเนื้อ
+      lShZ = -0.04; rShZ = 0.04;
+      lUpX = -0.82; rUpX = -0.82;
+      lUpY = 0.24;  rUpY = -0.24;
+      lUpZ = -0.22; rUpZ = 0.22;
+      lFoX = -1.15; rFoX = -1.15;
+      lFoZ = 0.0;   rFoZ = 0.0;
+      lHandX = 0.12; rHandX = 0.12;
+      lHandY = 0.18; rHandY = -0.18;
+      lHandZ = -0.12; rHandZ = 0.12;
 
-      rShZ = 0.08; rShY = -0.02;
-      rUpX = -0.70; rUpY = -0.38; rUpZ = 0.30; rFoX = -1.25; rFoZ = 0.0;
-      rHandX = 0.0; rHandY = -0.22; rHandZ = 0.12;
-
-      headPitchOffset = -0.06 + sway * 0.010;
-      lGrip = 0.10; rGrip = 0.10; lSplay = 0.15; rSplay = 0.15;
+      headPitchOffset = -0.12 + sway * 0.010;
+      lGrip = 0.08; rGrip = 0.08; lSplay = 0.15; rSplay = 0.15;
     } else if (state.currentAnim === 'pose_puppy') {
-      // โพส 3 (ท่าคุกเข่าโน้มตัวยันพื้นแอ่นหลังเงยหน้าแบบนางแบบ): ลำตัวราบขนานพื้นเวที เอวคอดแอ่นโค้งสวยงาม ก้นยกเชิด เข่าและน่องราบแนบพื้น แขนเหยียดดิ่งฝ่ามือยันพื้น เงยหน้ามองตรง
+      // โพส 3 (ท่าคุกเข่าโน้มตัวยันพื้นแอ่นหลังเงยหน้าแบบนางแบบ - Runway Model Arched Crawl): ลำตัวราบขนานพื้นเวที เอวคอดแอ่นโค้งสวยงาม ก้นยกเชิด เข่าและน่องราบแนบพื้น แขนเหยียดดิ่งฝ่ามือยันพื้น เงยหน้ามองตรง
       hipsYOffset = -(0.44 + 0.06 * m);
       hipsZ = -0.15;
       hipsX = 0.0;
       // โน้มแกนลำตัวอยู่ในแนวราบขนานกับพื้นเวที และแอ่น spine/chest ขึ้น (Concave Lumbar Arch)
-      spinePitch = 2.18;
-      chestPitch = -0.18;
+      spinePitch = 1.68;
+      chestPitch = -0.24;
       spineRoll = 0.0;
 
       // จัดต้นขาทั้งสองข้างตั้งดิ่ง/เฉียงลงเล็กน้อยจากสะโพกสู่หัวเข่าที่คุกแนบบนพื้นเวที (y = 0)
-      const puppyThX = THREE.MathUtils.lerp(-0.10, -0.22, m);
+      const puppyThX = THREE.MathUtils.lerp(-0.10, -0.16, m);
       lThX = puppyThX; rThX = puppyThX;
       lThZ = -0.12; rThZ = 0.12;
       // พับน่องทั้งสองข้างราบขนานไปด้านหลังตามพื้นเวที (y = 0)
-      lCfX = 1.57 - puppyThX; rCfX = 1.57 - puppyThX;
-      lFootX = 0.15; rFootX = 0.15;
+      lCfX = 1.67 - puppyThX; rCfX = 1.67 - puppyThX;
+      lFootX = 0.18; rFootX = 0.18;
 
       // เหยียดแขนทั้งสองข้างลงแนวดิ่งจากหัวไหล่ (กว้างเท่าช่วงไหล่ ~0.25–0.27 ม. ข้อศอกคลายเล็กน้อย)
-      const puppyUpX = THREE.MathUtils.lerp(-1.96, -1.82, m);
+      const puppyUpX = THREE.MathUtils.lerp(-1.62, -1.54, m);
       lShZ = -0.10; rShZ = 0.10;
       lShY = 0.0; rShY = 0.0;
       lUpX = puppyUpX; rUpX = puppyUpX;
-      lUpY = 0.15; rUpY = -0.15;
+      lUpY = 0.12; rUpY = -0.12;
       lUpZ = -0.06; rUpZ = 0.06;
-      lFoX = -0.08; rFoX = -0.08;
+      lFoX = -0.06; rFoX = -0.06;
       lFoZ = 0.0; rFoZ = 0.0;
 
       // จัดการหมุนข้อมือให้ฝ่ามือคว่ำราบแนบพื้น (-Y) ปลายนิ้วชี้ตรงไปด้านหน้า (+Z) และนิ้วโป้งหันเข้าหากันตามกายวิภาค
       lHandX = 0.06; rHandX = 0.06;
       lHandY = 1.34; rHandY = -1.34;
-      lHandZ = -1.42; rHandZ = 1.42;
+      lHandZ = -1.38; rHandZ = 1.38;
 
-      // เงยลำคอและศีรษะขึ้นมองตรงมาด้านหน้า (+Z) เล็กน้อย ทำงานร่วมกับ Eye Tracking
-      headPitchOffset = -2.00;
+      // เงยลำคอและศีรษะขึ้นมองตรงมาด้านหน้า (+Z) เล็กน้อยอย่างมีเสน่ห์เหมือนนางแบบโพสท่า ทำงานร่วมกับ Eye Tracking
+      headPitchOffset = -1.44;
 
       // ฝ่ามือและนิ้วมือเหยียดตรงแนบพื้นอย่างเป็นธรรมชาติ ไม่กำหรือหักงอ
       lGrip = -0.02; rGrip = -0.02; lSplay = 0.15; rSplay = 0.15;
     } else if (state.currentAnim === 'pose_walk') {
-      // โพส 4 (ท่าเดินเยื้องย่างต่อเนื่อง): สลับก้าวขา งอเข่า โยกสะโพก แกว่งแขนสวนทาง หางม้าและหน้าอกแกว่งนุ่มนวล
+      // โพส 4 (ท่าเดินเยื้องย่าง Catwalk ไปข้างหน้าตามหลักชีวกลศาสตร์จริง):
+      // - Stance Phase (เท้าแตะพื้น): กวาดขาจากด้านหน้า (+Z, thX < 0) ไปด้านหลัง (-Z, thX > 0) เข่าเหยียดตรง เพื่อส่งแรงขับเคลื่อนไปข้างหน้า
+      // - Swing Phase (เท้าลอยในอากาศ): พับเข่าขึ้น (cfX > 0) แล้วกวาดต้นขาจากด้านหลัง (-Z, thX > 0) มาข้างหน้า (+Z, thX < 0) แล้วเหยียดเข่ารับพื้น
       const walkT = t * 3.4;
-      const sinW = Math.sin(walkT);
-      const cosW = Math.cos(walkT);
+      const phaseL = walkT % (Math.PI * 2);
+      const phaseR = (walkT + Math.PI) % (Math.PI * 2);
 
-      hipsX = sinW * 0.016;
-      hipsZ = -cosW * 0.008;
-      spineRoll = -sinW * 0.025;
-      rootRotY = -sinW * 0.040;
+      // โยกสะโพกและแกว่งลำตัวอย่างมีเสน่ห์แบบ Catwalk
+      hipsX = Math.sin(walkT) * 0.022;
+      hipsYOffset = Math.abs(Math.sin(walkT * 2.0)) * 0.012 - 0.006;
+      hipsZ = 0.0; // เดินอยู่กับที่กลางเวที ไม่ถอยหลังสวนทาง
+      spineRoll = -Math.sin(walkT) * 0.028;
+      rootRotY = -Math.cos(walkT) * 0.035;
       chestPitch = breath * 0.015 + 0.02;
 
-      // ขาสลับก้าวและงอเข่าช่วงแกว่ง
-      lThX = sinW * 0.38;
-      rThX = -sinW * 0.38;
-      lThZ = -0.018 - sinW * 0.010;
-      rThZ = 0.018 - sinW * 0.010;
-      lCfX = Math.max(0, -sinW * 0.58) + 0.04;
-      rCfX = Math.max(0, sinW * 0.58) + 0.04;
-      lFootX = -(lThX + lCfX) * 0.70;
-      rFootX = -(rThX + rCfX) * 0.70;
+      // ขาซ้าย: Stance (0..PI) vs Swing (PI..2*PI)
+      if (phaseL < Math.PI) {
+        const u = phaseL / Math.PI;
+        lThX = THREE.MathUtils.lerp(-0.32, 0.28, u);
+        lCfX = 0.04 + Math.sin(u * Math.PI) * 0.08;
+        lFootX = THREE.MathUtils.lerp(-0.14, 0.20, u);
+      } else {
+        const v = (phaseL - Math.PI) / Math.PI;
+        lThX = THREE.MathUtils.lerp(0.28, -0.32, v);
+        lCfX = 0.04 + Math.sin(v * Math.PI) * 0.65;
+        lFootX = -0.14 * Math.sin(v * Math.PI);
+      }
+      lThZ = -0.018 - Math.sin(walkT) * 0.010;
 
-      // แขนแกว่งสวนทางกับขา
+      // ขาขวา: Stance (0..PI) vs Swing (PI..2*PI)
+      if (phaseR < Math.PI) {
+        const u = phaseR / Math.PI;
+        rThX = THREE.MathUtils.lerp(-0.32, 0.28, u);
+        rCfX = 0.04 + Math.sin(u * Math.PI) * 0.08;
+        rFootX = THREE.MathUtils.lerp(-0.14, 0.20, u);
+      } else {
+        const v = (phaseR - Math.PI) / Math.PI;
+        rThX = THREE.MathUtils.lerp(0.28, -0.32, v);
+        rCfX = 0.04 + Math.sin(v * Math.PI) * 0.65;
+        rFootX = -0.14 * Math.sin(v * Math.PI);
+      }
+      rThZ = 0.018 - Math.sin(walkT) * 0.010;
+
+      // แขนแกว่งสวนทางกับขาอย่างเป็นธรรมชาติ
       lShZ = -0.04; rShZ = 0.04;
-      lUpX = -sinW * 0.34;
-      rUpX = sinW * 0.34;
+      lUpX = -lThX * 0.85;
+      rUpX = -rThX * 0.85;
       lUpZ = -0.185;
       rUpZ = 0.185;
-      lFoX = -0.24 - Math.max(0, sinW * 0.22);
-      rFoX = -0.24 - Math.max(0, -sinW * 0.22);
+      lFoX = -0.22 - Math.max(0, -lThX) * 0.35;
+      rFoX = -0.22 - Math.max(0, -rThX) * 0.35;
 
-      headPitchOffset = 0.02 + Math.abs(sinW) * 0.02;
-      lGrip = 0.12 + Math.max(0, sinW * 0.12);
-      rGrip = 0.12 + Math.max(0, -sinW * 0.12);
+      headPitchOffset = 0.02 + Math.abs(Math.sin(walkT)) * 0.015;
+      lGrip = 0.12; rGrip = 0.12;
       lSplay = 0.15; rSplay = 0.15;
     } else if (state.currentAnim === 'pose_shy') {
       // โพสเขินอาย (เดิม/สำรอง): กุมมือประสานนุ่มนวลช่วงอก ก้มหน้าเอียงน้อยๆ เข่าบิดเข้าด้านในเล็กน้อย
@@ -1574,15 +1598,7 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
     if (_footProbe.y < minGroundY) minGroundY = _footProbe.y;
   }
 
-  if (state.currentAnim === 'pose_sit') {
-    // โพสนั่งพื้นชันเข่า: ตรวจสอบทั้งจุดต่ำสุดของก้น/สะโพก และฝ่าเท้า/ส้นเท้า ให้แตะพื้นเวที y = 0 อย่างสมดุล
-    _footProbe.set(0, -0.165, 0.01).applyMatrix4(hips.matrixWorld);
-    if (_footProbe.y < minGroundY) minGroundY = _footProbe.y;
-    _footProbe.set(-0.08, -0.165, 0.01).applyMatrix4(hips.matrixWorld);
-    if (_footProbe.y < minGroundY) minGroundY = _footProbe.y;
-    _footProbe.set(0.08, -0.165, 0.01).applyMatrix4(hips.matrixWorld);
-    if (_footProbe.y < minGroundY) minGroundY = _footProbe.y;
-  } else if (state.currentAnim === 'pose_puppy') {
+  if (state.currentAnim === 'pose_puppy') {
     // โพสคุกเข่าโน้มตัวยันพื้น: ตรวจสอบหัวเข่า หน้าแข้ง และฝ่ามือทั้งสองข้าง ให้แตะระดับพื้นเวที y = 0 พร้อมกันพอดี
     for (const calf of [legL.calf, legR.calf]) {
       _footProbe.set(0, 0, 0.025).applyMatrix4(calf.matrixWorld);

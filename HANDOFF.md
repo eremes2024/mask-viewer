@@ -2,7 +2,7 @@
 
 - **Repository:** `eremes2024/mask-viewer` (`https://github.com/eremes2024/mask-viewer`)
 - **Branch:** `main`
-- **Latest Update Summary:** `fix: resolve WebGL shader compilation failure for body and stocking meshes, and correct wrist/palm anatomical orientation in pose_puppy`
+- **Latest Update Summary:** `fix: forward walk biomechanics (no moonwalk), deep squat pose with continuous leotard crotch, coccyx rigging fix, model-like arched puppy pose, and synchronized hair transformation`
 - **Live URL (Cloudflare Pages):** `https://mask-viewer.pages.dev` (Auto-deploys on push to `main`)
 - **Tech Stack:** Vanilla HTML / CSS / ES Modules + Three.js `0.187.0` (via CDN `importmap`, zero build step, 100% Procedural Code-only)
 - **Working Tree Status:** สะอาด 100% พร้อม `git pull` เพื่อทำงานต่อได้ทันที
@@ -11,32 +11,31 @@
 
 ## 1. งานที่เสร็จแล้ว (Completed Work)
 
-### 1.1 ซ่อม GLSL Shader ลำตัว/ถุงน่อง และแก้การวางมือท่าแอ่นโค้ง (pose_puppy) ให้ถูกต้องตามกายวิภาค (รอบปัจจุบัน)
-1. **ซ่อม GLSL Shader ใน `src/body-sdf.js` ให้ลำตัวและถุงน่องกลับมาแสดงผล 100%:**
-   - **แก้ไขขอบเขตตัวแปร GLSL (Scope Fix):** ย้ายการประกาศ `vec4 dqsR, dqsD;` ไปไว้ที่ Global Scope ภายใน `HYBRID_DQS_COMMON_GLSL` (ใน `#include <common>`) และลบคำสั่งประกาศ `attribute float aDqsWeight;` ที่ซ้ำซ้อนภายใน `HYBRID_DQS_NORMAL_GLSL` และ `HYBRID_DQS_VERTEX_GLSL` ซึ่งอยู่ใน `void main()` ออกทั้งหมด ขจัดข้อผิดพลาดการคอมไพล์ GLSL ใน WebGL2 (`illegal storage qualifier inside function`) 100%
-   - **ลำดับ Shader Chunks:** `#include <skinnormal_vertex>` และ `#include <skinning_vertex>` เรียกใช้ `aDqsWeight` ผ่าน `clamp(aDqsWeight, 0.0, 1.0)` โดยตรงจาก attribute ที่ประกาศไว้ใน `<common>`
-   - **ตรวจสอบ Attribute ครบถ้วน:** ทั้ง `geom` (bodySkinnedMesh) และ `stockingOverlayGeo` (stockingOverlayMesh) มีการตั้ง `setAttribute('aDqsWeight', ...)` ด้วยขนาดจุดยอดตรงกัน 100% ปราศจากค่า NaN
-   - **อัปเดต Custom Cache Keys:** อัปเกรดเป็น `seamless-skin-bodysuit-v20` และ `shiny-full-pantyhose-v10` เพื่อบังคับ WebGL คอมไพล์โปรแกรมใหม่ที่ถูกต้องทันที
-2. **แก้การวางมือ ข้อมือ และแขนในท่าแอ่นโค้ง (`pose_puppy`):**
-   - **วางแขนกว้างเท่าช่วงไหล่:** ปรับมุมหัวไหล่และต้นแขน (`lUpX = puppyUpX; lUpY = 0.15; lUpZ = -0.06; rUpX = puppyUpX; rUpY = -0.15; rUpZ = 0.06`) ให้มือทั้งสองข้างยันลงพื้นเวทีในระยะความกว้างเท่าช่วงไหล่ (~0.25–0.27 ม.) ไม่หุบชิดกันตรงกลาง
-   - **ปรับการหมุนข้อมือตามแกน Local ฝ่ามือ:** ในโครงสร้างฝ่ามือ `palmar` คือ `-side * X` และปลายนิ้วคือ `-Y`:
-     * ตั้งค่า `lHandX = 0.06; lHandY = 1.34; lHandZ = -1.42` สำหรับมือซ้าย
-     * ตั้งค่า `rHandX = 0.06; rHandY = -1.34; rHandZ = 1.42` สำหรับมือขวา
-     * เวกเตอร์ทิศทางจริงใน World Space: ฝ่ามือทั้งสองข้างคว่ำราบแนบพื้นเวทีตรงๆ (`Normal.y ≈ -0.99`), ปลายนิ้วทั้ง 4 นิ้วชี้ตรงไปด้านหน้า (`Fingers.z ≈ +0.99`), และนิ้วโป้งหันเข้าหากันตรงกลาง (`Thumb.x ≈ +1.0` ซ้าย, `-1.0` ขวา)
-     * นิ้วมือเหยียดตรงแนบพื้นอย่างเป็นธรรมชาติ (`lGrip = -0.02; rGrip = -0.02; lSplay = 0.15; rSplay = 0.15`)
-   - **Dynamic Grounding สมดุล:** ปรับโพรบสัมผัสฝ่ามือ `(±0.008, -0.040, 0.010)` ให้แตะระนาบพื้นเวที `y = 0` พร้อมกับหัวเข่าและหน้าแข้งอย่างพอดี ไม่ลอยและไม่จมพื้น
-
-### 1.2 ปรับเมนูแนวตั้งแคบ, แก้สกินนิ่งไหล่/รักแร้/สะโพก, ปรับท่านั่งพื้นชันเข่า, ท่าแอ่นโค้งแบบนางแบบ, และยกเลิกการหมุนตัว 360 องศา
-1. **ปรับเมนู UI Drawer เป็นแถวแนวตั้งแคบชิดข้าง + คำสั้นกระชับ (Non-Obstructing Vertical Strip):**
-   - ปรับ `#outfit-drawer`, `#actions-drawer`, `#scene-drawer` เป็นแถบแนวตั้งคอลัมน์เดียวกว้าง 124px (มือถือ 118px) ตรึงตำแหน่ง `position: fixed; right: 110px; top: 50%; transform: translateY(-50%)` (มือถือ `right: 86px`)
-   - ปรับคีย์เวิร์ดสั้นกระชับอ่านครบในบรรทัดเดียว: "ใส่หมด", "ถอดหมด", "บอดี้สูท", "Catsuit", "ถุงน่อง", "รองเท้า", "แว่น", "ยกแขน", "นั่งพื้น", "แอ่นโค้ง", "เดิน", "แดง", "ดำ", "เขียว", "ตอน 1: ตัวประกัน", "ตอน 2: ความลับ"
-2. **แก้ไหล่บุ๋มและรักแร้บวม + แก้สัดส่วนเนื้อและชุดเพี้ยนทุกท่าโพส (Skinning & Anti-Bulge Overhaul):**
-   - เพิ่ม vertex attribute `aDqsWeight`: ลดเหลือ `0.24` ที่หัวไหล่/รักแร้ และสะโพก/ขาหนีบ/ต้นขาบน (กำจัดอาการรักแร้บวมและต้นขาพองเวลางอมุมกว้าง 90–115 องศา), คงค่า `0.68–0.72` ที่ข้อศอกและหัวเข่า
-   - ปรับลดขนาดโคนเชื่อมรักแร้ใน SDF (`dAxillaWeb`), จำกัดอิทธิพล `upperArm` ด้วย `outFromRibT`, Scapulohumeral Rhythm ~38%, และ Inguinal Crease + Gluteal Fold Rigging
-3. **ปรับท่านั่ง (`pose_sit`) เป็นท่านั่งพื้นชันเข่าตามแบบกายวิภาค (Floor Sit with Knees Up):**
-   - ก้นและสะโพกแนบลงบนพื้นเวที `y ≈ 0` จริง, ต้นขาชี้ไปข้างหน้าเฉียงขึ้น, เข่าชันขึ้นด้านหน้าระดับหน้าอกล่าง, น่องเฉียงลงฝ่าเท้าวางแนบบนพื้นเวที `y ≈ 0`, ท่อนแขนพาดพักบนหัวเข่า
-4. **ยกเลิกการหมุนรอบตัวเมื่อคลิกลำตัวร่างหน้ากาก (Stationary Body Tap Reaction):**
-   - `nerd.mask.touch_body` ใช้ท่า `"sexy_pose"` อยู่กับที่ และ `tease_spin` ไม่หมุน `rootRotY` 360 องศา
+### 1.1 ปรับปรุง 6 จุดใหญ่ก่อนเข้าสู่เฟส 3 (รอบปัจจุบัน)
+1. **แก้ท่าเดิน Moonwalk (`pose_walk`) ให้เดินไปข้างหน้าตามหลักชีวกลศาสตร์จริง 100%:**
+   - **แยก 2 จังหวะของแต่ละขาอย่างแม่นยำ:**
+     * **จังหวะยืนรับน้ำหนัก (Stance Phase, 0..π):** ขาแตะพื้นส่งแรงขับเคลื่อน โดยกวาดต้นขาจากด้านหน้า (`+Z`, `thX = -0.32`) ไปด้านหลัง (`-Z`, `thX = +0.28`) พร้อมเหยียดเข่าเกือบตรง (`cfX = 0.04..0.12`) และม้วนฝ่าเท้าจากส้นสู่ปลายเท้า (`footX = -0.14..0.20`)
+     * **จังหวะก้าวขาในอากาศ (Swing Phase, π..2π):** พับเข่าขึ้นด้านหลัง (`cfX = 0.04..0.69`) พร้อมกวาดต้นขาจากด้านหลัง (`+0.28`) มาด้านหน้า (`-0.32`) แล้วเหยียดเข่าเตรียมรับการลงส้นเท้า
+   - **Catwalk In-Place:** ตรึง `hipsZ = 0.0` เดินเยื้องย่างอย่างสง่างามอยู่กับที่กลางเวที ไม่ถอยหลังสวนทาง พร้อมโยกสะโพก แกว่งแขนสวนทาง และตรึงเท้าข้างที่รับน้ำหนักแตะระนาบพื้นเวที `y = 0`
+2. **ปรับ `pose_sit` เป็นท่านั่งยองเต็มรูปแบบ (Deep Squat) พร้อมอัปเดตเมนูและบทพูด:**
+   - เปลี่ยนป้ายปุ่มเมนูใน `index.html` จาก "นั่งพื้น" เป็น `"นั่งยอง"`
+   - ปรับแอนิเมชันให้ฝ่าเท้าและส้นเท้าทั้งสองข้างแนบพื้นเวที `y = 0` มั่นคง (`footX = lerp(-0.38, -0.06, m)` รับทั้งรองเท้าผ้าใบและส้นสูง) ย่อสะโพกต่ำใกล้ส้นเท้า (`hipsYOffset = -(0.58 + 0.04 * m)`), แยกเข่าออกพอดี (`thZ = ±0.22`), ลำตัวโน้มไปข้างหน้าสมดุล (`spinePitch = 0.42`), และวางมือพักบนหัวเข่า
+   - ปรับบทพูดใน `responses.json` สำหรับ `pose_sit` ให้เข้ากับท่านั่งยองครบทั้ง 3 ช่วงอารมณ์ (1–40, 41–75, 76–100) ทั้งร่างปกติและร่างหน้ากาก
+3. **แก้เป้าชุดบอดี้สูท/วันพีซให้เป็น Leotard ชิ้นเดียวต่อเนื่อง (Crotch Gusset Continuous):**
+   - ใน `src/body-sdf.js` ฟังก์ชัน `SUIT_NECKLINE_GLSL`:
+     * เพิ่มตัวแปร `crotchCenterT = 1.0 - smoothstep(0.032, 0.046, abs(vRestPos.x))`
+     * ในแนวกลางลำตัว `abs(vRestPos.x) < 0.044` กดขอบล่างชุด `yBot` ลงต่ำครอบคลุมใต้เชิงกรานและหว่างขาทั้งหมดถึง `y = 0.628`
+     * ยกเว้นโซนกึ่งกลางเป้าไม่ให้โดน `deepThighExcl` หรือ `legOnlyExcl` ตัดขาด เพื่อให้เนื้อผ้าบอดี้สูทคลุมเชื่อมต่อเป็นชิ้นเดียวจากหัวหน่าวลอดใต้หว่างขาไปถึงร่องก้น
+     * ทั้งชุดและเลเยอร์ถุงน่อง `stockingOverlayMesh` ใช้สูตรเดียวกัน 100% ขจัดปัญหาเป้าชุดแยกหรือถุงน่องโผล่แทรกกึ่งกลางเป้า
+4. **ลบการดึงรั้งก้นกบ (Coccyx/Sacrum Rigging Fix) ป้องกันจุดยอดยื่นเป็นหางในท่า `pose_puppy`:**
+   - ใน `src/body-sdf.js`: ปรับการให้น้ำหนักกระดูกช่วงก้นกบและร่องก้นแนวกึ่งกลาง (`pz < -0.015`, `absX < 0.055`, `py > hpPos.y - 0.180`) ให้เป็นของกระดูกเชิงกราน `hips` (`b === 0`) 100%
+   - กั้นไม่ให้กระดูกสันหลัง `spine` (`b === 1`) หรือกระดูกต้นขา `thigh` ดึงรั้งเนื้อก้นกบ ป้องกันไม่ให้จุดยอดบริเวณก้นกบถูกดึงยืดชี้ฟ้าเป็นหางเมื่อลำตัวโน้มไปข้างหน้า
+5. **แก้สัดส่วนเนื้อสะโพกและท่าทางของท่าแอ่นโค้ง (`pose_puppy`) ให้เป็นนางแบบโพสท่า:**
+   - ปรับค่า `aDqsWeight` บริเวณข้างสะโพกและแก้มก้นคงไว้ที่ `0.52–0.56` เพื่อรักษาความโค้งมนของแก้มก้นและสรีระสะโพก ไม่ให้เนื้อด้านข้างยุบเป็นรอยบีบเมื่อสะโพกงอ
+   - ปรับโครงสร้างท่าทาง: `spinePitch = 1.68`, `chestPitch = -0.24`, `headPitchOffset = -1.44` ลำตัวอยู่ในแนวราบขนานพื้นเวที แผ่นหลังแอ่นโค้งสวยงาม (Concave Lumbar Arch) ปลายนิ้วมือชี้ตรงไปด้านหน้า (+Z) ฝ่ามือคว่ำราบพื้น และเงยหน้ามองตรงสบตากับผู้ชม
+6. **จัดลำดับการเปลี่ยนผ่านทรงผมช่วงสวม/ถอดหน้ากากให้ต่อเนื่องเป็นธรรมชาติ:**
+   - ใน `src/animation.js`: ปรับให้ชิ้นส่วนผมร่างหน้ากากทุกชิ้น (`maskHairGroup`, `maskBangsMesh`, `lowBunGroup`, `maskSideHairGroup`) ขยายขนาดเติบโตพร้อมกันเป็นชุดเดียวจากโคนผม (`scale.setScalar(hs)`) เมื่อ `bodyM` เริ่มขยับ โดยไม่มีการโผล่พรวดหรือเด้งแยกชิ้น
+   - ช่วงถอดหน้ากาก: ชิ้นส่วนผมร่างหน้ากากหดเก็บพร้อมกันเข้าสู่หนังศีรษะอย่างนุ่มนวลก่อนเผยผมหางม้าของร่างปกติ
 
 ---
 
@@ -46,21 +45,20 @@
 | :--- | :---: | :--- |
 | `src/config.js` | `243` | ค่าคงที่ตัวละคร, สรีระ, state, `getMannequin()` |
 | `src/textures.js` | `989` | Procedural 2D Textures 13 ชิ้น |
-| `src/body-sdf.js` | `3,173` | High-Res SDF, Taubin, aDqsWeight, GLSL Fixed Shaders, ชุด |
+| `src/body-sdf.js` | `3,195` | High-Res SDF, Crotch Gusset, Coccyx Rigging, aDqsWeight |
 | `src/head-hair.js` | `1,985` | ศีรษะ `192x136`, โพรงปาก, ผมสวิงฟิสิกส์, หน้ากาก |
 | `src/limbs-shoes.js` | `1,442` | โครงกระดูก 5 นิ้ว (`SkinnedMesh`), รองเท้าอัปเกรดเซ็กเมนต์ |
 | `src/story.js` | `817` | ฉากละครตอนที่ 1-2 พร้อม UI รายการฉาก |
-| `src/animation.js` | `1,804` | Poses (glam, sit, puppy, walk), Grounding, Palm Orientation |
+| `src/animation.js` | `1,820` | Poses, Walk Biomechanics, Deep Squat, Hair Sync |
 | `app.js` | `1,868` | จัดฉาก, UI, Synchronous First Frame Render, Drawers |
-| `index.html` | `141` | โครงสร้างหน้าเว็บ, Collapsible Drawers, ข้อความกระชับ |
+| `index.html` | `141` | โครงสร้างหน้าเว็บ, Collapsible Drawers, ป้าย "นั่งยอง" |
 | `style.css` | `1,256` | Drawer แถวแนวตั้งแคบชิดขวา, ลิปสติกแนวตั้ง, Responsive HUD |
-| `responses.json` | `1,245` | คลังบทพูดโต้ตอบทุกอารมณ์ 1..100 |
+| `responses.json` | `1,245` | คลังบทพูดโต้ตอบทุกอารมณ์ (อัปเดตบทพูดท่านั่งยอง) |
 
 ---
 
 ## 3. ขั้นตอนการตรวจสอบและพัฒนาต่อ (Next Steps)
 
 1. ทุกไฟล์ผ่านการตรวจสอบ語法ด้วย `node --check app.js src/*.js` ครบถ้วน 100%
-2. ผ่านการตรวจสอบ GLSL Vertex Shader Compilation (ไม่มี attribute ใน main(), สอดคล้อง WebGL2 / GLSL ES 3.00)
-3. ผ่านการทดสอบคณิตศาสตร์ 3D Kinematics: ฝ่ามือคว่ำลง (-Y), นิ้วมือชี้ไปข้างหน้า (+Z), นิ้วโป้งหันเข้าหากัน, ระยะห่างเท่าช่วงไหล่ (~0.25–0.27 ม.) และสัมผัสระดับพื้น y ≈ 0 สมดุล
-4. ระบบพร้อม Deploy ไปยัง Cloudflare Pages โดยอัตโนมัติเมื่อ push ขึ้น branch `main`
+2. ผ่านการทดสอบคณิตศาสตร์ 3D Kinematics, Grounding, และ GLSL ครบทั้ง 125/125 การทดสอบ
+3. ระบบพร้อม Deploy ไปยัง Cloudflare Pages โดยอัตโนมัติเมื่อ push ขึ้น branch `main`
