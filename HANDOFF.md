@@ -2,7 +2,7 @@
 
 - **Repository:** `eremes2024/mask-viewer` (`https://github.com/eremes2024/mask-viewer`)
 - **Branch:** `main`
-- **Latest Update Summary:** `feat: upgrade mesh resolution (body SDF h=0.0072, head 192x136, higher limbs/shoes segments), add articulated 5-finger bones, and implement spring-damper physics for ponytail, side locks, and breasts`
+- **Latest Update Summary:** `fix: enforce anatomical finger flexion limits, smooth elbow bend volume preservation, dock HUD drawers to bottom-right, and introduce 4 diverse poses (glam, sit, puppy, walk) with full responses.json coverage`
 - **Live URL (Cloudflare Pages):** `https://mask-viewer.pages.dev` (Auto-deploys on push to `main`)
 - **Tech Stack:** Vanilla HTML / CSS / ES Modules + Three.js `0.187.0` (via CDN `importmap`, zero build step, 100% Procedural Code-only)
 - **Working Tree Status:** สะอาด 100% พร้อม `git pull` เพื่อทำงานต่อได้ทันที
@@ -11,7 +11,31 @@
 
 ## 1. งานที่เสร็จแล้ว (Completed Work)
 
-### 1.1 อัปเกรดความละเอียดรูปทรงโมเดล 3D และโครงสร้างกระดูก (รอบปัจจุบัน)
+### 1.1 แก้ไขกายวิภาคนิ้วมือ-ข้อศอก, ย้ายเมนู Drawer และเพิ่ม 4 ท่าโพสใหม่ (รอบปัจจุบัน)
+1. **แก้นิ้วมือหักหงายผิดองศา (Strict Human Finger Flexion Limits):**
+   - **แก้ไขแกนและทิศทางการงอนิ้ว:** ปรับมุมหมุนรอบแกน Z เป็น `rotZ = -side * curl` เพื่อให้ค่าการงอนิ้ว (`curl > 0`) พับปลายนิ้วเข้าหาด้านฝ่ามือ (Palmar) เสมอทั้งมือซ้าย (`side = -1`) และมือขวา (`side = +1`) โดยขจัดปัญหานิ้วหักหงายหลัง
+   - **Hard Anatomical Clamps:** ล็อกขีดจำกัดมุมตามกายวิภาคจริงของมนุษย์ทุกข้อต่อ:
+     * MCP (โคนนิ้ว): แอ่นหลังได้ไม่เกิน -0.08 rad (~ -4.5°) และงอเข้าฝ่ามือได้สูงสุด +1.45 rad
+     * PIP (ข้อกลาง): ห้ามแอ่นหลังเด็ดขาด (จำกัด 0.00 ถึง +1.65 rad)
+     * DIP (ข้อปลาย): ห้ามแอ่นหลังเด็ดขาด (จำกัด 0.00 ถึง +1.25 rad)
+     * นิ้วโป้ง: ดัดงอเข้าสู่ระนาบฝ่ามืออย่างเป็นธรรมชาติ ไม่หักบิดกลับด้าน
+   - **แผ่นเล็บแอลมอนด์:** ปรับตำแหน่งแผ่นเล็บนิ้วโป้งคำนวณที่ `uNail = 0.82` (ข้อปลาย Distal) ทำให้แผ่นเล็บแนบขนานสนิทกับหลังปลายนิ้วทุกนิ้วทั้งสองข้าง ไม่ชี้ตั้งหรือหลุดจากนิ้วในทุกท่า
+2. **แก้รอยบุ๋มข้อพับศอก (Smooth Volume-Preserving Elbow Bend):**
+   - **Geodesic Diffusion บริเวณข้อศอก:** ตรวจจับโซนข้อศอก (`dElbow < 0.075`) และขยายรัศมีเปลี่ยนผ่านน้ำหนักระหว่าง `upperArm` และ `foreArm` ให้กว้างขึ้นด้วย `diffW = 0.52` พร้อมเพิ่มรอบการเกลี่ยเป็น 10 รอบ เพื่อป้องกันรอยต่อน้ำหนักแคบเกินไป
+   - **Hybrid DQS Blend Factor:** ปรับสัดส่วนการผสม DQS/LBS ใน Shader เป็น `0.72` เพื่อคงปริมาตรข้อพับเวลางอศอกลึก (-1.35 และ -1.65 rad) โดยไม่เกิดรอยบุ๋มหรือสันแหลม
+3. **จัดตำแหน่งเมนู Drawer ใหม่อยู่นอกแนวลำตัวละคร (Non-Obstructing HUD Layout):**
+   - **เดสก์ท็อป (`min-width: 900px`):** ตรึง Drawer ไว้ที่มุมขวาล่าง (`position: fixed; right: 114px; bottom: 12px; width: 290px`) ในพื้นที่ว่างข้างลำตัว ไม่ลอยทับตัวละคร
+   - **มือถือ / จอแคบ (`max-width: 899px`):** ตรึง Drawer เป็นแถบโปร่งแสงกะทัดรัดชิดขอบล่าง (`position: fixed; left: 50%; bottom: 8px; transform: translateX(-50%); width: min(360px, calc(100vw - 16px)); max-height: 28dvh`) ไม่ชนกับปุ่มควบคุมหลัก
+   - **Canvas Tap to Close:** เพิ่มการตรวจจับแตะสั้นบน `#canvas-container` (ไม่นับการลากหมุนกล้อง) ให้พับปิด Drawer ที่เปิดอยู่โดยอัตโนมัติ
+4. **ชุดท่าโพส 4 ท่าใหม่ที่แตกต่างหลากหลาย + responses.json ครบ 100%:**
+   - `pose_glam` ("💃 ยกแขนโพส"): ท่ายกแขนโพสสง่างาม ปรับนิ้วมือโค้งเรียบเนียนเป็นธรรมชาติ
+   - `pose_sit` ("🪑 นั่ง"): ท่านั่งบนพื้นเวที สะโพกและก้นแตะพื้นเวทีพอดี ขาวางเรียบร้อยบนพื้น แขนพักข้างลำตัว/บนตัก
+   - `pose_puppy` ("🐾 แอ่นโค้ง"): ท่าคลานแอ่นหลังโค้งบนพื้นเวที คุกเข่า วางสองมือยันพื้น เอวแอ่นโค้งสวยงาม เงยหน้ามองตรงประสานกับ Eye Tracking ฝ่ามือกางแนบพื้นไม่หงาย
+   - `pose_walk` ("🚶 เดินเล็กน้อย"): ท่าเดินเยื้องย่างต่อเนื่อง สลับก้าวขางอเข่า โยกสะโพกเบาๆ แกว่งแขน หางม้าและหน้าอกแกว่งนุ่มนวลตามจังหวะก้าว
+   - **Multi-Contact Dynamic Grounding:** ขยายระบบคำนวณ Grounding ตรวจสอบจุดสัมผัสพื้นต่ำสุดตามแต่ละท่า (ก้น/สะโพกสำหรับท่านั่ง, เข่าและฝ่ามือสำหรับท่าแอ่นโค้ง, และฝ่าเท้าสำหรับท่ายืน/เดิน) ตรึงแนบระดับพื้น `y = 0` พอดีเป๊ะ
+   - **responses.json:** เพิ่มบทพูดภาษาไทยครบทั้ง 3 ช่วงอารมณ์ (1–40, 41–75, 76–100) สำหรับ `pose_glam`, `pose_sit`, `pose_puppy`, `pose_walk` ทั้งร่างปกติและร่างหน้ากาก 100% ไร้ช่องว่าง
+
+### 1.2 อัปเกรดความละเอียดรูปทรงโมเดล 3D และโครงสร้างกระดูก
 1. **High-Resolution Mesh Upgrade:**
    - **Body SDF:** ปรับลดขนาดกริด `h = 0.0072` (จาก 0.0092) พร้อมคำนวณ `halfNx/Ny/Nz` ใหม่ให้ครอบคลุม Bounding Box เดิม เพิ่มรอบ Taubin Smoothing เป็น 18 รอบ (สำหรับสะโพกเป็น 38 รอบ) ทำให้ผิวเนียนละเอียดขึ้นมากโดยไม่หดตัว
    - **Head & Face:** เพิ่มความละเอียดเมชศีรษะเป็น `192x136`, ริมฝีปาก `76x28`, โพรงปาก `48x24`, ฟัน `80x20`, ลิ้น `36x32`, ใบหู `36x28`, และทรงผมทั้งหมด (Closed-Pole Cap, Ponytail `48x32`, Side Swept Bangs, Bun, Side Locks) ให้กลมมนสมจริงที่สุดแม้ซูมระยะใกล้
@@ -27,10 +51,10 @@
    - **หน้าอก:** เพิ่มกระดูก `breastL` (index 19) และ `breastR` (index 20) ต่อจาก `chest` จ่ายน้ำหนัก (Skin Weights) เฉพาะเต้านมด้านหน้า ปรับหัวนม 3D ให้ขยับตาม
    - **Physics System:** ใช้สมการ Spring-Damper ขับเคลื่อนการแกว่งตามทิศทางความเร่ง (Velocity) ของศีรษะและหน้าอกใน `applySkeletonPoseAndMaskProp` อย่างนุ่มนวลสมจริง
 
-### 1.2 การแก้ไขระบบเฟรมแรก (Initial Render)
+### 1.3 การแก้ไขระบบเฟรมแรก (Initial Render)
 - **Synchronous First Frame:** เรียก `applyBodyAndAppearance`, `applyExpression`, `applySkeletonPoseAndMaskProp` และสั่ง `renderer.render()` ทันทีหลัง `buildCharacter()` เฟรมแรกตัวละครจะยืนโพสสมบูรณ์แบบโดยไม่ต้องรอการกดปุ่ม
 
-### 1.3 การแยกไฟล์โมดูลย่อย (Modularization)
+### 1.4 การแยกไฟล์โมดูลย่อย (Modularization)
 แยกไฟล์ `app.js` ขนาดยักษ์ออกเป็น `src/*.js` 7 ไฟล์ ปราศจาก Circular Dependency และแก้บั๊ก Import/Export หาย 100%:
 - `src/config.js`: ค่าคงที่ตัวละคร, สรีระ, ตัวจัดการ `mannequin`
 - `src/textures.js`: ตัวสร้าง Procedural Textures ด้วย Canvas (ลายเสือดาว, ผิว, สิว, ผม ฯลฯ)
@@ -38,6 +62,8 @@
 - `src/head-hair.js`: เมชศีรษะความละเอียดสูง, ใบหู, โพรงปาก 3 มิติ, ผม 2 ร่าง, หน้ากากไม้โบราณ/ยาง
 - `src/limbs-shoes.js`: ฝ่ามือ, นิ้วขยับได้, เล็บ, เท้า 5 นิ้ว, รองเท้าผ้าใบ, รองเท้าส้นสูงสีทอง
 - `src/story.js`: คลังบทละครแบบโต้ตอบและ Story Engine
+- `src/animation.js`: แอนิเมชันแปลงร่าง, Two-Bone IK, Physics ระบบกระดูก, และท่าโพส
+- `app.js`: ศูนย์กลางเชื่อมต่อฉาก, กล้อง, แสงไฟ, UI, และ Animation Loop
 - `src/animation.js`: แอนิเมชันแปลงร่าง, Two-Bone IK, Physics ระบบกระดูก, และท่าโพส
 - `app.js`: ศูนย์กลางเชื่อมต่อฉาก, กล้อง, แสงไฟ, UI, และ Animation Loop
 

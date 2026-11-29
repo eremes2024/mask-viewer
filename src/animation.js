@@ -51,6 +51,9 @@ export function setMagicLightIntensity(val) {
 
 export const HELD_POSES = new Set([
   'pose_glam',
+  'pose_sit',
+  'pose_puppy',
+  'pose_walk',
   'pose_shy',
   'pose_confident',
   'pose_tease',
@@ -930,7 +933,7 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
 
   // จังหวะหายใจขยายเฉพาะช่วงอก เพื่อไม่ให้ส้นเท้าขยับลอย/จมทะลุพื้น
   const breath = Math.sin(t * 2.1);
-  let hipsX = 0, hipsZ = 0;
+  let hipsX = 0, hipsZ = 0, hipsYOffset = 0;
   let rootRotY = 0;
   let spinePitch = 0, spineRoll = 0;
   let chestPitch = breath * 0.015;
@@ -1215,7 +1218,7 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
     } else if (state.currentAnim === 'nod') {
       headPitchOffset = Math.sin(state.animTimer * 10) * 0.15;
     } else if (state.currentAnim === 'sexy_pose' || state.currentAnim === 'pose_glam') {
-      // โพส 1 (โพสเซ็กซี่): ซ้ายเท้าเอวอย่างผ่อนคลาย ขวายกไหปลาร้าและพับศอกประคองข้างศีรษะอย่างเนียนลื่นไร้รอยหักต้นแขน
+      // โพส 1 (โพสยกแขน): ซ้ายเท้าเอวอย่างผ่อนคลาย ขวายกไหปลาร้าและพับศอกประคองข้างศีรษะอย่างเนียนลื่นไร้รอยหักต้นแขน
       hipsX = 0.022 + sway2 * 0.004;
       spineRoll = -0.038 - sway2 * 0.008;
       lShZ = -0.04; lShY = 0.0;
@@ -1226,9 +1229,99 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
       rHandY = -0.16; rHandZ = -0.12;
       rThX = -0.06; rCfX = 0.12; rFootX = -0.06;
       headPitchOffset = -0.04 + sway * 0.015;
-      lGrip = 0.2; rGrip = -0.4; lSplay = 0.1; rSplay = 1.0;
+      lGrip = 0.15; rGrip = -0.12; lSplay = 0.10; rSplay = 0.35;
+    } else if (state.currentAnim === 'pose_sit') {
+      // โพส 2 (ท่านั่งบนพื้นเวที): สะโพกลดระดับแตะพื้นเวทีพอดี ขางอผ่อนคลายบนพื้น มือวางพักนุ่มนวล
+      hipsYOffset = -0.58;
+      hipsX = 0.010;
+      hipsZ = -0.04;
+      spinePitch = -0.07;
+      chestPitch = 0.05;
+      spineRoll = 0.02;
+
+      // ขางอและวางบนพื้นเวทีอย่างเรียบร้อย
+      lThX = -1.38; rThX = -1.34;
+      lThZ = -0.22; rThZ = 0.18;
+      lCfX = 1.52; rCfX = 1.48;
+      lFootX = -0.10; rFootX = -0.10;
+
+      // แขนซ้ายค้ำข้างสะโพกบนพื้น แขนขวาวางพักบนตัก
+      lShZ = -0.06; lShY = 0.04;
+      lUpX = -0.26; lUpY = 0.14; lUpZ = -0.22; lFoX = -0.42; lFoZ = 0.0;
+      lHandY = 0.12; lHandZ = -0.06;
+
+      rShZ = 0.06; rShY = -0.04;
+      rUpX = -0.48; rUpY = -0.30; rUpZ = 0.20; rFoX = -1.10; rFoZ = 0.0;
+      rHandY = -0.14; rHandZ = 0.08;
+
+      headPitchOffset = 0.04 + sway * 0.012;
+      lGrip = 0.08; rGrip = 0.20; lSplay = 0.2; rSplay = 0.1;
+    } else if (state.currentAnim === 'pose_puppy') {
+      // โพส 3 (ท่าคลานแอ่นโค้งบนพื้นเวที): คุกเข่าสองข้าง วางฝ่ามือยันพื้นเวที เอวและหลังส่วนล่างแอ่นโค้งสวยงาม เงยหน้ามองตรง
+      hipsYOffset = -0.46;
+      hipsZ = -0.14;
+      hipsX = 0.0;
+      spinePitch = 0.28; // แอ่นหลังโค้ง (Lordosis)
+      chestPitch = -0.18;
+      spineRoll = 0.0;
+
+      // คุกเข่าและหน้าแข้งวางแนบพื้น
+      lThX = -1.54; rThX = -1.54;
+      lThZ = -0.12; rThZ = 0.12;
+      lCfX = 1.62; rCfX = 1.62;
+      lFootX = 0.0; rFootX = 0.0;
+
+      // สองแขนเหยียดลงค้ำพื้นเวทีอย่างมั่นคง
+      lShZ = -0.14; rShZ = 0.14;
+      lShY = 0.0; rShY = 0.0;
+      lUpX = -1.48; rUpX = -1.48;
+      lUpY = 0.08; rUpY = -0.08;
+      lUpZ = -0.16; rUpZ = 0.16;
+      lFoX = -0.06; rFoX = -0.06;
+      lHandY = 0.0; rHandY = 0.0;
+
+      // เงยหน้าขึ้นมองตรงด้านหน้า ทำงานร่วมกับ Eye Tracking
+      headPitchOffset = -0.28;
+
+      // ฝ่ามือและนิ้วมือเหยียดวางแนบพื้นอย่างเป็นธรรมชาติ ไม่หักหงาย
+      lGrip = -0.06; rGrip = -0.06; lSplay = 0.35; rSplay = 0.35;
+    } else if (state.currentAnim === 'pose_walk') {
+      // โพส 4 (ท่าเดินเยื้องย่างต่อเนื่อง): สลับก้าวขา งอเข่า โยกสะโพก แกว่งแขนสวนทาง หางม้าและหน้าอกแกว่งนุ่มนวล
+      const walkT = t * 3.4;
+      const sinW = Math.sin(walkT);
+      const cosW = Math.cos(walkT);
+
+      hipsX = sinW * 0.016;
+      hipsZ = -cosW * 0.008;
+      spineRoll = -sinW * 0.025;
+      rootRotY = -sinW * 0.040;
+      chestPitch = breath * 0.015 + 0.02;
+
+      // ขาสลับก้าวและงอเข่าช่วงแกว่ง
+      lThX = sinW * 0.38;
+      rThX = -sinW * 0.38;
+      lThZ = -0.018 - sinW * 0.010;
+      rThZ = 0.018 - sinW * 0.010;
+      lCfX = Math.max(0, -sinW * 0.58) + 0.04;
+      rCfX = Math.max(0, sinW * 0.58) + 0.04;
+      lFootX = -(lThX + lCfX) * 0.70;
+      rFootX = -(rThX + rCfX) * 0.70;
+
+      // แขนแกว่งสวนทางกับขา
+      lShZ = -0.04; rShZ = 0.04;
+      lUpX = -sinW * 0.34;
+      rUpX = sinW * 0.34;
+      lUpZ = -0.185;
+      rUpZ = 0.185;
+      lFoX = -0.24 - Math.max(0, sinW * 0.22);
+      rFoX = -0.24 - Math.max(0, -sinW * 0.22);
+
+      headPitchOffset = 0.02 + Math.abs(sinW) * 0.02;
+      lGrip = 0.12 + Math.max(0, sinW * 0.12);
+      rGrip = 0.12 + Math.max(0, -sinW * 0.12);
+      lSplay = 0.15; rSplay = 0.15;
     } else if (state.currentAnim === 'pose_shy') {
-      // โพส 2 (โพสเขินอาย): กุมมือประสานนุ่มนวลช่วงอก ก้มหน้าเอียงน้อยๆ เข่าบิดเข้าด้านในเล็กน้อย
+      // โพสเขินอาย (เดิม/สำรอง): กุมมือประสานนุ่มนวลช่วงอก ก้มหน้าเอียงน้อยๆ เข่าบิดเข้าด้านในเล็กน้อย
       hipsX = -0.008 + sway2 * 0.003;
       spinePitch = 0.035;
       spineRoll = 0.026;
@@ -1242,7 +1335,7 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
       lThZ = 0.018; rThZ = -0.018;
       lGrip = 0.4; rGrip = 0.4; lThumbFlex = 0.5; rThumbFlex = 0.5;
     } else if (state.currentAnim === 'pose_confident') {
-      // โพส 3 (โพสมั่นใจ): สองมือเท้าเอวสง่างาม เปิดอก เชิดคาง ยืนมั่นคง
+      // โพสมั่นใจ (เดิม/สำรอง): สองมือเท้าเอวสง่างาม เปิดอก เชิดคาง ยืนมั่นคง
       hipsX = sway2 * 0.004;
       spinePitch = -0.022;
       chestPitch = -0.035 + sway * 0.01;
@@ -1256,7 +1349,7 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
       lThZ = -0.028; rThZ = 0.028;
       lGrip = 0.3; rGrip = 0.3; lSplay = 0.2; rSplay = 0.2;
     } else if (state.currentAnim === 'pose_tease') {
-      // โพส 4 (โพสยั่วเย้า): โน้มตัวเอียงสะโพกขี้เล่น ซ้ายเท้าสะโพก ขวายกมือแตะใกล้แก้ม/คางอย่างมีเสน่ห์
+      // โพสยั่วเย้า (เดิม/สำรอง): โน้มตัวเอียงสะโพกขี้เล่น ซ้ายเท้าสะโพก ขวายกมือแตะใกล้แก้ม/คางอย่างมีเสน่ห์
       hipsX = -0.024 + sway2 * 0.004;
       spinePitch = 0.055;
       spineRoll = 0.042 + sway2 * 0.008;
@@ -1265,6 +1358,9 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
       lHandY = 0.20; lHandZ = -0.14;
       rShZ = 0.12; rShY = -0.08;
       rUpX = -1.08; rUpY = -0.42; rUpZ = 0.34; rFoX = -1.62 + sway * 0.025; rFoZ = 0.0;
+      rHandY = -0.24; rHandZ = 0.18;
+      lThX = -0.05; lCfX = 0.10; lFootX = -0.05;
+      headPitchOffset = 0.06 + sway * 0.015;
       rHandY = -0.24; rHandZ = 0.18;
       lThX = -0.05; lCfX = 0.10; lFootX = -0.05;
       headPitchOffset = 0.06 + sway * 0.015;
@@ -1335,7 +1431,7 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
   const kBody = 1 - Math.exp(-8.0 * dtSafe);
   hips.position.x = THREE.MathUtils.lerp(hips.position.x, hipsX, kBody);
   hips.position.z = THREE.MathUtils.lerp(hips.position.z, hipsZ, kBody);
-  hips.position.y = HIPS_BASE_Y + TOTAL_HEIGHT_GROWTH * m;
+  hips.position.y = HIPS_BASE_Y + TOTAL_HEIGHT_GROWTH * m + hipsYOffset;
   chest.position.y = 0.160 + breath * 0.0020;
   root.rotation.y = THREE.MathUtils.lerp(root.rotation.y, rootRotY, kBody);
 
@@ -1453,15 +1549,32 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
     heelZ = -0.042;
     toeZ = 0.148;
   }
-  let minSoleY = Infinity;
+  let minGroundY = Infinity;
   for (const footBone of [legL.foot, legR.foot]) {
     _footProbe.set(0, heelLocalY, heelZ).applyMatrix4(footBone.matrixWorld);
-    if (_footProbe.y < minSoleY) minSoleY = _footProbe.y;
+    if (_footProbe.y < minGroundY) minGroundY = _footProbe.y;
     _footProbe.set(0, toeLocalY, toeZ).applyMatrix4(footBone.matrixWorld);
-    if (_footProbe.y < minSoleY) minSoleY = _footProbe.y;
+    if (_footProbe.y < minGroundY) minGroundY = _footProbe.y;
   }
-  if (Number.isFinite(minSoleY) && Math.abs(minSoleY) > 1e-6 && Math.abs(minSoleY) < 0.6) {
-    hips.position.y -= minSoleY;
+
+  if (state.currentAnim === 'pose_sit') {
+    // โพสนั่ง: ตรวจสอบจุดสัมผัสพื้นต่ำสุดของสะโพกและก้น
+    _footProbe.set(0, -0.16, 0.02).applyMatrix4(hips.matrixWorld);
+    if (_footProbe.y < minGroundY) minGroundY = _footProbe.y;
+  } else if (state.currentAnim === 'pose_puppy') {
+    // โพสคลานแอ่นโค้ง: ตรวจสอบจุดต่ำสุดของหัวเข่าและฝ่ามือ
+    for (const calf of [legL.calf, legR.calf]) {
+      _footProbe.set(0, 0, 0.02).applyMatrix4(calf.matrixWorld);
+      if (_footProbe.y < minGroundY) minGroundY = _footProbe.y;
+    }
+    for (const hand of [armL.hand, armR.hand]) {
+      _footProbe.set(0, -0.05, 0).applyMatrix4(hand.matrixWorld);
+      if (_footProbe.y < minGroundY) minGroundY = _footProbe.y;
+    }
+  }
+
+  if (Number.isFinite(minGroundY) && Math.abs(minGroundY) > 1e-6 && Math.abs(minGroundY) < 0.8) {
+    hips.position.y -= minGroundY;
     root.updateWorldMatrix(true, true);
   }
 
@@ -1535,28 +1648,60 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
     );
   }
 
-  // Apply Finger Bones Articulation
+  // Apply Finger Bones Articulation with Strict Human Flexion Limits
   const applyFingerRig = (rig, grip, splay, thumbFlex, side) => {
     if (!rig) return;
-    const base = { mcp: 0.15, pip: 0.35, dip: 0.20 };
-    const add = { mcp: grip * 1.0, pip: grip * 1.4, dip: grip * 1.1 };
+    const fingerBase = [
+      { mcp: 0.12, pip: 0.22, dip: 0.14 }, // index
+      { mcp: 0.14, pip: 0.26, dip: 0.16 }, // middle
+      { mcp: 0.18, pip: 0.32, dip: 0.20 }, // ring
+      { mcp: 0.22, pip: 0.38, dip: 0.24 }  // pinky
+    ];
     const fingers = ['index', 'middle', 'ring', 'pinky'];
     for (let i = 0; i < 4; i++) {
       const fName = fingers[i];
       const bones = rig[fName];
       if (bones) {
-        bones[0].rotation.z = side * (base.mcp + add.mcp);
-        bones[1].rotation.z = side * (base.pip + add.pip);
-        bones[2].rotation.z = side * (base.dip + add.dip);
-        const splayAng = (i - 1.5) * splay * 0.15;
+        const fb = fingerBase[i];
+        // Hard Anatomical Clamps:
+        // MCP: hyperextension not exceeding -0.08 rad, flexion up to +1.45 rad
+        const curlMCP = clamp(fb.mcp + grip * 0.95, -0.08, 1.45);
+        // PIP: no backward bending allowed (0.00 to +1.65 rad)
+        const curlPIP = clamp(fb.pip + grip * 1.25, 0.00, 1.65);
+        // DIP: no backward bending allowed (0.00 to +1.25 rad)
+        const curlDIP = clamp(fb.dip + grip * 0.95, 0.00, 1.25);
+
+        // Bending axis: -side * curl folds towards Palmar (ฝ่ามือ) on both left and right hands!
+        bones[0].rotation.z = -side * curlMCP;
+        bones[1].rotation.z = -side * curlPIP;
+        bones[2].rotation.z = -side * curlDIP;
+
+        const splayAng = (i - 1.5) * splay * 0.12;
         bones[0].rotation.x = splayAng;
+        bones[0].rotation.y = 0;
+        bones[1].rotation.x = 0;
+        bones[1].rotation.y = 0;
+        bones[2].rotation.x = 0;
+        bones[2].rotation.y = 0;
       }
     }
     if (rig.thumb) {
-      rig.thumb[0].rotation.y = -side * thumbFlex * 0.4;
-      rig.thumb[0].rotation.z = side * thumbFlex * 0.3;
-      rig.thumb[1].rotation.y = -side * thumbFlex * 0.6;
-      rig.thumb[2].rotation.y = -side * thumbFlex * 0.4;
+      // Thumb anatomical flexion into palm without backward hyperextension
+      const tMCP = clamp(thumbFlex * 0.45, 0.0, 1.10);
+      const tPIP = clamp(thumbFlex * 0.65, 0.0, 1.25);
+      const tDIP = clamp(thumbFlex * 0.55, 0.0, 1.05);
+
+      rig.thumb[0].rotation.y = -side * tMCP;
+      rig.thumb[0].rotation.z = -side * (tMCP * 0.35);
+      rig.thumb[0].rotation.x = tMCP * 0.15;
+
+      rig.thumb[1].rotation.y = -side * tPIP;
+      rig.thumb[1].rotation.z = -side * (tPIP * 0.25);
+      rig.thumb[1].rotation.x = 0;
+
+      rig.thumb[2].rotation.y = -side * tDIP;
+      rig.thumb[2].rotation.z = -side * (tDIP * 0.20);
+      rig.thumb[2].rotation.x = 0;
     }
   };
 

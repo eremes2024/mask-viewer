@@ -130,6 +130,192 @@
           ]
         }
       ],
+      "pose_sit": [
+        {
+          "moodMin": 1,
+          "moodMax": 40,
+          "options": [
+            {
+              "text": "ขอนั่งพักบนพื้นแป๊บเดียวนะ... วันนี้เมื่อยขาไปหมดแล้ว อย่าเพิ่งกวนเกดนะ",
+              "sfx": "เฮ้อ... 💧",
+              "animation": "pose_sit",
+              "expression": "shy",
+              "moodChange": 1
+            },
+            {
+              "text": "เกดขอนั่งลงตรงนี้หน่อย... ยืนนานๆ แล้วเหนื่อยจัง ขอนั่งพักเงียบๆ นะ",
+              "sfx": "แปะ... 💤",
+              "animation": "pose_sit",
+              "expression": "neutral",
+              "moodChange": 1
+            }
+          ]
+        },
+        {
+          "moodMin": 41,
+          "moodMax": 75,
+          "options": [
+            {
+              "text": "นั่งพับเพียบเรียบร้อยบนพื้นแบบนี้... พอมองจากมุมคุณแล้วเกดดูเป็นยังไงบ้าง?",
+              "sfx": "นุบนิบ~ ✨",
+              "animation": "pose_sit",
+              "expression": "shy",
+              "moodChange": 5
+            },
+            {
+              "text": "นั่งพักสบายๆ ด้วยกันไหม... เกดเว้นที่ข้างๆ ไว้ให้คุณแล้วนะ",
+              "sfx": "แฮะๆ~ 💕",
+              "animation": "pose_sit",
+              "expression": "smirk",
+              "moodChange": 6
+            }
+          ]
+        },
+        {
+          "moodMin": 76,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "นั่งเล่นสบายใจจัง... อยู่กับคุณแล้วผ่อนคลายที่สุดเลย อยากนั่งมองตากันไปนานๆ แบบนี้จัง",
+              "sfx": "อุ่นใจ~ 💖",
+              "animation": "pose_sit",
+              "expression": "seductive",
+              "moodChange": 8
+            },
+            {
+              "text": "ท่านั่งนี้ดูเป็นธรรมชาติใช่ไหมล่ะ? ถ้าคุณชอบ เกดจะนั่งรอให้คุณเข้ามาหาตรงนี้นะ~",
+              "sfx": "วิ้ง~ 💋",
+              "animation": "pose_sit",
+              "expression": "smirk",
+              "moodChange": 8
+            }
+          ]
+        }
+      ],
+      "pose_puppy": [
+        {
+          "moodMin": 1,
+          "moodMax": 40,
+          "options": [
+            {
+              "text": "ทำไมถึงให้เกดทำท่าคุกเข่าแอ่นหลังแบบนี้ล่ะ... มันน่าอายออก เกดทำไม่ค่อยเป็นหรอกนะ!",
+              "sfx": "ฮืออ... ///",
+              "animation": "pose_puppy",
+              "expression": "shy",
+              "moodChange": -2
+            },
+            {
+              "text": "ท่านี้มันดูโจ่งแจ้งเกินไปแล้ว... เกดเขินจนไม่กล้าสบตาคุณแล้วนะ ขอทำแป๊บเดียวพอนะ!",
+              "sfx": "งื้ออ... 💦",
+              "animation": "pose_puppy",
+              "expression": "shy",
+              "moodChange": -1
+            }
+          ]
+        },
+        {
+          "moodMin": 41,
+          "moodMax": 75,
+          "options": [
+            {
+              "text": "คุกเข่าแอ่นโค้งแบบนี้... คุณชอบมองเกดจากมุมนี้เหรอ? หลังเกดโค้งสวยพอดีหรือยังนะ...",
+              "sfx": "ตึกตัก~ ✨",
+              "animation": "pose_puppy",
+              "expression": "shy",
+              "moodChange": 6
+            },
+            {
+              "text": "ยอมทำท่าอ้อนแบบนี้ให้ดูแล้วนะ... มองตาเกดสิ อย่ามัวแต่มองสะโพกอย่างเดียวนะ!",
+              "sfx": "ปิ๊งง~ 💕",
+              "animation": "pose_puppy",
+              "expression": "smirk",
+              "moodChange": 7
+            }
+          ]
+        },
+        {
+          "moodMin": 76,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "เป็นไงคะ... ท่าแอ่นโค้งของเกด พอจะทำให้คุณใจละลายได้ไหม? เกดเงยหน้ารอรางวัลจากคุณอยู่นะ~",
+              "sfx": "เมี้ยว~ 💖",
+              "animation": "pose_puppy",
+              "expression": "seductive",
+              "moodChange": 9
+            },
+            {
+              "text": "อยู่ตรงหน้าคุณแล้วเกดยอมเป็นเด็กดีให้คุณลูบหัวเลย... ทรงตัวแบบนี้ทั้งเซ็กซี่ทั้งขี้อ้อนใช่ไหมล่ะ~",
+              "sfx": "วิ้งง~ 💋",
+              "animation": "pose_puppy",
+              "expression": "seductive",
+              "moodChange": 9
+            }
+          ]
+        }
+      ],
+      "pose_walk": [
+        {
+          "moodMin": 1,
+          "moodMax": 40,
+          "options": [
+            {
+              "text": "เดินช้าๆ ไปรอบๆ หน่อยแล้วกัน... วันนี้ขาเกดหนักจัง ขอก้าวเบาๆ นะ",
+              "sfx": "ตึก... ตึก... 💧",
+              "animation": "pose_walk",
+              "expression": "neutral",
+              "moodChange": 1
+            },
+            {
+              "text": "เดินไปก็เขินไป... คุณจ้องขากับรองเท้าเกดไม่วางตาเลยนะ ขอเดินแค่นี้พอนะ",
+              "sfx": "งึมงำ... ///",
+              "animation": "pose_walk",
+              "expression": "shy",
+              "moodChange": 2
+            }
+          ]
+        },
+        {
+          "moodMin": 41,
+          "moodMax": 75,
+          "options": [
+            {
+              "text": "เดินเยื้องย่างตามจังหวะสบายๆ... ท่วงท่าเกดพอจะดูเป็นนางแบบได้บ้างไหมนะ?",
+              "sfx": "กริ๊ก~ กริ๊ก~ ✨",
+              "animation": "pose_walk",
+              "expression": "smirk",
+              "moodChange": 6
+            },
+            {
+              "text": "ก้าวไปข้างหน้าทีละก้าว... สบายใจจัง มีคุณคอยเดินมองอยู่ใกล้ๆ แบบนี้",
+              "sfx": "ฮึ้มม~ 💕",
+              "animation": "pose_walk",
+              "expression": "smirk",
+              "moodChange": 6
+            }
+          ]
+        },
+        {
+          "moodMin": 76,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "ดูสเต็ปการก้าวของเกดให้ดีๆ นะคะ... ทุกจังหวะเดินนี่ซ้อมมาเพื่อให้คุณประทับใจเลยนะ~",
+              "sfx": "แชะ! 💖",
+              "animation": "pose_walk",
+              "expression": "seductive",
+              "moodChange": 8
+            },
+            {
+              "text": "เดินเยื้องย่างโชว์หุ่นสวยๆ ให้คุณดูคนเดียวเลยนะ... ก้าวนี้น่าหลงใหลพอหรือยังคะที่รัก~",
+              "sfx": "วิ้งงง~ 💋",
+              "animation": "pose_walk",
+              "expression": "seductive",
+              "moodChange": 9
+            }
+          ]
+        }
+      ],
       "pose_shy": [
         {
           "moodMin": 1,
@@ -539,6 +725,192 @@
               "animation": "pose_glam",
               "expression": "seductive",
               "moodChange": 10
+            }
+          ]
+        }
+      ],
+      "pose_sit": [
+        {
+          "moodMin": 1,
+          "moodMax": 40,
+          "options": [
+            {
+              "text": "หึ... คิดว่าหน้ากากอย่างเกดจะยอมนั่งลงง่ายๆ เหรอ? ก็นั่งแค่เพราะอยากพักขาหรอกนะ อย่าคิดอะไรเกินเลยล่ะ",
+              "sfx": "เชอะ~ ⚡",
+              "animation": "pose_sit",
+              "expression": "cold",
+              "moodChange": 3
+            },
+            {
+              "text": "นั่งลงบนพื้นให้มองเต็มๆ ตาแล้วนี่ไง... ถ้าไม่รีบเชยชม เดี๋ยวเกดจะลุกหนีแล้วนะ",
+              "sfx": "หึๆ~ 💚",
+              "animation": "pose_sit",
+              "expression": "cold",
+              "moodChange": 4
+            }
+          ]
+        },
+        {
+          "moodMin": 41,
+          "moodMax": 75,
+          "options": [
+            {
+              "text": "นั่งพักขาสวยๆ บนเวที... มุมมองจากตรงนี้เห็นเธอตัวเล็กลงไปถนัดตาเลยนะสุดหล่อ~",
+              "sfx": "ปิ๊งงง~ ✨",
+              "animation": "pose_sit",
+              "expression": "smirk",
+              "moodChange": 7
+            },
+            {
+              "text": "อยากลงมานั่งข้างๆ เกดไหมล่ะจ๊ะ? แต่บอกไว้ก่อนนะ อยู่ใกล้เกดระวังจะต้านทานไม่ไหว~",
+              "sfx": "วิ้ง~ 💚",
+              "animation": "pose_sit",
+              "expression": "seductive",
+              "moodChange": 8
+            }
+          ]
+        },
+        {
+          "moodMin": 76,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "นั่งรอให้เธอเข้ามาใกล้ๆ อยู่นี่ไงที่รัก... ส่วนเว้าโค้งตอนนั่งนี่เย้ายวนสะกดใจเธอได้ไหมล่ะ~",
+              "sfx": "จุ๊บ~ 💋",
+              "animation": "pose_sit",
+              "expression": "seductive",
+              "moodChange": 10
+            },
+            {
+              "text": "นั่งเฉยๆ ยังฮอตขนาดนี้... ถ้าเกดขยับเข้ามาอีกนิด หัวใจเธอคงเต้นไม่เป็นจังหวะแน่ๆ เลย~",
+              "sfx": "วิ้งงง~ 🔥",
+              "animation": "pose_sit",
+              "expression": "seductive",
+              "moodChange": 10
+            }
+          ]
+        }
+      ],
+      "pose_puppy": [
+        {
+          "moodMin": 1,
+          "moodMax": 40,
+          "options": [
+            {
+              "text": "ให้เกดคุกเข่าแอ่นโค้งงั้นเหรอ? กล้าสั่งเกดนักนะ... แต่ท่ายากแบบนี้เกดยอมเล่นด้วยหน่อยก็ได้",
+              "sfx": "หึ! ⚡",
+              "animation": "pose_puppy",
+              "expression": "cold",
+              "moodChange": 4
+            },
+            {
+              "text": "แอ่นเอวโค้งสวยขนาดนี้ ตาค้างไปเลยล่ะสิ? อย่ามัวแต่น้ำลายหกนะที่รัก",
+              "sfx": "เพี๊ยะ~ 💚",
+              "animation": "pose_puppy",
+              "expression": "smirk",
+              "moodChange": 5
+            }
+          ]
+        },
+        {
+          "moodMin": 41,
+          "moodMax": 75,
+          "options": [
+            {
+              "text": "ท่าคุกเข่าแอ่นหลังนี่เซ็กซี่บาดใจเลยใช่ไหมล่ะ? สะโพกกลมกลึงกับบั้นท้ายสวยๆ ของเกด เด่นสะดุดตาเธอทุกลมหายใจเลย~",
+              "sfx": "ว้าวว~ ✨",
+              "animation": "pose_puppy",
+              "expression": "seductive",
+              "moodChange": 8
+            },
+            {
+              "text": "สบตาเกดสิจ๊ะ... ตัวเกดแนบอยู่บนพื้นแต่ส่งสายตาคมกริบให้เธอคนเดียวนะ จะกล้าเข้ามาจับไหมล่ะ?",
+              "sfx": "วิ้งงง~ 💚",
+              "animation": "pose_puppy",
+              "expression": "seductive",
+              "moodChange": 9
+            }
+          ]
+        },
+        {
+          "moodMin": 76,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "อ๊าห์... ท่าคลานแอ่นโค้งสุดยั่วเย้านี่แหละของจริง! หลังแอ่นสะโพกยกรับทุกลมหายใจ เธอต้านทานเกดไม่ไหวแล้วใช่ไหมล่ะ~",
+              "sfx": "ซี้ดด~ 🔥",
+              "animation": "pose_puppy",
+              "expression": "seductive",
+              "moodChange": 11
+            },
+            {
+              "text": "ยอมเป็นสัตว์ป่าแสนเชื่องให้เธอคนเดียวตรงนี้เลย... เข้ามาสัมผัสส่วนโค้งเว้าของเกดสิคะคนดี~",
+              "sfx": "จุ๊บบบ~ 💋",
+              "animation": "pose_puppy",
+              "expression": "seductive",
+              "moodChange": 12
+            }
+          ]
+        }
+      ],
+      "pose_walk": [
+        {
+          "moodMin": 1,
+          "moodMax": 40,
+          "options": [
+            {
+              "text": "เดินเยื้องย่างแคทวอล์กให้ดูหน่อยก็ได้... ดูจังหวะก้าวให้ดีๆ ล่ะ ไม่ได้มีให้ดูบ่อยๆ นะ",
+              "sfx": "กึก... กึก... ⚡",
+              "animation": "pose_walk",
+              "expression": "cold",
+              "moodChange": 3
+            },
+            {
+              "text": "ส้นสูงสีทองกระทบพื้นก้องเวที... สะกดสายตาเธอได้อยู่หมัดเลยใช่ไหมล่ะจ๊ะ?",
+              "sfx": "หึๆ~ 💚",
+              "animation": "pose_walk",
+              "expression": "smirk",
+              "moodChange": 4
+            }
+          ]
+        },
+        {
+          "moodMin": 41,
+          "moodMax": 75,
+          "options": [
+            {
+              "text": "เดินสับขาโยกสะโพกเบาๆ... จังหวะสะโพกและเรียวขาของเกดตอนก้าวเดิน มันตรึงตาเธอใช่ไหมล่ะสุดหล่อ~",
+              "sfx": "กริ๊กกก~ ✨",
+              "animation": "pose_walk",
+              "expression": "seductive",
+              "moodChange": 8
+            },
+            {
+              "text": "ท่วงท่าการเดินอันมั่นใจระดับตัวแม่... จ้องจนตาเยิ้มแล้วนะจ๊ะ เข้ามาเดินเคียงข้างเกดสิ~",
+              "sfx": "วิ้งง~ 💚",
+              "animation": "pose_walk",
+              "expression": "smirk",
+              "moodChange": 9
+            }
+          ]
+        },
+        {
+          "moodMin": 76,
+          "moodMax": 100,
+          "options": [
+            {
+              "text": "แคทวอล์กบนเวทีส่วนตัวสำหรับเธอคนเดียว... ทุกย่างก้าวเปี่ยมไปด้วยมนต์สะกด ยอมจำนนต่อเกดหรือยังคะที่รัก~",
+              "sfx": "กร๊าวว~ 🔥",
+              "animation": "pose_walk",
+              "expression": "seductive",
+              "moodChange": 11
+            },
+            {
+              "text": "เดินเข้ามาหาเธอทีละก้าวอย่างร้อนแรง... ได้ยินเสียงหัวใจเธอเต้นแรงขึ้นเรื่อยๆ ชัดเจนเลยนะจ๊ะ~",
+              "sfx": "จุ๊บ~ 💋",
+              "animation": "pose_walk",
+              "expression": "seductive",
+              "moodChange": 11
             }
           ]
         }

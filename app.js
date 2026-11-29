@@ -1816,6 +1816,13 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (hits.length > 0) {
     const zone = hits[0].object.userData.hitZone;
     if (zone) triggerInteraction(zone);
+  } else {
+    // แตะพื้นที่ว่างบน Canvas -> พับปิด Drawer ทั้งหมดโดยอัตโนมัติ
+    if (state.outfitDrawerOpen || state.actionsOpen || state.sceneDrawerOpen) {
+      setOutfitDrawerOpen(false);
+      setActionsDrawerOpen(false);
+      setSceneDrawerOpen(false);
+    }
   }
 });
 

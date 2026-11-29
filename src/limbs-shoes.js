@@ -291,16 +291,6 @@ export function createAnatomicalThumbGeometry(side) {
     let w2 = wDip;
     let w0 = 1.0 - wPip;
 
-    if (ir === 17) {
-      const dR = baseR * 0.80;
-      nailPos.copy(pt).addScaledVector(nrmDorsal, dR);
-      const yAxis = tang.clone().negate();
-      const xAxis = nrmDorsal.clone();
-      const zAxis = new THREE.Vector3().crossVectors(xAxis, yAxis).normalize();
-      const m4 = new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis);
-      nailQuat.setFromRotationMatrix(m4);
-    }
-
     for (let is = 0; is <= segs; is++) {
       const a = (is / segs) * Math.PI * 2;
       const ca = Math.cos(a);
@@ -353,6 +343,28 @@ export function createAnatomicalThumbGeometry(side) {
   curve.getPointAt(0.85, p2);
   pip.position.copy(p1).sub(mcp.position);
   dip.position.copy(p2).sub(p1);
+
+  // คำนวณตำแหน่งและทิศทางแผ่นเล็บนิ้วโป้งที่ข้อปลายสุด (u = 0.82) บนด้านหลังนิ้ว (Dorsal)
+  const uNail = 0.82;
+  const pNail = new THREE.Vector3();
+  const tangNail = new THREE.Vector3();
+  const binormNail = new THREE.Vector3();
+  const nrmDorsalNail = new THREE.Vector3();
+  curve.getPointAt(uNail, pNail);
+  curve.getTangentAt(uNail, tangNail).normalize();
+  binormNail.crossVectors(dorsalRef, tangNail).normalize();
+  nrmDorsalNail.crossVectors(tangNail, binormNail).normalize();
+
+  const segFNail = uNail * (rProfile.length - 1);
+  const idx0Nail = Math.min(rProfile.length - 2, segFNail | 0);
+  const baseRNail = THREE.MathUtils.lerp(rProfile[idx0Nail], rProfile[idx0Nail + 1], segFNail - idx0Nail);
+  const dRNail = baseRNail * 0.82;
+  nailPos.copy(pNail).addScaledVector(nrmDorsalNail, dRNail);
+  const yAxis = tangNail.clone().negate();
+  const xAxis = nrmDorsalNail.clone();
+  const zAxis = new THREE.Vector3().crossVectors(xAxis, yAxis).normalize();
+  const m4 = new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis);
+  nailQuat.setFromRotationMatrix(m4);
 
   return { geo, bones: [mcp, pip, dip], dip, nailPos, nailQuat, rT: 0.0062, len: 0.050 };
 }

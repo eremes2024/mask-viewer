@@ -1469,15 +1469,26 @@ export function getOrBuildSeamlessBodyData(def) {
     }
   }
 
-  // เกลี่ยน้ำหนักกระดูกตามเส้นเชื่อมพื้นผิว (Geodesic Diffusion): เนียนลื่นช่วงหัวไหล่-ต้นแขนบน และกระชับช่วงข้อศอก
-  for (let pass = 0; pass < 6; pass++) {
+  // เกลี่ยน้ำหนักกระดูกตามเส้นเชื่อมพื้นผิว (Geodesic Diffusion): เนียนลื่นช่วงหัวไหล่-ต้นแขน และข้อพับศอกนุ่มนวลรักษาปริมาตรไร้หลุมบุ๋ม
+  for (let pass = 0; pass < 10; pass++) {
     for (let i = 0; i < nV; i++) {
-      const px = posMaskWorld[i * 3], py = posMaskWorld[i * 3 + 1];
+      const px = posMaskWorld[i * 3], py = posMaskWorld[i * 3 + 1], pz = posMaskWorld[i * 3 + 2];
       const absX = Math.abs(px);
       const sArmV = (absX - shPos.x) * sinArmW + (shPos.y - py) * cosArmW;
-      const isLowerArm = (absX > shPos.x + 0.020 && sArmV > 0.14);
+      const dElbow = Math.hypot(absX - elPos.x, py - elPos.y, pz - elPos.z);
+      const isElbowZone = dElbow < 0.075;
+      const isLowerForeArm = (absX > shPos.x + 0.020 && sArmV > 0.28);
       const isKneeAnkle = (py < knPos.y + 0.10);
-      const diffW = isLowerArm ? 0.24 : (isKneeAnkle ? 0.26 : 0.56);
+
+      let diffW = 0.56;
+      if (isElbowZone) {
+        diffW = 0.52; // ขยายรัศมีเปลี่ยนผ่านน้ำหนักข้อศอกให้นุ่มนวล ไม่บีบเนื้อข้อพับเป็นหลุมบุ๋ม
+      } else if (isLowerForeArm) {
+        diffW = 0.28; // ท่อนแขนล่างใกล้ข้อมือให้กระชับ
+      } else if (isKneeAnkle) {
+        diffW = 0.28;
+      }
+
       const keepW = 1.0 - diffW;
       const s = adjOff[i], e = adjOff[i + 1], inv = 1 / (e - s);
       const base = i * B;
@@ -2062,7 +2073,7 @@ const HYBRID_DQS_NORMAL_GLSL = `
     vec3 nBind = normalize(mat3(bindMatrix) * objectNormal);
     vec3 nRotDQS = nBind + 2.0 * cross(dqsR.xyz, cross(dqsR.xyz, nBind) + dqsR.w * nBind);
     vec3 nrmDQS = normalize(mat3(bindMatrixInverse) * nRotDQS);
-    objectNormal = normalize(mix(nrmLBS, nrmDQS, 0.78));
+    objectNormal = normalize(mix(nrmLBS, nrmDQS, 0.72));
   #endif
 `;
 
@@ -2077,7 +2088,7 @@ const HYBRID_DQS_VERTEX_GLSL = `
     vec3 pBind = skinVertex.xyz;
     vec3 pRotDQS = pBind + 2.0 * cross(dqsR.xyz, cross(dqsR.xyz, pBind) + dqsR.w * pBind);
     vec3 pTrnDQS = 2.0 * (dqsR.w * dqsD.xyz - dqsD.w * dqsR.xyz + cross(dqsR.xyz, dqsD.xyz));
-    vec3 posHybrid = mix(skinnedLBS.xyz, pRotDQS + pTrnDQS, 0.78);
+    vec3 posHybrid = mix(skinnedLBS.xyz, pRotDQS + pTrnDQS, 0.72);
     transformed = (bindMatrixInverse * vec4(posHybrid, 1.0)).xyz;
   #endif
 `;
