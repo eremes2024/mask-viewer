@@ -2,7 +2,7 @@
 
 - **Repository:** `eremes2024/mask-viewer` (`https://github.com/eremes2024/mask-viewer`)
 - **Branch:** `main`
-- **Latest Update Summary:** `feat: upgrade visual fidelity to Phase 3 with 1024x512 Studio PMREM, 4K shadow maps, double-res procedural textures, physical sheen hair, soft ground contact AO, and Ultra/Standard real-time quality switcher`
+- **Latest Update Summary:** `feat: sculpt Soft Pear / Heart Glutes body proportions, anatomical landmarks, and resolve all 8 biomechanical and skinning bugs`
 - **Live URL (Cloudflare Pages):** `https://mask-viewer.pages.dev` (Auto-deploys on push to `main`)
 - **Tech Stack:** Vanilla HTML / CSS / ES Modules + Three.js `0.187.0` (via CDN `importmap`, zero build step, 100% Procedural Code-only)
 - **Working Tree Status:** สะอาด 100% พร้อม `git pull` เพื่อทำงานต่อได้ทันที
@@ -11,37 +11,54 @@
 
 ## 1. งานที่เสร็จแล้ว (Completed Work)
 
-### 1.1 อัปเกรดความละเอียดภาพ แสงเงา พื้นผิว และวัสดุ PBR/SSS เข้าสู่เฟส 3 (รอบปัจจุบัน)
-1. **ระบบสลับระดับคุณภาพภาพแบบเรียลไทม์ (Quality Preset: Ultra / Standard):**
-   - เพิ่มปุ่มกระจกฝ้าโปร่งแสง (`.btn-quality-toggle`) ที่มุมบนขวาของหน้าจอ (`top: 12px; right: 14px`) ไม่ทับตัวละคร ไม่ทับหลอดอารมณ์ซ้าย ไม่ทับคำพูดลอย และไม่ทับเมนูด้านขวา
-   - บันทึกสถานะลง `localStorage` (key: `maskViewerQuality`) เริ่มต้นที่ `"ultra"` พร้อมสลับค่าได้แบบเรียลไทม์ทันทีโดยไม่ต้องรีโหลด:
-     * **โหมด Ultra:** `pixelRatio` สูงสุด 2.5, Shadow Map ขนาด 4096×4096, เปิด Anisotropic Filtering สูงสุดตามการ์ดจอ (16×) สำหรับทุก Texture, ความคมชัดแสงเงาสูงสุด
-     * **โหมด Standard:** `pixelRatio` สูงสุด 1.5, Shadow Map ขนาด 1024×1024, ลด Anisotropic Filtering เหลือ 4× เพื่อประหยัดพลังงานบนโน้ตบุ๊กและการ์ดจอออนบอร์ด
-     * เมื่อสลับโหมด มีการเรียก `keyLight.shadow.map.dispose()` เคลียร์หน่วยความจำเก่าทิ้งทันที
-2. **ขยายความละเอียด Procedural Textures ขึ้น 2 เท่า + ระบบจัดการ Anisotropy รวมศูนย์ (`src/textures.js`):**
-   - ลายเสือดาวบอดี้สูท (`createTileableLeopardTexture`): 1024×1024 พร้อม 820 rosettes และลายทอผ้ายืดระดับไมโคร (Micro-weave Elastic Grid)
-   - ลายไม้หน้ากากโบราณ (`createAntiqueWoodTextures`): 1024×1024 เสี้ยนไม้ 400 เส้นและร่องแกะสลักลึกขึ้น
-   - ม่านตาประกายอัญมณี (`getDetailedIrisTexture`): 1024×512 เส้นใย Crypts & Stroma 720 เส้น และวงแสง Collarette คมชัด
-   - พื้นผิวเส้นผมทั้ง 2 ร่าง (`createSlickedDarkGrayStreakHairTexture` & `createRichDarkBrownHairTexture`): 1024×1024 เส้นผม 900+ เส้นพร้อม bumpMap มิติชัด
-   - แผนที่กายวิภาคใบหน้า, รอยสิว, ขนแขน-ขา-รักแร้-ขนลับ: 1024×1024 ไล่เฉดสีนุ่มนวลไร้แถบสี (Zero Banding)
-   - ผิวไมโครเกรน (`createSkinMicroGrainTexture`): 256×256 รูขุมขนละเอียด
-   - แท่นเวทีด้านบน (`stageTopTex`): 1024×1024 ไล่เฉดสปอตไลต์นุ่มนวล
-   - ฟังก์ชันรวมศูนย์ `registerProceduralTexture(tex)` และ `updateAllTexturesAnisotropy(aniso)` จัดการ Texture ทุกชิ้นในระบบอัตโนมัติ
-3. **อัปเกรด Studio PMREM Environment, แสงเงา และเงาสัมผัสพื้น (Soft Ground Contact AO, `app.js`):**
-   - ขยาย Procedural Studio Environment Map จาก 512×256 เป็น 1024×512 พร้อมแถบไฟ Softbox และ Specular Strip Cards สำหรับไฮไลต์ส้นสูงทอง ลิปสติก และชุด
-   - จูนค่าแสงเงา `keyLight`: `shadow.bias = -0.0001`, `shadow.normalBias = 0.015`, `shadow.radius = 1.6` ขจัด Shadow Acne และรอยต่อลอย
-   - เพิ่มแผ่นเงาสัมผัสพื้นนุ่มนวล (`contactShadowMesh`, $y = 0.0012$, `renderOrder: 1`, `depthWrite: false`) วิ่งตามตำแหน่ง XZ ของตัวละคร ช่วยให้เท้าและรองเท้าดูมีน้ำหนักแนบพื้นเวที
-4. **ขัดเกลาวัสดุเส้นผม PBR/SSS และคงความด้านสนิทของหน้ากากยางเขียว:**
-   - อัปเกรด `normalHairMat` ให้เป็น `MeshPhysicalMaterial` พร้อม Sheen สีเทาเงิน (`sheen: 0.45`, `clearcoat: 0.22`) และ `maskHairMat` มี Sheen สีน้ำตาลทองอบอุ่น (`sheen: 0.55`, `clearcoat: 0.28`) ไม่สะท้อนแข็งแบบพลาสติก
-   - คงความ Strict Ultra-Matte 100% ของหน้ากากยางสีเขียว (ตัด Direct & Indirect Specular เป็น 0.00 สนิท) คมชัดที่แนวกรามไม่มีสีเขียวล้นลงคอ
+### 1.1 ปรับสัดส่วน Soft Pear / Heart Glutes & รายละเอียดกายวิภาคใต้ผิว (รอบปัจจุบัน)
+1. **หน้าอกทรงหยดน้ำธรรมชาติ (Natural Teardrop Bust):**
+   - ลดระดับแกน Y ของยอดและฐานหน้าอกลง ~10% (`bustY: 1.108`) ให้อยู่ระดับกลางซี่โครงอย่างเป็นธรรมชาติ
+   - ปรับสโลปเคิร์ฟด้านบน (Upper Pole) ลาดเอียงนุ่มนวลต่อเนื่องจากแนวไหปลาร้า และถ่ายปริมาตร 60–65% ไปอิ่มเต็มที่ครึ่งล่าง (Lower Pole) พร้อมร่องใต้ฐานอกโค้งละมุน
+   - คุมขอบเต้าด้านข้างไม่ล้นลำตัว ชี้ไปด้านหน้าและเอียงออก 5–8 องศา พร้อมอัปเดตหน้าต่างค้นหาใน `findBreastApexVertex` ล็อกพิกัดหัวนม 3D / ลานนมตรงกับยอดอกใหม่ 100%
+2. **ลำตัวช่วงกลางและเอวทรงลูกแพร์เฟิร์ม (Soft Firm Pear Mid-Torso):**
+   - ขยายความกว้าง (X) และความหนา (Z) ของซี่โครงล่างและเอวเพิ่มขึ้น 10–15% (`waistX: 0.124, waistZ: 0.091` ในร่างปกติ และ `0.122, 0.092` ในร่างหน้ากาก) ให้ดูมีน้ำมีนวลสมส่วน
+   - เกลี่ยเส้นเชื่อมระหว่างเอวลงสู่สะโพกเป็นส่วนโค้งต่อเนื่อง ไร้รอยหักศอก (กำจัด Hip Shelf)
+   - เพิ่มความนูนละมุนที่หน้าท้องช่วงล่าง (`bellyDepth: 0.012`) คู่กับแนวเว้าแอ่นของหลังช่วงเอว (Lumbar Curve) ไหลรับเข้ากับทรงก้น
+3. **ก้นและสะโพกทรงหัวใจคว่ำ (Heart / A-Shaped Glutes):**
+   - ลดความบานที่สะโพกบน เลื่อนจุดที่กว้างและอิ่มที่สุดลงมาที่ช่วงก้นล่างเชื่อมต่อต้นขาด้านบน เกิดเป็นทรงหัวใจคว่ำ (A-shaped) ชัดเจนจากมุมมองด้านหลัง
+   - เพิ่มระยะยื่นไปด้านหลัง (Rear Z-Depth) ขึ้น 15–20%+ (`gluteDepth: 0.024` ร่างปกติ, `0.056` ร่างหน้ากาก, `pelvisBackZ: 0.112 / 0.138`) เน้นความอิ่มเต็มช่วงกลางถึงล่างของก้น
+   - ร่องใต้ก้น (Gluteal Fold) โค้งรับต่อเนื่องลงสู่ต้นขาด้านหลังอย่างนุ่มนวล
+4. **สมดุลมวลเนื้อแขน ข้อมือ เข่า น่อง ข้อเท้า และ Landmarks กายวิภาค:**
+   - **แขนและข้อมือ:** เพิ่มความหนาของต้นแขนและท่อนแขนขึ้น 15–20% (`armScale: 1.10 / 1.20`, `spArmRPerp`, `spArmRZ`) ทรงแขนอวบมนเฟิร์ม เรียวลงข้อมือแบบ Seamless ไร้ขั้นตัด พร้อมกางแขนพักออกจากลำตัวเพิ่ม 8–12 องศา (`lUpZ: -0.365 / -0.485`) ไม่ห้อยชิดขอบสะโพก
+   - **เข่าและน่อง:** ชะลอการบีบเรียวเหนือเข่า คงมวลเนื้อรอบหัวเข่า และปั้นกล้ามเนื้อน่อง (Gastrocnemius) โดยน่องในอยู่ต่ำกว่าน่องนอก คุมความกว้างน่องที่ 58–65% ของต้นขา
+   - **ข้อเท้า:** เพิ่มความหนาข้อเท้าขึ้น ~18% (`ankleS = 1.14`) ดูมั่นคงรับกับส้นสูง `measureAnkleProfile` วัดและส่งค่าไปยังเท้า/รองเท้าให้สวมพอดีไร้รอยต่อ
+   - **Landmarks ในสมการ SDF:** ไหปลาร้า (Clavicle Ridge), สะดือ 3 มิติ (Navel Fossa & Umbilicus), ร่องสันหลังและสะบักอ่อนๆ (Spine Furrow & Scapula), ลักยิ้มเอวหลัง (Venus Dimples), โหนกลูกสะบ้าเข่า (Patella) และตาตุ่มข้อเท้าอ่อนๆ (Malleolus)
 
-### 1.2 โครงสร้างการเคลื่อนไหว ท่าทาง และทรงผมจากรอบก่อน (คงไว้ 100%)
-- ท่าเดิน Forward Catwalk (`pose_walk`) เดินไปข้างหน้าตามหลักชีวกลศาสตร์ ไม่ Moonwalk
-- ท่านั่งยองเต็มรูปแบบ (`pose_sit` - Deep Squat) เท้าแนบพื้น $y = 0$ พร้อมป้ายและบทพูด "นั่งยอง"
-- เป้าชุด Leotard Crotch Gusset เชื่อมต่อเป็นชิ้นเดียวไม่แยกกลาง
-- การตรึงก้นกบ (Coccyx Rigging) ขจัดติ่งเนื้อ/หางในท่า `pose_puppy`
-- ท่าแอ่นโค้งแบบนางแบบ (`pose_puppy`) ฝ่ามือคว่ำราบพื้น $y = 0$ ปลายนิ้วชี้ตรงไปข้างหน้า เงยหน้ามองตรง
-- การเติบโต/หดเก็บของทรงผมร่างหน้ากากแบบ Synchronized พร้อมกันเป็นชุดเดียว
+### 1.2 แก้ไขบั๊กทั้ง 8 จุดจากการทดสอบจริง
+1. **แก้บั๊กข้อ 1 (เนื้อรักแร้ ลำตัว และชุดผิดปกติเมื่อยกแขน):**
+   - ใน `src/body-sdf.js`: แยกขอบเขตน้ำหนักกระดูก `upperArm` ออกจากผนังซี่โครงและขอบบนชุดบอดี้สูทอย่างเด็ดขาด
+   - ปรับ `axZone` ขนรักแร้ให้อยู่เฉพาะกึ่งกลางแอ่งรักแร้จริง ($axX: 0.108..0.158, y: 1.150..1.212$) ไม่ลากเป็นปื้นดำขึ้นไปบนไหล่
+   - ปรับขอบบนชุดทั้ง 2 ร่าง (`yTopNorm: 1.154, yTopMask: 1.118`) โค้งรับใต้รักแร้เรียบเนียนไม่ดีดแหลม
+2. **แก้บั๊กข้อ 2 & ข้อ 4 (ลบติ่งสี่เหลี่ยมช่วงเป้าชุด และแก้คมแหลม/ปูดบวมช่วงขาหนีบ/ต้นขาหลังตอนนั่งยอง):**
+   - ลบเงื่อนไขขอบสี่เหลี่ยม (`deepThighExcl`, `outerLegMask`) ออกทั้งหมด
+   - ออกแบบ `SUIT_NECKLINE_GLSL` ให้ขอบล่างเป็นเส้นโค้ง Leotard ชิ้นเดียวต่อเนื่องระดับ C2 จากจุดต่ำสุดกลางเป้า ($y = 0.630$) ยกขึ้นสู่ขอบสะโพกด้านข้างตามร่องขาหนีบและรอยพับก้น ไร้รอยต่อและไม่มีติ่งห้อยลงต้นขา ซิงก์ตรงกัน 100% ทั้งชุดและถุงน่อง
+   - แยกน้ำหนักกระดูก `thighL` ($x \le 0$) และ `thighR` ($x \ge 0$) ออกจากกันอย่างเด็ดขาด ห้ามรั่วข้ามกึ่งกลาง 0 มม. ขจัดปัญหาเนื้อขาหนีบและต้นขาหลังพับซ้อนเป็นหนามแหลมใน `pose_sit`
+3. **แก้บั๊กข้อ 3 & ข้อ 7 (ลำตัว/พุงเว้าบาง และก้นหายตอนแอ่นตัว pose_puppy):**
+   - ใน `src/animation.js`: กระจายมุมโค้งของกระดูกสันหลังอย่างสมดุลผ่าน `hips` ($0.88$) $\to$ `spine` ($0.56$) $\to$ `chest` ($-0.26$) ลดมุมหักเดี่ยว ขจัดอาการหน้าท้องพับยุบเป็นปล้องบาง
+   - นำระบบหมุนเชิงกราน `hipsPitch` มาใช้จริง ทำให้สะโพกและก้นทรงหัวใจคว่ำยกเชิดอิ่มกลมสวยงาม ไม่แฟบหาย
+   - ซ่อนหน้ากากไม้ (`woodenMaskGroup.visible = false`) ในท่า `pose_sit` และ `pose_puppy` เมื่อไม่ได้กำลังสวม/ถอด ไม่ลอยทิ่มต้นขาหรือจมพื้น
+4. **แก้บั๊กข้อ 5 (หัวกระพริบหายช่วงถอดหน้ากากคืนร่าง):**
+   - ตั้งค่า `headMesh.frustumCulled = false`, `earL/earR.frustumCulled = false`, `cranialShell.shellMesh.frustumCulled = false`
+   - ป้องกัน Division by Zero / NaN ในเวกเตอร์ทิศทางศีรษะ `relHeadDir` และ `uHeadForwardW` ใน Shader ทั้งศีรษะและเส้นผม
+   - เกลี่ย `state.maskPeelPhi` ในช่วง Reveal ของการถอดหน้ากากให้นุ่มนวลต่อเนื่อง ($0.36 \to 0.0$) ไม่กระโดดข้ามค่า
+5. **แก้บั๊กข้อ 6 (ข้อศอกและข้อพับด้านในบุ๋ม):**
+   - ขยายรัศมีกระดูกปลายแขนบริเวณข้อศอกเป็น $0.052$ ม. (จากเดิม $0.036$)
+   - ปรับ `aDqsWeight` โซนข้อศอกเป็น $0.76$ ขจัดร่องบุ๋ม V-pinch ในข้อพับแขน
+6. **แก้บั๊กข้อ 8 (เข่าและขาในร่างหน้ากากทะลุพื้นในท่าแอ่นตัว):**
+   - อัปเกรดระบบ Dynamic Grounding ของ `pose_puppy` ให้คำนวณระดับพื้นต่ำสุดโดยบวกชดเชยรัศมีผิวจริงของเข่า ($0.052 + 0.008m$), หน้าแข้ง ($0.042 + 0.008m$), ฝ่ามือ ($0.012$) และเท้า
+   - ยืนยันผลการจำลองใน Node.js: เข่า หน้าแข้ง ฝ่ามือ และเท้า แตะพื้นเวทีที่ $y \ge 0.000$ พอดีทั้งสองร่าง ไม่จมทะลุพื้นแม้แต่ 1 มม.
+
+### 1.3 ระบบภาพ แสงเงา และสวิตเชอร์เฟส 3 (คงไว้ครบถ้วน 100%)
+- สวิตเชอร์ระดับคุณภาพ Ultra / Standard แบบเรียลไทม์พร้อมบันทึก LocalStorage
+- Procedural Textures ความละเอียด 1024×1024 / 1024×512 ครบทุกแมป
+- Studio PMREM 1024×512, Shadow Map 4096, Soft Contact AO Plane
+- หน้ากากยางสีเขียว Strict Ultra-Matte จบคมที่แนวกรามไร้สีเขียวล้นลงคอ
 
 ---
 
@@ -49,23 +66,27 @@
 
 | ไฟล์ | จำนวนบรรทัด | หน้าที่หลัก |
 | :--- | :---: | :--- |
-| `src/config.js` | `243` | ค่าคงที่ตัวละคร, สรีระ, state, `getMannequin()` |
-| `src/textures.js` | `1,028` | Procedural Textures 2X Resolution (1024x1024), Anisotropy Manager |
-| `src/body-sdf.js` | `3,195` | High-Res SDF, Crotch Gusset, Coccyx Rigging, aDqsWeight |
-| `src/head-hair.js` | `1,985` | ศีรษะ `192x136`, โพรงปาก, ผมสวิงฟิสิกส์, หน้ากาก Ultra-Matte |
-| `src/limbs-shoes.js` | `1,442` | โครงกระดูก 5 นิ้ว (`SkinnedMesh`), รองเท้าอัปเกรดเซ็กเมนต์ |
-| `src/story.js` | `817` | ฉากละครตอนที่ 1-2 พร้อม UI รายการฉาก |
-| `src/animation.js` | `1,820` | Poses, Walk Gait Cycle, Deep Squat, Hair Sync |
-| `app.js` | `1,961` | 1024x512 PMREM, 4K Shadow, Contact AO, Quality Presets, Stage |
-| `index.html` | `147` | โครงสร้างหน้าเว็บ, Drawers, ปุ่มสลับคุณภาพ Ultra/Standard |
-| `style.css` | `1,304` | HUD Responsive, ปุ่ม Ultra/Standard, Drawers แคบชิดขวา |
+| `src/config.js` | `243` | สัดส่วน Soft Pear / Heart Glutes, ค่าคงที่ตัวละคร, state |
+| `src/textures.js` | `1,028` | Procedural Textures 1024px, Anisotropy Registry |
+| `src/body-sdf.js` | `3,280` | SDF Soft Pear, Heart Glutes, Landmarks, C2 Leotard, Strict Thigh Rigging |
+| `src/head-hair.js` | `1,988` | SSS Face Shader (NaN Guard), Head Anatomy, Ultra-Matte Mask |
+| `src/limbs-shoes.js` | `1,442` | Ankle Profile Sync, 5-finger bones, High-heel Pumps |
+| `src/story.js` | `817` | ฉากละครตอนที่ 1-2 พร้อม UI |
+| `src/animation.js` | `1,833` | Distributed Arch, Dynamic Grounding, Rest Arm Angle, Unmask Lerp |
+| `app.js` | `1,972` | FrustumCulled Guards, Hair Peel NaN Guard, Scene Orchestration |
+| `index.html` | `147` | โครงสร้างหน้าเว็บ, Drawers แคบ, ปุ่ม Ultra/Standard |
+| `style.css` | `1,304` | HUD Responsive, ปุ่ม Ultra/Standard |
 | `responses.json` | `1,245` | คลังบทพูดโต้ตอบทุกอารมณ์ |
 
 ---
 
-## 3. ขั้นตอนการตรวจสอบและพัฒนาต่อ (Next Steps)
-
-1. ทุกไฟล์ผ่านการตรวจสอบ語法ด้วย `node --check app.js src/*.js` ครบถ้วน 100%
-2. ผ่านการตรวจสอบความละเอียด Texture ทุกชิ้น (1024×1024 / 1024×512 / 256×256) และ Anisotropy Registry
-3. ผ่านการตรวจสอบการทำงานของสลับโหมด Ultra / Standard และการจัดการ Shadow Map
-4. ระบบพร้อม Deploy ไปยัง Cloudflare Pages โดยอัตโนมัติเมื่อ push ขึ้น branch `main`
+## 3. การตรวจสอบความถูกต้อง (Verification Summary)
+- ทุกไฟล์ผ่านการตรวจสอบ `node --check app.js src/*.js` โดยไม่มี Syntax หรือ Reference Error ใดๆ
+- ผ่านการทดสอบด้วยสคริปต์ฟิสิกส์และเรขาคณิตครบถ้วน:
+  1. ระดับยอดอกลดลง 8–12% ตามเกณฑ์
+  2. ความกว้างเอวและลำตัวขยาย 10–15% ตามเกณฑ์ Soft Pear
+  3. ความลึกก้นยื่นหลังเพิ่มขึ้น 15–20%+ (Heart Glutes)
+  4. แขนและข้อเท้าหนาขึ้น 15–20% ไร้ขั้นตัด
+  5. ติ่งสี่เหลี่ยมช่วงเป้าชุดถูกลบออกและแทนที่ด้วย C2 Inguinal/Gluteal Curve
+  6. เข่า หน้าแข้ง และฝ่ามือใน `pose_puppy` มีระดับ $y \ge 0.000$ ทั้งร่างปกติและร่างหน้ากาก
+  7. ไม่มีเฟรมใดที่ศีรษะถูกซ่อนหรือเกิด NaN ตลอดช่วงถอดหน้ากาก

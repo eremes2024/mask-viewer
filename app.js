@@ -536,6 +536,7 @@ function buildCharacter(charId) {
   const headGeo = createSculptedHeadGeometry(0.128);
   const headMesh = tagHitZone(new THREE.Mesh(headGeo, faceMat), 'touch_head');
   headMesh.morphTargetInfluences[0] = 0;
+  headMesh.frustumCulled = false;
   headAnchor.add(headMesh);
 
   // ใบหู 3 มิติมีมิติโค้งตามกายวิภาค (Helix / Concha / Tragus / Earlobe) แนบข้างศีรษะในตำแหน่งถูกต้อง ใช้ faceMat ร่วมกับศีรษะ
@@ -543,10 +544,12 @@ function buildCharacter(charId) {
   earL.position.set(-0.0955, -0.008, -0.009);
   earL.castShadow = true;
   earL.receiveShadow = true;
+  earL.frustumCulled = false;
   const earR = new THREE.Mesh(createSculptedEarGeometry(1), faceMat);
   earR.position.set(0.0955, -0.008, -0.009);
   earR.castShadow = true;
   earR.receiveShadow = true;
+  earR.frustumCulled = false;
   headAnchor.add(earL, earR);
 
   // 2B. แว่นตากลมสีแดงเลนส์สายตาสั้นหนา: แป้นจมูกวางรับสันจมูกใหม่ ขาแว่นพาดรับใบหู 3 มิติใหม่ และกรอบไม่จมทะลุโหนกแก้มหรือคิ้ว
@@ -678,8 +681,12 @@ function buildCharacter(charId) {
         '#include <map_fragment>',
         `#include <map_fragment>
         if (uMinPhi > 0.001) {
-          vec3 hDir = normalize(vHairWPos - uHeadCenterW);
-          float hPhi = acos(clamp(dot(hDir, normalize(uHeadForwardW)), -1.0, 1.0)) / 3.14159265;
+          vec3 hDiff = vHairWPos - uHeadCenterW;
+          float hDiffLen = length(hDiff);
+          vec3 hDir = hDiffLen > 1e-5 ? hDiff / hDiffLen : vec3(0.0, 0.0, 1.0);
+          float fwdLen = length(uHeadForwardW);
+          vec3 fwdNorm = fwdLen > 1e-5 ? uHeadForwardW / fwdLen : vec3(0.0, 0.0, 1.0);
+          float hPhi = acos(clamp(dot(hDir, fwdNorm), -1.0, 1.0)) / 3.14159265;
           if (hPhi < uMinPhi) discard;
         }`
       );
@@ -969,6 +976,7 @@ function buildCharacter(charId) {
   root.add(woodenMaskGroup);
 
   const cranialShell = buildCranialMaskShell();
+  cranialShell.shellMesh.frustumCulled = false;
   headAnchor.add(cranialShell.shellMesh);
 
   // 4. เอฟเฟกต์พายุแสงสีเขียวและละอองเวทมนตร์ตอนแปลงร่าง (ปิด visible & depthWrite: false เพื่อไม่บังชั้นถุงน่องใน Depth Buffer)

@@ -23,26 +23,26 @@ export const CHARACTERS = {
     glassesHex: 0xc92a3e,
     hairStyleNormal: 'ponytail',
     normalBody: {
-      // สรีระมนุษย์เพศหญิงธรรมชาติ สูง 155 ซม. ไหล่-รักแร้แนบลำตัวสมส่วน หน้าอกคัพ B ทรงหยดน้ำธรรมชาติคล้อยเล็กน้อย (Natural Modest B-Cup)
-      lowerHipX: 0.150, lowerHipZ: 0.090, pelvisBackZ: 0.095,
-      waistX: 0.113, waistZ: 0.082, waistBackZ: 0.081, chestBackZ: 0.079,
-      chestX: 0.117, chestZ: 0.085,
-      bellyDepth: 0.008, bellyWidth: 0.003, bellyY: 0.90,
-      bustSize: 0.025, bustY: 1.132, bustDroop: 0.22,
-      gluteDepth: 0.015, backArch: 0.008,
-      thighOuter: 0.084, thighInner: 0.070, thighFront: 0.078, thighBack: 0.086,
-      armScale: 0.94, legScale: 0.97
+      // สรีระมนุษย์เพศหญิงธรรมชาติ สูง 155 ซม. สัดส่วน Soft Pear / Heart Glutes สมดุลมีน้ำมีนวล อกหยดน้ำเป็นธรรมชาติ
+      lowerHipX: 0.158, lowerHipZ: 0.098, pelvisBackZ: 0.112,
+      waistX: 0.124, waistZ: 0.091, waistBackZ: 0.088, chestBackZ: 0.086,
+      chestX: 0.126, chestZ: 0.092,
+      bellyDepth: 0.012, bellyWidth: 0.005, bellyY: 0.895,
+      bustSize: 0.026, bustY: 1.108, bustDroop: 0.24,
+      gluteDepth: 0.024, backArch: 0.012,
+      thighOuter: 0.092, thighInner: 0.076, thighFront: 0.085, thighBack: 0.094,
+      armScale: 1.10, legScale: 1.04
     },
     maskBody: {
-      // สรีระสมส่วนเย้ายวนไร้รอยต่อ สูง 165 ซม. (เอวคอดหลังเว้ามนรับสะโพกและก้นกลมผายออกด้านข้าง + ต้นขา-น่อง-ข้อเท้าอิ่มสมดุล)
-      lowerHipX: 0.204, lowerHipZ: 0.100, pelvisBackZ: 0.120,
-      waistX: 0.112, waistZ: 0.084, waistBackZ: 0.058, chestBackZ: 0.082,
-      chestX: 0.114, chestZ: 0.077,
-      bellyDepth: 0.003, bellyWidth: 0.002, bellyY: 0.89,
-      bustSize: 0.056, bustY: 1.132, bustDroop: 0.11,
-      gluteDepth: 0.046, backArch: 0.032,
-      thighOuter: 0.124, thighInner: 0.098, thighFront: 0.114, thighBack: 0.125,
-      armScale: 1.04, legScale: 1.12
+      // สรีระนางแบบสะโพกทรงหัวใจคว่ำ (A-shaped Heart Glutes) สูง 165 ซม. สัดส่วน Soft Firm Pear เฟิร์มสมส่วน
+      lowerHipX: 0.208, lowerHipZ: 0.108, pelvisBackZ: 0.138,
+      waistX: 0.122, waistZ: 0.092, waistBackZ: 0.064, chestBackZ: 0.088,
+      chestX: 0.124, chestZ: 0.084,
+      bellyDepth: 0.006, bellyWidth: 0.003, bellyY: 0.885,
+      bustSize: 0.054, bustY: 1.108, bustDroop: 0.14,
+      gluteDepth: 0.056, backArch: 0.034,
+      thighOuter: 0.132, thighInner: 0.104, thighFront: 0.120, thighBack: 0.134,
+      armScale: 1.20, legScale: 1.16
     },
     transformBeats: {
       liftResist: 'เดี๋ยวสิ... ทำไมมือเกดขยับเองแบบนี้!',

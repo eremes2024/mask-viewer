@@ -201,8 +201,12 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
           if (dot(mOpen, mOpen) < 1.0) discard;
         }
 
-        vec3 relHeadDir = normalize(vFaceWorldPos - uHeadCenterW);
-        float headPhi = acos(clamp(dot(relHeadDir, normalize(uHeadForwardW)), -1.0, 1.0)) / 3.14159265;
+        vec3 headDiff = vFaceWorldPos - uHeadCenterW;
+        float headDiffLen = length(headDiff);
+        vec3 relHeadDir = headDiffLen > 1e-5 ? headDiff / headDiffLen : vec3(0.0, 0.0, 1.0);
+        float fwdLen = length(uHeadForwardW);
+        vec3 fwdNorm = fwdLen > 1e-5 ? uHeadForwardW / fwdLen : vec3(0.0, 0.0, 1.0);
+        float headPhi = acos(clamp(dot(relHeadDir, fwdNorm), -1.0, 1.0)) / 3.14159265;
         float frontKeep = smoothstep(uMaskPeelPhi + 0.035, uMaskPeelPhi - 0.035, headPhi);
         vLocalMaskFactor = uFaceMorph * frontKeep;
 
