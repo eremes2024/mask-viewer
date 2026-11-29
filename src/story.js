@@ -60,7 +60,8 @@ export const STORY_SPEAKER_STYLES = {
 export const STORY_SCENES = [
   {
     id: 'ep1_hostage_mask',
-    title: 'ตอนที่ 1: ตัวประกันแลกหน้ากาก',
+    title: 'ตอน 1: ตัวประกัน',
+    shortDesc: 'สลับตัวประกันแลกหน้ากาก',
     description: 'คนร้ายจับสามีเป็นตัวประกัน แลกกับเธอต้องยอมเสียสละสวมหน้ากาก — เลือกเส้นทางของเหตุการณ์ได้เอง',
     initialForm: 'normal',
     startNode: 'n01_intro',
@@ -302,7 +303,8 @@ export const STORY_SCENES = [
   },
   {
     id: 'ep2_bestfriend_secret',
-    title: 'ตอนที่ 2: ความลับหลังเลิกงาน',
+    title: 'ตอน 2: ความลับ',
+    shortDesc: 'ความลับหลังเลิกงาน',
     description: 'เพื่อนสนิทชายหลอกให้ลองสวมหน้ากาก เธอโกหกสามีว่าทำงานอยู่ก่อนกลายร่างและหวั่นไหว — เลือกถอดหน้ากากตอนไหนก็ได้ (ไม่บังคับถอด)',
     initialForm: 'normal',
     startNode: 'e2_01_intro',
@@ -551,7 +553,7 @@ export function renderSceneList() {
 
     const descEl = document.createElement('span');
     descEl.className = 'scene-ep-desc';
-    descEl.textContent = sc.description;
+    descEl.textContent = sc.shortDesc || sc.description;
 
     info.appendChild(titleEl);
     info.appendChild(descEl);

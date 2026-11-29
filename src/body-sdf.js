@@ -754,14 +754,14 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
       );
       d = smin(d, dDeltoid, 0.036);
 
-      // เชื่อมรอยพับรักแร้เฉพาะโคนไหล่ติดลำตัวอย่างอ่อนโยน ไม่สร้างรอยคอดบนต้นแขน
+      // เชื่อมรอยพับรักแร้แนบลำตัวเป็นธรรมชาติ ไม่สร้างพังผืดส่วนเกินใต้รักแร้
       const dAxillaWeb = sdRoundCone(
         ax, y, z,
-        0.090, shPos.y - 0.028, 0.002,
-        shPos.x - 0.004, shPos.y - 0.006, shPos.z,
-        0.028, 0.030
+        0.092, shPos.y - 0.022, 0.002,
+        shPos.x - 0.008, shPos.y - 0.008, shPos.z,
+        0.016, 0.018
       );
-      d = smin(d, dAxillaWeb, 0.026);
+      d = smin(d, dAxillaWeb, 0.016);
 
       // แขนทั้งท่อนจากตาราง C2 Monotonic Spline พร้อมปิดปลายบนด้วยโดมทรงรีโค้งมน (ลบฝาตัดแบนที่เป็นต้นเหตุเส้นเหลี่ยมหัวไหล่!)
       const relAx = ax - shPos.x;
@@ -1434,8 +1434,11 @@ export function getOrBuildSeamlessBodyData(def) {
     // วางจุดเปลี่ยนผ่านไหล่-ต้นแขนตรงกึ่งกลางข้อไหล่ (sArm ≈ 0) เพื่อขจัดรอยหักบนท่อนแขนบนเมื่อยกแขนสูง
     const freeArmFactor = smoothstep01((sArm + 0.018) / 0.056) * (1.0 - smoothstep01((dPerpArm - 0.054) / 0.026));
     const belowShoulderT = smoothstep01((shPos.y + 0.020 - py) / 0.056);
-    const outFromRibT = smoothstep01((absX - 0.094) / 0.042);
+    const outFromRibT = smoothstep01((absX - 0.114) / 0.032);
     const upperArmTaperR = THREE.MathUtils.lerp(0.064, 0.042, smoothstep01((sArm - 0.06) / 0.14));
+
+    // แนวรอยพับขาหนีบกายวิภาค (Inguinal Crease) เฉียงลงสู่หัวเหน่า
+    const yInguinal = hpPos.y - 0.022 - (absX - 0.04) * 0.32 + (pz > 0 ? 0.012 : -0.014);
 
     const base = i * B;
     for (let b = 0; b < B; b++) {
@@ -1448,13 +1451,19 @@ export function getOrBuildSeamlessBodyData(def) {
       if (seg.torso) gate *= (1.0 - freeArmFactor);
       if (seg.arm) {
         gate *= THREE.MathUtils.lerp(1.0, outFromRibT, belowShoulderT);
-        if (seg.collar) gate *= (1.0 - smoothstep01((sArm + 0.020) / 0.052));
+        if (seg.collar) gate *= (1.0 - smoothstep01((sArm - 0.010) / 0.058));
       }
       // กั้นขอบเขตสะโพก-ต้นขา-ข้อเข่า-น่องตามกายวิภาคจริง:
-      // 1) ให้สะโพก (hips) ค่อยๆ ปล่อยมือใต้ข้อสะโพก ไม่ตรึงต้นขาบนไว้จนงอเป็น 2 ท่อน
-      if (b === 0) gate *= smoothstep01((py - (hpPos.y - 0.078)) / 0.100);
-      // 2) กั้นข้อเข่าไม่ให้น้ำหนักต้นขารั่วลงไปดึงหลังน่องบนจนบุ๋มเวลางอเข่า
-      if (seg.thigh) gate *= smoothstep01((py - (knPos.y - 0.032)) / 0.064);
+      // 1) สะโพก (hips): ถือครองกระดูกเชิงกรานและลำตัวล่างลงมาจนถึงแนวรอยพับขาหนีบ
+      if (b === 0) gate *= smoothstep01((py - (yInguinal - 0.048)) / 0.082);
+      // 2) ต้นขา (thigh): รับช่วงต่อจากแนวขาหนีบ ไม่ดึงข้ามฝั่งหรือดึงรอยต่อฝีเย็บตรงกลาง
+      if (seg.thigh) {
+        gate *= (1.0 - smoothstep01((py - (yInguinal + 0.025)) / 0.065));
+        gate *= smoothstep01((py - (knPos.y - 0.032)) / 0.064);
+        if (absX < 0.038 && pz < 0.015) {
+          gate *= smoothstep01((absX - 0.018) / 0.020);
+        }
+      }
       if (seg.calf) gate *= (1.0 - smoothstep01((py - (knPos.y - 0.030)) / 0.064));
       if (seg.breast) {
         gate *= smoothstep01((pz - 0.055) / 0.035);
@@ -1579,6 +1588,31 @@ export function getOrBuildSeamlessBodyData(def) {
     posMaskBind[i3c] = posMaskWorld[i3c] - dx;
     posMaskBind[i3c + 1] = posMaskWorld[i3c + 1] - dy;
     posMaskBind[i3c + 2] = posMaskWorld[i3c + 2] - dz;
+  }
+
+  // สัดส่วน Hybrid DQS (aDqsWeight) แยกตามข้อต่อ:
+  // - ลดเหลือ 0.20–0.28 ที่หัวไหล่/รักแร้ และสะโพก/ขาหนีบ (กำจัดรักแร้บวมและต้นขาพองเวลาขยับมุมกว้าง)
+  // - คงค่า 0.72–0.75 ที่ข้อศอกและหัวเข่า (รักษาปริมาตรข้อพับไม่ให้ยุบแบน)
+  const dqsWeights = new Float32Array(nV);
+  for (let i = 0; i < nV; i++) {
+    const px = posMaskWorld[i * 3], py = posMaskWorld[i * 3 + 1], pz = posMaskWorld[i * 3 + 2];
+    const absX = Math.abs(px);
+    const dAxilla = Math.hypot(absX - shPos.x, py - (shPos.y - 0.035), pz - shPos.z);
+    const dGroin = Math.hypot(absX - hpPos.x * 0.65, py - hpPos.y, pz * 0.8);
+    const dElbow = Math.hypot(absX - elPos.x, py - elPos.y, pz - elPos.z);
+    const dKnee = Math.hypot(absX - knPos.x, py - knPos.y, pz - knPos.z);
+
+    let w = 0.66;
+    const axFactor = 1.0 - smoothstep01(dAxilla / 0.115);
+    if (axFactor > 0.0) w = THREE.MathUtils.lerp(w, 0.24, axFactor);
+
+    const grFactor = 1.0 - smoothstep01(dGroin / 0.135);
+    if (grFactor > 0.0) w = THREE.MathUtils.lerp(w, 0.24, grFactor);
+
+    const hingeFactor = Math.max(1.0 - smoothstep01(dElbow / 0.075), 1.0 - smoothstep01(dKnee / 0.085));
+    if (hingeFactor > 0.0) w = THREE.MathUtils.lerp(w, 0.74, hingeFactor);
+
+    dqsWeights[i] = w;
   }
 
   // 5A. ค้นหาพิกัดยอดหน้าอกจริงทั้ง 2 ร่าง และสร้างเรขาคณิตหัวนม 3 มิติ (Skinned + Morphing Nipples) แนบสนิทไร้รอยต่อ
@@ -1934,12 +1968,18 @@ export function getOrBuildSeamlessBodyData(def) {
     hoseSkinWgt[j4 + 2] = skinWeights[s4 + 2]; hoseSkinWgt[j4 + 3] = skinWeights[s4 + 3];
   }
 
+  const hoseDqsWeight = new Float32Array(hNV);
+  for (let j = 0; j < hNV; j++) {
+    hoseDqsWeight[j] = dqsWeights[hoseSrcList[j]];
+  }
+
   const stockingOverlayGeo = new THREE.BufferGeometry();
   stockingOverlayGeo.setAttribute('position', new THREE.BufferAttribute(hosePosNorm, 3));
   stockingOverlayGeo.setAttribute('normal', new THREE.BufferAttribute(hoseNormNorm, 3));
   stockingOverlayGeo.setAttribute('aRestPos', new THREE.BufferAttribute(hoseRestPos, 3));
   stockingOverlayGeo.setAttribute('aPartMask', new THREE.BufferAttribute(hosePartMask, 2));
   stockingOverlayGeo.setAttribute('aAnkleH', new THREE.BufferAttribute(hoseAnkleH, 2));
+  stockingOverlayGeo.setAttribute('aDqsWeight', new THREE.BufferAttribute(hoseDqsWeight, 1));
   stockingOverlayGeo.setAttribute('skinIndex', new THREE.BufferAttribute(hoseSkinIdx, 4));
   stockingOverlayGeo.setAttribute('skinWeight', new THREE.BufferAttribute(hoseSkinWgt, 4));
   stockingOverlayGeo.morphAttributes.position = [new THREE.BufferAttribute(hosePosMaskBind, 3)];
@@ -1953,6 +1993,7 @@ export function getOrBuildSeamlessBodyData(def) {
   geom.setAttribute('aRestPos', new THREE.BufferAttribute(restPosAttr, 3));
   geom.setAttribute('aPartMask', new THREE.BufferAttribute(partMask, 2));
   geom.setAttribute('aAnkleH', new THREE.BufferAttribute(ankleHAttr, 2));
+  geom.setAttribute('aDqsWeight', new THREE.BufferAttribute(dqsWeights, 1));
   geom.setAttribute('skinIndex', new THREE.BufferAttribute(skinIndices, 4));
   geom.setAttribute('skinWeight', new THREE.BufferAttribute(skinWeights, 4));
   geom.morphAttributes.position = [new THREE.BufferAttribute(posMaskBind, 3)];
@@ -2061,6 +2102,7 @@ const HYBRID_DQS_COMMON_GLSL = `
 
 const HYBRID_DQS_NORMAL_GLSL = `
   #ifdef USE_SKINNING
+    attribute float aDqsWeight;
     vec4 dqsR, dqsD;
     dqsBlend4(boneMatX, boneMatY, boneMatZ, boneMatW, skinWeight, dqsR, dqsD);
     mat4 skinMatrix = mat4(0.0);
@@ -2073,12 +2115,13 @@ const HYBRID_DQS_NORMAL_GLSL = `
     vec3 nBind = normalize(mat3(bindMatrix) * objectNormal);
     vec3 nRotDQS = nBind + 2.0 * cross(dqsR.xyz, cross(dqsR.xyz, nBind) + dqsR.w * nBind);
     vec3 nrmDQS = normalize(mat3(bindMatrixInverse) * nRotDQS);
-    objectNormal = normalize(mix(nrmLBS, nrmDQS, 0.72));
+    objectNormal = normalize(mix(nrmLBS, nrmDQS, aDqsWeight));
   #endif
 `;
 
 const HYBRID_DQS_VERTEX_GLSL = `
   #ifdef USE_SKINNING
+    attribute float aDqsWeight;
     vec4 skinVertex = bindMatrix * vec4(transformed, 1.0);
     vec4 skinnedLBS = vec4(0.0);
     skinnedLBS += boneMatX * skinVertex * skinWeight.x;
@@ -2088,7 +2131,7 @@ const HYBRID_DQS_VERTEX_GLSL = `
     vec3 pBind = skinVertex.xyz;
     vec3 pRotDQS = pBind + 2.0 * cross(dqsR.xyz, cross(dqsR.xyz, pBind) + dqsR.w * pBind);
     vec3 pTrnDQS = 2.0 * (dqsR.w * dqsD.xyz - dqsD.w * dqsR.xyz + cross(dqsR.xyz, dqsD.xyz));
-    vec3 posHybrid = mix(skinnedLBS.xyz, pRotDQS + pTrnDQS, 0.72);
+    vec3 posHybrid = mix(skinnedLBS.xyz, pRotDQS + pTrnDQS, aDqsWeight);
     transformed = (bindMatrixInverse * vec4(posHybrid, 1.0)).xyz;
   #endif
 `;
@@ -2135,6 +2178,7 @@ export function createSeamlessBodyMaterial(def, bodyData) {
         attribute vec3 aRestPos;
         attribute vec2 aPartMask;
         attribute vec2 aAnkleH;
+        attribute float aDqsWeight;
         varying vec3 vRestPos;
         varying vec3 vSuitPos;
         varying vec3 vNormPos;
@@ -2521,6 +2565,7 @@ export function createSheerStockingOverlayMaterial(def, suitMorphUniform, suitOn
         attribute vec3 aRestPos;
         attribute vec2 aPartMask;
         attribute vec2 aAnkleH;
+        attribute float aDqsWeight;
         varying vec3 vRestPos;
         varying vec3 vSuitPos;
         varying vec2 vPartMask;

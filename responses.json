@@ -1131,14 +1131,14 @@
             {
               "text": "มือไวจริงเชียวพ่อคุณ! ใจกล้าแบบนี้ค่อยน่าคุยด้วยหน่อย~",
               "sfx": "หมับ~ ✨",
-              "animation": "tease_spin",
+              "animation": "sexy_pose",
               "expression": "seductive",
               "moodChange": 10
             },
             {
               "text": "ซนจังเลยนะจ๊ะ แอบแตะนิดแตะหน่อยทำเป็นเนียนเชียว~",
               "sfx": "จุ๊บ~ 💋",
-              "animation": "tease_spin",
+              "animation": "sexy_pose",
               "expression": "seductive",
               "moodChange": 10
             }
