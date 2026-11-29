@@ -1,5 +1,13 @@
 import * as THREE from "three";
-import { clamp, smoothstep01, createMonotoneSpline, FOOT_SOLE_DROP, REST_LEG_Z, SNEAKER_SOLE_H } from "./config.js";
+import {
+  clamp,
+  smoothstep01,
+  createMonotoneSpline,
+  FOOT_SOLE_DROP,
+  REST_LEG_Z,
+  SNEAKER_SOLE_H,
+  weldPeriodicGridNormals
+} from "./config.js";
 
 // ======================================================
 // 6. สร้างนิ้วมือทั้ง 5 + เล็บทรงแอลมอนด์ + อายไลเนอร์คมดุดัน และประกอบตัวละคร 3D
@@ -433,23 +441,8 @@ export function buildHandFingersAndNails(side, fingerSkinMat, nailMat) {
   return { handGroup, nails };
 }
 
-// เกลี่ยรอยต่อ Normal รอบตะเข็บปิด 360° ของ Polar-Lofted Mesh เพื่อไม่ให้เกิดเส้นเงาตะเข็บ
-export function weldPeriodicGridNormals(geo, uSegs, vRows) {
-  geo.computeVertexNormals();
-  const nrm = geo.attributes.normal;
-  const stride = uSegs + 1;
-  for (let iv = 0; iv <= vRows; iv++) {
-    const i0 = iv * stride;
-    const i1 = i0 + uSegs;
-    const nx = nrm.getX(i0) + nrm.getX(i1);
-    const ny = nrm.getY(i0) + nrm.getY(i1);
-    const nz = nrm.getZ(i0) + nrm.getZ(i1);
-    const inv = 1.0 / (Math.hypot(nx, ny, nz) || 1.0);
-    nrm.setXYZ(i0, nx * inv, ny * inv, nz * inv);
-    nrm.setXYZ(i1, nx * inv, ny * inv, nz * inv);
-  }
-  nrm.needsUpdate = true;
-}
+// เกลี่ยรอยต่อ Normal รอบตะเข็บปิด 360° ของ Polar-Lofted Mesh (นำเข้าและส่งออกจาก src/config.js)
+export { weldPeriodicGridNormals };
 
 // แผ่นเล็บเท้าขนาดสั้นพอดีธรรมชาติ (Short Natural Toenail Plate — ห้ามยาวเหมือนเล็บมือ)
 let _sharedToenailGeo = null;

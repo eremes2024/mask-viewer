@@ -2,6 +2,7 @@ import * as THREE from "three";
 import {
   clamp,
   smoothstep01,
+  LIPSTICK_PRESETS,
   CHARACTERS,
   charStates,
   state,

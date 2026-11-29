@@ -1,8 +1,6 @@
 import * as THREE from "three";
-import { clamp, smoothstep01, LIPSTICK_PRESETS } from "./config.js";
+import { clamp, smoothstep01, LIPSTICK_PRESETS, KEY_LIGHT_DIR_NORM, weldPeriodicGridNormals } from "./config.js";
 import { antiqueWoodTex } from "./textures.js";
-
-const KEY_LIGHT_DIR_NORM = new THREE.Vector3(2.2, 4.1, 3.1).normalize();
 
 // === 1. เปลือกหน้ากากไม้โบราณ ===
 export function buildAntiqueWoodenMask() {

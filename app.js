@@ -13,7 +13,9 @@ import {
   tagHitZone,
   mannequin,
   setMannequin,
-  getMannequin
+  getMannequin,
+  createDefaultOutfitPieces,
+  KEY_LIGHT_POS
 } from "./src/config.js";
 
 import {
@@ -61,6 +63,7 @@ import {
 } from "./src/limbs-shoes.js";
 
 import {
+  HELD_POSES,
   setupAnimationBridge,
   setMagicLight,
   startMaskTransformation,
@@ -173,7 +176,6 @@ controls.maxPolarAngle = Math.PI / 1.92;
 
 scene.add(new THREE.AmbientLight(0xfff1e4, 0.34));
 
-const KEY_LIGHT_POS = new THREE.Vector3(2.2, 4.1, 3.1);
 const keyLight = new THREE.DirectionalLight(0xfff1de, 1.44);
 keyLight.position.copy(KEY_LIGHT_POS);
 keyLight.castShadow = true;
@@ -978,8 +980,8 @@ function buildCharacter(charId) {
       nailColorMask
     }
   };
-  mannequin = setMannequin(builtMannequin);
-  return mannequin;
+  setMannequin(builtMannequin);
+  return getMannequin();
 }
 
 // ======================================================

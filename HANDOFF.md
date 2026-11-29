@@ -2,7 +2,7 @@
 
 - **Repository:** `eremes2024/mask-viewer` (`https://github.com/eremes2024/mask-viewer`)
 - **Branch:** `main`
-- **Latest Update Summary:** `refactor: modularize monolithic app.js (11,442 lines) into ES Modules in src/ (config, textures, body-sdf, head-hair, limbs-shoes, story, animation) with zero behavioral/visual regression`
+- **Latest Update Summary:** `fix: resolve KEY_LIGHT_DIR_NORM reference error, wire missing imports/exports (weldPeriodicGridNormals, LIPSTICK_PRESETS, HELD_POSES, createDefaultOutfitPieces), and fix live binding mutation`
 - **Live URL (Cloudflare Pages):** `https://mask-viewer.pages.dev` (Auto-deploys on push to `main`)
 - **Tech Stack:** Vanilla HTML / CSS / ES Modules + Three.js `0.187.0` (via CDN `importmap`, zero build step, 100% Procedural Code-only — no external texture/HDRI/model files, Static JSON `responses.json`)
 - **Working Tree Status:** สะอาด 100% พร้อม `git pull` เพื่อทำงานต่อได้ทันที
@@ -11,7 +11,20 @@
 
 ## 1. งานที่เสร็จแล้ว (Completed Work)
 
-### 1.1 การแยกไฟล์โครงสร้าง ES Modules ย่อยภายใต้ src/ (รอบปัจจุบัน)
+### 1.1 การแก้ไข ReferenceError และตรวจสอบ Import/Export ครบ 100% (รอบปัจจุบัน)
+1. **แก้ Uncaught ReferenceError: KEY_LIGHT_DIR_NORM is not defined:**
+   - ส่งออก `KEY_LIGHT_POS` และ `KEY_LIGHT_DIR_NORM` จาก `src/config.js` เป็นศูนย์กลาง
+   - นำเข้า `KEY_LIGHT_DIR_NORM` ใน `src/body-sdf.js` และ `src/head-hair.js`
+   - นำเข้า `KEY_LIGHT_POS` ใน `app.js` และลบการประกาศซ้ำซ้อนในไฟล์เฉพาะที่ออก
+2. **ตรวจและซ่อมแซมตัวแปรที่ขาดการเชื่อมต่อข้ามโมดูลผ่าน AST Scope Analysis ครบ 8 ไฟล์:**
+   - `weldPeriodicGridNormals`: ย้ายไปยัง `src/config.js` และนำเข้าไปยัง `src/head-hair.js` และ `src/limbs-shoes.js`
+   - `LIPSTICK_PRESETS`: นำเข้าใน `src/animation.js` สำหรับใช้งานใน `applyBodyAndAppearance`
+   - `HELD_POSES`: นำเข้าใน `app.js` จาก `src/animation.js` สำหรับใช้งานใน `switchCharacter`
+   - `createDefaultOutfitPieces`: นำเข้าใน `app.js` จาก `src/config.js` สำหรับใช้งานใน `switchCharacter`
+   - **แก้ไข Live Binding Mutation ของ `mannequin` ใน `app.js`:** ป้องกัน `TypeError: Assignment to constant variable` โดยเปลี่ยนจากการกำหนดค่าทับตัวแปรนำเข้า `mannequin = setMannequin(...)` มาเป็นการเรียก `setMannequin(builtMannequin); return getMannequin();` โดยให้ `src/config.js` เป็นผู้เปลี่ยนสถานะ live binding ภายในตัวมันเอง
+   - ผ่านการตรวจสอบ AST Scope Analysis ระดับตัวแปรทุกตัวใน 8 ไฟล์: **0 missing identifiers** (100% CLEAN)
+
+### 1.2 การแยกไฟล์โครงสร้าง ES Modules ย่อยภายใต้ src/
 แยกไฟล์ `app.js` ขนาดยักษ์ (เดิม 11,442 บรรทัด) ออกเป็น ES Modules ย่อยในโฟลเดอร์ `src/` ตามความรับผิดชอบอย่างชัดเจน โดยคงโครงสร้าง Static Web App แบบ Vanilla ES Modules 100% (ไม่ต้องมี bundler หรือ build step ใดๆ) และ `index.html` เรียก `<script type="module" src="app.js"></script>` เหมือนเดิม:
 
 1. **`src/config.js` (`221` บรรทัด):**

@@ -199,6 +199,28 @@ export const ANKLE_STUB_DROP = 0.022;
 
 export const TRANSFORM_SLOWDOWN = 1.75;
 
+// แสงหลัก Key Light และเวกเตอร์ทิศทางแสงสำหรับ SSS Shaders
+export const KEY_LIGHT_POS = new THREE.Vector3(2.2, 4.1, 3.1);
+export const KEY_LIGHT_DIR_NORM = KEY_LIGHT_POS.clone().normalize();
+
+// เกลี่ยรอยต่อ Normal รอบตะเข็บปิด 360° ของ Polar-Lofted Mesh เพื่อไม่ให้เกิดเส้นเงาตะเข็บ
+export function weldPeriodicGridNormals(geo, uSegs, vRows) {
+  geo.computeVertexNormals();
+  const nrm = geo.attributes.normal;
+  const stride = uSegs + 1;
+  for (let iv = 0; iv <= vRows; iv++) {
+    const i0 = iv * stride;
+    const i1 = i0 + uSegs;
+    const nx = nrm.getX(i0) + nrm.getX(i1);
+    const ny = nrm.getY(i0) + nrm.getY(i1);
+    const nz = nrm.getZ(i0) + nrm.getZ(i1);
+    const inv = 1.0 / (Math.hypot(nx, ny, nz) || 1.0);
+    nrm.setXYZ(i0, nx * inv, ny * inv, nz * inv);
+    nrm.setXYZ(i1, nx * inv, ny * inv, nz * inv);
+  }
+  nrm.needsUpdate = true;
+}
+
 // Shared Mannequin Holder & Hit Targets
 export const hitTargets = [];
 export let mannequin = null;

@@ -12,7 +12,8 @@ import {
   FOOT_SOLE_DROP,
   SNEAKER_SOLE_H,
   PUMP_INSTEP_DROP,
-  ANKLE_STUB_DROP
+  ANKLE_STUB_DROP,
+  KEY_LIGHT_DIR_NORM
 } from "./config.js";
 import {
   createTileableLeopardTexture,
