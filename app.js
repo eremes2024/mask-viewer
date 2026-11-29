@@ -1671,11 +1671,26 @@ setMagicLight(magicLight);
 
 // เริ่มสร้างตัวละครหลักและตั้งค่าเริ่มต้นให้แผงเมนูทั้งหมดพับเก็บไว้เพื่อความโปร่งโล่ง
 buildCharacter(state.activeChar);
+
+// อัปเดตสถานะเริ่มต้นให้ครบทุกส่วนทันทีเพื่อให้ตัวละครแสดงผลสมบูรณ์ตั้งแต่เฟรมแรก
+applyLipstickShade(state.lipstick, false);
+applyBodyAndAppearance(state.morphCurrent, state.faceMorphCurrent);
+applyExpression(0);
+applySkeletonPoseAndMaskProp(0, 0.016);
+
+const initialMannequin = getMannequin();
+if (initialMannequin && initialMannequin.root) {
+  initialMannequin.root.updateMatrixWorld(true);
+}
+
 renderSceneList();
 setOutfitDrawerOpen(false);
 setActionsDrawerOpen(false);
 setSceneDrawerOpen(false);
 updateHUD(0);
+
+controls.update();
+renderer.render(scene, camera);
 
 fetch('./responses.json')
   .then((res) => res.json())
@@ -1804,7 +1819,8 @@ let lastFrameMs = performance.now();
 function animate() {
   requestAnimationFrame(animate);
   const nowMs = performance.now();
-  const dt = Math.min((nowMs - lastFrameMs) * 0.001, 0.05);
+  const rawDt = (nowMs - lastFrameMs) * 0.001;
+  const dt = Number.isFinite(rawDt) && rawDt > 0.0001 ? clamp(rawDt, 0.0001, 0.05) : 0.016;
   lastFrameMs = nowMs;
   const t = nowMs * 0.001;
 

@@ -1,4 +1,4 @@
-import { state, charStates, CHARACTERS, mannequin } from "./config.js";
+import { state, charStates, CHARACTERS, mannequin, getMannequin } from "./config.js";
 import {
   HELD_POSES,
   startMaskTransformation,
@@ -586,10 +586,11 @@ export function forceSetCharacterForm(targetForm) {
   state.maskPeelPhi = 1.25;
   magicLight.intensity = 0;
   clearSwirlEffects();
-  if (mannequin && mannequin.woodenMaskGroup) {
-    mannequin.woodenMaskGroup.visible = !isMask;
-    mannequin.woodenMaskGroup.scale.setScalar(1);
-    mannequin.glowEyeMat.opacity = 0;
+  const curM = getMannequin() || mannequin;
+  if (curM && curM.woodenMaskGroup) {
+    curM.woodenMaskGroup.visible = !isMask;
+    curM.woodenMaskGroup.scale.setScalar(1);
+    curM.glowEyeMat.opacity = 0;
   }
   applyBodyAndAppearance(state.morphCurrent, state.faceMorphCurrent);
   updateHUD(0);

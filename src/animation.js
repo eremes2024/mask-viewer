@@ -13,7 +13,8 @@ import {
   MORPH_GROWTH,
   TOTAL_HEIGHT_GROWTH,
   FOOT_SOLE_DROP,
-  mannequin
+  mannequin,
+  getMannequin
 } from "./config.js";
 
 // Bridge for UI & Audio effects initiated from animation / transformation
@@ -103,6 +104,7 @@ const _tmpLipSheenNorm = new THREE.Color(0xe8a49c);
 const _tmpLipSheenTarget = new THREE.Color();
 
 export function applyBodyAndAppearance(bodyM, faceM) {
+  const mannequin = getMannequin();
   if (!mannequin) return;
   const {
     def,
@@ -345,6 +347,8 @@ export function applyBodyAndAppearance(bodyM, faceM) {
 }
 
 export function updateTransformation(dt) {
+  const mannequin = getMannequin();
+  if (!mannequin) return;
   if (!state.isTransforming) {
     const isMask = state.form === 'mask';
     mannequin.woodenMaskGroup.visible = !isMask;
@@ -631,6 +635,8 @@ export function updateTransformation(dt) {
 }
 
 export function updateSwirlEffects(dt, intensity) {
+  const mannequin = getMannequin();
+  if (!mannequin || !mannequin.swirlGroup) return;
   mannequin.swirlGroup.visible = intensity > 0.005;
   mannequin.swirlGroup.rotation.y += dt * 5.6;
   mannequin.swirlRings.forEach((ring, i) => {
@@ -650,6 +656,8 @@ export function updateSwirlEffects(dt, intensity) {
 }
 
 export function clearSwirlEffects() {
+  const mannequin = getMannequin();
+  if (!mannequin || !mannequin.swirlGroup) return;
   mannequin.swirlGroup.visible = false;
   mannequin.swirlRings.forEach((r) => (r.material.opacity = 0));
   mannequin.pMat.opacity = 0;
@@ -659,6 +667,8 @@ let _smoothJawOpen = 0.0;
 let _smoothSmileExtra = 0.0;
 
 export function applyExpression(t) {
+  const mannequin = getMannequin();
+  if (!mannequin) return;
   const { leftEye, rightEye, browL, browR, updateMaskMouthState } = mannequin;
   const fm = state.faceMorphCurrent;
 
@@ -879,12 +889,16 @@ export function solveTwoBoneArmGrabIK(
 }
 
 export function applySkeletonPoseAndMaskProp(t, dt) {
+  const mannequin = getMannequin();
+  if (!mannequin) return;
   const {
     root, rig, leftEye, rightEye, headAnchor, faceUniforms,
     handMaskSocket, leftGrabSocket, rightGrabSocket, faceMaskSocket, chestHoldSocket,
     woodenMaskGroup, cranialShell, swirlGroup
   } = mannequin;
   const { hips, spine, chest, neck, head, armL, armR, legL, legR } = rig.joints;
+
+  const dtSafe = Number.isFinite(dt) && dt > 0.0001 ? clamp(dt, 0.0001, 0.05) : 0.016;
 
   const m = state.morphCurrent;
 
@@ -1273,8 +1287,8 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
 
   swirlGroup.position.y = 0.92 + 0.07 * m;
 
-  const kLerp = 1 - Math.exp(-10.5 * dt);
-  const kBody = 1 - Math.exp(-8.0 * dt);
+  const kLerp = 1 - Math.exp(-10.5 * dtSafe);
+  const kBody = 1 - Math.exp(-8.0 * dtSafe);
   hips.position.x = THREE.MathUtils.lerp(hips.position.x, hipsX, kBody);
   hips.position.z = THREE.MathUtils.lerp(hips.position.z, hipsZ, kBody);
   hips.position.y = HIPS_BASE_Y + TOTAL_HEIGHT_GROWTH * m;
@@ -1376,6 +1390,7 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
   rightEye.pupil.rotation.x = targetPitch * 0.14;
 
   // ตรึงพื้นรองเท้าหรือฝ่าเท้าเปล่าแบนราบ (0 องศา) ให้แตะระนาบเวที (y = 0) พอดีเป๊ะทุกเฟรม ไม่ลอยเหนือพื้นและเงาสัมผัสพื้นจริง
+  root.position.set(0, 0, 0);
   root.updateWorldMatrix(true, true);
 
   const shoesOn = !!state.outfitPieces.shoes;
@@ -1401,7 +1416,7 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
     _footProbe.set(0, toeLocalY, toeZ).applyMatrix4(footBone.matrixWorld);
     if (_footProbe.y < minSoleY) minSoleY = _footProbe.y;
   }
-  if (Number.isFinite(minSoleY) && Math.abs(minSoleY) > 1e-6) {
+  if (Number.isFinite(minSoleY) && Math.abs(minSoleY) > 1e-6 && Math.abs(minSoleY) < 0.6) {
     hips.position.y -= minSoleY;
     root.updateWorldMatrix(true, true);
   }

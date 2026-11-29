@@ -2,7 +2,7 @@
 
 - **Repository:** `eremes2024/mask-viewer` (`https://github.com/eremes2024/mask-viewer`)
 - **Branch:** `main`
-- **Latest Update Summary:** `fix: resolve KEY_LIGHT_DIR_NORM reference error, wire missing imports/exports (weldPeriodicGridNormals, LIPSTICK_PRESETS, HELD_POSES, createDefaultOutfitPieces), and fix live binding mutation`
+- **Latest Update Summary:** `fix: ensure full 3D character visibility on initial page load (synchronous first-frame render, safe getMannequin scoping in animation, dt clamp guard, and bounded dynamic grounding)`
 - **Live URL (Cloudflare Pages):** `https://mask-viewer.pages.dev` (Auto-deploys on push to `main`)
 - **Tech Stack:** Vanilla HTML / CSS / ES Modules + Three.js `0.187.0` (via CDN `importmap`, zero build step, 100% Procedural Code-only — no external texture/HDRI/model files, Static JSON `responses.json`)
 - **Working Tree Status:** สะอาด 100% พร้อม `git pull` เพื่อทำงานต่อได้ทันที
@@ -11,7 +11,14 @@
 
 ## 1. งานที่เสร็จแล้ว (Completed Work)
 
-### 1.1 การแก้ไข ReferenceError และตรวจสอบ Import/Export ครบ 100% (รอบปัจจุบัน)
+### 1.1 แก้ไขการแสดงผลตัวละครเฟรมแรกตอนเปิดหน้าเว็บ (รอบปัจจุบัน)
+1. **แก้ปัญหาเปิดหน้าเว็บครั้งแรกแล้วตัวละครไม่แสดงผลจนกว่าจะกดปุ่ม:**
+   - **Initialization Sequence ทันทีหลัง `buildCharacter()`:** เพิ่มการเรียก `applyLipstickShade(state.lipstick, false)`, `applyBodyAndAppearance(state.morphCurrent, state.faceMorphCurrent)`, `applyExpression(0)`, `applySkeletonPoseAndMaskProp(0, 0.016)` และสั่ง `initialMannequin.root.updateMatrixWorld(true)`, `controls.update()`, `renderer.render(scene, camera)` ทันทีตั้งแต่เฟรมแรกโดยไม่ต้องรอการกดปุ่มหรือรอ fetch `responses.json` เสร็จ
+   - **Scoping ปลอดภัยด้วย `getMannequin()` ใน `src/animation.js` และ `src/story.js`:** เพิ่ม `const mannequin = getMannequin(); if (!mannequin) return;` ครบทุกฟังก์ชัน (`applyBodyAndAppearance`, `updateTransformation`, `updateSwirlEffects`, `clearSwirlEffects`, `applyExpression`, `applySkeletonPoseAndMaskProp`) ป้องกันข้อผิดพลาด `TypeError: Cannot destructure property of null` และมั่นใจว่าตัวแปรชี้ไปยังอินสแตนซ์ปัจจุบันเสมอ
+   - **ตัวป้องกัน `dt` ใน Main Animation Loop:** ป้องกัน `dt = 0` หรือ `NaN` ในเฟรมแรกด้วย `const dt = Number.isFinite(rawDt) && rawDt > 0.0001 ? clamp(rawDt, 0.0001, 0.05) : 0.016;` ทำให้การคำนวณ Lerp (`kLerp`, `kBody`) ทำงานได้อย่างราบรื่นตั้งแต่เฟรมแรก
+   - **ตรึงระนาบและจำกัดช่วง Dynamic Grounding (`y = 0`):** เพิ่ม `root.position.set(0, 0, 0)` และจำกัดขอบเขต `Math.abs(minSoleY) < 0.6` ป้องกันค่ากระโดดผิดปกติไม่ให้ผลักตัวละครหลุดจากมุมกล้องในเฟรมแรก
+
+### 1.2 การแก้ไข ReferenceError และตรวจสอบ Import/Export ครบ 100%
 1. **แก้ Uncaught ReferenceError: KEY_LIGHT_DIR_NORM is not defined:**
    - ส่งออก `KEY_LIGHT_POS` และ `KEY_LIGHT_DIR_NORM` จาก `src/config.js` เป็นศูนย์กลาง
    - นำเข้า `KEY_LIGHT_DIR_NORM` ใน `src/body-sdf.js` และ `src/head-hair.js`
@@ -24,7 +31,7 @@
    - **แก้ไข Live Binding Mutation ของ `mannequin` ใน `app.js`:** ป้องกัน `TypeError: Assignment to constant variable` โดยเปลี่ยนจากการกำหนดค่าทับตัวแปรนำเข้า `mannequin = setMannequin(...)` มาเป็นการเรียก `setMannequin(builtMannequin); return getMannequin();` โดยให้ `src/config.js` เป็นผู้เปลี่ยนสถานะ live binding ภายในตัวมันเอง
    - ผ่านการตรวจสอบ AST Scope Analysis ระดับตัวแปรทุกตัวใน 8 ไฟล์: **0 missing identifiers** (100% CLEAN)
 
-### 1.2 การแยกไฟล์โครงสร้าง ES Modules ย่อยภายใต้ src/
+### 1.3 การแยกไฟล์โครงสร้าง ES Modules ย่อยภายใต้ src/
 แยกไฟล์ `app.js` ขนาดยักษ์ (เดิม 11,442 บรรทัด) ออกเป็น ES Modules ย่อยในโฟลเดอร์ `src/` ตามความรับผิดชอบอย่างชัดเจน โดยคงโครงสร้าง Static Web App แบบ Vanilla ES Modules 100% (ไม่ต้องมี bundler หรือ build step ใดๆ) และ `index.html` เรียก `<script type="module" src="app.js"></script>` เหมือนเดิม:
 
 1. **`src/config.js` (`221` บรรทัด):**
