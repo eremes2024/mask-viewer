@@ -2,7 +2,7 @@
 
 - **Repository:** `eremes2024/mask-viewer` (`https://github.com/eremes2024/mask-viewer`)
 - **Branch:** `main`
-- **Latest Update Summary:** `fix: forward walk biomechanics (no moonwalk), deep squat pose with continuous leotard crotch, coccyx rigging fix, model-like arched puppy pose, and synchronized hair transformation`
+- **Latest Update Summary:** `feat: upgrade visual fidelity to Phase 3 with 1024x512 Studio PMREM, 4K shadow maps, double-res procedural textures, physical sheen hair, soft ground contact AO, and Ultra/Standard real-time quality switcher`
 - **Live URL (Cloudflare Pages):** `https://mask-viewer.pages.dev` (Auto-deploys on push to `main`)
 - **Tech Stack:** Vanilla HTML / CSS / ES Modules + Three.js `0.187.0` (via CDN `importmap`, zero build step, 100% Procedural Code-only)
 - **Working Tree Status:** สะอาด 100% พร้อม `git pull` เพื่อทำงานต่อได้ทันที
@@ -11,31 +11,37 @@
 
 ## 1. งานที่เสร็จแล้ว (Completed Work)
 
-### 1.1 ปรับปรุง 6 จุดใหญ่ก่อนเข้าสู่เฟส 3 (รอบปัจจุบัน)
-1. **แก้ท่าเดิน Moonwalk (`pose_walk`) ให้เดินไปข้างหน้าตามหลักชีวกลศาสตร์จริง 100%:**
-   - **แยก 2 จังหวะของแต่ละขาอย่างแม่นยำ:**
-     * **จังหวะยืนรับน้ำหนัก (Stance Phase, 0..π):** ขาแตะพื้นส่งแรงขับเคลื่อน โดยกวาดต้นขาจากด้านหน้า (`+Z`, `thX = -0.32`) ไปด้านหลัง (`-Z`, `thX = +0.28`) พร้อมเหยียดเข่าเกือบตรง (`cfX = 0.04..0.12`) และม้วนฝ่าเท้าจากส้นสู่ปลายเท้า (`footX = -0.14..0.20`)
-     * **จังหวะก้าวขาในอากาศ (Swing Phase, π..2π):** พับเข่าขึ้นด้านหลัง (`cfX = 0.04..0.69`) พร้อมกวาดต้นขาจากด้านหลัง (`+0.28`) มาด้านหน้า (`-0.32`) แล้วเหยียดเข่าเตรียมรับการลงส้นเท้า
-   - **Catwalk In-Place:** ตรึง `hipsZ = 0.0` เดินเยื้องย่างอย่างสง่างามอยู่กับที่กลางเวที ไม่ถอยหลังสวนทาง พร้อมโยกสะโพก แกว่งแขนสวนทาง และตรึงเท้าข้างที่รับน้ำหนักแตะระนาบพื้นเวที `y = 0`
-2. **ปรับ `pose_sit` เป็นท่านั่งยองเต็มรูปแบบ (Deep Squat) พร้อมอัปเดตเมนูและบทพูด:**
-   - เปลี่ยนป้ายปุ่มเมนูใน `index.html` จาก "นั่งพื้น" เป็น `"นั่งยอง"`
-   - ปรับแอนิเมชันให้ฝ่าเท้าและส้นเท้าทั้งสองข้างแนบพื้นเวที `y = 0` มั่นคง (`footX = lerp(-0.38, -0.06, m)` รับทั้งรองเท้าผ้าใบและส้นสูง) ย่อสะโพกต่ำใกล้ส้นเท้า (`hipsYOffset = -(0.58 + 0.04 * m)`), แยกเข่าออกพอดี (`thZ = ±0.22`), ลำตัวโน้มไปข้างหน้าสมดุล (`spinePitch = 0.42`), และวางมือพักบนหัวเข่า
-   - ปรับบทพูดใน `responses.json` สำหรับ `pose_sit` ให้เข้ากับท่านั่งยองครบทั้ง 3 ช่วงอารมณ์ (1–40, 41–75, 76–100) ทั้งร่างปกติและร่างหน้ากาก
-3. **แก้เป้าชุดบอดี้สูท/วันพีซให้เป็น Leotard ชิ้นเดียวต่อเนื่อง (Crotch Gusset Continuous):**
-   - ใน `src/body-sdf.js` ฟังก์ชัน `SUIT_NECKLINE_GLSL`:
-     * เพิ่มตัวแปร `crotchCenterT = 1.0 - smoothstep(0.032, 0.046, abs(vRestPos.x))`
-     * ในแนวกลางลำตัว `abs(vRestPos.x) < 0.044` กดขอบล่างชุด `yBot` ลงต่ำครอบคลุมใต้เชิงกรานและหว่างขาทั้งหมดถึง `y = 0.628`
-     * ยกเว้นโซนกึ่งกลางเป้าไม่ให้โดน `deepThighExcl` หรือ `legOnlyExcl` ตัดขาด เพื่อให้เนื้อผ้าบอดี้สูทคลุมเชื่อมต่อเป็นชิ้นเดียวจากหัวหน่าวลอดใต้หว่างขาไปถึงร่องก้น
-     * ทั้งชุดและเลเยอร์ถุงน่อง `stockingOverlayMesh` ใช้สูตรเดียวกัน 100% ขจัดปัญหาเป้าชุดแยกหรือถุงน่องโผล่แทรกกึ่งกลางเป้า
-4. **ลบการดึงรั้งก้นกบ (Coccyx/Sacrum Rigging Fix) ป้องกันจุดยอดยื่นเป็นหางในท่า `pose_puppy`:**
-   - ใน `src/body-sdf.js`: ปรับการให้น้ำหนักกระดูกช่วงก้นกบและร่องก้นแนวกึ่งกลาง (`pz < -0.015`, `absX < 0.055`, `py > hpPos.y - 0.180`) ให้เป็นของกระดูกเชิงกราน `hips` (`b === 0`) 100%
-   - กั้นไม่ให้กระดูกสันหลัง `spine` (`b === 1`) หรือกระดูกต้นขา `thigh` ดึงรั้งเนื้อก้นกบ ป้องกันไม่ให้จุดยอดบริเวณก้นกบถูกดึงยืดชี้ฟ้าเป็นหางเมื่อลำตัวโน้มไปข้างหน้า
-5. **แก้สัดส่วนเนื้อสะโพกและท่าทางของท่าแอ่นโค้ง (`pose_puppy`) ให้เป็นนางแบบโพสท่า:**
-   - ปรับค่า `aDqsWeight` บริเวณข้างสะโพกและแก้มก้นคงไว้ที่ `0.52–0.56` เพื่อรักษาความโค้งมนของแก้มก้นและสรีระสะโพก ไม่ให้เนื้อด้านข้างยุบเป็นรอยบีบเมื่อสะโพกงอ
-   - ปรับโครงสร้างท่าทาง: `spinePitch = 1.68`, `chestPitch = -0.24`, `headPitchOffset = -1.44` ลำตัวอยู่ในแนวราบขนานพื้นเวที แผ่นหลังแอ่นโค้งสวยงาม (Concave Lumbar Arch) ปลายนิ้วมือชี้ตรงไปด้านหน้า (+Z) ฝ่ามือคว่ำราบพื้น และเงยหน้ามองตรงสบตากับผู้ชม
-6. **จัดลำดับการเปลี่ยนผ่านทรงผมช่วงสวม/ถอดหน้ากากให้ต่อเนื่องเป็นธรรมชาติ:**
-   - ใน `src/animation.js`: ปรับให้ชิ้นส่วนผมร่างหน้ากากทุกชิ้น (`maskHairGroup`, `maskBangsMesh`, `lowBunGroup`, `maskSideHairGroup`) ขยายขนาดเติบโตพร้อมกันเป็นชุดเดียวจากโคนผม (`scale.setScalar(hs)`) เมื่อ `bodyM` เริ่มขยับ โดยไม่มีการโผล่พรวดหรือเด้งแยกชิ้น
-   - ช่วงถอดหน้ากาก: ชิ้นส่วนผมร่างหน้ากากหดเก็บพร้อมกันเข้าสู่หนังศีรษะอย่างนุ่มนวลก่อนเผยผมหางม้าของร่างปกติ
+### 1.1 อัปเกรดความละเอียดภาพ แสงเงา พื้นผิว และวัสดุ PBR/SSS เข้าสู่เฟส 3 (รอบปัจจุบัน)
+1. **ระบบสลับระดับคุณภาพภาพแบบเรียลไทม์ (Quality Preset: Ultra / Standard):**
+   - เพิ่มปุ่มกระจกฝ้าโปร่งแสง (`.btn-quality-toggle`) ที่มุมบนขวาของหน้าจอ (`top: 12px; right: 14px`) ไม่ทับตัวละคร ไม่ทับหลอดอารมณ์ซ้าย ไม่ทับคำพูดลอย และไม่ทับเมนูด้านขวา
+   - บันทึกสถานะลง `localStorage` (key: `maskViewerQuality`) เริ่มต้นที่ `"ultra"` พร้อมสลับค่าได้แบบเรียลไทม์ทันทีโดยไม่ต้องรีโหลด:
+     * **โหมด Ultra:** `pixelRatio` สูงสุด 2.5, Shadow Map ขนาด 4096×4096, เปิด Anisotropic Filtering สูงสุดตามการ์ดจอ (16×) สำหรับทุก Texture, ความคมชัดแสงเงาสูงสุด
+     * **โหมด Standard:** `pixelRatio` สูงสุด 1.5, Shadow Map ขนาด 1024×1024, ลด Anisotropic Filtering เหลือ 4× เพื่อประหยัดพลังงานบนโน้ตบุ๊กและการ์ดจอออนบอร์ด
+     * เมื่อสลับโหมด มีการเรียก `keyLight.shadow.map.dispose()` เคลียร์หน่วยความจำเก่าทิ้งทันที
+2. **ขยายความละเอียด Procedural Textures ขึ้น 2 เท่า + ระบบจัดการ Anisotropy รวมศูนย์ (`src/textures.js`):**
+   - ลายเสือดาวบอดี้สูท (`createTileableLeopardTexture`): 1024×1024 พร้อม 820 rosettes และลายทอผ้ายืดระดับไมโคร (Micro-weave Elastic Grid)
+   - ลายไม้หน้ากากโบราณ (`createAntiqueWoodTextures`): 1024×1024 เสี้ยนไม้ 400 เส้นและร่องแกะสลักลึกขึ้น
+   - ม่านตาประกายอัญมณี (`getDetailedIrisTexture`): 1024×512 เส้นใย Crypts & Stroma 720 เส้น และวงแสง Collarette คมชัด
+   - พื้นผิวเส้นผมทั้ง 2 ร่าง (`createSlickedDarkGrayStreakHairTexture` & `createRichDarkBrownHairTexture`): 1024×1024 เส้นผม 900+ เส้นพร้อม bumpMap มิติชัด
+   - แผนที่กายวิภาคใบหน้า, รอยสิว, ขนแขน-ขา-รักแร้-ขนลับ: 1024×1024 ไล่เฉดสีนุ่มนวลไร้แถบสี (Zero Banding)
+   - ผิวไมโครเกรน (`createSkinMicroGrainTexture`): 256×256 รูขุมขนละเอียด
+   - แท่นเวทีด้านบน (`stageTopTex`): 1024×1024 ไล่เฉดสปอตไลต์นุ่มนวล
+   - ฟังก์ชันรวมศูนย์ `registerProceduralTexture(tex)` และ `updateAllTexturesAnisotropy(aniso)` จัดการ Texture ทุกชิ้นในระบบอัตโนมัติ
+3. **อัปเกรด Studio PMREM Environment, แสงเงา และเงาสัมผัสพื้น (Soft Ground Contact AO, `app.js`):**
+   - ขยาย Procedural Studio Environment Map จาก 512×256 เป็น 1024×512 พร้อมแถบไฟ Softbox และ Specular Strip Cards สำหรับไฮไลต์ส้นสูงทอง ลิปสติก และชุด
+   - จูนค่าแสงเงา `keyLight`: `shadow.bias = -0.0001`, `shadow.normalBias = 0.015`, `shadow.radius = 1.6` ขจัด Shadow Acne และรอยต่อลอย
+   - เพิ่มแผ่นเงาสัมผัสพื้นนุ่มนวล (`contactShadowMesh`, $y = 0.0012$, `renderOrder: 1`, `depthWrite: false`) วิ่งตามตำแหน่ง XZ ของตัวละคร ช่วยให้เท้าและรองเท้าดูมีน้ำหนักแนบพื้นเวที
+4. **ขัดเกลาวัสดุเส้นผม PBR/SSS และคงความด้านสนิทของหน้ากากยางเขียว:**
+   - อัปเกรด `normalHairMat` ให้เป็น `MeshPhysicalMaterial` พร้อม Sheen สีเทาเงิน (`sheen: 0.45`, `clearcoat: 0.22`) และ `maskHairMat` มี Sheen สีน้ำตาลทองอบอุ่น (`sheen: 0.55`, `clearcoat: 0.28`) ไม่สะท้อนแข็งแบบพลาสติก
+   - คงความ Strict Ultra-Matte 100% ของหน้ากากยางสีเขียว (ตัด Direct & Indirect Specular เป็น 0.00 สนิท) คมชัดที่แนวกรามไม่มีสีเขียวล้นลงคอ
+
+### 1.2 โครงสร้างการเคลื่อนไหว ท่าทาง และทรงผมจากรอบก่อน (คงไว้ 100%)
+- ท่าเดิน Forward Catwalk (`pose_walk`) เดินไปข้างหน้าตามหลักชีวกลศาสตร์ ไม่ Moonwalk
+- ท่านั่งยองเต็มรูปแบบ (`pose_sit` - Deep Squat) เท้าแนบพื้น $y = 0$ พร้อมป้ายและบทพูด "นั่งยอง"
+- เป้าชุด Leotard Crotch Gusset เชื่อมต่อเป็นชิ้นเดียวไม่แยกกลาง
+- การตรึงก้นกบ (Coccyx Rigging) ขจัดติ่งเนื้อ/หางในท่า `pose_puppy`
+- ท่าแอ่นโค้งแบบนางแบบ (`pose_puppy`) ฝ่ามือคว่ำราบพื้น $y = 0$ ปลายนิ้วชี้ตรงไปข้างหน้า เงยหน้ามองตรง
+- การเติบโต/หดเก็บของทรงผมร่างหน้ากากแบบ Synchronized พร้อมกันเป็นชุดเดียว
 
 ---
 
@@ -44,21 +50,22 @@
 | ไฟล์ | จำนวนบรรทัด | หน้าที่หลัก |
 | :--- | :---: | :--- |
 | `src/config.js` | `243` | ค่าคงที่ตัวละคร, สรีระ, state, `getMannequin()` |
-| `src/textures.js` | `989` | Procedural 2D Textures 13 ชิ้น |
+| `src/textures.js` | `1,028` | Procedural Textures 2X Resolution (1024x1024), Anisotropy Manager |
 | `src/body-sdf.js` | `3,195` | High-Res SDF, Crotch Gusset, Coccyx Rigging, aDqsWeight |
-| `src/head-hair.js` | `1,985` | ศีรษะ `192x136`, โพรงปาก, ผมสวิงฟิสิกส์, หน้ากาก |
+| `src/head-hair.js` | `1,985` | ศีรษะ `192x136`, โพรงปาก, ผมสวิงฟิสิกส์, หน้ากาก Ultra-Matte |
 | `src/limbs-shoes.js` | `1,442` | โครงกระดูก 5 นิ้ว (`SkinnedMesh`), รองเท้าอัปเกรดเซ็กเมนต์ |
 | `src/story.js` | `817` | ฉากละครตอนที่ 1-2 พร้อม UI รายการฉาก |
-| `src/animation.js` | `1,820` | Poses, Walk Biomechanics, Deep Squat, Hair Sync |
-| `app.js` | `1,868` | จัดฉาก, UI, Synchronous First Frame Render, Drawers |
-| `index.html` | `141` | โครงสร้างหน้าเว็บ, Collapsible Drawers, ป้าย "นั่งยอง" |
-| `style.css` | `1,256` | Drawer แถวแนวตั้งแคบชิดขวา, ลิปสติกแนวตั้ง, Responsive HUD |
-| `responses.json` | `1,245` | คลังบทพูดโต้ตอบทุกอารมณ์ (อัปเดตบทพูดท่านั่งยอง) |
+| `src/animation.js` | `1,820` | Poses, Walk Gait Cycle, Deep Squat, Hair Sync |
+| `app.js` | `1,961` | 1024x512 PMREM, 4K Shadow, Contact AO, Quality Presets, Stage |
+| `index.html` | `147` | โครงสร้างหน้าเว็บ, Drawers, ปุ่มสลับคุณภาพ Ultra/Standard |
+| `style.css` | `1,304` | HUD Responsive, ปุ่ม Ultra/Standard, Drawers แคบชิดขวา |
+| `responses.json` | `1,245` | คลังบทพูดโต้ตอบทุกอารมณ์ |
 
 ---
 
 ## 3. ขั้นตอนการตรวจสอบและพัฒนาต่อ (Next Steps)
 
 1. ทุกไฟล์ผ่านการตรวจสอบ語法ด้วย `node --check app.js src/*.js` ครบถ้วน 100%
-2. ผ่านการทดสอบคณิตศาสตร์ 3D Kinematics, Grounding, และ GLSL ครบทั้ง 125/125 การทดสอบ
-3. ระบบพร้อม Deploy ไปยัง Cloudflare Pages โดยอัตโนมัติเมื่อ push ขึ้น branch `main`
+2. ผ่านการตรวจสอบความละเอียด Texture ทุกชิ้น (1024×1024 / 1024×512 / 256×256) และ Anisotropy Registry
+3. ผ่านการตรวจสอบการทำงานของสลับโหมด Ultra / Standard และการจัดการ Shadow Map
+4. ระบบพร้อม Deploy ไปยัง Cloudflare Pages โดยอัตโนมัติเมื่อ push ขึ้น branch `main`

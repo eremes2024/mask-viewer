@@ -24,7 +24,9 @@ import {
   facialAcneTex,
   getDetailedIrisTexture,
   createSlickedDarkGrayStreakHairTexture,
-  createRichDarkBrownHairTexture
+  createRichDarkBrownHairTexture,
+  registerProceduralTexture,
+  updateAllTexturesAnisotropy
 } from "./src/textures.js";
 
 import {
@@ -84,25 +86,23 @@ import {
 // ======================================================
 // 1. จัดเตรียมฉาก Three.js, กล้อง, Studio PMREM Environment และแสงไฟ
 // ======================================================
-// 2. เตรียมฉาก Three.js, กล้อง, Studio PMREM Environment และจัดแสง Cinematic Stage
-// ======================================================
 const container = document.getElementById('canvas-container');
 const scene = new THREE.Scene();
 
 const camera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerHeight, 0.1, 100);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.5));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.06;
 container.appendChild(renderer.domElement);
 
-// สร้าง Procedural Cinematic Studio Environment Map ผ่าน THREE.PMREMGenerator เพื่อให้ไนลอนเงา ยางลาเท็กซ์ และส้นสูงทองสะท้อนแสงคมชัดหรูหรา
+// สร้าง Procedural Cinematic Studio Environment Map (1024x512) ผ่าน THREE.PMREMGenerator เพื่อให้รองเท้าส้นสูงสีทอง ลิปสติก และชุดสะท้อนแสงสมจริง
 (function setupProceduralStudioEnvironment() {
-  const ew = 512, eh = 256;
+  const ew = 1024, eh = 512;
   const envCanvas = document.createElement('canvas');
   envCanvas.width = ew;
   envCanvas.height = eh;
@@ -110,33 +110,37 @@ container.appendChild(renderer.domElement);
 
   const baseGrad = ectx.createLinearGradient(0, 0, 0, eh);
   baseGrad.addColorStop(0.00, '#fff4df');
-  baseGrad.addColorStop(0.28, '#f0d8c2');
-  baseGrad.addColorStop(0.54, '#8b7b82');
-  baseGrad.addColorStop(0.80, '#463b42');
+  baseGrad.addColorStop(0.24, '#f2dcc7');
+  baseGrad.addColorStop(0.52, '#8f7e84');
+  baseGrad.addColorStop(0.78, '#483c44');
   baseGrad.addColorStop(1.00, '#262028');
   ectx.fillStyle = baseGrad;
   ectx.fillRect(0, 0, ew, eh);
 
-  // แถบไฟสตูดิโอแนวตั้งและโคมสปอตไลต์โทนทองอุ่น ช่วยสร้างไฮไลต์ซาตินยาวต่อเนื่องบนถุงน่องไนลอนและหน้ากากยางเงา
+  // แถบไฟสตูดิโอแนวตั้งและโคมสปอตไลต์โทนทองอุ่น ช่วยสร้างไฮไลต์ซาตินยาวต่อเนื่องบนถุงน่องไนลอนและส้นสูงสีทอง
   const softboxes = [
-    { x: ew * 0.60, y: eh * 0.26, r: ew * 0.22, col: 'rgba(255, 244, 224, 0.94)' },
-    { x: ew * 0.30, y: eh * 0.34, r: ew * 0.19, col: 'rgba(255, 232, 206, 0.72)' },
-    { x: ew * 0.08, y: eh * 0.25, r: ew * 0.15, col: 'rgba(255, 214, 168, 0.76)' },
-    { x: ew * 0.92, y: eh * 0.25, r: ew * 0.15, col: 'rgba(255, 214, 168, 0.76)' }
+    { x: ew * 0.60, y: eh * 0.25, r: ew * 0.24, col: 'rgba(255, 246, 230, 0.95)' },
+    { x: ew * 0.30, y: eh * 0.32, r: ew * 0.20, col: 'rgba(255, 234, 210, 0.78)' },
+    { x: ew * 0.08, y: eh * 0.24, r: ew * 0.16, col: 'rgba(255, 216, 172, 0.80)' },
+    { x: ew * 0.92, y: eh * 0.24, r: ew * 0.16, col: 'rgba(255, 216, 172, 0.80)' },
+    { x: ew * 0.48, y: eh * 0.14, r: ew * 0.12, col: 'rgba(255, 252, 244, 0.88)' }
   ];
   for (const sb of softboxes) {
-    const rg = ectx.createRadialGradient(sb.x, sb.y, 3, sb.x, sb.y, sb.r);
+    const rg = ectx.createRadialGradient(sb.x, sb.y, 4, sb.x, sb.y, sb.r);
     rg.addColorStop(0, sb.col);
+    rg.addColorStop(0.55, sb.col.replace('0.95', '0.45').replace('0.78', '0.36').replace('0.80', '0.38').replace('0.88', '0.42'));
     rg.addColorStop(1, 'rgba(255, 255, 255, 0)');
     ectx.fillStyle = rg;
     ectx.fillRect(0, 0, ew, eh);
   }
 
   // แถบสะท้อนแสงแนวตั้ง (Studio Specular Strip Cards) สำหรับไฮไลต์โลหะสีทองและไนลอนซาติน
-  ectx.fillStyle = 'rgba(255, 248, 236, 0.55)';
-  ectx.fillRect(ew * 0.54, eh * 0.08, ew * 0.035, eh * 0.52);
-  ectx.fillStyle = 'rgba(255, 234, 204, 0.42)';
-  ectx.fillRect(ew * 0.36, eh * 0.12, ew * 0.026, eh * 0.46);
+  ectx.fillStyle = 'rgba(255, 250, 240, 0.65)';
+  ectx.fillRect(ew * 0.54, eh * 0.06, ew * 0.038, eh * 0.56);
+  ectx.fillStyle = 'rgba(255, 236, 210, 0.48)';
+  ectx.fillRect(ew * 0.36, eh * 0.10, ew * 0.028, eh * 0.50);
+  ectx.fillStyle = 'rgba(255, 244, 224, 0.38)';
+  ectx.fillRect(ew * 0.72, eh * 0.12, ew * 0.022, eh * 0.44);
 
   const equirectTex = new THREE.CanvasTexture(envCanvas);
   equirectTex.mapping = THREE.EquirectangularReflectionMapping;
@@ -146,7 +150,7 @@ container.appendChild(renderer.domElement);
   pmrem.compileEquirectangularShader();
   const envRT = pmrem.fromEquirectangular(equirectTex);
   scene.environment = envRT.texture;
-  scene.environmentIntensity = 0.70;
+  scene.environmentIntensity = 0.74;
   equirectTex.dispose();
   pmrem.dispose();
 })();
@@ -179,15 +183,16 @@ scene.add(new THREE.AmbientLight(0xfff1e4, 0.34));
 const keyLight = new THREE.DirectionalLight(0xfff1de, 1.44);
 keyLight.position.copy(KEY_LIGHT_POS);
 keyLight.castShadow = true;
-keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.mapSize.set(4096, 4096);
 keyLight.shadow.camera.near = 0.5;
 keyLight.shadow.camera.far = 10.0;
 keyLight.shadow.camera.left = -1.25;
 keyLight.shadow.camera.right = 1.25;
 keyLight.shadow.camera.top = 2.35;
 keyLight.shadow.camera.bottom = -0.25;
-keyLight.shadow.bias = -0.0003;
-keyLight.shadow.normalBias = 0.018;
+keyLight.shadow.bias = -0.0001;
+keyLight.shadow.normalBias = 0.015;
+keyLight.shadow.radius = 1.6;
 scene.add(keyLight);
 
 const fillLight = new THREE.DirectionalLight(0xffe6d0, 0.54);
@@ -206,20 +211,21 @@ const magicLight = new THREE.PointLight(0x66ff33, 0, 5.8);
 magicLight.position.set(0, 1.12, 0.85);
 scene.add(magicLight);
 
-// แท่นเวทีกลมสไตล์ Cinematic Game Stage พร้อมวงแสงสปอตไลต์โทนทองอุ่นด้านบน
+// แท่นเวทีกลมสไตล์ Cinematic Game Stage (1024x1024 ป้องกัน Banding)
 const stageTopCanvas = document.createElement('canvas');
-stageTopCanvas.width = 512;
-stageTopCanvas.height = 512;
+stageTopCanvas.width = 1024;
+stageTopCanvas.height = 1024;
 const stCtx = stageTopCanvas.getContext('2d');
-const stGrad = stCtx.createRadialGradient(256, 256, 18, 256, 256, 256);
-stGrad.addColorStop(0.00, '#b99368');
-stGrad.addColorStop(0.38, '#96734e');
-stGrad.addColorStop(0.72, '#5c4634');
-stGrad.addColorStop(0.94, '#2d2524');
-stGrad.addColorStop(1.00, '#1c181b');
+const stGrad = stCtx.createRadialGradient(512, 512, 28, 512, 512, 512);
+stGrad.addColorStop(0.00, '#c59d70');
+stGrad.addColorStop(0.24, '#ad885e');
+stGrad.addColorStop(0.50, '#866444');
+stGrad.addColorStop(0.76, '#4f3b2d');
+stGrad.addColorStop(0.92, '#282124');
+stGrad.addColorStop(1.00, '#1a1619');
 stCtx.fillStyle = stGrad;
-stCtx.fillRect(0, 0, 512, 512);
-const stageTopTex = new THREE.CanvasTexture(stageTopCanvas);
+stCtx.fillRect(0, 0, 1024, 1024);
+const stageTopTex = registerProceduralTexture(new THREE.CanvasTexture(stageTopCanvas));
 stageTopTex.colorSpace = THREE.SRGBColorSpace;
 
 const stageSideMat = new THREE.MeshStandardMaterial({ color: 0x262024, roughness: 0.48, metalness: 0.24 });
@@ -232,9 +238,81 @@ floor.position.y = -0.032;
 floor.receiveShadow = true;
 scene.add(floor);
 
-// ======================================================
-// 3. ตัวสร้าง Texture ไร้รอยต่อ (ลายเสือดาว Rosette คมชัดสมจริง + ลายไม้เก่ามีร่องลึก)
-// ======================================================
+// เงาสัมผัสพื้นนุ่มนวล (Soft Ground Contact AO Mesh, y = 0.0012)
+const contactShadowCanvas = document.createElement('canvas');
+contactShadowCanvas.width = 256;
+contactShadowCanvas.height = 256;
+const csCtx = contactShadowCanvas.getContext('2d');
+const csGrad = csCtx.createRadialGradient(128, 128, 10, 128, 128, 128);
+csGrad.addColorStop(0.00, 'rgba(8, 6, 8, 0.70)');
+csGrad.addColorStop(0.32, 'rgba(12, 9, 10, 0.46)');
+csGrad.addColorStop(0.68, 'rgba(16, 12, 14, 0.16)');
+csGrad.addColorStop(1.00, 'rgba(20, 16, 18, 0.00)');
+csCtx.fillStyle = csGrad;
+csCtx.fillRect(0, 0, 256, 256);
+
+const contactShadowTex = registerProceduralTexture(new THREE.CanvasTexture(contactShadowCanvas));
+const contactShadowMat = new THREE.MeshBasicMaterial({
+  map: contactShadowTex,
+  transparent: true,
+  opacity: 0.76,
+  depthWrite: false
+});
+const contactShadowMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.88), contactShadowMat);
+contactShadowMesh.rotation.x = -Math.PI / 2;
+contactShadowMesh.position.y = 0.0012;
+contactShadowMesh.renderOrder = 1;
+scene.add(contactShadowMesh);
+
+// ระบบสลับโหมดคุณภาพภาพ Ultra / Standard แบบเรียลไทม์
+let currentQuality = 'ultra';
+try {
+  currentQuality = localStorage.getItem('maskViewerQuality') || 'ultra';
+} catch (_) {}
+
+function setQualityPreset(preset, notify = false) {
+  currentQuality = preset === 'standard' ? 'standard' : 'ultra';
+  try {
+    localStorage.setItem('maskViewerQuality', currentQuality);
+  } catch (_) {}
+
+  const btn = document.getElementById('btn-quality-toggle');
+  const icon = document.getElementById('quality-toggle-icon');
+  const text = document.getElementById('quality-toggle-text');
+
+  if (currentQuality === 'ultra') {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.5));
+    keyLight.shadow.mapSize.set(4096, 4096);
+    const maxAniso = renderer.capabilities ? renderer.capabilities.getMaxAnisotropy() : 16;
+    updateAllTexturesAnisotropy(maxAniso);
+    if (stageTopTex) stageTopTex.anisotropy = maxAniso;
+    if (btn) {
+      btn.classList.remove('is-standard');
+      if (icon) icon.textContent = '✨';
+      if (text) text.textContent = 'Ultra';
+    }
+  } else {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    keyLight.shadow.mapSize.set(1024, 1024);
+    updateAllTexturesAnisotropy(4);
+    if (stageTopTex) stageTopTex.anisotropy = 4;
+    if (btn) {
+      btn.classList.add('is-standard');
+      if (icon) icon.textContent = '⚡';
+      if (text) text.textContent = 'Standard';
+    }
+  }
+
+  if (keyLight.shadow.map) {
+    keyLight.shadow.map.dispose();
+    keyLight.shadow.map = null;
+  }
+  keyLight.shadow.needsUpdate = true;
+
+  if (notify && typeof spawnFloatingSFX === 'function') {
+    spawnFloatingSFX(currentQuality === 'ultra' ? '✨ โหมด Ultra: ภาพคมชัดสูงสุด' : '⚡ โหมด Standard: ประหยัดพลังงาน');
+  }
+}
 
 // ======================================================
 // 2. ฟังก์ชันประกอบตัวละคร 3D (Assembly of SkinnedMesh, Head, Limbs, Outfits)
@@ -559,13 +637,18 @@ function buildCharacter(charId) {
     uHeadCenterW: faceUniforms.uHeadCenterW,
     uHeadForwardW: faceUniforms.uHeadForwardW
   };
-  const normalHairMat = new THREE.MeshStandardMaterial({
+  const normalHairMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
     map: normalHairTex.colorMap,
     bumpMap: normalHairTex.bumpMap,
     bumpScale: 0.0018,
-    roughness: 0.48,
-    metalness: 0.02
+    roughness: 0.42,
+    metalness: 0.0,
+    clearcoat: 0.22,
+    clearcoatRoughness: 0.24,
+    sheen: 0.45,
+    sheenRoughness: 0.50,
+    sheenColor: new THREE.Color(0xb0a8b4)
   });
   normalHairMat.onBeforeCompile = (shader) => {
     shader.uniforms.uMinPhi = normalHairUniforms.uMinPhi;
@@ -648,13 +731,13 @@ function buildCharacter(charId) {
     map: maskHairTex.colorMap,
     bumpMap: maskHairTex.bumpMap,
     bumpScale: 0.0020,
-    roughness: 0.33,
+    roughness: 0.32,
     metalness: 0.0,
-    clearcoat: 0.30,
+    clearcoat: 0.28,
     clearcoatRoughness: 0.18,
-    sheen: 0.50,
-    sheenRoughness: 0.45,
-    sheenColor: new THREE.Color(0x945a38)
+    sheen: 0.55,
+    sheenRoughness: 0.42,
+    sheenColor: new THREE.Color(0xa6643c)
   });
 
   const maskHairGroup = new THREE.Group();
@@ -1830,15 +1913,20 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, currentQuality === 'ultra' ? 2.5 : 1.5));
 });
 
-// ======================================================
-// 8. อัปเดต Morph Target 60 FPS, ทรงผม 2 ร่าง, หน้ากากเขียวด้าน, ลิปสติกฉ่ำ และแอนิเมชันสวม-ถอดหน้ากาก
-// ======================================================
+// ผูกปุ่มสลับคุณภาพภาพแบบเรียลไทม์ (Ultra / Standard)
+const qualityBtn = document.getElementById('btn-quality-toggle');
+if (qualityBtn) {
+  qualityBtn.addEventListener('click', () => {
+    setQualityPreset(currentQuality === 'ultra' ? 'standard' : 'ultra', true);
+  });
+}
 
-// ======================================================
-// 5. ลูปแสดงผลหลัก 60 FPS (Animation Loop)
-// ======================================================
+// นำการตั้งค่าคุณภาพเริ่มต้นมาใช้งานทันทีตั้งแต่เฟรมแรก
+setQualityPreset(currentQuality, false);
+
 // ======================================================
 // 9. ลูปแสดงผลหลัก 60 FPS (ใช้ performance.now แทน THREE.Clock ที่ Deprecated)
 // ======================================================
@@ -1860,6 +1948,11 @@ function animate() {
     applyBodyAndAppearance(state.morphCurrent, state.faceMorphCurrent);
     applyExpression(t);
     applySkeletonPoseAndMaskProp(t, dt);
+
+    if (contactShadowMesh) {
+      contactShadowMesh.position.x = curMannequin.root.position.x;
+      contactShadowMesh.position.z = curMannequin.root.position.z;
+    }
   }
 
   renderer.render(scene, camera);

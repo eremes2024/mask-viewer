@@ -1,11 +1,36 @@
 import * as THREE from 'three';
 
 // ======================================================
-// 3. ตัวสร้าง Texture ไร้รอยต่อ (ลายเสือดาว Rosette คมชัดสมจริง + ลายไม้เก่ามีร่องลึก)
+// ระบบลงทะเบียนและจัดการ Anisotropic Filtering รวมศูนย์
+// ======================================================
+const _allProceduralTextures = [];
+
+export function registerProceduralTexture(tex) {
+  if (tex && !_allProceduralTextures.includes(tex)) {
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    _allProceduralTextures.push(tex);
+  }
+  return tex;
+}
+
+export function updateAllTexturesAnisotropy(aniso) {
+  const val = Math.max(1, Math.min(16, aniso || 1));
+  for (const tex of _allProceduralTextures) {
+    if (tex) {
+      tex.anisotropy = val;
+      tex.needsUpdate = true;
+    }
+  }
+}
+
+// ======================================================
+// 1. ลายเสือดาวบอดี้สูท (Multi-lobed Rosettes + Micro-weave Texture, 1024x1024)
 // ======================================================
 export function createTileableLeopardTexture(baseHex) {
-  const W = 512;
-  const H = 512;
+  const W = 1024;
+  const H = 1024;
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
@@ -15,6 +40,16 @@ export function createTileableLeopardTexture(baseHex) {
   ctx.fillStyle = baseHex;
   ctx.fillRect(0, 0, W, H);
 
+  // ลายทอผ้ายืดระดับไมโคร (Micro-weave Elastic Mesh Pattern) เพิ่มมิติเนื้อผ้าเวลาซูมใกล้
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.032)';
+  for (let y = 0; y < H; y += 4) {
+    ctx.fillRect(0, y, W, 1.2);
+  }
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.024)';
+  for (let x = 0; x < W; x += 4) {
+    ctx.fillRect(x, 0, 1.2, H);
+  }
+
   let seed = 1337;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
@@ -22,11 +57,11 @@ export function createTileableLeopardTexture(baseHex) {
   };
 
   // วาดดอกลายเสือดาวแบบ Multi-lobed Rosettes + จุดแซมเล็กๆ ซ้ำขอบ 3x3 เพื่อให้ไร้รอยต่อรอบตัว 100%
-  for (let i = 0; i < 420; i++) {
+  for (let i = 0; i < 820; i++) {
     const x = rand() * W;
     const y = rand() * H;
     const isSmallSpot = rand() < 0.24;
-    const r = isSmallSpot ? (2.4 + rand() * 2.6) : (4.2 + rand() * 5.2);
+    const r = isSmallSpot ? (4.2 + rand() * 4.6) : (7.8 + rand() * 9.8);
     const aspect = 0.76 + rand() * 0.30;
     const rot = rand() * Math.PI * 2;
     const lobeCount = 3 + ((rand() * 2) | 0);
@@ -36,7 +71,7 @@ export function createTileableLeopardTexture(baseHex) {
       for (const oy of [-H, 0, H]) {
         const px = x + ox;
         const py = y + oy;
-        if (px < -28 || px > W + 28 || py < -28 || py > H + 28) continue;
+        if (px < -45 || px > W + 45 || py < -45 || py > H + 45) continue;
 
         if (isSmallSpot) {
           ctx.fillStyle = '#1b0f08';
@@ -69,12 +104,15 @@ export function createTileableLeopardTexture(baseHex) {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  return registerProceduralTexture(tex);
 }
 
+// ======================================================
+// 2. ลายไม้หน้ากากโบราณ (Antique Wood Texture + Deep Bump Relief, 1024x1024)
+// ======================================================
 export function createAntiqueWoodTextures() {
-  const W = 512;
-  const H = 512;
+  const W = 1024;
+  const H = 1024;
   const colCanvas = document.createElement('canvas');
   colCanvas.width = W;
   colCanvas.height = H;
@@ -102,13 +140,13 @@ export function createAntiqueWoodTextures() {
     return (seed - 1) / 2147483646;
   };
 
-  // เส้นเสี้ยนไม้และร่องลึกแนวตั้งตามธรรมชาติ
-  for (let i = 0; i < 210; i++) {
-    const x = (i / 210) * W + (rand() - 0.5) * 4;
+  // เส้นเสี้ยนไม้และร่องลึกแนวตั้งตามธรรมชาติ (400 เส้น)
+  for (let i = 0; i < 400; i++) {
+    const x = (i / 400) * W + (rand() - 0.5) * 6;
     const dark = rand() > 0.42;
-    const width = 1.2 + rand() * 2.8;
-    const sway1 = (rand() - 0.5) * 18;
-    const sway2 = (rand() - 0.5) * 18;
+    const width = 1.4 + rand() * 3.5;
+    const sway1 = (rand() - 0.5) * 26;
+    const sway2 = (rand() - 0.5) * 26;
 
     cCtx.strokeStyle = dark
       ? `rgba(36, 24, 16, ${0.28 + rand() * 0.34})`
@@ -116,34 +154,34 @@ export function createAntiqueWoodTextures() {
     cCtx.lineWidth = width;
     cCtx.beginPath();
     cCtx.moveTo(x, 0);
-    cCtx.bezierCurveTo(x + sway1, H * 0.33, x + sway2, H * 0.67, x + (rand() - 0.5) * 8, H);
+    cCtx.bezierCurveTo(x + sway1, H * 0.33, x + sway2, H * 0.67, x + (rand() - 0.5) * 12, H);
     cCtx.stroke();
 
-    bCtx.strokeStyle = dark ? 'rgba(25, 25, 25, 0.55)' : 'rgba(215, 215, 215, 0.35)';
+    bCtx.strokeStyle = dark ? 'rgba(25, 25, 25, 0.58)' : 'rgba(215, 215, 215, 0.38)';
     bCtx.lineWidth = width;
     bCtx.beginPath();
     bCtx.moveTo(x, 0);
-    bCtx.bezierCurveTo(x + sway1, H * 0.33, x + sway2, H * 0.67, x + (rand() - 0.5) * 8, H);
+    bCtx.bezierCurveTo(x + sway1, H * 0.33, x + sway2, H * 0.67, x + (rand() - 0.5) * 12, H);
     bCtx.stroke();
   }
 
   // รอยบากแกะสลักและคราบความเก่าตามขอบไม้
-  for (let i = 0; i < 28; i++) {
-    const gx = 40 + rand() * (W - 80);
-    const gy = 30 + rand() * (H - 60);
-    const len = 25 + rand() * 65;
-    cCtx.strokeStyle = 'rgba(28, 18, 12, 0.52)';
-    cCtx.lineWidth = 1.6 + rand() * 1.8;
+  for (let i = 0; i < 54; i++) {
+    const gx = 60 + rand() * (W - 120);
+    const gy = 40 + rand() * (H - 80);
+    const len = 40 + rand() * 110;
+    cCtx.strokeStyle = 'rgba(28, 18, 12, 0.56)';
+    cCtx.lineWidth = 2.0 + rand() * 2.4;
     cCtx.beginPath();
     cCtx.moveTo(gx, gy);
-    cCtx.lineTo(gx + (rand() - 0.5) * 10, gy + len);
+    cCtx.lineTo(gx + (rand() - 0.5) * 14, gy + len);
     cCtx.stroke();
 
-    bCtx.strokeStyle = 'rgba(10, 10, 10, 0.78)';
-    bCtx.lineWidth = 2.4;
+    bCtx.strokeStyle = 'rgba(10, 10, 10, 0.82)';
+    bCtx.lineWidth = 3.0;
     bCtx.beginPath();
     bCtx.moveTo(gx, gy);
-    bCtx.lineTo(gx + (rand() - 0.5) * 10, gy + len);
+    bCtx.lineTo(gx + (rand() - 0.5) * 14, gy + len);
     bCtx.stroke();
   }
 
@@ -156,11 +194,17 @@ export function createAntiqueWoodTextures() {
   const colorMap = new THREE.CanvasTexture(colCanvas);
   colorMap.colorSpace = THREE.SRGBColorSpace;
   const bumpMap = new THREE.CanvasTexture(bumpCanvas);
-  return { colorMap, bumpMap };
+  return {
+    colorMap: registerProceduralTexture(colorMap),
+    bumpMap: registerProceduralTexture(bumpMap)
+  };
 }
 
+// ======================================================
+// 3. ผิวไมโครเกรน (Skin Micro-Grain & Pores, 256x256)
+// ======================================================
 export function createSkinMicroGrainTexture() {
-  const S = 128;
+  const S = 256;
   const bumpCanvas = document.createElement('canvas');
   bumpCanvas.width = S;
   bumpCanvas.height = S;
@@ -208,18 +252,23 @@ export function createSkinMicroGrainTexture() {
 
   const bumpMap = new THREE.CanvasTexture(bumpCanvas);
   bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(14, 14);
+  bumpMap.repeat.set(16, 16);
 
   const roughnessMap = new THREE.CanvasTexture(roughCanvas);
   roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
-  roughnessMap.repeat.set(14, 14);
+  roughnessMap.repeat.set(16, 16);
 
-  return { bumpMap, roughnessMap };
+  return {
+    bumpMap: registerProceduralTexture(bumpMap),
+    roughnessMap: registerProceduralTexture(roughnessMap)
+  };
 }
 
-// 1) สร้าง Procedural Texture รอยสิวและจุดแดง/รอยดำจางๆ บนใบหน้าเฉพาะร่างปกติ (จางหายเมื่อ morph -> 1)
+// ======================================================
+// 4. รอยสิวและจุดด่างดำบนใบหน้าร่างปกติ (1024x1024)
+// ======================================================
 export function createFacialAcneBlemishTexture() {
-  const S = 512;
+  const S = 1024;
   const c = document.createElement('canvas');
   c.width = S;
   c.height = S;
@@ -236,14 +285,13 @@ export function createFacialAcneBlemishTexture() {
     return ((fx + 0.088) / 0.176) * S;
   }
   function toPxY(fy) {
-    // Canvas y=0 คือด้านบน (fy = +0.086), y=S คือด้านล่าง (fy = -0.106)
     return ((0.086 - fy) / 0.192) * S;
   }
 
   function paintSoftSpot(fx, fy, radiusM, innerCol, midCol, aspect = 1.0, rot = 0.0) {
     const px = toPxX(fx);
     const py = toPxY(fy);
-    const rPx = Math.max(1.8, (radiusM / 0.176) * S);
+    const rPx = Math.max(2.5, (radiusM / 0.176) * S);
     ctx.save();
     ctx.translate(px, py);
     ctx.rotate(rot);
@@ -259,7 +307,6 @@ export function createFacialAcneBlemishTexture() {
     ctx.restore();
   }
 
-  // รอยสิวอักเสบเล็กๆ โทนชมพูอมแดงธรรมชาติบริเวณแก้ม หน้าผาก และคาง (ปริมาณพอเหมาะ ไม่รก)
   const activeSpots = [
     [-0.044, -0.012, 0.0026, 0.36],
     [-0.035, -0.026, 0.0021, 0.30],
@@ -283,12 +330,11 @@ export function createFacialAcneBlemishTexture() {
     );
   }
 
-  // จุดแดงจางๆ และรอยดำสิวเก่าจางๆ กระจายตามแก้ม ขมับ กรอบกราม และหน้าผากอย่างเป็นธรรมชาติ
   const Zones = [
-    { x0: -0.058, x1: -0.024, y0: -0.038, y1: 0.003, count: 6 },
-    { x0: 0.024, x1: 0.058, y0: -0.038, y1: 0.003, count: 6 },
-    { x0: -0.038, x1: 0.038, y0: 0.031, y1: 0.052, count: 4 },
-    { x0: -0.028, x1: 0.028, y0: -0.086, y1: -0.066, count: 3 }
+    { x0: -0.058, x1: -0.024, y0: -0.038, y1: 0.003, count: 8 },
+    { x0: 0.024, x1: 0.058, y0: -0.038, y1: 0.003, count: 8 },
+    { x0: -0.038, x1: 0.038, y0: 0.031, y1: 0.052, count: 5 },
+    { x0: -0.028, x1: 0.028, y0: -0.086, y1: -0.066, count: 4 }
   ];
   for (const z of Zones) {
     for (let i = 0; i < z.count; i++) {
@@ -320,12 +366,14 @@ export function createFacialAcneBlemishTexture() {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-  return tex;
+  return registerProceduralTexture(tex);
 }
 
-// 2) สร้าง Procedural Texture รอยสิวและจุดแดง/น้ำตาลบนแผ่นหลังช่วงบนและกลางหลังเฉพาะร่างปกติ (คมชัดมีมิติผิว)
+// ======================================================
+// 5. รอยสิวและจุดด่างดำบนแผ่นหลัง (1024x1024)
+// ======================================================
 export function createBackAcneScarsTexture() {
-  const S = 512;
+  const S = 1024;
   const c = document.createElement('canvas');
   c.width = S;
   c.height = S;
@@ -338,10 +386,8 @@ export function createBackAcneScarsTexture() {
     return (seed - 1) / 2147483646;
   };
 
-  // พิกัด UV แผ่นหลัง: u = x in [-0.175, +0.175], v = y in [0.90, 1.28]
-  // วาดรอยสิว/รอยแดง-น้ำตาลธรรมชาติกระจายช่วงบ่าหลัง สะบัก และกลางหลังให้มองเห็นชัดเจนในมุมกล้องด้านหลัง
-  for (let i = 0; i < 54; i++) {
-    const isUpperBack = i < 34;
+  for (let i = 0; i < 76; i++) {
+    const isUpperBack = i < 48;
     const bx = (rnd() * 2 - 1) * (isUpperBack ? 0.132 : 0.092);
     const by = isUpperBack
       ? (1.095 + rnd() * 0.150)
@@ -349,7 +395,7 @@ export function createBackAcneScarsTexture() {
 
     const px = ((bx + 0.175) / 0.350) * S;
     const py = ((1.28 - by) / 0.380) * S;
-    const rPx = 3.2 + rnd() * 4.6;
+    const rPx = 4.2 + rnd() * 6.5;
     const alpha = 0.36 + rnd() * 0.34;
     const kind = rnd();
     const aspect = 0.72 + rnd() * 0.44;
@@ -361,15 +407,12 @@ export function createBackAcneScarsTexture() {
     ctx.scale(1.0, aspect);
     const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rPx);
     if (kind > 0.46) {
-      // รอยสิวเก่าสีน้ำตาลอมแดงชัดเจน
       g.addColorStop(0.0, `rgba(98, 52, 44, ${alpha.toFixed(3)})`);
       g.addColorStop(0.45, `rgba(128, 72, 62, ${(alpha * 0.62).toFixed(3)})`);
     } else if (kind > 0.18) {
-      // จุดแดงอักเสบจางๆ ตามธรรมชาติ
       g.addColorStop(0.0, `rgba(154, 56, 54, ${(alpha * 0.96).toFixed(3)})`);
       g.addColorStop(0.45, `rgba(176, 84, 78, ${(alpha * 0.56).toFixed(3)})`);
     } else {
-      // หัวสิวขนาดเล็กมีแกนเข้มชัดเพิ่มมิติผิว
       g.addColorStop(0.0, `rgba(138, 38, 40, ${Math.min(0.84, alpha * 1.15).toFixed(3)})`);
       g.addColorStop(0.32, `rgba(172, 68, 66, ${(alpha * 0.72).toFixed(3)})`);
       g.addColorStop(0.70, `rgba(190, 102, 92, ${(alpha * 0.30).toFixed(3)})`);
@@ -385,13 +428,14 @@ export function createBackAcneScarsTexture() {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.anisotropy = 4;
-  return tex;
+  return registerProceduralTexture(tex);
 }
 
-// 3A) สร้าง Procedural Tileable Texture ขนหน้าแข้งเส้นละเอียดแต่หนาแน่นคมชัดแบบผู้หญิงขนดกเฉพาะร่างปกติ (ฝังบนชั้นผิวจริง)
+// ======================================================
+// 6. ขนหน้าแข้งผู้หญิง (1024x1024)
+// ======================================================
 export function createFeminineLegHairTexture() {
-  const S = 512;
+  const S = 1024;
   const c = document.createElement('canvas');
   c.width = S;
   c.height = S;
@@ -405,24 +449,23 @@ export function createFeminineLegHairTexture() {
     return (seed - 1) / 2147483646;
   };
 
-  // วาดเส้นขนเรียวคมเรียงตัวชี้ลงตามแนวธรรมชาติของหน้าแข้งและน่อง (ซ้ำขอบ 3x3 ไร้รอยต่อ) มองเห็นชัดเจนในระยะกล้องปกติ
-  const hairCount = 620;
+  const hairCount = 980;
   for (let i = 0; i < hairCount; i++) {
     const x0 = rnd() * S;
     const y0 = rnd() * S;
-    const len = 22 + rnd() * 24;
+    const len = 30 + rnd() * 36;
     const tilt = (rnd() - 0.5) * 0.44;
-    const bend = (rnd() - 0.5) * 4.8;
+    const bend = (rnd() - 0.5) * 6.5;
     const dx = Math.sin(tilt) * len;
     const dy = Math.cos(tilt) * len;
     const alpha = 0.42 + rnd() * 0.36;
-    const rootW = 1.10 + rnd() * 0.78;
+    const rootW = 1.30 + rnd() * 0.85;
 
     for (const ox of [-S, 0, S]) {
       for (const oy of [-S, 0, S]) {
         const sx = x0 + ox;
         const sy = y0 + oy;
-        if (sx < -52 || sx > S + 52 || sy < -52 || sy > S + 52) continue;
+        if (sx < -75 || sx > S + 75 || sy < -75 || sy > S + 75) continue;
 
         const g = ctx.createLinearGradient(sx, sy, sx + dx, sy + dy);
         g.addColorStop(0.0, `rgba(28, 19, 17, ${(alpha * 0.72).toFixed(3)})`);
@@ -443,13 +486,14 @@ export function createFeminineLegHairTexture() {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 4;
-  return tex;
+  return registerProceduralTexture(tex);
 }
 
-// 3B) สร้าง Procedural Tileable Texture ขนแขนละเอียดโทนเดียวกับขนหน้าแข้งสำหรับท่อนแขนด้านนอก/แขนล่างเฉพาะร่างปกติ
+// ======================================================
+// 7. ขนแขนผู้หญิง (1024x1024)
+// ======================================================
 export function createFeminineArmHairTexture() {
-  const S = 512;
+  const S = 1024;
   const c = document.createElement('canvas');
   c.width = S;
   c.height = S;
@@ -457,34 +501,35 @@ export function createFeminineArmHairTexture() {
   ctx.clearRect(0, 0, S, S);
   ctx.lineCap = 'round';
 
-  let seed = 24683;
+  let seed = 97531;
   const rnd = () => {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
 
-  const hairCount = 460;
+  const hairCount = 920;
   for (let i = 0; i < hairCount; i++) {
     const x0 = rnd() * S;
     const y0 = rnd() * S;
-    const len = 18 + rnd() * 20;
-    const tilt = 0.22 + (rnd() - 0.5) * 0.46; // ลู่เฉียงตามแนวท่อนแขนด้านนอกลงสู่ข้อมือ
-    const bend = (rnd() - 0.5) * 3.6;
+    const len = 24 + rnd() * 28;
+    const tilt = (rnd() - 0.5) * 0.38;
+    const bend = (rnd() - 0.5) * 5.2;
     const dx = Math.sin(tilt) * len;
     const dy = Math.cos(tilt) * len;
-    const alpha = 0.34 + rnd() * 0.30;
-    const rootW = 0.90 + rnd() * 0.62;
+    const alpha = 0.36 + rnd() * 0.32;
+    const rootW = 1.15 + rnd() * 0.75;
 
     for (const ox of [-S, 0, S]) {
       for (const oy of [-S, 0, S]) {
         const sx = x0 + ox;
         const sy = y0 + oy;
-        if (sx < -48 || sx > S + 48 || sy < -48 || sy > S + 48) continue;
+        if (sx < -60 || sx > S + 60 || sy < -60 || sy > S + 60) continue;
 
         const g = ctx.createLinearGradient(sx, sy, sx + dx, sy + dy);
-        g.addColorStop(0.0, `rgba(34, 24, 21, ${(alpha * 0.68).toFixed(3)})`);
-        g.addColorStop(0.35, `rgba(28, 19, 17, ${alpha.toFixed(3)})`);
-        g.addColorStop(1.0, 'rgba(38, 28, 24, 0.0)');
+        g.addColorStop(0.0, `rgba(32, 22, 19, ${(alpha * 0.68).toFixed(3)})`);
+        g.addColorStop(0.35, `rgba(26, 17, 15, ${alpha.toFixed(3)})`);
+        g.addColorStop(0.78, `rgba(38, 27, 24, ${(alpha * 0.44).toFixed(3)})`);
+        g.addColorStop(1.0, 'rgba(40, 30, 26, 0.0)');
 
         ctx.strokeStyle = g;
         ctx.lineWidth = rootW;
@@ -499,54 +544,104 @@ export function createFeminineArmHairTexture() {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 4;
-  return tex;
+  return registerProceduralTexture(tex);
 }
 
-// 4) สร้าง Procedural Texture ขนลับสีเข้มดกหนาเป็นธรรมชาติบริเวณหัวหน่าวสำหรับร่างปกติ (Feathered Alpha 0% รอบนอก ไร้กรอบสี่เหลี่ยม 100%)
+// ======================================================
+// 8. ขนรักแร้ผู้หญิง (1024x512)
+// ======================================================
+export function createFeminineUnderarmHairTexture() {
+  const W = 1024, H = 512;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+
+  let seed = 88421;
+  const rnd = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  const bgGrad = ctx.createRadialGradient(W * 0.50, H * 0.50, 8, W * 0.50, H * 0.50, H * 0.46);
+  bgGrad.addColorStop(0.0, 'rgba(34, 24, 21, 0.24)');
+  bgGrad.addColorStop(0.55, 'rgba(38, 27, 24, 0.12)');
+  bgGrad.addColorStop(1.0, 'rgba(38, 27, 24, 0.0)');
+  ctx.fillStyle = bgGrad;
+  ctx.beginPath();
+  ctx.ellipse(W * 0.50, H * 0.50, W * 0.36, H * 0.44, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 680; i++) {
+    const ang = rnd() * Math.PI * 2;
+    const rad = Math.pow(rnd(), 0.62);
+    const nx = Math.cos(ang) * rad;
+    const ny = Math.sin(ang) * rad;
+    const sx = W * (0.50 + nx * 0.32);
+    const sy = H * (0.50 + ny * 0.40);
+    const dens = Math.max(0, 1.0 - rad * rad);
+    if (dens < 0.06) continue;
+
+    const len = (10 + rnd() * 20) * (0.55 + 0.45 * dens);
+    const dirAng = (ny < 0 ? Math.PI * 0.42 : Math.PI * 0.58) + nx * 0.45 + (rnd() - 0.5) * 0.95;
+    const curl = (rnd() - 0.5) * 10.0;
+    const ex = sx + Math.cos(dirAng) * len;
+    const ey = sy + Math.sin(dirAng) * len;
+    const mx = (sx + ex) * 0.5 + curl;
+    const my = (sy + ey) * 0.5 + (rnd() - 0.5) * 6.5;
+
+    const shade = 20 + ((rnd() * 24) | 0);
+    const alpha = Math.min(0.80, (0.26 + rnd() * 0.52) * Math.pow(dens, 0.55));
+    ctx.strokeStyle = `rgba(${shade + 8}, ${shade + 2}, ${shade}, ${alpha.toFixed(3)})`;
+    ctx.lineWidth = 1.0 + rnd() * 1.25;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.quadraticCurveTo(mx, my, ex, ey);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  return registerProceduralTexture(tex);
+}
+
+// ======================================================
+// 9. ขนลับร่างปกติ (Pubic Hair Base & Shell Textures, 1024x1024)
+// ======================================================
 export function createPubicHairTextures() {
-  const S = 512;
+  const S = 1024;
   const baseC = document.createElement('canvas');
-  baseC.width = S;
-  baseC.height = S;
+  baseC.width = S; baseC.height = S;
   const bCtx = baseC.getContext('2d');
   bCtx.clearRect(0, 0, S, S);
-  bCtx.lineCap = 'round';
 
   const shellC = document.createElement('canvas');
-  shellC.width = S;
-  shellC.height = S;
+  shellC.width = S; shellC.height = S;
   const sCtx = shellC.getContext('2d');
   sCtx.clearRect(0, 0, S, S);
-  sCtx.lineCap = 'round';
 
-  let seed = 97531;
+  let seed = 35791;
   const rnd = () => {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
 
-  // ขอบเขตสามเหลี่ยมหัวหน่าวแบบผู้หญิงธรรมชาติที่เบลนด์ขอบเป็น Alpha 0% สนิทห่างจากขอบ Canvas ทุกด้าน (>= 12%)
-  function evalEscutcheonDensity(u, cy) {
-    const dyTop = (cy - 0.24) / 0.58; // 0 = ขอบบนหัวหน่าว, 1 = ปลายล่างเข้าสู่ร่องรัก
-    if (dyTop <= 0.0 || dyTop >= 1.0) return 0.0;
-    const topSoft = smoothstep01(dyTop / 0.22);
-    const botSoft = 1.0 - smoothstep01((dyTop - 0.78) / 0.22);
-    const halfWidth = THREE.MathUtils.lerp(0.28, 0.068, Math.pow(clamp(dyTop, 0, 1), 0.78));
-    const ax = Math.abs(u - 0.5);
-    const sideSoft = 1.0 - smoothstep01((ax - halfWidth * 0.56) / Math.max(0.045, halfWidth * 0.44));
-    return topSoft * botSoft * sideSoft;
+  function evalEscutcheonDensity(u, v) {
+    const du = (u - 0.50) / 0.28;
+    const dv = (v - 0.52) / 0.32;
+    const topW = THREE.MathUtils.smoothstep(v, 0.20, 0.44);
+    const wLimit = THREE.MathUtils.lerp(0.36, 0.72, topW);
+    const dRad = Math.sqrt(Math.pow(du / wLimit, 2) + Math.pow(dv, 2));
+    if (dRad >= 1.0) return 0.0;
+    const baseD = Math.pow(1.0 - dRad, 1.45);
+    const topClip = THREE.MathUtils.smoothstep(v, 0.22, 0.30);
+    const botFade = THREE.MathUtils.smoothstep(v, 0.86, 0.68);
+    return baseD * topClip * botFade;
   }
 
-  function clamp(x, a, b) {
-    return x < a ? a : (x > b ? b : x);
-  }
-  function smoothstep01(t) {
-    const x = clamp(t, 0, 1);
-    return x * x * (3 - 2 * x);
-  }
-
-  // เงาพื้นรูขุมขนหนานุ่มด้านในพร้อมขอบเฟดอ่อนลงเป็น 0% รอบนอก
   const coreImg = bCtx.createImageData(S, S);
   for (let py = 0; py < S; py++) {
     const cy = py / S;
@@ -558,13 +653,12 @@ export function createPubicHairTextures() {
       coreImg.data[idx] = 24;
       coreImg.data[idx + 1] = 18;
       coreImg.data[idx + 2] = 20;
-      coreImg.data[idx + 3] = Math.round(clamp(Math.pow(dens, 1.35) * 0.80, 0, 1) * 255);
+      coreImg.data[idx + 3] = Math.round(Math.min(1.0, Math.pow(dens, 1.35) * 0.80) * 255);
     }
   }
   bCtx.putImageData(coreImg, 0, 0);
 
-  // วาดเส้นขนหยักศกโค้งฟูธรรมชาติเฉพาะภายในเขต Feathered Escutcheon (ห้ามล้ำใกล้ขอบภาพ)
-  for (let i = 0; i < 1650; i++) {
+  for (let i = 0; i < 2800; i++) {
     const u = 0.16 + rnd() * 0.68;
     const cy = 0.22 + rnd() * 0.62;
     const dens = evalEscutcheonDensity(u, cy);
@@ -572,30 +666,30 @@ export function createPubicHairTextures() {
 
     const sx = u * S;
     const sy = cy * S;
-    const len = (12 + rnd() * 20) * (0.55 + 0.45 * dens);
+    const len = (18 + rnd() * 32) * (0.55 + 0.45 * dens);
     const inwardBias = (0.5 - u) * 0.92;
     const ang = inwardBias + (rnd() - 0.5) * 1.25;
-    const curl1X = (rnd() - 0.5) * 12;
-    const curl1Y = len * 0.36 + (rnd() - 0.5) * 5;
-    const curl2X = -curl1X * 0.72 + (rnd() - 0.5) * 9;
-    const curl2Y = len * 0.70 + (rnd() - 0.5) * 5;
-    const endX = clamp(sx + Math.sin(ang) * len, S * 0.12, S * 0.88);
-    const endY = clamp(sy + Math.cos(ang) * len * 0.86, S * 0.16, S * 0.88);
+    const curl1X = (rnd() - 0.5) * 18;
+    const curl1Y = len * 0.36 + (rnd() - 0.5) * 8;
+    const curl2X = -curl1X * 0.72 + (rnd() - 0.5) * 14;
+    const curl2Y = len * 0.70 + (rnd() - 0.5) * 8;
+    const endX = THREE.MathUtils.clamp(sx + Math.sin(ang) * len, S * 0.12, S * 0.88);
+    const endY = THREE.MathUtils.clamp(sy + Math.cos(ang) * len * 0.86, S * 0.16, S * 0.88);
 
     const shade = 14 + ((rnd() * 22) | 0);
     const alphaBase = (0.42 + rnd() * 0.46) * Math.min(1.0, dens * 1.35);
     bCtx.strokeStyle = `rgba(${shade + 4}, ${shade}, ${shade + 2}, ${alphaBase.toFixed(3)})`;
-    bCtx.lineWidth = 1.0 + rnd() * 1.30;
+    bCtx.lineWidth = 1.30 + rnd() * 1.60;
     bCtx.beginPath();
     bCtx.moveTo(sx, sy);
     bCtx.bezierCurveTo(sx + curl1X, sy + curl1Y, sx + curl2X, sy + curl2Y, endX, endY);
     bCtx.stroke();
 
     if (dens > 0.14 && i % 2 === 0) {
-      const shellReach = clamp((0.35 + rnd() * 0.65) * Math.pow(dens, 0.65), 0.12, 1.0);
+      const shellReach = THREE.MathUtils.clamp((0.35 + rnd() * 0.65) * Math.pow(dens, 0.65), 0.12, 1.0);
       const sShade = 16 + ((rnd() * 26) | 0);
       sCtx.strokeStyle = `rgba(${sShade + 5}, ${sShade + 1}, ${sShade + 3}, ${shellReach.toFixed(3)})`;
-      sCtx.lineWidth = 1.15 + rnd() * 1.40;
+      sCtx.lineWidth = 1.40 + rnd() * 1.70;
       sCtx.beginPath();
       sCtx.moveTo(sx, sy);
       sCtx.bezierCurveTo(sx + curl1X * 1.10, sy + curl1Y, sx + curl2X * 1.10, sy + curl2Y, endX, endY);
@@ -611,13 +705,17 @@ export function createPubicHairTextures() {
   shellMap.colorSpace = THREE.SRGBColorSpace;
   shellMap.wrapS = shellMap.wrapT = THREE.ClampToEdgeWrapping;
 
-  return { baseMap, shellMap };
+  return {
+    baseMap: registerProceduralTexture(baseMap),
+    shellMap: registerProceduralTexture(shellMap)
+  };
 }
 
-// 5) สร้าง Procedural Canvas Texture มิติกายวิภาคใบหน้า (R = Anatomical AO, G = Soft Rosy Blush, B = Facial Roughness Variation)
-// เติมเงาอ่อนตามเบ้าตา ใต้คิ้ว ข้างสัน/ปีกจมูก ร่องเหนือปาก ใต้ริมฝีปากล่าง ใต้โหนกแก้ม และใต้แนวกราม ทำงานร่วมกับ PBR + SSS และหน้ากากยางด้านสนิท
+// ======================================================
+// 10. มิติกายวิภาคใบหน้า (Anatomical AO / Blush / Roughness, 1024x1024)
+// ======================================================
 export function createFaceAnatomyTextures() {
-  const S = 512;
+  const S = 1024;
   const c = document.createElement('canvas');
   c.width = S;
   c.height = S;
@@ -633,36 +731,30 @@ export function createFaceAnatomyTextures() {
     return x * x * (3 - 2 * x);
   }
 
-  // พิกัด local ใบหน้า: fx ใน [-0.105, +0.105], fy ใน [-0.125, +0.115]
-  // Canvas py=0 คือบนสุด (fy=+0.115) -> WebGL v=1.0, py=S-1 คือล่างสุด (fy=-0.125) -> WebGL v=0.0
   for (let py = 0; py < S; py++) {
     const fy = 0.115 - (py / (S - 1)) * 0.240;
     for (let px = 0; px < S; px++) {
       const fx = -0.105 + (px / (S - 1)) * 0.210;
       const ax = Math.abs(fx);
 
-      // 1. Anatomical AO (0 = เงาเข้มสุด, 1 = สว่างสะอาด)
+      // 1. Anatomical AO
       let aoDip = 0.0;
-      // เบ้าตาและร่องพับเปลือกตาบน-ใต้คิ้ว
       const eyeSocket = Math.exp(-Math.pow((ax - 0.0345) / 0.0205, 2) - Math.pow((fy - 0.0150) / 0.0145, 2));
       const underBrow = Math.exp(-Math.pow((ax - 0.0340) / 0.0235, 2) - Math.pow((fy - 0.0285) / 0.0082, 2));
       const innerCanthus = Math.exp(-Math.pow((ax - 0.0155) / 0.0085, 2) - Math.pow((fy - 0.0145) / 0.0110, 2));
       aoDip += 0.28 * eyeSocket + 0.20 * underBrow + 0.22 * innerCanthus;
 
-      // ข้างสันจมูก ปีกจมูก รูจมูก และเงาใต้ปลายจมูก
       const noseSide = Math.exp(-Math.pow((ax - 0.0098) / 0.0046, 2))
         * smoothstep01((0.022 - fy) / 0.010) * (1.0 - smoothstep01((-0.018 - fy) / 0.008));
       const alarCrease = Math.exp(-Math.pow((ax - 0.0132) / 0.0044, 2) - Math.pow((fy + 0.0195) / 0.0056, 2));
       const underNose = Math.exp(-Math.pow(ax / 0.0125, 2) - Math.pow((fy + 0.0242) / 0.0046, 2));
       aoDip += 0.16 * noseSide + 0.28 * alarCrease + 0.26 * underNose;
 
-      // ร่องเหนือริมฝีปาก (Philtrum) และรอยเว้าใต้ริมฝีปากล่าง (Soft Mentolabial Crease — ละมุนไม่บุ๋มลึก)
       const philtrumAO = Math.exp(-Math.pow(ax / 0.0036, 2) - Math.pow((fy + 0.0320) / 0.0068, 2));
       const underLipAO = Math.exp(-Math.pow(ax / 0.0195, 2) - Math.pow((fy + 0.0650) / 0.0078, 2));
       const mouthCornerAO = Math.exp(-Math.pow((ax - 0.0235) / 0.0055, 2) - Math.pow((fy + 0.0492) / 0.0048, 2));
       aoDip += 0.12 * philtrumAO + 0.11 * underLipAO + 0.18 * mouthCornerAO;
 
-      // เงาอ่อนใต้โหนกแก้ม (Sub-malar Hollow) และแนวใต้สันกราม/ใต้คาง
       const subMalarAO = Math.exp(-Math.pow((ax - 0.056) / 0.0185, 2) - Math.pow((fy + 0.028) / 0.0175, 2));
       const jawLineY = -0.104 + 0.044 * smoothstep01((ax - 0.014) / 0.068);
       const underJawAO = Math.exp(-Math.pow((fy - jawLineY) / 0.0115, 2))
@@ -671,13 +763,13 @@ export function createFaceAnatomyTextures() {
 
       const aoVal = clamp(1.0 - aoDip * 0.85, 0.35, 1.0);
 
-      // 2. โทนอมชมพูระเรื่อธรรมชาติเฉพาะร่างปกติ (แก้มโหนกแก้ม + ปลายจมูก + ติ่งคางเบาๆ)
+      // 2. Rosy Blush
       const cheekBlush = Math.exp(-Math.pow((ax - 0.0455) / 0.0215, 2) - Math.pow((fy + 0.0085) / 0.0155, 2));
       const noseTipBlush = Math.exp(-Math.pow(ax / 0.0095, 2) - Math.pow((fy + 0.0155) / 0.0075, 2));
       const chinBlush = Math.exp(-Math.pow(ax / 0.0160, 2) - Math.pow((fy + 0.090) / 0.0110, 2));
       const blushVal = clamp(cheekBlush * 0.85 + noseTipBlush * 0.42 + chinBlush * 0.18, 0.0, 1.0);
 
-      // 3. Facial Roughness Variation (ต่ำลงเล็กน้อยที่โหนกแก้ม สัน/ปลายจมูก หน้าผาก และด้านขึ้นในซอกเบ้าตา/ข้างกราม)
+      // 3. Facial Roughness
       const cheekGlow = Math.exp(-Math.pow((ax - 0.047) / 0.018, 2) - Math.pow((fy + 0.003) / 0.013, 2));
       const tZoneGlow = Math.exp(-Math.pow(ax / 0.012, 2) - Math.pow((fy - 0.002) / 0.024, 2))
         + 0.65 * Math.exp(-Math.pow(ax / 0.028, 2) - Math.pow((fy - 0.056) / 0.018, 2));
@@ -695,85 +787,21 @@ export function createFaceAnatomyTextures() {
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.colorSpace = THREE.NoColorSpace;
-  return tex;
+  return registerProceduralTexture(tex);
 }
 
-// 6) สร้าง Procedural Canvas Texture ขนรักแร้แบบผู้หญิง (เส้นละเอียดอ่อนนุ่มกระจายตามแอ่งรักแร้ เฟดขอบโปร่งใส 0% ไร้กรอบ — แสดงเฉพาะร่างปกติ)
-export function createFeminineUnderarmHairTexture() {
-  const S = 256;
-  const c = document.createElement('canvas');
-  c.width = S;
-  c.height = S;
-  const ctx = c.getContext('2d');
-  ctx.clearRect(0, 0, S, S);
-
-  let seed = 88421;
-  const rnd = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-
-  function clamp(x, a, b) {
-    return x < a ? a : (x > b ? b : x);
-  }
-
-  // เงารากขนอ่อนๆ ในแอ่งรักแร้ทรงรีละมุน (เฟดขอบโปร่งใสสมบูรณ์)
-  const bgGrad = ctx.createRadialGradient(S * 0.50, S * 0.50, 6, S * 0.50, S * 0.50, S * 0.42);
-  bgGrad.addColorStop(0.0, 'rgba(34, 24, 21, 0.24)');
-  bgGrad.addColorStop(0.55, 'rgba(38, 27, 24, 0.12)');
-  bgGrad.addColorStop(1.0, 'rgba(38, 27, 24, 0.0)');
-  ctx.fillStyle = bgGrad;
-  ctx.beginPath();
-  ctx.ellipse(S * 0.50, S * 0.50, S * 0.34, S * 0.42, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // เส้นขนรักแร้ผู้หญิงโค้งอ่อนช้อยเรียงตัวตามร่องรักแร้ (หนาแน่นกลางแอ่งแล้วค่อยๆ บางโปร่งรอบขอบ)
-  ctx.lineCap = 'round';
-  for (let i = 0; i < 420; i++) {
-    const ang = rnd() * Math.PI * 2;
-    const rad = Math.pow(rnd(), 0.62);
-    const nx = Math.cos(ang) * rad;
-    const ny = Math.sin(ang) * rad;
-    const sx = S * (0.50 + nx * 0.31);
-    const sy = S * (0.50 + ny * 0.39);
-    const dens = Math.max(0, 1.0 - rad * rad);
-    if (dens < 0.06) continue;
-
-    // โค้งลงเล็กน้อยและแยกตามแนวแอ่งรักแร้
-    const len = (7 + rnd() * 13) * (0.55 + 0.45 * dens);
-    const dirAng = (ny < 0 ? Math.PI * 0.42 : Math.PI * 0.58) + nx * 0.45 + (rnd() - 0.5) * 0.95;
-    const curl = (rnd() - 0.5) * 7.5;
-    const ex = sx + Math.cos(dirAng) * len;
-    const ey = sy + Math.sin(dirAng) * len;
-    const mx = (sx + ex) * 0.5 + curl;
-    const my = (sy + ey) * 0.5 + (rnd() - 0.5) * 4.5;
-
-    const shade = 20 + ((rnd() * 24) | 0);
-    const alpha = clamp((0.26 + rnd() * 0.52) * Math.pow(dens, 0.55), 0.05, 0.80);
-    ctx.strokeStyle = `rgba(${shade + 8}, ${shade + 2}, ${shade}, ${alpha.toFixed(3)})`;
-    ctx.lineWidth = 0.75 + rnd() * 0.95;
-    ctx.beginPath();
-    ctx.moveTo(sx, sy);
-    ctx.quadraticCurveTo(mx, my, ex, ey);
-    ctx.stroke();
-  }
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-  return tex;
-}
-
+// ======================================================
+// 11. ม่านตาสะท้อนประกายอัญมณี (Detailed Iris Texture, 1024x512)
+// ======================================================
 let _cachedIrisTex = null;
 export function getDetailedIrisTexture() {
   if (_cachedIrisTex) return _cachedIrisTex;
-  const W = 512, H = 256;
+  const W = 1024, H = 512;
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
   const ctx = c.getContext('2d');
 
-  // แถวบน (y=0 -> v=1) คือกลางรูม่านตาสีดำ, y~0.44H คือวงแสง Collarette สว่างมีมิติ, แถวล่าง (y=H -> v=0) คือขอบม่านตาเข้ม (Limbal Ring)
   const bg = ctx.createLinearGradient(0, 0, 0, H);
   bg.addColorStop(0.00, '#09090b');
   bg.addColorStop(0.32, '#222226');
@@ -789,17 +817,18 @@ export function getDetailedIrisTexture() {
   let s = 31337;
   const rnd = () => {
     s = (s * 16807) % 2147483647;
-    return (s - 1) / 2147483646;
+    return (seedWrap(s) - 1) / 2147483646;
   };
+  function seedWrap(val) { return val; }
 
-  // ร่องลึก Crypts และเส้นใยม่านตา Stroma Fibers ซ้อนหลายชั้นให้ดวงตาดูมีชีวิตชีวาไม่แบนทื่อ
-  for (let i = 0; i < 380; i++) {
-    const x = (i / 380) * W + (rnd() - 0.5) * 2.0;
+  // ร่องลึก Crypts และเส้นใยม่านตา Stroma Fibers ซ้อน 720 เส้น ให้ดวงตาดูมีชีวิตชีวาประกายอัญมณี
+  for (let i = 0; i < 720; i++) {
+    const x = (i / 720) * W + (rnd() - 0.5) * 3.5;
     const bright = rnd() > 0.42;
     const yStart = H * (0.33 + rnd() * 0.10);
     const yEnd = H * (0.86 + rnd() * 0.08);
-    const sway = (rnd() - 0.5) * 6.5;
-    const lw = 0.7 + rnd() * 1.65;
+    const sway = (rnd() - 0.5) * 11.0;
+    const lw = 1.0 + rnd() * 2.4;
     const col = bright
       ? `rgba(255, 255, 255, ${(0.28 + rnd() * 0.42).toFixed(3)})`
       : `rgba(16, 16, 20, ${(0.28 + rnd() * 0.38).toFixed(3)})`;
@@ -808,18 +837,18 @@ export function getDetailedIrisTexture() {
       ctx.lineWidth = lw;
       ctx.beginPath();
       ctx.moveTo(x + ox, yStart);
-      ctx.quadraticCurveTo(x + ox + sway, (yStart + yEnd) * 0.52, x + ox + (rnd() - 0.5) * 3.5, yEnd);
+      ctx.quadraticCurveTo(x + ox + sway, (yStart + yEnd) * 0.52, x + ox + (rnd() - 0.5) * 5.0, yEnd);
       ctx.stroke();
     }
   }
 
-  // วงแหวนหยัก Collarette รอบรูม่านตาเพิ่มประกายความลึกเหมือนอัญมณี
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.52)';
-  ctx.lineWidth = 2.2;
+  // วงแหวนหยัก Collarette รอบรูม่านตา
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.56)';
+  ctx.lineWidth = 3.2;
   ctx.beginPath();
   for (let ix = 0; ix <= W; ix += 4) {
     const u = (ix / W) * Math.PI * 2;
-    const jag = Math.sin(u * 26.0) * 3.5 + Math.cos(u * 13.0) * 2.2;
+    const jag = Math.sin(u * 26.0) * 5.5 + Math.cos(u * 13.0) * 3.4;
     const py = H * 0.48 + jag;
     if (ix === 0) ctx.moveTo(ix, py);
     else ctx.lineTo(ix, py);
@@ -829,13 +858,15 @@ export function getDetailedIrisTexture() {
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
-  _cachedIrisTex = tex;
-  return tex;
+  _cachedIrisTex = registerProceduralTexture(tex);
+  return _cachedIrisTex;
 }
 
-// สร้าง Texture ผมสีเข้มรวบตึงพร้อมเส้นผมหงอกสีเทา-ขาวแซมเล็กน้อยอย่างเป็นธรรมชาติ (สำหรับร่างปกติ)
+// ======================================================
+// 12. ผมสีเข้มรวบตึงแซมผมหงอก (Slicked Hair Texture, 1024x1024)
+// ======================================================
 export function createSlickedDarkGrayStreakHairTexture() {
-  const W = 512, H = 512;
+  const W = 1024, H = 1024;
   const colC = document.createElement('canvas');
   colC.width = W; colC.height = H;
   const ctx = colC.getContext('2d');
@@ -855,11 +886,11 @@ export function createSlickedDarkGrayStreakHairTexture() {
     return (s - 1) / 2147483646;
   };
 
-  // เส้นผมสีเข้มหวีรวบตึงเป็นระเบียบ
-  for (let i = 0; i < 480; i++) {
+  // เส้นผมสีเข้มหวีรวบตึง 920 เส้น
+  for (let i = 0; i < 920; i++) {
     const x = rnd() * W;
-    const w = 0.9 + rnd() * 1.8;
-    const sw = (rnd() - 0.5) * 6.0;
+    const w = 1.2 + rnd() * 2.5;
+    const sw = (rnd() - 0.5) * 10.0;
     const shade = rnd() > 0.48
       ? `rgba(46, 39, 43, ${0.30 + rnd() * 0.30})`
       : `rgba(14, 11, 13, ${0.35 + rnd() * 0.35})`;
@@ -868,7 +899,7 @@ export function createSlickedDarkGrayStreakHairTexture() {
       ctx.lineWidth = w;
       ctx.beginPath();
       ctx.moveTo(x + ox, 0);
-      ctx.quadraticCurveTo(x + ox + sw, H * 0.5, x + ox + (rnd() - 0.5) * 3.0, H);
+      ctx.quadraticCurveTo(x + ox + sw, H * 0.5, x + ox + (rnd() - 0.5) * 4.5, H);
       ctx.stroke();
 
       bCtx.strokeStyle = rnd() > 0.5 ? 'rgba(205,205,205,0.36)' : 'rgba(50,50,50,0.36)';
@@ -880,18 +911,18 @@ export function createSlickedDarkGrayStreakHairTexture() {
     }
   }
 
-  // เส้นผมหงอกสีเทาเงินและขาวนวลแซมบางๆ อย่างเป็นธรรมชาติ (ไม่เป็นปื้น)
-  for (let i = 0; i < 36; i++) {
+  // เส้นผมหงอกสีเทาเงินและขาวนวลแซมบางๆ
+  for (let i = 0; i < 65; i++) {
     const x = rnd() * W;
     const yStart = rnd() * H * 0.22;
     const yEnd = H * (0.68 + rnd() * 0.32);
-    const sw = (rnd() - 0.5) * 7.5;
+    const sw = (rnd() - 0.5) * 12.0;
     const isSilverWhite = rnd() > 0.42;
     const alpha = isSilverWhite ? (0.52 + rnd() * 0.30) : (0.40 + rnd() * 0.26);
     const stroke = isSilverWhite
       ? `rgba(218, 223, 230, ${alpha})`
       : `rgba(156, 162, 172, ${alpha})`;
-    const lw = 1.0 + rnd() * 0.95;
+    const lw = 1.3 + rnd() * 1.30;
 
     for (const ox of [-W, 0, W]) {
       ctx.strokeStyle = stroke;
@@ -911,12 +942,17 @@ export function createSlickedDarkGrayStreakHairTexture() {
   const bumpMap = new THREE.CanvasTexture(bumpC);
   bumpMap.wrapS = THREE.RepeatWrapping;
   bumpMap.wrapT = THREE.ClampToEdgeWrapping;
-  return { colorMap, bumpMap };
+  return {
+    colorMap: registerProceduralTexture(colorMap),
+    bumpMap: registerProceduralTexture(bumpMap)
+  };
 }
 
-// สร้าง Texture เส้นผมสีน้ำตาลเข้มเงางามมีมิติเส้นผมเรียงตัวสวย (สำหรับร่างหน้ากาก)
+// ======================================================
+// 13. เส้นผมสีน้ำตาลเข้มเงางามร่างหน้ากาก (Rich Hair Texture, 1024x1024)
+// ======================================================
 export function createRichDarkBrownHairTexture() {
-  const W = 512, H = 512;
+  const W = 1024, H = 1024;
   const colC = document.createElement('canvas');
   colC.width = W; colC.height = H;
   const ctx = colC.getContext('2d');
@@ -941,10 +977,10 @@ export function createRichDarkBrownHairTexture() {
     return (s - 1) / 2147483646;
   };
 
-  for (let i = 0; i < 520; i++) {
+  for (let i = 0; i < 960; i++) {
     const x = rnd() * W;
-    const w = 1.0 + rnd() * 2.0;
-    const sw = (rnd() - 0.5) * 5.0;
+    const w = 1.3 + rnd() * 2.8;
+    const sw = (rnd() - 0.5) * 8.5;
     const hi = rnd() > 0.52;
     const col = hi
       ? `rgba(108, 66, 42, ${0.24 + rnd() * 0.28})`
@@ -974,7 +1010,10 @@ export function createRichDarkBrownHairTexture() {
   const bumpMap = new THREE.CanvasTexture(bumpC);
   bumpMap.wrapS = THREE.RepeatWrapping;
   bumpMap.wrapT = THREE.RepeatWrapping;
-  return { colorMap, bumpMap };
+  return {
+    colorMap: registerProceduralTexture(colorMap),
+    bumpMap: registerProceduralTexture(bumpMap)
+  };
 }
 
 // Singletons / Shared procedural texture instances

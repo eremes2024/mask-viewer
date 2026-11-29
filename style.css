@@ -195,6 +195,46 @@ body {
   box-shadow: 0 2px 12px rgba(99, 102, 241, 0.38);
 }
 
+/* ปุ่มสลับระดับคุณภาพ Ultra / Standard มุมบนขวาแบบโปร่งแสงกะทัดรัด */
+.btn-quality-toggle {
+  position: fixed;
+  top: 12px;
+  right: 14px;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(15, 23, 42, 0.62);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #f1f5f9;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24);
+  transition: all 0.20s cubic-bezier(0.22, 1, 0.36, 1);
+  user-select: none;
+}
+
+.btn-quality-toggle:hover {
+  background: rgba(30, 41, 59, 0.84);
+  border-color: rgba(255, 255, 255, 0.42);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
+}
+
+.btn-quality-toggle.is-standard {
+  border-color: rgba(251, 191, 36, 0.44);
+  color: #fef3c7;
+}
+
+.btn-quality-toggle.is-standard:hover {
+  border-color: rgba(251, 191, 36, 0.76);
+}
+
 /* หลอดอารมณ์แนวตั้งด้านซ้าย (Compact Vertical Translucent Mood Bar) */
 .left-mood-hud {
   position: fixed;
@@ -1153,6 +1193,14 @@ body {
     top: 44%;
     width: 38px;
     padding: 7px 4px;
+  }
+
+  .btn-quality-toggle {
+    top: 10px;
+    right: 10px;
+    padding: 5px 9px;
+    font-size: 0.68rem;
+    gap: 4px;
   }
 
   .mood-bar-vertical-bg {
