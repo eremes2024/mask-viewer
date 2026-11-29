@@ -610,9 +610,14 @@ function buildCharacter(charId) {
   normalHairGroup.add(normalCapMesh);
 
   const ponytailGroup = new THREE.Group();
-  const ponytailMesh = new THREE.Mesh(createHighPonytailGeometry(), normalHairMat);
+  const ponyData = createHighPonytailGeometry();
+  const ponytailMesh = new THREE.SkinnedMesh(ponyData.geo, normalHairMat);
+  const ponySkeleton = new THREE.Skeleton(ponyData.bones);
+  ponytailMesh.add(ponyData.bones[0]);
+  ponytailMesh.bind(ponySkeleton);
   ponytailMesh.castShadow = true;
   ponytailMesh.receiveShadow = true;
+  const ponytailBones = ponyData.bones;
 
   // แกนชั้นในโคนหางม้าทึบสนิท (Solid Root Core) ปิดช่องว่างบริเวณโคนรัดผมและยอดหางม้าทุกมุมมอง
   const ponytailRootCore = new THREE.Mesh(new THREE.SphereGeometry(0.035, 22, 18), normalHairMat);
@@ -685,6 +690,13 @@ function buildCharacter(charId) {
   maskHairGroup.add(lowBunGroup);
 
   const maskSideHairGroup = new THREE.Group();
+  const maskSideHairL = new THREE.Group();
+  const maskSideHairR = new THREE.Group();
+  // Pivot points for swinging side hair locks from near the ear/temple
+  maskSideHairL.position.set(-0.08, 0.04, 0.0);
+  maskSideHairR.position.set(0.08, 0.04, 0.0);
+  maskSideHairGroup.add(maskSideHairL, maskSideHairR);
+
   const sideLockConfigs = [
     // ปอยหน้าโอบโหนกแก้มและแนวกรามใหม่อย่างกระชับ ไม่จมทะลุแก้มและไม่ลอย
     { zFrontTop: 0.048, zFrontCheek: 0.072, zFrontTip: 0.068, zBackTop: -0.012, zBackBot: 0.002, yTop: 0.104, yTip: -0.092, puffMax: 0.012, inwardCurl: 0.020 },
@@ -692,11 +704,15 @@ function buildCharacter(charId) {
     { zFrontTop: 0.018, zFrontCheek: 0.046, zFrontTip: 0.054, zBackTop: -0.086, zBackBot: -0.080, yTop: 0.106, yTip: -0.110, puffMax: 0.015, inwardCurl: 0.020 }
   ];
   for (const s of [-1, 1]) {
+    const grp = s < 0 ? maskSideHairL : maskSideHairR;
     for (const cfg of sideLockConfigs) {
-      const lockMesh = new THREE.Mesh(createMaskCurvedSideLockGeometry(s, cfg), maskHairMat);
+      const geo = createMaskCurvedSideLockGeometry(s, cfg);
+      // Offset geometry to account for the pivot
+      geo.translate(-s * 0.08, -0.04, 0.0);
+      const lockMesh = new THREE.Mesh(geo, maskHairMat);
       lockMesh.castShadow = true;
       lockMesh.receiveShadow = true;
-      maskSideHairGroup.add(lockMesh);
+      grp.add(lockMesh);
     }
   }
   maskHairGroup.add(maskSideHairGroup);
@@ -920,6 +936,8 @@ function buildCharacter(charId) {
     bodyUniforms,
     leftHandGroup: leftHandDetail.handGroup,
     rightHandGroup: rightHandDetail.handGroup,
+    leftFingerRig: leftHandDetail.fingerRig,
+    rightFingerRig: rightHandDetail.fingerRig,
     allNails,
     allToeNails,
     nailMat,
@@ -938,10 +956,13 @@ function buildCharacter(charId) {
     normalHairGroup,
     normalHairUniforms,
     ponytailGroup,
+    ponytailBones,
     maskHairGroup,
     maskBangsMesh,
     lowBunGroup,
     maskSideHairGroup,
+    maskSideHairL,
+    maskSideHairR,
     glassesGroup,
     glassFrameMat,
     glassLensMat,

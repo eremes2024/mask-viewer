@@ -479,11 +479,11 @@ export function evalMaskFaceSurfaceZ(targetX, targetY, radius = 0.128, faceMorph
   return THREE.MathUtils.lerp(_surfSolveNormV.z, _surfSolveV.z, faceMorph);
 }
 
-// สร้างเมชศีรษะและใบหน้าความละเอียดสูง (160×112 High-Segment Subdivision โฟกัสโซนใบหน้า ~1.5 มม.)
+// สร้างเมชศีรษะและใบหน้าความละเอียดสูง (192x136 High-Segment Subdivision โฟกัสโซนใบหน้า ~1.0 มม.)
 // เพื่อให้เบ้าตา สันคิ้ว โหนกแก้ม สัน/ปีกจมูก ร่องเหนือปาก แนวกราม และคางเนียนละเอียดคมชัดไร้เหลี่ยม
 export function createSculptedHeadGeometry(radius = 0.128) {
-  const uSegs = 160;
-  const vSegs = 112;
+  const uSegs = 192;
+  const vSegs = 136;
   const vertCount = (uSegs + 1) * (vSegs + 1);
   const normPositions = new Float32Array(vertCount * 3);
   const maskPositions = new Float32Array(vertCount * 3);
@@ -557,8 +557,8 @@ export function createSculptedHeadGeometry(radius = 0.128) {
 
 // สร้างเรขาคณิตใบหู 3 มิติตามกายวิภาค (Sculpted Pinna: ขอบใบหู Helix, แอ่งใบหู Concha, สัน Antihelix, Tragus และติ่งหู Earlobe)
 export function createSculptedEarGeometry(side) {
-  const uSegs = 28;
-  const vSegs = 20;
+  const uSegs = 36;
+  const vSegs = 28;
   const positions = [];
   const uvs = [];
   const indices = [];
@@ -1029,8 +1029,8 @@ export function createClosedPoleHairCapGeometry(opts) {
     earCoverWeight = 0.0
   } = opts;
 
-  const azSegs = 72;
-  const domeSegs = 32;
+  const azSegs = 88;
+  const domeSegs = 44;
   const totalRings = domeSegs + 2; // +2 วงพับขอบโค้งมนเข้าหาหนังศีรษะ/ลำคอแบบมีมิติ
 
   const positions = [];
@@ -1165,11 +1165,13 @@ export function createHighPonytailGeometry() {
     new THREE.Vector3(0.0, -0.224, -0.222)
   ]);
 
-  const rings = 36;
-  const segs = 24;
+  const rings = 48;
+  const segs = 32;
   const positions = [];
   const uvs = [];
   const indices = [];
+  const skinIndices = [];
+  const skinWeights = [];
 
   const pt = new THREE.Vector3();
   const tang = new THREE.Vector3();
@@ -1181,6 +1183,8 @@ export function createHighPonytailGeometry() {
   const pRoot = curve.getPointAt(0);
   positions.push(pRoot.x, pRoot.y, pRoot.z);
   uvs.push(0.5, 0.0);
+  skinIndices.push(0, 0, 0, 0);
+  skinWeights.push(1, 0, 0, 0);
   const rootPoleIdx = 0;
 
   for (let ir = 0; ir <= rings; ir++) {
@@ -1208,6 +1212,13 @@ export function createHighPonytailGeometry() {
       rz = (0.010 + 0.038 * fullness) * tipCap;
     }
 
+    let w0 = Math.max(0, 1.0 - u * 3.0);
+    let w1 = Math.max(0, 1.0 - Math.abs(u - 0.33) * 3.0);
+    let w2 = Math.max(0, 1.0 - Math.abs(u - 0.66) * 3.0);
+    let w3 = Math.max(0, 1.0 - (1.0 - u) * 3.0);
+    const sum = w0 + w1 + w2 + w3;
+    w0 /= sum; w1 /= sum; w2 /= sum; w3 /= sum;
+
     for (let is = 0; is <= segs; is++) {
       const v = is / segs;
       const a = v * Math.PI * 2;
@@ -1220,6 +1231,8 @@ export function createHighPonytailGeometry() {
         pt.z + binorm.z * lx + nrm.z * lz
       );
       uvs.push(v * 1.5, u * 2.0);
+      skinIndices.push(0, 1, 2, 3);
+      skinWeights.push(w0, w1, w2, w3);
     }
   }
 
@@ -1228,6 +1241,8 @@ export function createHighPonytailGeometry() {
   const tipPoleIdx = positions.length / 3;
   positions.push(pTip.x, pTip.y, pTip.z);
   uvs.push(0.5, 2.0);
+  skinIndices.push(0, 1, 2, 3);
+  skinWeights.push(0, 0, 0, 1);
 
   const st = segs + 1;
   // ปิดฝาโคนหางม้า (Outward Winding)
@@ -1256,9 +1271,29 @@ export function createHighPonytailGeometry() {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
+  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  return geo;
+
+  const b0 = new THREE.Bone();
+  const b1 = new THREE.Bone();
+  const b2 = new THREE.Bone();
+  const b3 = new THREE.Bone();
+  b0.position.copy(pRoot);
+  b0.add(b1); b1.add(b2); b2.add(b3);
+  
+  const p1 = new THREE.Vector3();
+  const p2 = new THREE.Vector3();
+  const p3 = new THREE.Vector3();
+  curve.getPointAt(0.33, p1);
+  curve.getPointAt(0.66, p2);
+  curve.getPointAt(1.0, p3);
+  b1.position.copy(p1).sub(b0.position);
+  b2.position.copy(p2).sub(p1);
+  b3.position.copy(p3).sub(p2);
+
+  return { geo, bones: [b0, b1, b2, b3] };
 }
 
 // 2A. พื้นผมร่างหน้ากากแบบคลุมมิดชิด 360 องศาถึงท้ายทอย แนบกระชับศีรษะใหม่ (ปิดกระหม่อมสนิท 100% ไร้สีเขียวทะลุบนผม)
@@ -1286,8 +1321,8 @@ export function createMaskFullCoverageCapGeometry() {
 
 // 2B. หน้าม้าปัดข้างโค้งนุ่มนวลแนบกระชับหน้าผากสำหรับร่างหน้ากาก (ฝังขอบบน/ขอบข้างเข้าในโดมผมไร้สีเขียวทะลุ)
 export function createMaskSideSweptBangsGeometry() {
-  const uSegs = 44;
-  const vSegs = 18;
+  const uSegs = 64;
+  const vSegs = 28;
   const totalV = vSegs + 2; // พับขอบล่างให้หน้าม้าปัดข้างมีความหนานุ่มมีมิติ
   const positions = [];
   const uvs = [];
@@ -1361,7 +1396,7 @@ export function createMaskSideSweptBangsGeometry() {
 
 // 2C. ปั้นมวยผมต่ำทรงกลมป่องนุ่มละมุนที่ท้ายทอย (Voluminous Low Bun)
 export function createSculptedBunGeometry(radius, twistWaves = 5, twistAmp = 0.028) {
-  const geo = new THREE.SphereGeometry(radius, 36, 28);
+  const geo = new THREE.SphereGeometry(radius, 48, 36);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
@@ -1385,8 +1420,8 @@ export function createMaskCurvedSideLockGeometry(side, opts) {
     puffMax, inwardCurl
   } = opts;
 
-  const uSegs = 20;
-  const vSegs = 26;
+  const uSegs = 32;
+  const vSegs = 36;
   const innerPts = [];
   const outerPts = [];
   const uvs = [];
@@ -1529,15 +1564,15 @@ export function buildExpressiveMaskGrinGroup(initialLipKey = 'red') {
   }
 
   // 1. โพรงปากด้านในเว้าลึก 3 มิติ (Recessed 3D Oral Cavity Pocket) ซ่อนหลังขอบริมฝีปากมิดชิดไร้ช่องโหว่
-  const cavUSegs = 36;
-  const cavRSegs = 10;
+  const cavUSegs = 48;
+  const cavVSegs = 24;
   const cavPos = [];
   const cavIdx = [];
 
   // จุดก้นโพรงปากด้านในลึก -16.5 มม.
   cavPos.push(0.0, -0.0502, Z_FACE0 - 0.0175);
-  for (let ir = 1; ir <= cavRSegs; ir++) {
-    const rf = ir / cavRSegs;
+  for (let ir = 1; ir <= cavVSegs; ir++) {
+    const rf = ir / cavVSegs;
     for (let iu = 0; iu <= cavUSegs; iu++) {
       const a = (iu / cavUSegs) * Math.PI * 2;
       const rx = 0.0218 * rf;
@@ -1554,7 +1589,7 @@ export function buildExpressiveMaskGrinGroup(initialLipKey = 'red') {
   for (let iu = 0; iu < cavUSegs; iu++) {
     cavIdx.push(0, 1 + iu, 1 + iu + 1);
   }
-  for (let ir = 1; ir < cavRSegs; ir++) {
+  for (let ir = 1; ir < cavVSegs; ir++) {
     const r0 = 1 + (ir - 1) * cavStride;
     const r1 = r0 + cavStride;
     for (let iu = 0; iu < cavUSegs; iu++) {
@@ -1596,8 +1631,8 @@ export function buildExpressiveMaskGrinGroup(initialLipKey = 'red') {
   enhanceSkinMaterialWithSSS(teethMat, teethSssUniform, 'smooth-enamel-teeth-sss-v1');
 
   function buildSmoothDentalArchGeometry(isUpper) {
-    const uSegs = 60;
-    const vSegs = 16;
+    const uSegs = 80;
+    const vSegs = 20;
     const positions = [];
     const colors = [];
     const indices = [];
@@ -1707,8 +1742,8 @@ export function buildExpressiveMaskGrinGroup(initialLipKey = 'red') {
   enhanceSkinMaterialWithSSS(tongueMat, tongueSssUniform, 'organic-tongue-sss-v1');
 
   function buildOrganicTongueGeometry() {
-    const uSegs = 26;
-    const vSegs = 24;
+    const uSegs = 36;
+    const vSegs = 32;
     const positions = [];
     const indices = [];
 
@@ -1791,8 +1826,8 @@ export function buildExpressiveMaskGrinGroup(initialLipKey = 'red') {
     envMapIntensity: 0.50
   });
 
-  const lipUSegs = 56;
-  const lipVSegs = 20;
+  const lipUSegs = 76;
+  const lipVSegs = 28;
 
   function computeLipRingPoint(isUpper, u, v, jawOpen, smileLiftExtra, lipMorph, outArr, offset) {
     const wHalf = THREE.MathUtils.lerp(0.0196, 0.0246, lipMorph);

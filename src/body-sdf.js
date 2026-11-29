@@ -177,6 +177,16 @@ export function createBodyRigHierarchy(morphAmount = 0) {
   head.position.set(0, 0.150, 0.004);
   neck.add(head);
 
+  const breastL = new THREE.Bone();
+  breastL.name = 'breastL';
+  breastL.position.set(-0.065, 0.08, 0.12);
+  chest.add(breastL);
+
+  const breastR = new THREE.Bone();
+  breastR.name = 'breastR';
+  breastR.position.set(0.065, 0.08, 0.12);
+  chest.add(breastR);
+
   function makeArmChain(side, tag) {
     const shoulder = new THREE.Bone();
     shoulder.name = `shoulder${tag}`;
@@ -239,7 +249,8 @@ export function createBodyRigHierarchy(morphAmount = 0) {
     armL.shoulder, armL.upperArm, armL.foreArm, armL.hand,
     armR.shoulder, armR.upperArm, armR.foreArm, armR.hand,
     legL.thigh, legL.calf, legL.foot,
-    legR.thigh, legR.calf, legR.foot
+    legR.thigh, legR.calf, legR.foot,
+    breastL, breastR
   ];
 
   // ดึงตำแหน่งข้อต่อจริงจากกระดูกฝั่งขวา (+X) เพื่อให้ SDF ตรงกับกระดูก 100%
@@ -257,7 +268,7 @@ export function createBodyRigHierarchy(morphAmount = 0) {
 
   return {
     bones,
-    joints: { hips, spine, chest, neck, head, armL, armR, legL, legR },
+    joints: { hips, spine, chest, neck, head, armL, armR, legL, legR, breastL, breastR },
     restPts: { shPos, elPos, wrPos, palmRadPos, palmUlnPos, tipPos, hpPos, knPos, akPos }
   };
 }
@@ -920,9 +931,9 @@ export function getOrBuildSeamlessBodyData(def) {
     return maskFootMinY;
   }
 
-  // 1. สกัดพื้นผิวไร้รอยต่อด้วย Surface Nets ความละเอียดสูง (h = 0.0092) เพื่อขาและสะโพกเรียบเนียนไร้คลื่นทั้งสองร่าง
-  const h = 0.0092;
-  const halfNx = 68;
+  // 1. สกัดพื้นผิวไร้รอยต่อด้วย Surface Nets ความละเอียดสูง (h = 0.0072) เพื่อขาและสะโพกเรียบเนียนไร้คลื่นทั้งสองร่าง
+  const h = 0.0072;
+  const halfNx = Math.ceil(0.40 / h); // X range ~ -0.40 to +0.40
   const nx = halfNx * 2;
   const yMin = 0.00, yMax = 1.65;
   const ny = Math.ceil((yMax - yMin) / h);
@@ -1108,10 +1119,10 @@ export function getOrBuildSeamlessBodyData(def) {
     }
   }
 
-  // Taubin Smoothing 12 รอบ + Tangential Relaxation เพื่อให้ทรง Pear-Hourglass เนียนลื่นไหลไร้รอยพับ
-  for (let it = 0; it < 12; it++) {
-    laplacianPass(posMaskWorld, 0.50);
-    laplacianPass(posMaskWorld, -0.53);
+  // Taubin Smoothing 18 รอบ + Tangential Relaxation เพื่อให้ทรง Pear-Hourglass เนียนลื่นไหลไร้รอยพับ
+  for (let it = 0; it < 18; it++) {
+    laplacianPass(posMaskWorld, 0.52);
+    laplacianPass(posMaskWorld, -0.55);
   }
   projectToIsoSurface(posMaskWorld, evalMask, 3, 0.42);
   projectToIsoSurface(posMaskWorld, evalMask, 1, 0.18);
@@ -1178,9 +1189,9 @@ export function getOrBuildSeamlessBodyData(def) {
       arr[i3 + 2] = z - sd * gz * invG;
     }
   }
-  smoothArmRegionPasses(posMaskWorld, evalMask, shMaskX, shMaskY, 7);
+  smoothArmRegionPasses(posMaskWorld, evalMask, shMaskX, shMaskY, 11);
 
-  // เกลี่ยผิวบริเวณสะโพก-แก้มก้น-โคนขาหลังให้เรียบเนียน 100% (12 รอบ Taubin ไร้คลื่น SurfaceNets แม้ภายใต้ไฮไลท์เงาถุงน่อง)
+  // เกลี่ยผิวบริเวณสะโพก-แก้มก้น-โคนขาหลังให้เรียบเนียน 100% (ไร้คลื่น SurfaceNets แม้ภายใต้ไฮไลท์เงาถุงน่อง)
   function smoothGluteRegionPasses(arr, yTorsoOff, passes = 12) {
     const evalGluteW = (x, y, z) => {
       const absX = Math.abs(x);
@@ -1214,7 +1225,7 @@ export function getOrBuildSeamlessBodyData(def) {
       }
     }
   }
-  smoothGluteRegionPasses(posMaskWorld, TOTAL_HEIGHT_GROWTH, 26);
+  smoothGluteRegionPasses(posMaskWorld, TOTAL_HEIGHT_GROWTH, 38);
 
   // สร้างพิกัดอ้างอิงชุด (restPosAttr) และเมล็ดเริ่มต้นของร่างปกติ (posNorm) ด้วยการย่อแกน Y กลับสู่สัดส่วน 155 ซม.
   const restPosAttr = new Float32Array(nV * 3);
@@ -1403,7 +1414,10 @@ export function getOrBuildSeamlessBodyData(def) {
 
     { ax: hpPos.x, ay: hpPos.y, az: hpPos.z, bx: knPos.x, by: knPos.y, bz: knPos.z, r: 0.106, side: 1, thigh: true },
     { ax: knPos.x, ay: knPos.y, az: knPos.z, bx: akPos.x, by: akPos.y, bz: akPos.z, r: 0.056, side: 1, calf: true },
-    { ax: akPos.x, ay: akPos.y, az: akPos.z, bx: akPos.x, by: akPos.y - 0.086, bz: akPos.z + 0.080, r: 0.044, side: 1, foot: true }
+    { ax: akPos.x, ay: akPos.y, az: akPos.z, bx: akPos.x, by: akPos.y - 0.086, bz: akPos.z + 0.080, r: 0.044, side: 1, foot: true },
+
+    { ax: -0.065, ay: chestW.y + 0.08, az: chestW.z + 0.03, bx: -0.065, by: chestW.y + 0.08, bz: chestW.z + 0.12, r: 0.075, side: -1, breast: true },
+    { ax: 0.065, ay: chestW.y + 0.08, az: chestW.z + 0.03, bx: 0.065, by: chestW.y + 0.08, bz: chestW.z + 0.12, r: 0.075, side: 1, breast: true }
   ];
 
   const sinArmW = Math.sin(REST_ARM_Z), cosArmW = Math.cos(REST_ARM_Z);
@@ -1442,6 +1456,10 @@ export function getOrBuildSeamlessBodyData(def) {
       // 2) กั้นข้อเข่าไม่ให้น้ำหนักต้นขารั่วลงไปดึงหลังน่องบนจนบุ๋มเวลางอเข่า
       if (seg.thigh) gate *= smoothstep01((py - (knPos.y - 0.032)) / 0.064);
       if (seg.calf) gate *= (1.0 - smoothstep01((py - (knPos.y - 0.030)) / 0.064));
+      if (seg.breast) {
+        gate *= smoothstep01((pz - 0.055) / 0.035);
+        gate *= smoothstep01((absX - 0.02) / 0.03); // แยกขวาซ้าย
+      }
       if (gate <= 0.0001) continue;
 
       const dist = distToSegment(px, py, pz, seg.ax, seg.ay, seg.az, seg.bx, seg.by, seg.bz);

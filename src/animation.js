@@ -888,17 +888,43 @@ export function solveTwoBoneArmGrabIK(
   armChain.shoulder.updateWorldMatrix(false, true);
 }
 
+const _physState = {
+  headWPrev: new THREE.Vector3(),
+  chestWPrev: new THREE.Vector3(),
+  headVel: new THREE.Vector3(),
+  chestVel: new THREE.Vector3(),
+  pony: [ { rx: 0, vx: 0, rz: 0, vz: 0 }, { rx: 0, vx: 0, rz: 0, vz: 0 }, { rx: 0, vx: 0, rz: 0, vz: 0 } ],
+  breastL: { dy: 0, vy: 0, dz: 0, vz: 0 },
+  breastR: { dy: 0, vy: 0, dz: 0, vz: 0 },
+  sideL: { rx: 0, vx: 0, rz: 0, vz: 0 },
+  sideR: { rx: 0, vx: 0, rz: 0, vz: 0 }
+};
+
 export function applySkeletonPoseAndMaskProp(t, dt) {
   const mannequin = getMannequin();
   if (!mannequin) return;
   const {
     root, rig, leftEye, rightEye, headAnchor, faceUniforms,
     handMaskSocket, leftGrabSocket, rightGrabSocket, faceMaskSocket, chestHoldSocket,
-    woodenMaskGroup, cranialShell, swirlGroup
+    woodenMaskGroup, cranialShell, swirlGroup,
+    leftFingerRig, rightFingerRig, ponytailBones,
+    maskSideHairL, maskSideHairR
   } = mannequin;
-  const { hips, spine, chest, neck, head, armL, armR, legL, legR } = rig.joints;
+  const { hips, spine, chest, neck, head, armL, armR, legL, legR, breastL, breastR } = rig.joints;
 
   const dtSafe = Number.isFinite(dt) && dt > 0.0001 ? clamp(dt, 0.0001, 0.05) : 0.016;
+
+  // Calculate World Velocities for Secondary Physics
+  const headW = head.getWorldPosition(new THREE.Vector3());
+  const chestW = chest.getWorldPosition(new THREE.Vector3());
+  if (t < 0.1) {
+    _physState.headWPrev.copy(headW);
+    _physState.chestWPrev.copy(chestW);
+  }
+  _physState.headVel.subVectors(headW, _physState.headWPrev).divideScalar(dtSafe);
+  _physState.chestVel.subVectors(chestW, _physState.chestWPrev).divideScalar(dtSafe);
+  _physState.headWPrev.copy(headW);
+  _physState.chestWPrev.copy(chestW);
 
   const m = state.morphCurrent;
 
@@ -923,6 +949,10 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
   let lThZ = -0.012, rThZ = 0.012;
   let lThX = 0, rThX = 0, lCfX = 0, rCfX = 0;
   let lFootX = 0, rFootX = 0;
+
+  let lGrip = 0.0, rGrip = 0.0;
+  let lSplay = 0.0, rSplay = 0.0;
+  let lThumbFlex = 0.0, rThumbFlex = 0.0;
 
   if (state.isTransforming && state.transformDir === 1) {
     const tt = state.transformTimer;
@@ -960,6 +990,7 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
       rCfX = 0.50 * latchImpact;
       lFootX = -(lThX + lCfX);
       rFootX = -(rThX + rCfX);
+      lGrip = p; rGrip = p; lThumbFlex = p; rThumbFlex = p;
     } else if (tt < 3.9) {
       const p = (tt - 1.9) / 2.0;
       const joltBack = Math.sin(Math.min(1, p * 2.2) * Math.PI * 0.5);
@@ -979,6 +1010,7 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
       rCfX = THREE.MathUtils.lerp(0.58, 0.48, balanceCatch);
       lFootX = -(lThX + lCfX);
       rFootX = -(rThX + rCfX);
+      lGrip = 1.0; rGrip = 1.0; lThumbFlex = 1.0; rThumbFlex = 1.0;
 
       const spreadForShell = smoothstep01((p - 0.35) / 0.65) * 0.14;
       lShZ = -0.16; rShZ = 0.16;
@@ -1070,6 +1102,7 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
       lFoZ = 0.0; rFoZ = 0.0;
       lHandY = 0.18 * p;
       rHandY = -0.18 * p;
+      lGrip = 1.0 - p; rGrip = 1.0 - p; lThumbFlex = 1.0 - p; rThumbFlex = 1.0 - p;
       spinePitch = -0.10 * wave;
       chestPitch = -0.12 * wave;
       headPitchOffset = -0.22 * wave;
@@ -1100,6 +1133,8 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
       unmaskFingerY = 0.84;
       unmaskFingerZ = -0.48;
 
+      lGrip = p; rGrip = p; lThumbFlex = p; rThumbFlex = p;
+
       headPitchOffset = 0.10 * p;
       spinePitch = 0.05 * p;
     } else if (tt < 3.75) {
@@ -1116,6 +1151,8 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
       unmaskGrabZ = 0.134 * Math.cos(phiHand) + Math.abs(tug) * 0.12;
       unmaskFingerY = THREE.MathUtils.lerp(0.84, 0.74, sp);
       unmaskFingerZ = THREE.MathUtils.lerp(-0.48, -0.62, sp);
+
+      lGrip = 1.0; rGrip = 1.0; lThumbFlex = 1.0; rThumbFlex = 1.0;
 
       headPitchOffset = 0.14 + 0.08 * sp + Math.abs(tug) * 0.55;
       headYawOverride = tug * 1.4;
@@ -1134,6 +1171,8 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
         unmaskGrabZ = THREE.MathUtils.lerp(0.054, 0.240, kp);
         unmaskFingerY = THREE.MathUtils.lerp(0.74, 0.88, kp);
         unmaskFingerZ = THREE.MathUtils.lerp(-0.62, -0.20, kp);
+
+        lGrip = 1.0; rGrip = 1.0; lThumbFlex = 1.0; rThumbFlex = 1.0;
 
         headPitchOffset = THREE.MathUtils.lerp(0.20, -0.05, kp);
         spinePitch = THREE.MathUtils.lerp(0.10, -0.02, kp);
@@ -1187,6 +1226,7 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
       rHandY = -0.16; rHandZ = -0.12;
       rThX = -0.06; rCfX = 0.12; rFootX = -0.06;
       headPitchOffset = -0.04 + sway * 0.015;
+      lGrip = 0.2; rGrip = -0.4; lSplay = 0.1; rSplay = 1.0;
     } else if (state.currentAnim === 'pose_shy') {
       // โพส 2 (โพสเขินอาย): กุมมือประสานนุ่มนวลช่วงอก ก้มหน้าเอียงน้อยๆ เข่าบิดเข้าด้านในเล็กน้อย
       hipsX = -0.008 + sway2 * 0.003;
@@ -1200,6 +1240,7 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
       rHandY = -0.12; rHandZ = 0.08;
       headPitchOffset = 0.17 + sway * 0.015;
       lThZ = 0.018; rThZ = -0.018;
+      lGrip = 0.4; rGrip = 0.4; lThumbFlex = 0.5; rThumbFlex = 0.5;
     } else if (state.currentAnim === 'pose_confident') {
       // โพส 3 (โพสมั่นใจ): สองมือเท้าเอวสง่างาม เปิดอก เชิดคาง ยืนมั่นคง
       hipsX = sway2 * 0.004;
@@ -1213,6 +1254,7 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
       rHandY = -0.22; rHandZ = 0.18;
       headPitchOffset = -0.08;
       lThZ = -0.028; rThZ = 0.028;
+      lGrip = 0.3; rGrip = 0.3; lSplay = 0.2; rSplay = 0.2;
     } else if (state.currentAnim === 'pose_tease') {
       // โพส 4 (โพสยั่วเย้า): โน้มตัวเอียงสะโพกขี้เล่น ซ้ายเท้าสะโพก ขวายกมือแตะใกล้แก้ม/คางอย่างมีเสน่ห์
       hipsX = -0.024 + sway2 * 0.004;
@@ -1235,8 +1277,9 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
       rUpX = -0.62; rUpY = -0.68; rUpZ = 0.22; rFoX = -1.34 + sway * 0.02; rFoZ = 0.0;
       lHandY = 0.10; lHandZ = -0.10;
       rHandY = -0.10; rHandZ = 0.10;
-      headPitchOffset = 0.10 + sway * 0.015;
-      lThZ = 0.014; rThZ = -0.014;
+      headPitchOffset = -0.05 - sway * 0.015;
+      lThZ = 0.015; rThZ = -0.015;
+      lGrip = 0.5; rGrip = 0.5; lThumbFlex = 0.8; rThumbFlex = 0.8;
     } else if (state.currentAnim === 'story_cold') {
       // ท่าละคร 2 (เย็นชา/เย่อหยิ่งหลังสวมหน้ากาก): ซ้ายเท้าเอว ขวาปล่อยผ่อนคลายเชิดหน้ามองลงอย่างเย็นชา
       hipsX = 0.018 + sway2 * 0.003;
@@ -1250,6 +1293,7 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
       rHandY = -0.20; rHandZ = 0.12;
       headPitchOffset = -0.11;
       rThX = -0.04; rCfX = 0.08; rFootX = -0.04;
+      lGrip = 0.2; rGrip = 0.1; lSplay = 0.1; rSplay = 0.1;
     } else if (state.currentAnim === 'tease_spin') {
       const p = Math.min(state.animTimer / state.animDuration, 1);
       rootRotY = Math.sin(p * Math.PI) * Math.PI * 2;
@@ -1489,5 +1533,103 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
       state.shellSnapToFront,
       state.shellRubberInfuse
     );
+  }
+
+  // Apply Finger Bones Articulation
+  const applyFingerRig = (rig, grip, splay, thumbFlex, side) => {
+    if (!rig) return;
+    const base = { mcp: 0.15, pip: 0.35, dip: 0.20 };
+    const add = { mcp: grip * 1.0, pip: grip * 1.4, dip: grip * 1.1 };
+    const fingers = ['index', 'middle', 'ring', 'pinky'];
+    for (let i = 0; i < 4; i++) {
+      const fName = fingers[i];
+      const bones = rig[fName];
+      if (bones) {
+        bones[0].rotation.z = side * (base.mcp + add.mcp);
+        bones[1].rotation.z = side * (base.pip + add.pip);
+        bones[2].rotation.z = side * (base.dip + add.dip);
+        const splayAng = (i - 1.5) * splay * 0.15;
+        bones[0].rotation.x = splayAng;
+      }
+    }
+    if (rig.thumb) {
+      rig.thumb[0].rotation.y = -side * thumbFlex * 0.4;
+      rig.thumb[0].rotation.z = side * thumbFlex * 0.3;
+      rig.thumb[1].rotation.y = -side * thumbFlex * 0.6;
+      rig.thumb[2].rotation.y = -side * thumbFlex * 0.4;
+    }
+  };
+
+  applyFingerRig(leftFingerRig, lGrip, lSplay, lThumbFlex, -1);
+  applyFingerRig(rightFingerRig, rGrip, rSplay, rThumbFlex, 1);
+
+  // Secondary Physics: Spring-Damper for Ponytail, Side Locks, and Breasts
+  const springUpdate = (st, target, accel, k, d, limitMin, limitMax) => {
+    const force = -k * (st.x - target) - d * st.v + accel;
+    st.v += force * dtSafe;
+    st.x += st.v * dtSafe;
+    if (st.x < limitMin) { st.x = limitMin; st.v *= -0.5; }
+    if (st.x > limitMax) { st.x = limitMax; st.v *= -0.5; }
+    return st.x;
+  };
+
+  const hvX = _physState.headVel.x;
+  const hvZ = _physState.headVel.z;
+  const cvY = _physState.chestVel.y;
+  const cvZ = _physState.chestVel.z;
+
+  if (ponytailBones && ponytailBones.length >= 4) {
+    for (let i = 0; i < 3; i++) {
+      const p = _physState.pony[i];
+      const accelX = hvX * (0.8 + i * 0.4);
+      const accelZ = hvZ * (0.8 + i * 0.4);
+      const stX = { x: p.rx, v: p.vx };
+      const stZ = { x: p.rz, v: p.vz };
+      const rx = springUpdate(stX, 0, accelZ, 120, 8, -0.4, 0.4);
+      const rz = springUpdate(stZ, 0, -accelX, 120, 8, -0.4, 0.4);
+      p.rx = rx; p.vx = stX.v;
+      p.rz = rz; p.vz = stZ.v;
+      ponytailBones[i + 1].rotation.x = rx;
+      ponytailBones[i + 1].rotation.z = rz;
+    }
+  }
+
+  if (maskSideHairL && maskSideHairR) {
+    const sl = _physState.sideL;
+    const sr = _physState.sideR;
+    const accelX = hvX * 1.5;
+    const stXL = { x: sl.rx, v: sl.vx };
+    const stZL = { x: sl.rz, v: sl.vz };
+    const rxL = springUpdate(stXL, 0, -hvZ * 0.5, 180, 10, -0.2, 0.3);
+    const rzL = springUpdate(stZL, 0, -accelX, 150, 10, -0.3, 0.2);
+    sl.rx = rxL; sl.vx = stXL.v; sl.rz = rzL; sl.vz = stZL.v;
+    maskSideHairL.rotation.x = rxL; maskSideHairL.rotation.z = rzL;
+
+    const stXR = { x: sr.rx, v: sr.vx };
+    const stZR = { x: sr.rz, v: sr.vz };
+    const rxR = springUpdate(stXR, 0, -hvZ * 0.5, 180, 10, -0.2, 0.3);
+    const rzR = springUpdate(stZR, 0, -accelX, 150, 10, -0.2, 0.3);
+    sr.rx = rxR; sr.vx = stXR.v; sr.rz = rzR; sr.vz = stZR.v;
+    maskSideHairR.rotation.x = rxR; maskSideHairR.rotation.z = rzR;
+  }
+
+  if (breastL && breastR) {
+    const bl = _physState.breastL;
+    const br = _physState.breastR;
+    const accelY = -cvY * 1.5 - breath * 0.05;
+    const accelZ = -cvZ * 1.5;
+    const stYL = { x: bl.dy, v: bl.vy };
+    const stZL = { x: bl.dz, v: bl.vz };
+    const dyL = springUpdate(stYL, 0, accelY, 250, 14, -0.015, 0.015);
+    const dzL = springUpdate(stZL, 0, accelZ, 250, 14, -0.01, 0.02);
+    bl.dy = dyL; bl.vy = stYL.v; bl.dz = dzL; bl.vz = stZL.v;
+    breastL.position.y = 0.08 + dyL; breastL.position.z = 0.12 + dzL;
+
+    const stYR = { x: br.dy, v: br.vy };
+    const stZR = { x: br.dz, v: br.vz };
+    const dyR = springUpdate(stYR, 0, accelY, 250, 14, -0.015, 0.015);
+    const dzR = springUpdate(stZR, 0, accelZ, 250, 14, -0.01, 0.02);
+    br.dy = dyR; br.vy = stYR.v; br.dz = dzR; br.vz = stZR.v;
+    breastR.position.y = 0.08 + dyR; breastR.position.z = 0.12 + dzR;
   }
 }

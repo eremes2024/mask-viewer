@@ -16,8 +16,8 @@ let _sharedAlmondNailGeo = null;
 export function getSharedAlmondNailGeometry() {
   if (_sharedAlmondNailGeo) return _sharedAlmondNailGeo;
   // แผ่นเล็บทรงแอลมอนด์เรียวสวยโค้งรับปลายนิ้วและยื่นพ้นปลายนิ้วชัดเจนในร่างหน้ากาก
-  const uSegs = 20;
-  const vSegs = 12;
+  const uSegs = 28;
+  const vSegs = 18;
   const positions = [];
   const uvs = [];
   const indices = [];
@@ -66,8 +66,8 @@ export function getSharedAlmondNailGeometry() {
 
 // ปั้นฝ่ามือ 3 มิติสัดส่วนกายวิภาคจริง เชื่อมต่อข้อมือและโคนนิ้วทั้ง 5 อย่างกลมกลืนไร้รอยคอด/รอยต่อ
 export function createSculptedPalmGeometry(side) {
-  const rings = 24;
-  const segs = 24;
+  const rings = 36;
+  const segs = 32;
   const positions = [];
   const uvs = [];
   const indices = [];
@@ -145,56 +145,20 @@ export function createSculptedPalmGeometry(side) {
   return geo;
 }
 
-// สร้างนิ้วมือทั้ง 4 แบ่ง 3 ข้อนิ้วจริง (MCP -> PIP -> DIP) โคนนิ้วบานรับเข้าฝ่ามือไร้รอยคอดหรือขั้นตัด
-export function createArticulatedFingerGeometry(len, rBase, rTip, mcpBend, pipBend, dipBend, side) {
-  const rings = 24;
-  const segs = 16;
+// สร้างนิ้วมือทั้ง 4 แบ่ง 3 ข้อนิ้วจริง (MCP -> PIP -> DIP) และรองรับ SkinnedMesh
+export function createArticulatedFingerGeometry(len, rBase, rTip, side) {
+  const rings = 36;
+  const segs = 24;
   const positions = [];
   const uvs = [];
   const indices = [];
-
-  const sampleSamples = 64;
-  const axisX = new Float32Array(sampleSamples + 1);
-  const axisY = new Float32Array(sampleSamples + 1);
-  const axisAng = new Float32Array(sampleSamples + 1);
-  let curX = 0, curY = 0;
-  const ds = len / sampleSamples;
-  for (let k = 0; k <= sampleSamples; k++) {
-    const u = k / sampleSamples;
-    const wPip = smoothstep01((u - 0.36) / 0.20);
-    const wDip = smoothstep01((u - 0.68) / 0.18);
-    const theta = mcpBend + pipBend * wPip + dipBend * wDip;
-    axisX[k] = curX;
-    axisY[k] = curY;
-    axisAng[k] = theta;
-    curX += -side * Math.sin(theta) * ds;
-    curY += -Math.cos(theta) * ds;
-  }
-
-  function evalAxis(u) {
-    if (u <= 0) {
-      const ang0 = axisAng[0] * clamp(1.0 + u * 2.5, 0.2, 1.0);
-      return {
-        cx: -side * Math.sin(ang0) * (u * len),
-        cy: -Math.cos(ang0) * (u * len),
-        ang: ang0
-      };
-    }
-    const fk = clamp(u, 0, 1) * sampleSamples;
-    const k0 = Math.min(sampleSamples - 1, fk | 0);
-    const ft = fk - k0;
-    return {
-      cx: THREE.MathUtils.lerp(axisX[k0], axisX[k0 + 1], ft),
-      cy: THREE.MathUtils.lerp(axisY[k0], axisY[k0 + 1], ft),
-      ang: THREE.MathUtils.lerp(axisAng[k0], axisAng[k0 + 1], ft)
-    };
-  }
+  const skinIndices = [];
+  const skinWeights = [];
 
   for (let ir = 0; ir <= rings; ir++) {
     const s = ir / rings;
     let u, capScale = 1.0;
     if (s < 0.16) {
-      // สอดโคนนิ้วลึกเข้าไปในฝ่ามือพร้อมเรียวปลายซ่อนด้านใน ไม่บานทะลุหลังมือหรือฝ่ามือ
       const kt = s / 0.16;
       u = -0.16 * (1 - kt);
       capScale = 0.78 + 0.22 * smoothstep01(kt);
@@ -207,13 +171,19 @@ export function createArticulatedFingerGeometry(len, rBase, rTip, mcpBend, pipBe
     }
 
     const uc = clamp(u, 0, 1);
-    const { cx, cy, ang } = evalAxis(u);
-    const nxAxis = Math.cos(ang);
-    const nyAxis = -side * Math.sin(ang);
+    const cy = -u * len;
 
     const pipKnuckle = 1.0 + 0.040 * Math.exp(-Math.pow((uc - 0.46) / 0.09, 2));
     const baseRad = THREE.MathUtils.lerp(rBase, rTip, Math.pow(uc, 0.78)) * pipKnuckle * capScale;
     const nailBedFlat = smoothstep01((uc - 0.72) / 0.14);
+
+    // Calculate skin weights
+    // mcp = 0, pip = 1, dip = 2
+    let wPip = smoothstep01((u - 0.36) / 0.20);
+    let wDip = smoothstep01((u - 0.68) / 0.18);
+    let w1 = wPip - wDip;
+    let w2 = wDip;
+    let w0 = 1.0 - wPip;
 
     for (let is = 0; is <= segs; is++) {
       const a = (is / segs) * Math.PI * 2;
@@ -227,8 +197,10 @@ export function createArticulatedFingerGeometry(len, rBase, rTip, mcpBend, pipBe
       if (isPalmar) rxLocal *= (1.0 + 0.08 * Math.exp(-Math.pow((uc - 0.86) / 0.12, 2)));
       const rzLocal = baseRad * 1.04;
 
-      positions.push(cx + ca * rxLocal * nxAxis, cy + ca * rxLocal * nyAxis, sa * rzLocal);
+      positions.push(ca * rxLocal, cy, sa * rzLocal);
       uvs.push(is / segs, s);
+      skinIndices.push(0, 1, 2, 0);
+      skinWeights.push(w0, w1, w2, 0);
     }
   }
 
@@ -246,11 +218,20 @@ export function createArticulatedFingerGeometry(len, rBase, rTip, mcpBend, pipBe
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
+  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
   geo.setIndex(indices);
   geo.computeVertexNormals();
 
-  const nailAnchor = evalAxis(0.77);
-  return { geo, nailAnchor };
+  const mcp = new THREE.Bone();
+  const pip = new THREE.Bone();
+  const dip = new THREE.Bone();
+  mcp.add(pip);
+  pip.add(dip);
+  pip.position.y = -len * 0.46;
+  dip.position.y = -len * 0.31; // 0.77 - 0.46
+
+  return { geo, bones: [mcp, pip, dip], dip };
 }
 
 // สร้างนิ้วโป้ง 3 มิติจากเส้นโค้งกายวิภาคจริง กางออกอย่างผ่อนคลายตามธรรมชาติไม่เบ้หักเข้านิ้วชี้
@@ -264,11 +245,13 @@ export function createAnatomicalThumbGeometry(side) {
     new THREE.Vector3(-side * 0.0088, -0.080, 0.0365)
   ]);
 
-  const rings = 22;
-  const segs = 16;
+  const rings = 32;
+  const segs = 24;
   const positions = [];
   const uvs = [];
   const indices = [];
+  const skinIndices = [];
+  const skinWeights = [];
 
   const rProfile = [0.0112, 0.0102, 0.0085, 0.0072, 0.0058];
   const dorsalRef = new THREE.Vector3(side * 0.56, 0.08, 0.82).normalize();
@@ -285,7 +268,6 @@ export function createAnatomicalThumbGeometry(side) {
     let u = s;
     let capScale = 1.0;
     if (s < 0.12) {
-      // ปิดโคนนิ้วโป้งซ่อนในเนื้อเนินฝ่ามืออย่างเนียนสนิท ไม่บานเป็นใบมีดยื่นข้างข้อมือ
       const kt = s / 0.12;
       capScale = 0.55 + 0.45 * smoothstep01(kt);
     } else if (s > 0.90) {
@@ -302,6 +284,12 @@ export function createAnatomicalThumbGeometry(side) {
     const idx0 = Math.min(rProfile.length - 2, segF | 0);
     const baseR = THREE.MathUtils.lerp(rProfile[idx0], rProfile[idx0 + 1], segF - idx0) * capScale;
     const nailFlat = smoothstep01((u - 0.72) / 0.15);
+
+    let wPip = smoothstep01((u - 0.3) / 0.3);
+    let wDip = smoothstep01((u - 0.7) / 0.2);
+    let w1 = wPip - wDip;
+    let w2 = wDip;
+    let w0 = 1.0 - wPip;
 
     if (ir === 17) {
       const dR = baseR * 0.80;
@@ -328,6 +316,8 @@ export function createAnatomicalThumbGeometry(side) {
         pt.z + nrmDorsal.z * (ca * rD) + binorm.z * (sa * rB)
       );
       uvs.push(is / segs, s);
+      skinIndices.push(0, 1, 2, 0);
+      skinWeights.push(w0, w1, w2, 0);
     }
   }
 
@@ -338,7 +328,6 @@ export function createAnatomicalThumbGeometry(side) {
       const b = a + 1;
       const c = a + stride;
       const d = c + 1;
-      // เฟรม (nrmDorsal, binorm, tang) เป็นมือขวา (det=+1) ทั้งสองข้าง จึงใช้ winding ออกด้านนอกเหมือนกันทั้งซ้ายและขวา (แก้บั๊กนิ้วโป้งซ้ายกลับด้าน!)
       indices.push(a, c, b, b, c, d);
     }
   }
@@ -346,16 +335,39 @@ export function createAnatomicalThumbGeometry(side) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
+  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
   geo.setIndex(indices);
   geo.computeVertexNormals();
 
-  return { geo, nailPos, nailQuat, rT: 0.0062, len: 0.050 };
+  const mcp = new THREE.Bone();
+  const pip = new THREE.Bone();
+  const dip = new THREE.Bone();
+  curve.getPointAt(0, mcp.position);
+  mcp.add(pip);
+  pip.add(dip);
+  
+  const p1 = new THREE.Vector3();
+  const p2 = new THREE.Vector3();
+  curve.getPointAt(0.45, p1);
+  curve.getPointAt(0.85, p2);
+  pip.position.copy(p1).sub(mcp.position);
+  dip.position.copy(p2).sub(p1);
+
+  return { geo, bones: [mcp, pip, dip], dip, nailPos, nailQuat, rT: 0.0062, len: 0.050 };
 }
 
 export function buildHandFingersAndNails(side, fingerSkinMat, nailMat) {
   const handGroup = new THREE.Group();
   const nailGeo = getSharedAlmondNailGeometry();
   const nails = [];
+  const fingerRig = {
+    index: null,
+    middle: null,
+    ring: null,
+    pinky: null,
+    thumb: null
+  };
 
   // 1. ฝ่ามือสัดส่วนสมจริงเชื่อมรับข้อมือไร้รอยหัก
   const palmMesh = new THREE.Mesh(createSculptedPalmGeometry(side), fingerSkinMat);
@@ -363,16 +375,12 @@ export function buildHandFingersAndNails(side, fingerSkinMat, nailMat) {
   palmMesh.receiveShadow = true;
   handGroup.add(palmMesh);
 
-  // 2. นิ้วทั้ง 4 ความยาวและขนาดข้อต่อสมส่วน โค้งพักผ่อนคลายไล่ระดับจากนิ้วชี้ไปนิ้วก้อย
+  // 2. นิ้วทั้ง 4 ความยาวและขนาดข้อต่อสมส่วน
   const fingerSpecs = [
-    // นิ้วชี้ (Index)
-    { x: -side * 0.0018, y: -0.0630, z: 0.0218, len: 0.0560, rB: 0.0074, rT: 0.0052, mcp: 0.14, pip: 0.28, dip: 0.16, rotX: -0.035 },
-    // นิ้วกลาง (Middle — ยาวที่สุด)
-    { x: -side * 0.0010, y: -0.0665, z: 0.0072, len: 0.0620, rB: 0.0078, rT: 0.0055, mcp: 0.17, pip: 0.32, dip: 0.19, rotX: -0.005 },
-    // นิ้วนาง (Ring)
-    { x: -side * 0.0016, y: -0.0642, z: -0.0074, len: 0.0580, rB: 0.0073, rT: 0.0051, mcp: 0.21, pip: 0.37, dip: 0.22, rotX: 0.025 },
-    // นิ้วก้อย (Pinky — เรียวสั้นและโค้งพักมากที่สุด)
-    { x: -side * 0.0028, y: -0.0598, z: -0.0208, len: 0.0465, rB: 0.0063, rT: 0.0045, mcp: 0.25, pip: 0.43, dip: 0.26, rotX: 0.058 }
+    { key: 'index', x: -side * 0.0018, y: -0.0630, z: 0.0218, len: 0.0560, rB: 0.0074, rT: 0.0052, rotX: -0.035 },
+    { key: 'middle', x: -side * 0.0010, y: -0.0665, z: 0.0072, len: 0.0620, rB: 0.0078, rT: 0.0055, rotX: -0.005 },
+    { key: 'ring', x: -side * 0.0016, y: -0.0642, z: -0.0074, len: 0.0580, rB: 0.0073, rT: 0.0051, rotX: 0.025 },
+    { key: 'pinky', x: -side * 0.0028, y: -0.0598, z: -0.0208, len: 0.0465, rB: 0.0063, rT: 0.0045, rotX: 0.058 }
   ];
 
   for (const sp of fingerSpecs) {
@@ -380,31 +388,29 @@ export function buildHandFingersAndNails(side, fingerSkinMat, nailMat) {
     fHolder.position.set(sp.x, sp.y, sp.z);
     fHolder.rotation.set(sp.rotX, 0, 0);
 
-    const { geo: fGeo, nailAnchor } = createArticulatedFingerGeometry(
-      sp.len, sp.rB, sp.rT, sp.mcp, sp.pip, sp.dip, side
+    const { geo: fGeo, bones, dip } = createArticulatedFingerGeometry(
+      sp.len, sp.rB, sp.rT, side
     );
-    const fMesh = new THREE.Mesh(fGeo, fingerSkinMat);
+    const skeleton = new THREE.Skeleton(bones);
+    const fMesh = new THREE.SkinnedMesh(fGeo, fingerSkinMat);
+    fMesh.add(bones[0]);
+    fMesh.bind(skeleton);
     fMesh.castShadow = true;
     fMesh.receiveShadow = true;
     fHolder.add(fMesh);
 
+    fingerRig[sp.key] = bones;
+
     const dorsalR = THREE.MathUtils.lerp(sp.rB, sp.rT, Math.pow(0.77, 0.78)) * 0.80;
-    const nxDorsal = Math.cos(nailAnchor.ang);
-    const nyDorsal = -side * Math.sin(nailAnchor.ang);
 
     const nailPivot = new THREE.Group();
-    nailPivot.position.set(
-      nailAnchor.cx + side * dorsalR * nxDorsal,
-      nailAnchor.cy + side * dorsalR * nyDorsal,
-      0
-    );
-    nailPivot.rotation.z = -side * nailAnchor.ang;
+    nailPivot.position.set(side * dorsalR, 0, 0);
     if (side < 0) nailPivot.scale.x = -1;
 
     const nailMesh = new THREE.Mesh(nailGeo, nailMat);
     nailMesh.castShadow = true;
     nailPivot.add(nailMesh);
-    fHolder.add(nailPivot);
+    dip.add(nailPivot);
 
     nails.push({
       mesh: nailMesh,
@@ -418,10 +424,15 @@ export function buildHandFingersAndNails(side, fingerSkinMat, nailMat) {
 
   // 3. นิ้วโป้งกายวิภาค 3 มิติพร้อมเล็บแนบสนิท
   const thumbData = createAnatomicalThumbGeometry(side);
-  const thumbMesh = new THREE.Mesh(thumbData.geo, fingerSkinMat);
+  const skeletonT = new THREE.Skeleton(thumbData.bones);
+  const thumbMesh = new THREE.SkinnedMesh(thumbData.geo, fingerSkinMat);
+  thumbMesh.add(thumbData.bones[0]);
+  thumbMesh.bind(skeletonT);
   thumbMesh.castShadow = true;
   thumbMesh.receiveShadow = true;
   handGroup.add(thumbMesh);
+
+  fingerRig.thumb = thumbData.bones;
 
   const thumbNailPivot = new THREE.Group();
   thumbNailPivot.position.copy(thumbData.nailPos);
@@ -429,7 +440,13 @@ export function buildHandFingersAndNails(side, fingerSkinMat, nailMat) {
   const thumbNailMesh = new THREE.Mesh(nailGeo, nailMat);
   thumbNailMesh.castShadow = true;
   thumbNailPivot.add(thumbNailMesh);
-  handGroup.add(thumbNailPivot);
+  
+  // แนบเล็บกับกระดูกข้อสุดท้ายของนิ้วโป้ง
+  const dipT = thumbData.dip;
+  thumbData.bones[0].updateWorldMatrix(true, true);
+  const mInv = new THREE.Matrix4().copy(dipT.matrixWorld).invert();
+  thumbNailPivot.applyMatrix4(mInv);
+  dipT.add(thumbNailPivot);
 
   nails.push({
     mesh: thumbNailMesh,
@@ -438,7 +455,7 @@ export function buildHandFingersAndNails(side, fingerSkinMat, nailMat) {
     longLen: thumbData.len * 0.48
   });
 
-  return { handGroup, nails };
+  return { handGroup, nails, fingerRig };
 }
 
 // เกลี่ยรอยต่อ Normal รอบตะเข็บปิด 360° ของ Polar-Lofted Mesh (นำเข้าและส่งออกจาก src/config.js)
@@ -448,7 +465,7 @@ export { weldPeriodicGridNormals };
 let _sharedToenailGeo = null;
 export function getSharedToenailGeometry() {
   if (_sharedToenailGeo) return _sharedToenailGeo;
-  const uSegs = 12, vSegs = 8;
+  const uSegs = 18, vSegs = 12;
   const pos = [], idx = [];
   for (let iv = 0; iv <= vSegs; iv++) {
     const v = iv / vSegs; // 0 = โคนเล็บ (cuticle), 1 = ขอบปลายเล็บสั้นมน
@@ -524,8 +541,8 @@ export function smoothGridCreaseRegion(pos, uSegs, vSegs, vA, vB, iters, strengt
 // ปั้นรูปทรงเท้ามนุษย์ชิ้นเดียวต่อเนื่องจากหน้าแข้งล่าง -> ข้อเท้า -> ส้นเท้า -> อุ้งเท้า -> หลังเท้า -> หน้าเท้า (ต่อชนระนาบตัดข้อเท้า y=+0.012 แบบ 0.00 มม. ไร้รอยต่อ)
 export function createAnatomicalFootBodyGeometry(side, offset = 0, ankleProfile = null) {
   const medialSign = -side; // ฝั่งนิ้วโป้งและอุ้งเท้าด้านใน
-  const uSegs = 36;
-  const vSegs = 46;
+  const uSegs = 48;
+  const vSegs = 60;
   const soleY = -FOOT_SOLE_DROP;
 
   const ankRX = ankleProfile ? ankleProfile.rx : 0.0238;
@@ -661,8 +678,8 @@ export function createShoePumpFootGeometry(side, ankleY, offset = 0, ankleProfil
   const yFloor = -ankleY;
   const heelHeight = 0.082;
   const soleTopPad = 0.0050; // แตะแนบสนิทบนพื้นซับในรองเท้าพอดี ไม่ลอยและไม่ทะลุพื้น
-  const uSegs = 40;
-  const vSegs = 48;
+  const uSegs = 52;
+  const vSegs = 64;
 
   const ankRX = ankleProfile ? ankleProfile.rx : 0.0235;
   const ankRZ = ankleProfile ? ankleProfile.rz : 0.0250;
@@ -809,8 +826,8 @@ export function createShoePumpFootGeometry(side, ankleY, offset = 0, ankleProfil
 
 // ปั้นนิ้วเท้าแต่ละนิ้วทรงออร์แกนิกมนุษย์จริง (โคนนิ้วฝังลึกผสานหน้าเท้า เรียงชิดธรรมชาติ ปลายนิ้วมนแนบพื้น)
 export function createAnatomicalToeGeometry(len, rW, rH, offset = 0) {
-  const uSegs = 16;
-  const vSegs = 14;
+  const uSegs = 24;
+  const vSegs = 20;
   const pos = [];
   const reinf = [];
   const idx = [];
@@ -1021,8 +1038,8 @@ export function buildCasualSneaker(side, ankleY, upperMat, midsoleMat, outsoleMa
   sneakerGroup.add(midMesh);
 
   // 3. ตัวรองเท้าผ้าใบหุ้มข้อเท้าและหัวรองเท้าโค้งมนปิดมิดชิด (Seamless Polar Loft)
-  const uSegs = 56;
-  const vSegs = 20;
+  const uSegs = 76;
+  const vSegs = 28;
   const upPos = [];
   const upUvs = [];
   const upIdx = [];
@@ -1212,7 +1229,7 @@ export function buildGoldHighHeelPump(side, ankleY, goldUpperMat, goldSoleMat, g
   }
 
   // 1. พื้นรองเท้าโค้งรับอุ้งเท้า 3 มิติ + แผ่นพื้นซับในสีทองแชมเปญด้านบน (Luxury Gold Insole & Outsole)
-  const sUSegs = 68;
+  const sUSegs = 88;
   const solePos = [], outsoleIdx = [], insoleIdx = [];
   const soleProfile = [
     { rScale: 0.0, yOff: 0.0 },
@@ -1256,7 +1273,7 @@ export function buildGoldHighHeelPump(side, ankleY, goldUpperMat, goldSoleMat, g
   pumpGroup.add(soleMesh);
 
   // 2. ส้นเข็มเพรียวเรียวเล็กสีทองเงา (Slender High Stiletto Pin Heel) แตะระนาบพื้นเวที y = yFloor เป๊ะ
-  const hUSegs = 28, hVSegs = 16;
+  const hUSegs = 40, hVSegs = 24;
   const heelTopY = yFloor + heelHeight + 0.0045;
   const heelTipTopY = yFloor + 0.0036;
   const heelPos = [], heelIdx = [];
@@ -1302,7 +1319,7 @@ export function buildGoldHighHeelPump(side, ankleY, goldUpperMat, goldSoleMat, g
   pumpGroup.add(tipMesh);
 
   // 3. ตัวรองเท้าคัทชูชิ้นเดียวปิดหัว-ข้าง-ส้นเท้าสมบูรณ์ (Solid Full-Wrap Closed-Toe & Closed-Back Pump Upper — ไม่มีรอยแหว่งหรือโหว่ข้าง 100%)
-  const uSegs = 68;
+  const uSegs = 88;
   const vOuterSegs = 22;
   const liningRings = 2;
   const totalV = liningRings + vOuterSegs;
