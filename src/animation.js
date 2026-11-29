@@ -1268,31 +1268,33 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
       spineRoll = 0.0;
 
       // จัดต้นขาทั้งสองข้างตั้งดิ่ง/เฉียงลงเล็กน้อยจากสะโพกสู่หัวเข่าที่คุกแนบบนพื้นเวที (y = 0)
-      const puppyThX = THREE.MathUtils.lerp(-0.10, -0.20, m);
+      const puppyThX = THREE.MathUtils.lerp(-0.10, -0.22, m);
       lThX = puppyThX; rThX = puppyThX;
       lThZ = -0.12; rThZ = 0.12;
       // พับน่องทั้งสองข้างราบขนานไปด้านหลังตามพื้นเวที (y = 0)
       lCfX = 1.57 - puppyThX; rCfX = 1.57 - puppyThX;
       lFootX = 0.15; rFootX = 0.15;
 
-      // เหยียดแขนทั้งสองข้างลงแนวดิ่งจากหัวไหล่ (กว้างเท่าช่วงไหล่ ข้อศอกเหยียดตรงหรือคลายเล็กน้อย)
+      // เหยียดแขนทั้งสองข้างลงแนวดิ่งจากหัวไหล่ (กว้างเท่าช่วงไหล่ ~0.25–0.27 ม. ข้อศอกคลายเล็กน้อย)
+      const puppyUpX = THREE.MathUtils.lerp(-1.96, -1.82, m);
       lShZ = -0.10; rShZ = 0.10;
       lShY = 0.0; rShY = 0.0;
-      lUpX = -2.12; rUpX = -2.12;
-      lUpY = -0.15; rUpY = 0.15;
+      lUpX = puppyUpX; rUpX = puppyUpX;
+      lUpY = 0.15; rUpY = -0.15;
       lUpZ = -0.06; rUpZ = 0.06;
       lFoX = -0.08; rFoX = -0.08;
       lFoZ = 0.0; rFoZ = 0.0;
-      // กระดกข้อมือวางฝ่ามือและนิ้วมือทั้งสองข้างยันแนบพื้นเวที (y = 0) อย่างมั่นคง
-      lHandX = 0.90; rHandX = 0.90;
-      lHandY = 0.0; rHandY = 0.0;
-      lHandZ = 0.0; rHandZ = 0.0;
+
+      // จัดการหมุนข้อมือให้ฝ่ามือคว่ำราบแนบพื้น (-Y) ปลายนิ้วชี้ตรงไปด้านหน้า (+Z) และนิ้วโป้งหันเข้าหากันตามกายวิภาค
+      lHandX = 0.06; rHandX = 0.06;
+      lHandY = 1.34; rHandY = -1.34;
+      lHandZ = -1.42; rHandZ = 1.42;
 
       // เงยลำคอและศีรษะขึ้นมองตรงมาด้านหน้า (+Z) เล็กน้อย ทำงานร่วมกับ Eye Tracking
       headPitchOffset = -2.00;
 
-      // ฝ่ามือและนิ้วมือเหยียดวางแนบพื้นอย่างเป็นธรรมชาติ ไม่หักเกินองศามนุษย์
-      lGrip = -0.06; rGrip = -0.06; lSplay = 0.35; rSplay = 0.35;
+      // ฝ่ามือและนิ้วมือเหยียดตรงแนบพื้นอย่างเป็นธรรมชาติ ไม่กำหรือหักงอ
+      lGrip = -0.02; rGrip = -0.02; lSplay = 0.15; rSplay = 0.15;
     } else if (state.currentAnim === 'pose_walk') {
       // โพส 4 (ท่าเดินเยื้องย่างต่อเนื่อง): สลับก้าวขา งอเข่า โยกสะโพก แกว่งแขนสวนทาง หางม้าและหน้าอกแกว่งนุ่มนวล
       const walkT = t * 3.4;
@@ -1588,10 +1590,11 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
       _footProbe.set(0, -curCalfLen * 0.45, 0.025).applyMatrix4(calf.matrixWorld);
       if (_footProbe.y < minGroundY) minGroundY = _footProbe.y;
     }
-    for (const hand of [armL.hand, armR.hand]) {
-      _footProbe.set(0, -0.065, 0).applyMatrix4(hand.matrixWorld);
-      if (_footProbe.y < minGroundY) minGroundY = _footProbe.y;
-    }
+    // ตรวจสอบแผ่นฝ่ามือที่คว่ำแนบพื้น (ในแกน Local: ซ้าย +0.008, ขวา -0.008, y = -0.040)
+    _footProbe.set(0.008, -0.040, 0.010).applyMatrix4(armL.hand.matrixWorld);
+    if (_footProbe.y < minGroundY) minGroundY = _footProbe.y;
+    _footProbe.set(-0.008, -0.040, 0.010).applyMatrix4(armR.hand.matrixWorld);
+    if (_footProbe.y < minGroundY) minGroundY = _footProbe.y;
   }
 
   if (Number.isFinite(minGroundY) && Math.abs(minGroundY) > 1e-6 && Math.abs(minGroundY) < 0.8) {

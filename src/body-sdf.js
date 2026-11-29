@@ -2061,6 +2061,7 @@ export const SUIT_NECKLINE_GLSL = `
 // ป้องกันข้อศอกและไหล่พับแบนเหมือนกระดาษ (LBS collapse) พร้อมคุมปริมาตรไม่ให้เนื้อข้อพับปูดล้น (anti-bulge)
 const HYBRID_DQS_COMMON_GLSL = `
   #ifdef USE_SKINNING
+    vec4 dqsR, dqsD;
     vec4 dqsMat3ToQuat(mat3 m) {
       float m00 = m[0][0], m10 = m[0][1], m20 = m[0][2];
       float m01 = m[1][0], m11 = m[1][1], m21 = m[1][2];
@@ -2113,8 +2114,7 @@ const HYBRID_DQS_COMMON_GLSL = `
 
 const HYBRID_DQS_NORMAL_GLSL = `
   #ifdef USE_SKINNING
-    attribute float aDqsWeight;
-    vec4 dqsR, dqsD;
+    float dqsW = clamp(aDqsWeight, 0.0, 1.0);
     dqsBlend4(boneMatX, boneMatY, boneMatZ, boneMatW, skinWeight, dqsR, dqsD);
     mat4 skinMatrix = mat4(0.0);
     skinMatrix += skinWeight.x * boneMatX;
@@ -2126,13 +2126,13 @@ const HYBRID_DQS_NORMAL_GLSL = `
     vec3 nBind = normalize(mat3(bindMatrix) * objectNormal);
     vec3 nRotDQS = nBind + 2.0 * cross(dqsR.xyz, cross(dqsR.xyz, nBind) + dqsR.w * nBind);
     vec3 nrmDQS = normalize(mat3(bindMatrixInverse) * nRotDQS);
-    objectNormal = normalize(mix(nrmLBS, nrmDQS, aDqsWeight));
+    objectNormal = normalize(mix(nrmLBS, nrmDQS, dqsW));
   #endif
 `;
 
 const HYBRID_DQS_VERTEX_GLSL = `
   #ifdef USE_SKINNING
-    attribute float aDqsWeight;
+    float dqsW_v = clamp(aDqsWeight, 0.0, 1.0);
     vec4 skinVertex = bindMatrix * vec4(transformed, 1.0);
     vec4 skinnedLBS = vec4(0.0);
     skinnedLBS += boneMatX * skinVertex * skinWeight.x;
@@ -2142,7 +2142,7 @@ const HYBRID_DQS_VERTEX_GLSL = `
     vec3 pBind = skinVertex.xyz;
     vec3 pRotDQS = pBind + 2.0 * cross(dqsR.xyz, cross(dqsR.xyz, pBind) + dqsR.w * pBind);
     vec3 pTrnDQS = 2.0 * (dqsR.w * dqsD.xyz - dqsD.w * dqsR.xyz + cross(dqsR.xyz, dqsD.xyz));
-    vec3 posHybrid = mix(skinnedLBS.xyz, pRotDQS + pTrnDQS, aDqsWeight);
+    vec3 posHybrid = mix(skinnedLBS.xyz, pRotDQS + pTrnDQS, dqsW_v);
     transformed = (bindMatrixInverse * vec4(posHybrid, 1.0)).xyz;
   #endif
 `;
@@ -2536,7 +2536,7 @@ export function createSeamlessBodyMaterial(def, bodyData) {
       );
   };
 
-  mat.customProgramCacheKey = () => 'seamless-skin-bodysuit-v19';
+  mat.customProgramCacheKey = () => 'seamless-skin-bodysuit-v20';
   return { mat, uniforms };
 }
 
@@ -2742,7 +2742,7 @@ export function createSheerStockingOverlayMaterial(def, suitMorphUniform, suitOn
       );
   };
 
-  mat.customProgramCacheKey = () => 'shiny-full-pantyhose-v9';
+  mat.customProgramCacheKey = () => 'shiny-full-pantyhose-v10';
   return mat;
 }
 
