@@ -542,7 +542,7 @@ function buildCharacter(charId) {
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb494)
   });
-  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-subd-v11');
+  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-subd-v12');
 
   const headAnchor = new THREE.Group();
   headAnchor.position.set(0, 0.018 + (1.0 - HEAD_SCALE_NORM) * 0.120, 0.0);
@@ -636,13 +636,13 @@ function buildCharacter(charId) {
   nosePadR.rotation.z = -0.28;
 
   function buildTempleMesh(side) {
-    // ขาแว่นโค้งขนานขมับและพาดเกี่ยวยอดใบหู 3 มิติ (ear top y=+0.019, z=-0.011 -> local z=-0.137)
+    // ขาแว่นโค้งขนานขมับและพาดเกี่ยวยอดใบหู 3 มิติ (earX = 0.0842, ear top y=+0.019, z=-0.011 -> local z=-0.137)
     const tCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(side * 0.0588, 0.0030, -0.0008),
-      new THREE.Vector3(side * 0.0835, 0.0040, -0.046),
-      new THREE.Vector3(side * 0.0898, 0.0048, -0.098),
-      new THREE.Vector3(side * 0.0906, 0.0038, -0.136),
-      new THREE.Vector3(side * 0.0892, -0.0110, -0.150)
+      new THREE.Vector3(side * 0.0802, 0.0040, -0.046),
+      new THREE.Vector3(side * 0.0858, 0.0048, -0.098),
+      new THREE.Vector3(side * 0.0866, 0.0038, -0.136),
+      new THREE.Vector3(side * 0.0852, -0.0110, -0.150)
     ]);
     return new THREE.Mesh(new THREE.TubeGeometry(tCurve, 22, 0.0020, 8, false), glassFrameMat);
   }
@@ -732,19 +732,19 @@ function buildCharacter(charId) {
   // แกนชั้นในโคนหางม้าทึบสนิท (Solid Root Core) ปิดช่องว่างบริเวณโคนรัดผมและยอดหางม้าทุกมุมมอง
   const ponytailRootCore = new THREE.Mesh(new THREE.SphereGeometry(0.035, 22, 18), normalHairMat);
   ponytailRootCore.scale.set(1.06, 0.96, 1.12);
-  ponytailRootCore.position.set(0.0, 0.116, -0.098);
+  ponytailRootCore.position.set(0.0, 0.116, -0.088);
   ponytailRootCore.castShadow = true;
   ponytailRootCore.receiveShadow = true;
 
   const ponytailCrownPlug = new THREE.Mesh(new THREE.SphereGeometry(0.030, 18, 14), normalHairMat);
   ponytailCrownPlug.scale.set(1.10, 0.88, 1.05);
-  ponytailCrownPlug.position.set(0.0, 0.128, -0.122);
+  ponytailCrownPlug.position.set(0.0, 0.128, -0.108);
   ponytailCrownPlug.castShadow = true;
   ponytailCrownPlug.receiveShadow = true;
 
   const bunTieMat = new THREE.MeshStandardMaterial({ color: 0x151216, roughness: 0.72 });
   const ponytailTie = new THREE.Mesh(new THREE.TorusGeometry(0.030, 0.0072, 12, 28), bunTieMat);
-  ponytailTie.position.set(0.0, 0.112, -0.096);
+  ponytailTie.position.set(0.0, 0.112, -0.086);
   ponytailTie.rotation.x = Math.PI * 0.28;
   ponytailTie.castShadow = true;
   ponytailGroup.add(ponytailMesh, ponytailRootCore, ponytailCrownPlug, ponytailTie);
@@ -779,7 +779,7 @@ function buildCharacter(charId) {
   maskHairGroup.add(maskBangsMesh);
 
   const lowBunGroup = new THREE.Group();
-  lowBunGroup.position.set(0, -0.064, -0.096);
+  lowBunGroup.position.set(0, -0.064, -0.088);
   const lowBunMesh = new THREE.Mesh(createSculptedBunGeometry(0.068, 5, 0.026), maskHairMat);
   lowBunMesh.scale.set(1.06, 0.94, 0.98);
   lowBunMesh.castShadow = true;

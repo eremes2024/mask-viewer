@@ -356,18 +356,21 @@ export function applyBodyAndAppearance(bodyM, faceM) {
     nail.mesh.scale.set(nailArch, nailLen, nailWidth);
   }
 
-  // 8. คิ้ว 3 มิติ Morph ระหว่างร่างปกติ (คิ้วตรงอ่อนโยน) และร่างหน้ากาก (คิ้วโก่งคมมั่นใจ); ซ่อนเฉพาะตอนเปลือกหน้ากากหุ้มศีรษะ
-  const showBrows = !state.shellVisible;
+  // 8. กฎเหล็กคิ้วร่างหน้ากาก (Strict Mask Eyebrow Rule):
+  // แสดงคิ้วอ่อนโยนเฉพาะในร่างปกติ (morph = 0) และบังคับซ่อนคิ้ว 3 มิติสนิท 100% (visible = false, opacity = 0)
+  // ทันทีที่หน้ากากคลุมถึงแนวคิ้วหรืออยู่ในร่างหน้ากาก (morph = 1) ห้ามมีเมชคิ้วโผล่ทับหน้ากากยางสีเขียวโดยเด็ดขาด
+  const browMaskCover = faceM * smoothstep01((state.maskPeelPhi - 0.06) / 0.08);
+  const browOpacity = (state.browsHidden || state.shellVisible || state.form === 'mask' && !state.isTransforming)
+    ? 0.0
+    : clamp(1.0 - Math.max(smoothstep01(faceM / 0.30), browMaskCover), 0.0, 1.0);
+  const showBrows = browOpacity > 0.02;
   mannequin.browL.visible = showBrows;
   mannequin.browR.visible = showBrows;
-  if (mannequin.browL.userData?.browMesh) {
-    mannequin.browL.userData.browMesh.morphTargetInfluences[0] = faceM;
-  }
-  if (mannequin.browR.userData?.browMesh) {
-    mannequin.browR.userData.browMesh.morphTargetInfluences[0] = faceM;
-  }
   if (mannequin.browMat) {
-    mannequin.browMat.color.lerpColors(_browColNorm, _browColMask, faceM);
+    mannequin.browMat.color.copy(_browColNorm);
+    mannequin.browMat.transparent = browOpacity < 0.999;
+    mannequin.browMat.opacity = browOpacity;
+    mannequin.browMat.depthWrite = browOpacity > 0.85;
   }
 
   // 9. แว่นสายตาสั้นเลนส์หนาสำหรับร่างปกติ (ถอด/ใส่แยกชิ้นได้จากเมนูชุด)

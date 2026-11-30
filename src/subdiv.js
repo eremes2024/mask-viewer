@@ -200,8 +200,16 @@ export function mirrorHalfQuadCage(halfVertices, halfQuadsInput, halfUvs = null,
   }
 
   const fullMidlineFlags = new Uint8Array(fullVCount);
+  const mirrorPair = new Int32Array(fullVCount);
   for (let v = 0; v < halfVCount; v++) {
-    if (isMidline[v]) fullMidlineFlags[v] = 1;
+    if (isMidline[v]) {
+      fullMidlineFlags[v] = 1;
+      mirrorPair[v] = v;
+    } else {
+      const mv = mirrorIdx[v];
+      mirrorPair[v] = mv;
+      mirrorPair[mv] = v;
+    }
   }
 
   return {
@@ -212,8 +220,173 @@ export function mirrorHalfQuadCage(halfVertices, halfQuadsInput, halfUvs = null,
     attributes: fullAttributes,
     morphTargets: fullMorphTargets,
     midlineFlags: fullMidlineFlags,
-    mirrorIdx
+    mirrorIdx,
+    mirrorPair
   };
+}
+
+/**
+ * Verifies 100% All-Quad orientable manifold topology:
+ * - No NaN / Infinity vertex coordinates
+ * - Every quad has 4 distinct valid vertex indices
+ * - Every interior edge is shared by exactly 2 quads in strictly opposite half-edge directions
+ */
+export function validateAllQuadManifold(vertices, quadsInput) {
+  const quads = normalizeQuadArray(quadsInput);
+  const vCount = (vertices.length / 3) | 0;
+  const qCount = (quads.length / 4) | 0;
+
+  let nanCount = 0;
+  for (let i = 0; i < vertices.length; i++) {
+    if (!Number.isFinite(vertices[i])) nanCount++;
+  }
+
+  let degenerateQuads = 0;
+  let nonManifoldEdges = 0;
+  let orientationConflicts = 0;
+  let boundaryEdges = 0;
+  let interiorEdges = 0;
+
+  const edgeDirMap = new Map();
+  for (let q = 0; q < qCount; q++) {
+    const q4 = q * 4;
+    const a = quads[q4], b = quads[q4 + 1], c = quads[q4 + 2], d = quads[q4 + 3];
+    if (
+      a < 0 || b < 0 || c < 0 || d < 0 ||
+      a >= vCount || b >= vCount || c >= vCount || d >= vCount ||
+      a === b || a === c || a === d || b === c || b === d || c === d
+    ) {
+      degenerateQuads++;
+      continue;
+    }
+    for (let k = 0; k < 4; k++) {
+      const u = quads[q4 + k];
+      const v = quads[q4 + ((k + 1) & 3)];
+      const lo = u < v ? u : v;
+      const hi = u < v ? v : u;
+      const dir = u < v ? 1 : -1;
+      const key = `${lo}_${hi}`;
+      let rec = edgeDirMap.get(key);
+      if (!rec) {
+        rec = { count: 1, dirSum: dir };
+        edgeDirMap.set(key, rec);
+      } else {
+        rec.count++;
+        rec.dirSum += dir;
+      }
+    }
+  }
+
+  for (const rec of edgeDirMap.values()) {
+    if (rec.count === 1) {
+      boundaryEdges++;
+    } else if (rec.count === 2) {
+      interiorEdges++;
+      if (rec.dirSum !== 0) orientationConflicts++;
+    } else {
+      nonManifoldEdges++;
+    }
+  }
+
+  return {
+    isValid: nanCount === 0 && degenerateQuads === 0 && nonManifoldEdges === 0 && orientationConflicts === 0,
+    nanCount,
+    degenerateQuads,
+    nonManifoldEdges,
+    orientationConflicts,
+    boundaryEdges,
+    interiorEdges,
+    vertexCount: vCount,
+    quadCount: qCount
+  };
+}
+
+/**
+ * Computes exact Signed Volume of an All-Quad shell (closing open boundary loops virtually
+ * to each boundary loop's centroid so open-necked head shells yield accurate positive volume).
+ */
+export function computeQuadShellSignedVolume(vertices, quadsInput) {
+  const quads = normalizeQuadArray(quadsInput);
+  const qCount = (quads.length / 4) | 0;
+  let vol6 = 0.0;
+
+  const addTriVol6 = (ax, ay, az, bx, by, bz, cx, cy, cz) => {
+    vol6 += ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx);
+  };
+
+  // Track directed boundary half-edges (where opposite half-edge does not exist)
+  const halfEdgeSet = new Set();
+  const vCount = (vertices.length / 3) | 0;
+  for (let q = 0; q < qCount; q++) {
+    const q4 = q * 4;
+    const i0 = quads[q4] * 3;
+    const i1 = quads[q4 + 1] * 3;
+    const i2 = quads[q4 + 2] * 3;
+    const i3 = quads[q4 + 3] * 3;
+
+    addTriVol6(
+      vertices[i0], vertices[i0 + 1], vertices[i0 + 2],
+      vertices[i1], vertices[i1 + 1], vertices[i1 + 2],
+      vertices[i2], vertices[i2 + 1], vertices[i2 + 2]
+    );
+    addTriVol6(
+      vertices[i0], vertices[i0 + 1], vertices[i0 + 2],
+      vertices[i2], vertices[i2 + 1], vertices[i2 + 2],
+      vertices[i3], vertices[i3 + 1], vertices[i3 + 2]
+    );
+
+    for (let k = 0; k < 4; k++) {
+      const u = quads[q4 + k];
+      const v = quads[q4 + ((k + 1) & 3)];
+      halfEdgeSet.add(u * vCount + v);
+    }
+  }
+
+  // Virtually cap open boundary loops so Divergence Theorem is exact
+  const nextBoundary = new Int32Array(vCount).fill(-1);
+  for (const code of halfEdgeSet) {
+    const u = (code / vCount) | 0;
+    const v = code - u * vCount;
+    if (!halfEdgeSet.has(v * vCount + u)) {
+      nextBoundary[u] = v;
+    }
+  }
+
+  const visited = new Uint8Array(vCount);
+  for (let s = 0; s < vCount; s++) {
+    if (nextBoundary[s] === -1 || visited[s]) continue;
+    const loop = [];
+    let cur = s;
+    while (cur !== -1 && !visited[cur]) {
+      visited[cur] = 1;
+      loop.push(cur);
+      cur = nextBoundary[cur];
+    }
+    if (loop.length >= 3) {
+      let cx = 0.0, cy = 0.0, cz = 0.0;
+      for (const idx of loop) {
+        cx += vertices[idx * 3];
+        cy += vertices[idx * 3 + 1];
+        cz += vertices[idx * 3 + 2];
+      }
+      const inv = 1.0 / loop.length;
+      cx *= inv; cy *= inv; cz *= inv;
+      // Boundary half-edge u -> v in mesh implies capping face must traverse v -> u -> center for outward closure
+      for (let k = 0; k < loop.length; k++) {
+        const u = loop[k];
+        const v = nextBoundary[u];
+        if (v === -1) continue;
+        const iu = u * 3, iv = v * 3;
+        addTriVol6(
+          vertices[iv], vertices[iv + 1], vertices[iv + 2],
+          vertices[iu], vertices[iu + 1], vertices[iu + 2],
+          cx, cy, cz
+        );
+      }
+    }
+  }
+
+  return vol6 / 6.0;
 }
 
 /**
@@ -274,8 +447,108 @@ export function computeQuadOutwardNormals(vertices, quadsInput, midlineFlags = n
 }
 
 /**
- * Triangulates an All-Quad index array into CCW triangles [a, b, c, a, c, d],
- * splitting symmetrically across x = 0 so left and right halves have mirror-symmetric diagonals.
+ * Automatically verifies positive Signed Volume (> 0) and outward CCW quad orientation.
+ * If global winding is inverted (signedVolume < 0), flips all quads [a,b,c,d] -> [d,c,b,a]
+ * before computing smooth outward normals.
+ */
+export function enforceOutwardQuadsAndNormals(
+  vertices,
+  quadsInput,
+  midlineFlags = null,
+  refCenter = [0.0, 0.006, 0.008]
+) {
+  const quads = normalizeQuadArray(quadsInput);
+  const qCount = (quads.length / 4) | 0;
+  let signedVolume = computeQuadShellSignedVolume(vertices, quads);
+
+  if (signedVolume < 0.0) {
+    for (let q = 0; q < qCount; q++) {
+      const q4 = q * 4;
+      const a = quads[q4], b = quads[q4 + 1], c = quads[q4 + 2], d = quads[q4 + 3];
+      quads[q4] = d;
+      quads[q4 + 1] = c;
+      quads[q4 + 2] = b;
+      quads[q4 + 3] = a;
+    }
+    signedVolume = -signedVolume;
+  }
+
+  let outwardQuads = 0;
+  const rcx = refCenter[0], rcy = refCenter[1], rcz = refCenter[2];
+  for (let q = 0; q < qCount; q++) {
+    const q4 = q * 4;
+    const i0 = quads[q4] * 3;
+    const i1 = quads[q4 + 1] * 3;
+    const i2 = quads[q4 + 2] * 3;
+    const i3 = quads[q4 + 3] * 3;
+
+    const d1x = vertices[i2] - vertices[i0];
+    const d1y = vertices[i2 + 1] - vertices[i0 + 1];
+    const d1z = vertices[i2 + 2] - vertices[i0 + 2];
+    const d2x = vertices[i3] - vertices[i1];
+    const d2y = vertices[i3 + 1] - vertices[i1 + 1];
+    const d2z = vertices[i3 + 2] - vertices[i1 + 2];
+
+    const fnx = d1y * d2z - d1z * d2y;
+    const fny = d1z * d2x - d1x * d2z;
+    const fnz = d1x * d2y - d1y * d2x;
+
+    const mx = 0.25 * (vertices[i0] + vertices[i1] + vertices[i2] + vertices[i3]);
+    const my = 0.25 * (vertices[i0 + 1] + vertices[i1 + 1] + vertices[i2 + 1] + vertices[i3 + 1]);
+    const mz = 0.25 * (vertices[i0 + 2] + vertices[i1 + 2] + vertices[i2 + 2] + vertices[i3 + 2]);
+
+    // Anatomical outward reference vector:
+    // - Eye margin/waterline faces outward from eye-socket center toward palpebral aperture
+    // - Oral inner lip faces outward from oral-slit center (+Z / aperture)
+    // - Neck cylinder below jaw faces radially outward from vertical neck axis
+    const absMx = Math.abs(mx);
+    let rx, ry, rz;
+    const inEyeRim = mz > 0.095 && absMx > 0.017 && absMx < 0.052 && my > 0.006 && my < 0.024;
+    const inOralRim = mz > 0.092 && absMx < 0.025 && my > -0.060 && my < -0.038;
+    const inNostril = mz > 0.105 && absMx > 0.003 && absMx < 0.017 && my > -0.031 && my < -0.019;
+    if (inEyeRim) {
+      const sgn = mx < 0 ? -1.0 : 1.0;
+      // Vector from behind eyeball into eye opening (+Z) and away from lid tissue
+      rx = -(mx - sgn * 0.0345) * 0.35;
+      ry = -(my - 0.0148) * 0.65;
+      rz = mz - 0.088;
+    } else if (inOralRim) {
+      rx = mx * 0.25;
+      ry = -(my - (-0.0495)) * 0.55;
+      rz = mz - 0.090;
+    } else if (inNostril) {
+      rx = 0.0;
+      ry = -0.015;
+      rz = 0.020;
+    } else if (my < -0.075) {
+      rx = mx - rcx;
+      ry = my < -0.096 ? 0.0 : (my - (-0.075));
+      rz = mz - (-0.005);
+    } else {
+      rx = mx - rcx;
+      ry = my - rcy;
+      rz = mz - rcz;
+    }
+    if (fnx * rx + fny * ry + fnz * rz >= -1e-9) {
+      outwardQuads++;
+    }
+  }
+
+  const normals = computeQuadOutwardNormals(vertices, quads, midlineFlags);
+  return {
+    quads,
+    normals,
+    signedVolume,
+    outwardQuads,
+    outwardRatio: qCount > 0 ? outwardQuads / qCount : 1.0
+  };
+}
+
+/**
+ * Triangulates an All-Quad index array into CCW triangles,
+ * strictly preserving mirror-symmetric diagonals across x = 0:
+ * since +X quad [a, b, c, d] mirrors to -X quad [m(d), m(c), m(b), m(a)],
+ * diagonal (a-c) [0-2] on +X mirrors to diagonal (m(c)-m(a)) [1-3] on -X!
  */
 export function quadsToTriangles(quadsInput, vertices = null) {
   const quads = normalizeQuadArray(quadsInput);
@@ -288,18 +561,23 @@ export function quadsToTriangles(quadsInput, vertices = null) {
     const c = quads[q * 4 + 2];
     const d = quads[q * 4 + 3];
 
-    // Choose shorter diagonal (or mirror-consistent diagonal) to prevent quad warp shading artifacts
     let splitAC = true;
     if (vertices) {
-      const dAC2 =
-        Math.pow(vertices[a * 3] - vertices[c * 3], 2) +
-        Math.pow(vertices[a * 3 + 1] - vertices[c * 3 + 1], 2) +
-        Math.pow(vertices[a * 3 + 2] - vertices[c * 3 + 2], 2);
-      const dBD2 =
-        Math.pow(vertices[b * 3] - vertices[d * 3], 2) +
-        Math.pow(vertices[b * 3 + 1] - vertices[d * 3 + 1], 2) +
-        Math.pow(vertices[b * 3 + 2] - vertices[d * 3 + 2], 2);
-      if (dBD2 + 1e-10 < dAC2) splitAC = false;
+      const ax = vertices[a * 3], ay = vertices[a * 3 + 1], az = vertices[a * 3 + 2];
+      const bx = vertices[b * 3], by = vertices[b * 3 + 1], bz = vertices[b * 3 + 2];
+      const cx = vertices[c * 3], cy = vertices[c * 3 + 1], cz = vertices[c * 3 + 2];
+      const dx = vertices[d * 3], dy = vertices[d * 3 + 1], dz = vertices[d * 3 + 2];
+
+      const dAC2 = (ax - cx) * (ax - cx) + (ay - cy) * (ay - cy) + (az - cz) * (az - cz);
+      const dBD2 = (bx - dx) * (bx - dx) + (by - dy) * (by - dy) + (bz - dz) * (bz - dz);
+      const tol = 1e-7 * (dAC2 + dBD2 + 1e-12);
+      if (Math.abs(dAC2 - dBD2) > tol) {
+        splitAC = dAC2 < dBD2;
+      } else {
+        // Tie-breaker by X-centroid sign guarantees exact mirror diagonal symmetry across x = 0
+        const qCenterX = 0.25 * (ax + bx + cx + dx);
+        splitAC = qCenterX >= 0.0;
+      }
     }
 
     if (splitAC) {
@@ -717,10 +995,16 @@ export function subdivideCatmullClark(
   }
 
   const finalVertices = curState.posChannels[0].array;
-  const finalQuads = curState.quads;
+  const enforced = enforceOutwardQuadsAndNormals(
+    finalVertices,
+    curState.quads,
+    curState.midlineFlags
+  );
+  const finalQuads = enforced.quads;
   const finalMidline = curState.midlineFlags;
-  const normals = computeQuadOutwardNormals(finalVertices, finalQuads, finalMidline);
+  const normals = enforced.normals;
   const triangles = quadsToTriangles(finalQuads, finalVertices);
+  const manifold = validateAllQuadManifold(finalVertices, finalQuads);
 
   const subdividedMorphs = {};
   const subdividedMorphNormals = {};
@@ -754,6 +1038,9 @@ export function subdivideCatmullClark(
     morphNormals: subdividedMorphNormals,
     attributes: subdividedAttributes,
     midlineFlags: finalMidline,
+    signedVolume: enforced.signedVolume,
+    outwardRatio: enforced.outwardRatio,
+    manifold,
     vertexCount: (finalVertices.length / 3) | 0,
     quadCount: (finalQuads.length / 4) | 0
   };
