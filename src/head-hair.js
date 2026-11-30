@@ -1658,13 +1658,14 @@ export function buildExpressiveMaskGrinGroup(initialLipKey = 'red') {
     envMapIntensity: 0.50
   });
 
-  function updateMouthState(jawOpen = 0.0, smileExtra = 0.0, talkPulse = 0.0, lipMorph = 0.0) {
+function updateMouthState(jawOpen = 0.0, smileExtra = 0.0, talkPulse = 0.0, lipMorph = 0.0) {
     const mLip = clamp(lipMorph, 0.0, 1.0);
-    // จัดวางโพรงปาก ฟันบน-ล่าง และลิ้น 3 มิติให้อยู่ด้านหลังขอบริมฝีปากในของหัว SubD อย่างแนบสนิท
-    const zMouthRef = THREE.MathUtils.lerp(0.1165, 0.1190, mLip);
+    // ถอยชุดโพรงปาก ฟันบน-ล่าง และลิ้น 3 มิติให้อยู่หลังริมฝีปากที่ปิดสนิท ป้องกันฟันทะลุปากปิด
+    const zMouthRef = THREE.MathUtils.lerp(0.1085, 0.1095, mLip);
+    oralInnerGroup.visible = jawOpen > 0.0005;
     oralInnerGroup.scale.set(
-      THREE.MathUtils.lerp(0.78, 0.94, mLip) * (1.0 + 0.06 * smileExtra),
-      THREE.MathUtils.lerp(0.76, 0.96, mLip),
+      THREE.MathUtils.lerp(0.76, 0.90, mLip) * (1.0 + 0.05 * smileExtra),
+      THREE.MathUtils.lerp(0.74, 0.92, mLip),
       1.0
     );
     oralInnerGroup.position.set(0.0, -0.0494, zMouthRef);
