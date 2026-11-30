@@ -21,6 +21,10 @@ import {
   mannequin,
   getMannequin
 } from "./config.js";
+import { HEAD_MORPH_INDEX } from "./head-geo.js";
+
+const _browColNorm = new THREE.Color(0x261c1a);
+const _browColMask = new THREE.Color(0x1b110f);
 
 // Bridge for UI & Audio effects initiated from animation / transformation
 let _uiBridge = {
@@ -285,18 +289,26 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   mannequin.earL.visible = showEars;
   mannequin.earR.visible = showEars;
 
-  // 4. อัปเดตโครงหน้ากายวิภาค จมูกโค้งมนไร้รอยต่อ ม่านตาสีแดงสดใสมีมิติ และริมฝีปาก 3D Morph ต่อเนื่อง
-  // คุมวัสดุหน้ากากยางสีเขียวให้เป็นผิวด้านสนิทไม่สะท้อนแสง 100% (roughness=1.0, metalness=0, clearcoat=0, reflectivity=0, specularIntensity=0, envMapIntensity=0)
-  mannequin.headMesh.morphTargetInfluences[0] = faceM;
+  // 4. อัปเดตโครงหน้า SubD All-Quad, ม่านตาสีแดงสดใสมีมิติ และริมฝีปาก Vermilion Loop ต่อเนื่อง
+  // Shader ใน faceMat บังคับหน้ากากยางสีเขียวให้เป็น Strict Ultra-Matte 100% (roughness=1.0, clearcoat=0, directSpecular=0, indirectSpecular=0)
+  // พร้อมรักษาค่าพื้นฐานของผิวลำคอบน headMesh ให้ตรงกับลำคอบน bodySkinnedMesh แบบไร้รอยต่อ 100%
+  mannequin.headMesh.morphTargetInfluences[HEAD_MORPH_INDEX.maskForm] = faceM;
   faceUniforms.uFaceMorph.value = faceM;
   faceUniforms.uMaskPeelPhi.value = state.maskPeelPhi;
   faceUniforms.uMouthOpenCut.value = 1.0;
-  mannequin.faceMat.roughness = THREE.MathUtils.lerp(0.56, 1.0, faceM);
-  mannequin.faceMat.bumpScale = THREE.MathUtils.lerp(0.0008, 0.0, faceM);
-  mannequin.faceMat.sheen = THREE.MathUtils.lerp(0.42, 0.0, faceM);
-  mannequin.faceMat.reflectivity = THREE.MathUtils.lerp(0.48, 0.0, faceM);
-  mannequin.faceMat.specularIntensity = THREE.MathUtils.lerp(1.0, 0.0, faceM);
-  mannequin.faceMat.envMapIntensity = THREE.MathUtils.lerp(0.52, 0.0, faceM);
+  mannequin.faceMat.roughness = THREE.MathUtils.lerp(0.56, 0.52, faceM);
+  mannequin.faceMat.bumpScale = THREE.MathUtils.lerp(0.0008, 0.0003, faceM);
+  mannequin.faceMat.sheen = 0.38;
+  mannequin.faceMat.reflectivity = 0.48;
+  mannequin.faceMat.specularIntensity = 1.0;
+  mannequin.faceMat.envMapIntensity = 1.0;
+
+  if (mannequin.leftEye.lashStrip) {
+    mannequin.leftEye.lashStrip.morphTargetInfluences[0] = faceM;
+  }
+  if (mannequin.rightEye.lashStrip) {
+    mannequin.rightEye.lashStrip.morphTargetInfluences[0] = faceM;
+  }
 
   mannequin.irisMat.color.lerpColors(colors.irisColorNormal, colors.irisColorMask, faceM);
   mannequin.irisMat.emissive.lerpColors(colors.irisEmissiveNormal, colors.irisEmissiveMask, faceM);
@@ -344,10 +356,19 @@ export function applyBodyAndAppearance(bodyM, faceM) {
     nail.mesh.scale.set(nailArch, nailLen, nailWidth);
   }
 
-  // 8. ซ่อนคิ้วในร่างหน้ากาก
-  const showBrows = !state.browsHidden;
+  // 8. คิ้ว 3 มิติ Morph ระหว่างร่างปกติ (คิ้วตรงอ่อนโยน) และร่างหน้ากาก (คิ้วโก่งคมมั่นใจ); ซ่อนเฉพาะตอนเปลือกหน้ากากหุ้มศีรษะ
+  const showBrows = !state.shellVisible;
   mannequin.browL.visible = showBrows;
   mannequin.browR.visible = showBrows;
+  if (mannequin.browL.userData?.browMesh) {
+    mannequin.browL.userData.browMesh.morphTargetInfluences[0] = faceM;
+  }
+  if (mannequin.browR.userData?.browMesh) {
+    mannequin.browR.userData.browMesh.morphTargetInfluences[0] = faceM;
+  }
+  if (mannequin.browMat) {
+    mannequin.browMat.color.lerpColors(_browColNorm, _browColMask, faceM);
+  }
 
   // 9. แว่นสายตาสั้นเลนส์หนาสำหรับร่างปกติ (ถอด/ใส่แยกชิ้นได้จากเมนูชุด)
   if (def.hasGlasses) {
@@ -685,92 +706,145 @@ let _smoothSmileExtra = 0.0;
 export function applyExpression(t) {
   const mannequin = getMannequin();
   if (!mannequin) return;
-  const { leftEye, rightEye, browL, browR, updateMaskMouthState } = mannequin;
+  const { headMesh, leftEye, rightEye, browL, browR, updateMaskMouthState } = mannequin;
   const fm = state.faceMorphCurrent;
+  const inf = headMesh.morphTargetInfluences;
 
-  // สีหน้าพื้นฐานร่างหน้ากากดูสวย มีเสน่ห์ ขี้เล่น และละมุน ไม่ดุหรือเคร่งเครียด
-  let lidRotX = THREE.MathUtils.lerp(-0.52, -0.45, fm);
-  let lowerLidRotX = THREE.MathUtils.lerp(0.38, 0.34, fm);
-  let browAngle = 0;
-  let targetJawOpen = THREE.MathUtils.lerp(0.0, 0.0002, fm);
-  let targetSmileExtra = THREE.MathUtils.lerp(0.03, 0.12, fm);
+  // จังหวะกระพริบตาอัตโนมัติแบบธรรมชาติ (ทุก ~3.6 วินาที พร้อมจังหวะ Double-Blink นานๆ ครั้ง)
+  const blinkPhase = (t * 0.278) % 1.0;
+  let autoBlink = 0.0;
+  if (blinkPhase > 0.948) {
+    const bp = (blinkPhase - 0.948) / 0.052;
+    autoBlink = Math.sin(bp * Math.PI);
+  } else if (blinkPhase > 0.885 && blinkPhase < 0.922 && ((Math.floor(t * 0.278) % 3) === 1)) {
+    const bp = (blinkPhase - 0.885) / 0.037;
+    autoBlink = Math.sin(bp * Math.PI) * 0.92;
+  }
+
+  let wBlinkL = autoBlink;
+  let wBlinkR = autoBlink;
+  let wSmile = THREE.MathUtils.lerp(0.06, 0.16, fm);
+  let wSmirk = THREE.MathUtils.lerp(0.0, 0.12, fm);
+  let wShy = 0.0;
+  let wAngry = 0.0;
+  let wOpenMouth = 0.0;
+  let browAngle = 0.0;
+  let browOffsetY = 0.0;
   let talkPulse = 0.0;
 
-  // จังหวะขยับปากและลิ้น 3 มิติอย่างเป็นธรรมชาติขณะโต้ตอบบทพูดทั้งในร่างปกติและร่างหน้ากาก
+  // ขยับริมฝีปาก ขากรรไกรล่าง และลิ้น 3 มิติขณะโต้ตอบบทพูด
   if (!state.isTransforming && state.currentAnim !== 'idle' && state.animTimer < state.animDuration * 0.75) {
     const syll = 0.5 + 0.5 * Math.sin(state.animTimer * 15.2) * Math.cos(state.animTimer * 6.4);
     talkPulse = syll;
-    targetJawOpen += 0.0021 * syll;
+    wOpenMouth += 0.30 * syll;
   }
 
   if (state.isTransforming && state.transformDir === 1) {
     const tt = state.transformTimer;
     if (tt >= 2.1 && tt < 5.5) {
-      lidRotX = -0.04;
-      lowerLidRotX = 0.30;
+      wBlinkL = 0.0;
+      wBlinkR = 0.0;
+      wAngry = 0.34;
+      wOpenMouth = 0.62;
+      wSmile = 0.0;
+      wSmirk = 0.0;
       browAngle = -0.16;
-      targetJawOpen = 0.0046;
-      targetSmileExtra = -0.05;
+      browOffsetY = 0.0012;
     } else if (tt >= 5.5 && tt < 8.9) {
-      lidRotX = -0.32;
-      lowerLidRotX = 0.32;
-      browAngle = 0.12;
-      targetJawOpen = 0.0038 + 0.0010 * Math.sin(t * 7.5);
-      targetSmileExtra = 0.24;
+      wBlinkL = Math.max(autoBlink, 0.26);
+      wBlinkR = Math.max(autoBlink, 0.26);
+      wSmile = 0.38;
+      wSmirk = 0.52;
       talkPulse = 0.5 + 0.5 * Math.sin(t * 7.5);
+      wOpenMouth = 0.42 + 0.16 * Math.sin(t * 7.5);
+      browAngle = 0.10;
     }
   } else if (state.isTransforming && state.transformDir === -1 && state.transformTimer < 4.1) {
-    lidRotX = -0.24;
-    lowerLidRotX = 0.30;
-    browAngle = -0.14;
-    targetJawOpen = 0.0056;
-    targetSmileExtra = 0.08;
+    wBlinkL = Math.max(autoBlink, 0.22);
+    wBlinkR = Math.max(autoBlink, 0.22);
+    wAngry = 0.28;
+    wOpenMouth = 0.68;
     talkPulse = 0.6;
+    browAngle = -0.14;
   } else if (state.expression === 'shy') {
-    lidRotX = -0.32;
+    wBlinkL = Math.max(autoBlink, 0.20);
+    wBlinkR = Math.max(autoBlink, 0.20);
+    wShy = 0.85;
+    wSmile = 0.04;
+    wSmirk = 0.0;
+    wOpenMouth *= 0.45;
     browAngle = -0.12;
-    targetJawOpen = -0.0014; // ปิดปากนุ่มนวล ลิ้นเก็บในโพรงปากไม่ทะลุริมฝีปากหรือคาง
-    targetSmileExtra = -0.05;
+    browOffsetY = 0.0008;
   } else if (state.expression === 'smirk') {
-    lidRotX = THREE.MathUtils.lerp(-0.46, -0.42, fm);
-    lowerLidRotX = THREE.MathUtils.lerp(0.36, 0.33, fm);
+    wBlinkL = Math.max(autoBlink, 0.08);
+    wBlinkR = Math.max(autoBlink, 0.16);
+    wSmirk = 0.86;
+    wSmile = 0.22;
+    wOpenMouth += 0.06;
     browAngle = 0.09;
-    targetJawOpen += 0.0005;
-    targetSmileExtra = 0.34;
   } else if (state.expression === 'seductive') {
-    lidRotX = -0.34;
-    lowerLidRotX = 0.32;
-    browAngle = 0.12;
-    targetJawOpen += 0.0015;
-    targetSmileExtra = 0.28;
+    wBlinkL = Math.max(autoBlink, 0.28);
+    wBlinkR = Math.max(autoBlink, 0.28);
+    wSmirk = 0.50;
+    wSmile = 0.34;
+    wOpenMouth += 0.20;
+    browAngle = 0.11;
   } else if (state.expression === 'plead') {
-    lidRotX = -0.58;
-    lowerLidRotX = 0.30;
-    browAngle = -0.22;
-    targetJawOpen += 0.0009;
-    targetSmileExtra = -0.18;
-  } else if (state.expression === 'cold') {
-    lidRotX = -0.22;
-    lowerLidRotX = 0.28;
+    wBlinkL = autoBlink * 0.90;
+    wBlinkR = autoBlink * 0.90;
+    wShy = 0.68;
+    wSmile = 0.0;
+    wSmirk = 0.0;
+    wOpenMouth += 0.14;
+    browAngle = -0.20;
+    browOffsetY = 0.0014;
+  } else if (state.expression === 'cold' || state.expression === 'angry') {
+    wBlinkL = Math.max(autoBlink, 0.26);
+    wBlinkR = Math.max(autoBlink, 0.26);
+    wAngry = 0.78;
+    wSmile = 0.0;
+    wSmirk = 0.18 * fm;
+    wOpenMouth *= 0.65;
     browAngle = 0.14;
-    targetJawOpen += 0.0002;
-    targetSmileExtra = 0.16;
+    browOffsetY = -0.0014;
+  } else if (state.expression === 'smile' || state.expression === 'happy') {
+    wSmile = 0.88;
+    wOpenMouth += 0.16;
+    browOffsetY = 0.0008;
   }
 
-  // แนวขอบตาละมุนมีเสน่ห์แทนมุมเฉียงดุดัน
-  const playfulTilt = 0.032 * fm;
-  leftEye.lid.rotation.x = THREE.MathUtils.lerp(leftEye.lid.rotation.x, lidRotX, 0.15);
-  rightEye.lid.rotation.x = THREE.MathUtils.lerp(rightEye.lid.rotation.x, lidRotX, 0.15);
-  leftEye.lowerLid.rotation.x = THREE.MathUtils.lerp(leftEye.lowerLid.rotation.x, lowerLidRotX, 0.15);
-  rightEye.lowerLid.rotation.x = THREE.MathUtils.lerp(rightEye.lowerLid.rotation.x, lowerLidRotX, 0.15);
-  leftEye.lid.rotation.z = THREE.MathUtils.lerp(leftEye.lid.rotation.z, -playfulTilt, 0.15);
-  rightEye.lid.rotation.z = THREE.MathUtils.lerp(rightEye.lid.rotation.z, playfulTilt, 0.15);
-  browL.rotation.z = THREE.MathUtils.lerp(browL.rotation.z, browAngle, 0.15);
-  browR.rotation.z = THREE.MathUtils.lerp(browR.rotation.z, -browAngle, 0.15);
+  wOpenMouth = clamp(wOpenMouth, 0.0, 0.95);
+
+  const kBlink = autoBlink > 0.2 ? 0.55 : 0.22;
+  const kExpr = 0.18;
+  inf[HEAD_MORPH_INDEX.blinkL] = THREE.MathUtils.lerp(inf[HEAD_MORPH_INDEX.blinkL] || 0, wBlinkL, kBlink);
+  inf[HEAD_MORPH_INDEX.blinkR] = THREE.MathUtils.lerp(inf[HEAD_MORPH_INDEX.blinkR] || 0, wBlinkR, kBlink);
+  inf[HEAD_MORPH_INDEX.smile] = THREE.MathUtils.lerp(inf[HEAD_MORPH_INDEX.smile] || 0, wSmile, kExpr);
+  inf[HEAD_MORPH_INDEX.smirk] = THREE.MathUtils.lerp(inf[HEAD_MORPH_INDEX.smirk] || 0, wSmirk, kExpr);
+  inf[HEAD_MORPH_INDEX.shy] = THREE.MathUtils.lerp(inf[HEAD_MORPH_INDEX.shy] || 0, wShy, kExpr);
+  inf[HEAD_MORPH_INDEX.angry] = THREE.MathUtils.lerp(inf[HEAD_MORPH_INDEX.angry] || 0, wAngry, kExpr);
+  inf[HEAD_MORPH_INDEX.openMouth] = THREE.MathUtils.lerp(inf[HEAD_MORPH_INDEX.openMouth] || 0, wOpenMouth, 0.24);
+
+  // ซิงก์แถบขนตา 3 มิติให้พับลงตามน้ำหนักกระพริบตาจริงแบบ 1-ต่อ-1
+  if (leftEye.lashStrip) {
+    leftEye.lashStrip.morphTargetInfluences[1] = inf[HEAD_MORPH_INDEX.blinkL];
+  }
+  if (rightEye.lashStrip) {
+    rightEye.lashStrip.morphTargetInfluences[1] = inf[HEAD_MORPH_INDEX.blinkR];
+  }
+
+  browL.rotation.z = THREE.MathUtils.lerp(browL.rotation.z, browAngle, 0.16);
+  browR.rotation.z = THREE.MathUtils.lerp(browR.rotation.z, -browAngle, 0.16);
+  if (browL.userData?.restY !== undefined) {
+    browL.position.y = THREE.MathUtils.lerp(browL.position.y, browL.userData.restY + browOffsetY, 0.16);
+    browR.position.y = THREE.MathUtils.lerp(browR.position.y, browR.userData.restY + browOffsetY, 0.16);
+  }
 
   if (updateMaskMouthState) {
-    _smoothJawOpen = THREE.MathUtils.lerp(_smoothJawOpen, targetJawOpen, 0.22);
-    _smoothSmileExtra = THREE.MathUtils.lerp(_smoothSmileExtra, targetSmileExtra, 0.18);
+    const targetJawOpen = inf[HEAD_MORPH_INDEX.openMouth] * 0.0086 - inf[HEAD_MORPH_INDEX.shy] * 0.0012;
+    const targetSmileExtra = inf[HEAD_MORPH_INDEX.smile] * 0.30 + inf[HEAD_MORPH_INDEX.smirk] * 0.24;
+    _smoothJawOpen = THREE.MathUtils.lerp(_smoothJawOpen, targetJawOpen, 0.35);
+    _smoothSmileExtra = THREE.MathUtils.lerp(_smoothSmileExtra, targetSmileExtra, 0.25);
     updateMaskMouthState(_smoothJawOpen, _smoothSmileExtra, talkPulse, fm);
   }
 }

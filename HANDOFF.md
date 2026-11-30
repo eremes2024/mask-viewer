@@ -2,7 +2,7 @@
 
 - **Repository:** `eremes2024/mask-viewer` (`https://github.com/eremes2024/mask-viewer`)
 - **Branch:** `main`
-- **Latest Update Summary:** `fix: resolve 9 anatomical, rigging, C2 leotard, joint-cap, mons/pubic, axillary, and head-proportion refinements`
+- **Latest Update Summary:** `feat(head): rebuild 3D anatomical head & facial morph rig via All-Quad Edge-Loop Control Cage + Catmull-Clark Subdivision`
 - **Live URL (Cloudflare Pages):** `https://mask-viewer.pages.dev` (Auto-deploys on push to `main`)
 - **Tech Stack:** Vanilla HTML / CSS / ES Modules + Three.js `0.187.0` (via CDN `importmap`, zero build step, 100% Procedural Code-only)
 - **Working Tree Status:** สะอาด 100% พร้อม `git pull` เพื่อทำงานต่อได้ทันที
@@ -11,38 +11,33 @@
 
 ## 1. งานที่เสร็จแล้ว (Completed Work)
 
-### 1.1 แก้ไขความสมจริงทางกายวิภาค ข้อต่อ ชุดบอดี้สูท และดีเทลพื้นผิวครบทั้ง 9 จุด
-1. **แก้ข้อพับศอกบุ๋มและคงปริมาตรเนื้อข้อศอกเวลางอ 80–120 องศา (`src/body-sdf.js`, `src/animation.js`):**
-   - จัดพิกัดจุดหมุน `foreArmL` / `foreArmR` ให้อยู่กึ่งกลางแกนท่อนแขน 3 มิติจริง (`elbowPivotOffset = 1.13 มม.`) พร้อมอัปเดตแกนอ้างอิงใน 2-Bone Arm IK
-   - ขยายปลายแกนวัดระยะ `upperArm` / `foreArm` ซ้อนผ่านข้อศอก (`±5.8 ซม.`) คู่กับโซนเกลี่ย Skin Weights รอบข้อศอกกว้าง `±0.060 ม.` (`blendZoneVerts = 273`) และตั้ง `aDqsWeight` โซนด้านในข้อศอกที่ `0.86–0.92` (`[0.903, 0.920]`) ป้องกันสามเหลี่ยมพับจิกเข้าหากัน
-   - ปรับ **Pose-Space Elbow Crease Support** ใน `HYBRID_DQS_VERTEX_GLSL` คำนวณในพิกัดแกนท่อนแขนจริง `(sElb, qElb)` พยุงเนื้อออกตามแนว Bisector ด้านหน้าเสมอ (`minSupportDot = +0.699`, `minCreaseRadius = 38.0 มม.` ที่มุมพับ 95°) ไม่ดันยุบเข้าด้านใน
-2. **แก้ขอบชุด Leotard ไร้รอยหักด้วยสมการต่อเนื่องระดับ C2 เส้นเดียว และซิงก์ 100% (`src/body-sdf.js`):**
-   - เขียนสูตร `yBot` ใน `SUIT_NECKLINE_GLSL` ใหม่ด้วยฟังก์ชันต่อเนื่องระดับ $C^2 / C^\infty$ เส้นเดียวตลอด 360° รอบสะโพก (Cosine + Smooth Hyperbolic-Polynomial ไร้ `if`, `clamp` หรือ `pow` เลขชี้กำลังทศนิยม; `maxD2JumpNorm = 0.00142`, `maxD2JumpMask = 0.00816`, `nonMonoCount = 0`)
-   - รวมการคำนวณ `suitBaseMask` ไว้จุดเดียวใน `SUIT_NECKLINE_GLSL` และเพิ่มแอตทริบิวต์ `aNormPos` บน `stockingOverlayGeo` ซิงก์ `vSuitPos` และ `suitMask` ตรงกัน 100% (`maxSuitSyncDiff = 0.000000`) ระหว่างผิวกายและชั้นถุงน่องทั้งสองร่าง
-3. **เกลี่ยผิวสะโพก-แก้มก้น-ต้นขาบนไร้ขั้นตัดและไร้คลื่นแนวนอน (`src/body-sdf.js`):**
-   - เชื่อมสะโพกและต้นขาบนด้วย `smin` รัศมีกว้าง (`kHipThigh = 0.064` ร่างปกติ / `0.072` ร่างหน้ากาก `>= 0.058`) แล้วปั้นมวลแก้มก้นทรงหัวใจคว่ำด้วยปริมาตร **3D Ellipsoid แท้ (`dGlute`)** เบลนด์ด้วย `smin` (`kGlute = 0.070 / 0.078 >= 0.058`) หลังรวมสะโพกกับต้นขาแล้ว กำจัดรอยหัก `tSlope` ที่ฐานเชิงกรานลงอย่างเด็ดขาด (`gluteMaxStepDeg = 4.99°` ต่อระยะ 5 มม. ทั้ง 2 ร่าง)
-   - ป้องกันกรณีจุดยอดขอบกริด Surface Nets ไร้เพื่อนบ้าน (`e <= s`) ไม่ให้เกิดการหารศูนย์เป็น `NaN` ในทุกขั้นตอนการเกลี่ยเมชและน้ำหนักกระดูก
-4. **ฝาปิดข้อมือทรงกลมมน (Rounded Carpal Wrist Cap) และการวางฝ่ามือ-นิ้วแนบพื้นใน `pose_puppy` (`src/limbs-shoes.js`, `src/animation.js`):**
-   - สร้างโดมข้อมือทรงรีกลมมนศูนย์กลางตรงจุดหมุน `handL` / `handR` เป๊ะ (`apexY = +15.8 มม.`) สอดเข้าปลายท่อนแขนล่างไร้รอยแหว่งเมื่อพับข้อมือ พร้อมเฉียงแนวแขนใน `pose_puppy` ให้มุมพับข้อมือเป็นธรรมชาติ (~72–75°)
-   - ชดเชยความเรียวของความหนาฝ่ามือจากส้นมือสู่ข้อนิ้วและเหยียดข้อนิ้ว (`lGrip = rGrip = -0.31`, `_ikHandY.y = 0.098`) คู่กับการขยายช่วง Secant Solver ทำให้ทั้ง **ส้นฝ่ามือ + ข้อนิ้ว + ปลายนิ้ว + หัวเข่า + รองเท้า/หลังเท้า** แนบระนาบพื้น `y ≈ 0` พร้อมกันสนิททั้งสองร่าง
-5. **โดมข้อเท้าทรงกลมมน (Rounded Talus Ankle Dome) และการเกลี่ย Skin Weights ปลายน่อง-ข้อเท้า (`src/limbs-shoes.js`, `src/body-sdf.js`):**
-   - ต่อโดมข้อเท้าทรงกลมมน (`TALUS_DOME_H = 2.05 ซม.` อยู่ในช่วง `1.8–2.2 ซม.`) จากโปรไฟล์ `measureAnkleProfile` ทั้งเท้าเปล่าและเท้าในรองเท้าส้นสูง พร้อมปรับตัดปลายขา SDF และ Complementary Cross-Fade ถุงน่องรอบข้อเท้าจริง
-   - เกลี่ย Skin Weights ช่วงปลายน่อง-ข้อเท้า (`~2.5 ซม.` ล่างสุด, `ankleFootBlendCount = 190`) ให้รับน้ำหนักผสมจาก `footL` / `footR` อย่างนุ่มนวล โค้งต่อเนื่องไร้รอยแยกตอนเหยียดปลายเท้าใน `pose_puppy`
-6. **ปั้นมิติ 3D เนินหัวหน่าวและกลีบด้านนอก (`dMons` / `dLabia`) ซิงก์เฉดสีและเงา 100% (`src/body-sdf.js`):**
-   - ปั้นเนินหัวหน่าวอิ่มโค้ง (`dMons`, `monsMaxZNorm = +10.31 ซม.`) มวลกลีบด้านนอกทรงโค้งอูม (`dLabia`) และร่องกลาง 3 มิติละมุน พร้อมซิงก์ตำแหน่งเงาและเฉดสีใน `createSeamlessBodyMaterial` ตรงกับพิกัด 3 มิติจริง 100% ทั้งสองร่าง (ซ่อนมิด 100% เมื่อสวมชุด)
-7. **ปรับทรงและพิกัดขนรักร่างปกติ + จัดศูนย์กลางขนรักแร้ตรงกลางแอ่งรักแร้จริง (`src/textures.js`, `src/body-sdf.js`):**
-   - วาด `createPubicHairTextures` เป็นทรงสามเหลี่ยมคว่ำโค้งธรรมชาติแบบผู้หญิง และวาง `pubicHairShellGeo` 3 ชั้นลอยแนบเหนือผิวเนินหัวหน่าวจริงตามแนว Normal (`+1.4 / +2.8 / +4.2 มม.`, `sunkenPubVerts = 0`)
-   - ย้ายศูนย์กลาง `axZone` ใน `createSeamlessBodyMaterial` ลงมาตรงผิวแอ่งรักแร้ 3 มิติจริง (`x ≈ 0.146, y ≈ 1.141, z ≈ -0.005`, `axHitVerts = 167`, `maxAxVal = 1.0`, `shoulderBleedVerts = 0`) แสดงชัดเมื่อยกแขนในร่างปกติ และเฟดหายหมด 100% ในร่างหน้ากาก
-8. **เพิ่มความคมชัดเส้นขนแขนและขนหน้าแข้งร่างปกติบนเท็กซ์เจอร์ 1024px (`src/textures.js`, `src/body-sdf.js`):**
-   - เพิ่มความหนาเส้นขนหน้าแข้งและขนแขนขึ้น `~1.98–1.99 เท่า` (ค่าเฉลี่ย `3.44 px` และ `3.03 px` บนแคนวาส `1024×1024`) เห็นเส้นขนเรียวละมุนคมชัดไม่จางหายเมื่อผ่าน Mipmapping และเฟดหายเกลี้ยง 100% ในร่างหน้ากาก
-9. **ปรับสัดส่วนศีรษะ กะโหลก คาง และทรงผมให้สมดุลกับลำตัวทั้ง 2 ร่าง (`src/config.js`, `src/head-hair.js`, `app.js`, `src/animation.js`):**
-   - เพิ่ม `HEAD_SCALE_NORM = 0.89` (~7.0 ช่วงศีรษะ ที่ความสูง ~155 ซม.) และ `HEAD_SCALE_MASK = 0.92` (~7.5 ช่วงศีรษะ ที่ความสูง ~174 ซม.) พร้อมชดเชยตำแหน่ง `headAnchor` และขนาดหน้ากากไม้ให้สอดคล้องกัน
-   - ลดอาการกะโหลกหลังบวม เก็บฐานท้ายทอยและแนวกราม/คางให้กระชับสมส่วน พร้อมเลื่อนโคนผมหางม้าและมวยผมต่ำแนบสนิทรับกะโหลกใหม่
+### 1.1 สถาปัตยกรรมส่วนหัวและใบหน้าใหม่ด้วย All-Quad Edge-Loop + Catmull-Clark Subdivision
+1. **เครื่องยนต์ Catmull-Clark Subdivision อิสระ (`src/subdiv.js`):**
+   - พัฒนา `subdivideCatmullClark(vertices, quads, uvs, levels, creaseEdges, options)` แบบ Pure TypedArray (ไร้ Dependency ภายนอก พร้อมขยายใช้กับลำตัวในอนาคต) ให้ผิวต่อเนื่องระดับ $C^2$ 100%
+   - รองรับ `mirrorHalfQuadCage` เชื่อมเส้นกึ่งกลางสมมาตร `x = 0` สนิทไร้รอยแตก (`midlineCracks = 0`) พร้อมคำนวณ Outward CCW Quad Vertex Normals (`computeQuadOutwardNormals`) แบบไร้หน้ากลับด้าน (`invertedOuterNormals = 0`)
+   - รองรับการส่งชุดพิกัด Control Cage หลายชุดพร้อมกัน (Base + Mask Form + Expression Morph Targets) ผ่านโครงสร้าง Topology เดียวกันเป๊ะ ได้จุดยอดและดัชนีตรงกัน 1-ต่อ-1 (`morphParity = true`, `8` Morph Targets) พร้อมสืบทอด `uv` และ Vertex Zone Attributes (`aZone = [maskZone, lipZone, neckZone]`) ควบคู่กับ Semi-Sharp Creases (DeRose et al.)
+2. **โครงตาข่ายกายวิภาคใบหน้าแบบ Concentric Quad Edge-Loops (`src/head-geo.js`, `src/head-hair.js`):**
+   - ยกเลิกระบบดึงผิวจาก UV Sphere เดิมทั้งหมด เปลี่ยนเป็น **Half-Head All-Quad Control Cage** (`248` half-quads -> `496` full-head base quads -> **`7,936` subdivided quads / `8,062` vertices** ที่ Catmull-Clark Level 2):
+     - **Cranial & Jawline Proportions:** ฝาปิดยอดกระหม่อมแบบ `6×3` All-Quad Crown Cap (ไร้จุด Pole สามเหลี่ยมบนกระหม่อม), หน้าผากโค้งรับสันคิ้ว, ขมับเว้าอ่อนๆ, โหนกแก้ม (Zygomatic Arch) มีมิติ, แนวกรามและคางคมชัด พร้อมแผ่นใต้คาง (Submental) เชื่อมสู่ฐานคอทรงกระบอก
+     - **Orbital Loops (48 base quads / ข้าง):** เบ้าตาลึกจริง, ร่องพับเปลือกตาบน (Palpebral Crease), ขอบเปลือกตาบน-ล่างที่มีความหนาจริง ~2.0 มม., หัวตา (พร้อมเนื้อหัวตาชมพู Lacrimal Caruncle) และหางตาชัด พร้อมผนังเบ้าตาลึกหลังลูกตา
+     - **Nasal Structure & 3D Nostril Pockets:** สันจมูกเชื่อมจากหว่างคิ้วลงดั้งจมูก (Nasion) สู่ปลายจมูก, ปีกจมูกซ้าย-ขวาโค้งมีมิติ และโพรงรูจมูก 3 มิติแบบ All-Quad ซ่อนใต้ปลายจมูก (`9` base quads / ข้าง ปิดสนิทไร้รูรั่วแสง)
+     - **Oral & Vermilion Lip Loops (64 base quads รอบปาก):** ร่องเหนือปาก (Philtrum), หยักกระจับปากบน (Cupid's Bow), ขอบริมฝีปาก (Vermilion Border Crease) คมชัด, เนื้อริมฝีปากอวบอิ่ม 3 มิติ และคอโพรงปากด้านในเปิดเชื่อมเข้าสู่โพรงปาก/ฟันขาวนวล/ลิ้น 3 มิติเดิมอย่างไร้รอยต่อ
+   - **ส่วนประกอบใบหน้า 3 มิติใหม่ (`app.js`, `src/head-geo.js`):**
+     - **แถบขนตา 3 มิติ (`create3DEyelashStripMesh`):** โค้งแนบตามเส้นขอบเปลือกตาบน SubD และพับลงตามจังหวะกระพริบตาและสีหน้าแบบ 1-ต่อ-1 ด้วย Morph Targets
+     - **คิ้ว 3 มิติ Morph 2 ร่าง (`createMorphingEyebrowGroup`):** โค้งแนบรับสันคิ้ว เปลี่ยนทรงต่อเนื่องจากคิ้วตรงอ่อนโยนสไตล์เอเชียในร่างปกติ (`morph = 0`) สู่คิ้วโก่งคมมั่นใจในร่างหน้ากาก (`morph = 1`)
+     - **ใบหู 3 มิติ (`earL` / `earR`):** จัดวางและปรับสัดส่วนตามแนวตา-ปลายจมูก แนบข้างกะโหลก SubD สนิท
+3. **Morph 2 ร่าง และระบบสีหน้าครบทุกอารมณ์ (`src/head-geo.js`, `src/animation.js`):**
+   - **Dual-Form Morph (`maskForm`):** ร่างปกติ (`morph = 0`) โครงหน้าสาวเอเชียรูปไข่อ่อนโยน แก้มอิ่มละมุน สันจมูกและริมฝีปากธรรมชาติ -> ร่างหน้ากาก (`morph = 1`) โครงหน้าเรียว V-Line โหนกแก้มเด่น สันจมูกพุ่งคม หางตาเฉี่ยวขึ้น และริมฝีปากอวบอิ่มกระจับชัด
+   - **Expression Morph Targets บน Control Cage เดียวกัน:** `blinkL`, `blinkR` (หลับตาแนบสนิทพร้อมจังหวะกระพริบตาอัตโนมัติ), `smile`, `smirk` (ยิ้มมุมปากอสมมาตรขี้เล่น), `shy` (เขิน/เม้มปาก), `angry` (ขมวดคิ้ว/สายตาเย็นชา), `openMouth` (อ้าปากพูด/ประหลาดใจ ซิงก์ขากรรไกรล่าง ฟัน และลิ้น 3 มิติ)
+4. **รอยต่อลำคอ `0.00 มม.`, วัสดุหน้ากากยางสีเขียว Strict Ultra-Matte, ลิปสติก และทรงผม/แว่นตา (`src/head-hair.js`, `app.js`):**
+   - **รอยต่อลำคอ:** ล็อกพิกัดและ Analytical SDF Normals ของวงรอบฐานคอบนหัว SubD เข้ากับหน้าตัดลำคอ `dNeck` ของ `bodySkinnedMesh` ทั้ง 2 ร่าง (`maxNeckErrNorm = 0.0001 มม.`, `maxNeckErrMask = 0.0001 มม.`) พร้อมใช้สมการ SSS เดียวกันเป๊ะไร้เส้นตัดแสงเงา
+   - **หน้ากากยางสีเขียว & ลิปสติก:** ใช้ `aZone` ตัดขอบหน้ากากสีเขียวคมกริบตามแนวสันกรามและใต้คาง (`maxNeckMaskZone = 0.0000` ไร้สีเขียวล้นลงลำคอ 100%), คงความ Strict Ultra-Matte 100% (`roughness = 1.0, clearcoat = 0, directSpecular = 0, indirectSpecular = 0`), เคลือบสีลิปสติกเงาฉ่ำ (แดง/ดำ/เขียว) เฉพาะภายในแนว Vermilion Border พอดีไม่เลอะออกนอกขอบปาก และคง `frustumCulled = false` พร้อม Uniforms ครบทุกตัว (`uFaceMorph`, `uMaskPeelPhi`, `uMouthOpenCut`, `uHeadCenterW`, `uHeadForwardW`, `uLipCol`, `uLipSheenCol`)
+   - **ทรงผม แว่นตา และเปลือกหน้ากาก:** สร้างแผนที่ผิวกะโหลก `buildSphericalCraniumMap` จากเมชหัว SubD จริง ทำให้หมวกผมหางม้าร่างปกติ, หมวกผม+หน้าม้าปัด+ปอยผมข้างแกว่งได้+มวยผมต่ำร่างหน้ากาก และ `cranialShell` คลุมแนบกะโหลกใหม่สนิทไร้ช่องโหว่กระหม่อมและไม่จมทะลุแก้ม พร้อมจัดตำแหน่งแว่นตาร่างปกติพาดสันจมูกพอดี
 
 ### 1.2 ระบบเดิมที่คงไว้ครบถ้วน 100% (Strict Preservation)
-- ความสูงร่างปกติ ~155 ซม. และร่างหน้ากาก ~174 ซม., สวิตเชอร์คุณภาพ Ultra / Standard แบบเรียลไทม์, Procedural Textures 1024px, Studio PMREM 1024×512, Shadow Map 4096, Ground Contact AO
-- ระบบ PBR + SSS Skin Shader, หน้ากากยางสีเขียว Strict Ultra-Matte จบคมที่แนวกราม, หัวไม่กระพริบหายตอนถอดหน้ากาก, Dual-Projection Seamless Cylindrical UV ไร้เส้นตัดกลางหลัง
-- กระดูกข้อนิ้วมือ 10 นิ้วในองศามนุษย์, ฟิสิกส์หางม้า/ปอยผม/หน้าอก, Eye Tracking, ระบบอารมณ์ Mood 1–100 (`responses.json`), ชุดว่ายน้ำ/บอดี้สูท/Full Catsuit, ฉากละครตอนที่ 1–2 และ Multi-Character Switcher
+- สมการลำตัว SDF ใน `src/body-sdf.js` คงเดิม 100% ไม่ถูกแก้ไข (เตรียมขยายสู่ SubD ลำตัวในเฟสถัดไป)
+- สวิตเชอร์คุณภาพ Ultra / Standard, Procedural Textures 1024px, Studio PMREM 1024×512, Shadow Map 4096, Ground Contact AO
+- ระบบแสง Three-Point Studio, กล้อง 360°, Eye Tracking, กระดูกข้อนิ้วมือ 10 นิ้ว, กระดูกหางม้า/ปอยผม, ฟิสิกส์หน้าอก, ท่าโพสทั้ง 4 ท่า, แอนิเมชันสวม/ถอดหน้ากาก, ระบบ Mood 1–100 (`responses.json`), ชุดว่ายน้ำ/บอดี้สูท/Full Catsuit, ฉากละครตอนที่ 1–2 และ Multi-Character Switcher
 
 ---
 
@@ -50,27 +45,25 @@
 
 | ไฟล์ | จำนวนบรรทัด | หน้าที่หลัก |
 | :--- | :---: | :--- |
-| `src/config.js` | `251` | สัดส่วน Soft Pear / Heart Glutes, `HEAD_SCALE_NORM` / `HEAD_SCALE_MASK`, ค่าคงที่ตัวละคร |
-| `src/textures.js` | `1,033` | Procedural Textures 1024px, ขนสามเหลี่ยมคว่ำธรรมชาติ, เส้นขนแขน/ขาความละเอียดคมชัด |
-| `src/body-sdf.js` | `3,458` | SDF แก้มก้น 3D Ellipsoid, ข้อศอก `±60 มม.` + Bisector Support, `yBot` C2 Leotard, 3D Mons/Labia, `axZone` |
-| `src/head-hair.js` | `1,991` | กะโหลกและแนวกรามสมดุล, ช่อหางม้า/มวยผมแนบกะโหลก, SSS Face Shader & Ultra-Matte Mask |
-| `src/limbs-shoes.js` | `1,461` | Rounded Carpal Wrist Cap, Rounded Talus Ankle Dome (`2.05 ซม.`), มือ 5 นิ้ว & รองเท้า |
-| `src/story.js` | `817` | ฉากละครตอนที่ 1–2 พร้อม UI |
-| `src/animation.js` | `2,050` | Multi-Point Grounding (`pose_puppy` ส้นมือ+นิ้วแนบพื้น `y=0`), สัดส่วนศีรษะและ IK |
-| `app.js` | `1,977` | โครงสร้างตัวละคร, การประกอบมวยผม/ศีรษะ/หน้ากากไม้, Scene & UI Orchestration |
-| `index.html` | `147` | โครงสร้างหน้าเว็บ, Drawers แคบ, ปุ่ม Ultra/Standard |
-| `style.css` | `1,304` | HUD Responsive, ปุ่ม Ultra/Standard |
-| `responses.json` | `1,245` | คลังบทพูดโต้ตอบทุกอารมณ์ |
+| `src/subdiv.js` | `760` | เครื่องยนต์ Catmull-Clark All-Quad Subdivision, `mirrorHalfQuadCage`, Semi-Sharp Creases, Outward Quad Normals |
+| `src/head-geo.js` | `1,468` | โครงตาข่ายหัว All-Quad Edge-Loop (`496` -> `7,936` quads), 8 Morph Targets, ล็อกฐานคอ `0.00 มม.`, ขนตา 3D & คิ้ว 3D Morph |
+| `src/head-hair.js` | `1,673` | Shader ใบหน้า/หน้ากาก Ultra-Matte/ลิปสติก `aZone`, หน้ากากไม้, Cranial Shell, ทรงผม 2 ร่าง, โพรงปาก/ฟัน/ลิ้น 3D |
+| `src/body-sdf.js` | `3,458` | โครงสร้างลำตัว SDF + Hybrid DQS, C2 Leotard, 3D Mons/Labia (ไม่แตะต้องในรอบนี้) |
+| `src/limbs-shoes.js` | `1,461` | มือ 5 นิ้ว + เล็บ, Rounded Wrist/Ankle Domes, รองเท้าผ้าใบและส้นสูงทอง |
+| `src/animation.js` | `2,124` | ระบบ Morph สีหน้า 8 ช่อง + กระพริบตาอัตโนมัติ, แอนิเมชันสวม/ถอดหน้ากาก, IK & Multi-Point Grounding |
+| `src/textures.js` | `1,033` | Procedural Textures 1024px (ผิว, สิว, กายวิภาคใบหน้า, ม่านตา, เส้นผม, ลายไม้โบราณ) |
+| `src/story.js` | `817` | ระบบเนื้อเรื่องละคร ตอนที่ 1–2 |
+| `src/config.js` | `251` | ค่าคงที่สัดส่วนและสถานะตัวละคร |
+| `app.js` | `1,934` | การประกอบร่างตัวละคร, แสง/กล้อง/Renderer, UI & Event Loop |
+| `index.html` | `147` | โครงสร้างหน้าเว็บและ Import Map |
+| `style.css` | `1,304` | สไตล์ UI แนวตั้งและ HUD |
+| `responses.json` | `1,245` | บทพูดโต้ตอบตามระดับ Mood 1–100 |
 
 ---
 
 ## 3. ผลการตรวจสอบเชิงคณิตศาสตร์และเชดเดอร์ (Verification Summary)
-- ผ่าน `node --check` ครบทุกโมดูล (`app.js` และ `src/*.js`) 100%
-- ผลตรวจสอบเชิงตัวเลขทั้ง 5 เงื่อนไขจากสคริปต์ตรวจสอบใน Node (ลบสคริปต์ชั่วคราวออกเรียบร้อยแล้ว):
-  1. **GLSL & Geometry Attributes:** ทุก Material คอมไพล์สะอาด ไร้ `undefined`/`NaN` จุดยอดและแอตทริบิวต์เป็นค่าจำกัด (Finite) 100% และไม่มี `if` / `clamp` / `pow` ในบล็อก `yBot`
-  2. **ความต่อเนื่องระดับ C2 ของ `yBot` และการซิงก์ `suitMask`:** `maxD2JumpNorm = 0.00142`, `maxD2JumpMask = 0.00816`, `nonMonoCount = 0` และซิงก์ตรงกัน 100% ระหว่างผิวกายกับถุงน่อง (`maxSuitSyncDiff = 0`)
-  3. **ความเรียบเนียน Normal แก้มก้น (`smin k >= 0.058`):** `kHipThigh = 0.064 / 0.072`, `kGlute = 0.070 / 0.078` การเปลี่ยนมุม Normal สูงสุดตลอดแนวแก้มก้นเพียง `4.99°` ต่อระยะ 5 มม. ทั้งสองร่าง ไร้คลื่นแนวนอนและไร้ขั้นตัดใต้ก้น
-  4. **ข้อศอกงอ 95° + ข้อมือ/ข้อเท้า และการแตะพื้นใน `pose_puppy`:**
-     - ศูนย์กลาง `foreArm` คลาดเคลื่อนจากจุดศูนย์ถ่วงหน้าตัดเมชเพียง `1.13 มม.`, โซนเกลี่ย `±0.060 ม.` (`273` จุดยอด), `aDqsWeight = 0.903–0.920`, ทิศพยุงข้อพับชี้ด้านหน้า `minSupportDot = +0.699`, รัศมีข้อพับ `38.0 มม.` ไม่บุ๋มยุบ
-     - โดมข้อเท้าสูง `2.05 ซม.` (`ankleFootBlendCount = 190`) และใน `pose_puppy`: เข่า (`0.0000..+0.0012 ม.`), ส้นมือ (`+0.0011..+0.0024 ม.`), ข้อนิ้ว (`+0.0009..+0.0021 ม.`) และปลายนิ้ว (`+0.0023..+0.0036 ม.`) วางราบแนบพื้นเวทีพร้อมกันทั้งสองร่าง
-  5. **มิติเนินหัวหน่าว ขนรัก ขนรักแร้ และขนแขน/ขา 1024px:** ยอดเนินหัวหน่าวร่างปกติ `z = +0.1031 ม.`, Shell ขนรักลอยพ้นผิวจริงทุกจุด (`minShellLift = +1.40 มม.`, `sunkenPubVerts = 0`), `axZone` ครอบคลุมจุดยอดแอ่งรักแร้จริง `167` จุด (`maxAxVal = 1.0`, `shoulderBleed = 0`, เฟดเป็น `0` ในร่างหน้ากาก) และความหนาเส้นขนบนแคนวาส 1024px เฉลี่ย `3.44 px` / `3.03 px` (`~1.99×`)
+- ผ่าน `node --check` ครบทุกโมดูล (`app.js` และ `src/*.js` ทั้ง 10 ไฟล์) 100%
+- ผลการรันสคริปต์ตรวจสอบใน Node ยืนยันครบทุกข้อ (ลบสคริปต์ชั่วคราวเรียบร้อยแล้ว):
+  1. **All-Quad Topology & Subdivision Integrity:** Base Control Cage `496` quads -> Level-2 Subdivided `7,936` quads (`8,062` vertices), `nanCount = 0`, `nonManifoldEdges = 0`, `midlineCracks = 0` (`x = 0` ปิดสนิท 100%), `invertedOuterNormals = 0`, จำนวนจุดยอดและ Normal ของทั้ง `8` Morph Targets ตรงกัน 100% (`morphParity = true`)
+  2. **Orbital Eyeball Clearance & Glasses Fit:** ยอดกระจกตา `corneaApexZ = +0.1095` อยู่ด้านหลังขอบเปลือกตาในเบ้าตาจริงตลอดทุกจังหวะ (`minOpenClearance = +2.420 มม.`, `minMidBlinkClearance = +2.705 มม.`, `minBlinkClearance = +3.053 มม.` ไม่ทะลุเปลือกตา 100%) และแป้นรองจมูกแว่นตาวางสัมผัสข้างสันจมูกพอดี (`nosePadBridgeDist = 3.163 มม.` เทียบกับรัศมีแป้น `~3.0 มม.`)
+  3. **Neck Seam Lock & Shader Uniforms:** จุดยอดวงรอบฐานคอ `288` จุดล็อกตรงกับหน้าตัดลำคอ `dNeck` แบบ `0.0001 มม.` ทั้งสองร่าง (`maxNeckErrNorm = 0.0001 มม.`, `maxNeckErrMask = 0.0001 มม.`), ไร้สีเขียวล้นลงลำคอ (`maxNeckMaskZone = 0`), และ Shader `enhanceFaceMaterialWithPeelAndSSS` คอมไพล์ครบทุก Uniform/Attribute (`allUniformsPresent = true`, `hasAZoneInVS = true`)
