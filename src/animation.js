@@ -292,6 +292,7 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   // 4. อัปเดตโครงหน้า SubD All-Quad, ม่านตาสีแดงสดใสมีมิติ และริมฝีปาก Vermilion Loop ต่อเนื่อง
   // Shader ใน faceMat บังคับหน้ากากยางสีเขียวให้เป็น Strict Ultra-Matte 100% (roughness=1.0, clearcoat=0, directSpecular=0, indirectSpecular=0)
   // พร้อมรักษาค่าพื้นฐานของผิวลำคอบน headMesh ให้ตรงกับลำคอบน bodySkinnedMesh แบบไร้รอยต่อ 100%
+  mannequin.headMesh.frustumCulled = false;
   mannequin.headMesh.morphTargetInfluences[HEAD_MORPH_INDEX.maskForm] = faceM;
   faceUniforms.uFaceMorph.value = faceM;
   faceUniforms.uMaskPeelPhi.value = state.maskPeelPhi;
@@ -360,12 +361,14 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   // แสดงคิ้วอ่อนโยนเฉพาะในร่างปกติ (morph = 0) และบังคับซ่อนคิ้ว 3 มิติสนิท 100% (visible = false, opacity = 0)
   // ทันทีที่หน้ากากคลุมถึงแนวคิ้วหรืออยู่ในร่างหน้ากาก (morph = 1) ห้ามมีเมชคิ้วโผล่ทับหน้ากากยางสีเขียวโดยเด็ดขาด
   const browMaskCover = faceM * smoothstep01((state.maskPeelPhi - 0.06) / 0.08);
-  const browOpacity = (state.browsHidden || state.shellVisible || state.form === 'mask' && !state.isTransforming)
+  const browOpacity = (faceM >= 0.98 || state.browsHidden || state.shellVisible || (state.form === 'mask' && !state.isTransforming))
     ? 0.0
-    : clamp(1.0 - Math.max(smoothstep01(faceM / 0.30), browMaskCover), 0.0, 1.0);
+    : clamp(1.0 - Math.max(smoothstep01(faceM / 0.28), browMaskCover), 0.0, 1.0);
   const showBrows = browOpacity > 0.02;
   mannequin.browL.visible = showBrows;
   mannequin.browR.visible = showBrows;
+  if (mannequin.browL.userData?.browMesh) mannequin.browL.userData.browMesh.visible = showBrows;
+  if (mannequin.browR.userData?.browMesh) mannequin.browR.userData.browMesh.visible = showBrows;
   if (mannequin.browMat) {
     mannequin.browMat.color.copy(_browColNorm);
     mannequin.browMat.transparent = browOpacity < 0.999;
@@ -1664,11 +1667,13 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
   head.rotation.x = THREE.MathUtils.lerp(head.rotation.x, targetPitch * 0.70, kBody);
   head.rotation.z = THREE.MathUtils.lerp(head.rotation.z, headRoll, kBody);
 
-  // หมุนลูกตาร่วมศูนย์ตามเมาส์/สัมผัส
-  leftEye.pupil.rotation.y = targetYaw * 0.22;
-  rightEye.pupil.rotation.y = targetYaw * 0.22;
-  leftEye.pupil.rotation.x = targetPitch * 0.14;
-  rightEye.pupil.rotation.x = targetPitch * 0.14;
+  // หมุนลูกตาร่วมศูนย์ตามเมาส์/สัมผัสภายในระยะปลอดภัยของเบ้าตาอัลมอนด์
+  const eyeYaw = clamp(targetYaw * 0.22, -0.15, 0.15);
+  const eyePitch = clamp(targetPitch * 0.14, -0.09, 0.09);
+  leftEye.pupil.rotation.y = eyeYaw;
+  rightEye.pupil.rotation.y = eyeYaw;
+  leftEye.pupil.rotation.x = eyePitch;
+  rightEye.pupil.rotation.x = eyePitch;
 
   // Apply Finger Bones Articulation with Strict Human Flexion Limits BEFORE Grounding Solver
   const applyFingerRig = (fRig, grip, splay, thumbFlex, side) => {

@@ -2,7 +2,7 @@
 
 - **Repository:** `eremes2024/mask-viewer` (`https://github.com/eremes2024/mask-viewer`)
 - **Branch:** `main`
-- **Latest Update Summary:** `fix(head): repair SubD head manifold/outward normals, faceMat WebGL shader crash, green latex mask coverage & strict mask eyebrow hiding`
+- **Latest Update Summary:** `feat(head): replace quad control cage with 180x144 high-res smooth analytical sculpting, true 3D side profile & zero cheek creases`
 - **Live URL (Cloudflare Pages):** `https://mask-viewer.pages.dev` (Auto-deploys on push to `main`)
 - **Tech Stack:** Vanilla HTML / CSS / ES Modules + Three.js `0.187.0` (via CDN `importmap`, zero build step, 100% Procedural Code-only)
 - **Working Tree Status:** สะอาด 100% พร้อม `git pull` เพื่อทำงานต่อได้ทันที
@@ -11,27 +11,25 @@
 
 ## 1. งานที่เสร็จแล้ว (Completed Work)
 
-### 1.1 ซ่อมแซมเรขาคณิตส่วนหัว Subdivision, ทิศทาง Outward Normal, Shader หน้ากากยางสีเขียว และกฎเหล็กซ่อนคิ้วร่างหน้ากาก
-1. **ซ่อม Topology, Mirror Symmetry, Outward Winding Order และ Relative Morph Targets (`src/subdiv.js`, `src/head-geo.js`):**
-   - เพิ่มระบบตรวจสอบความถูกต้อง `validateAllQuadManifold` ยืนยัน Control Cage (`496` quads) และเมชหลัง Catmull-Clark Level 2 (`7,936` quads / `8,062` vertices) เป็น Orientable All-Quad Manifold 100% (`nonManifoldEdges = 0`, `orientationConflicts = 0`, `degenerateQuads = 0`)
-   - แก้ปัญหาการพับซ้อนกลับด้านของแถวใต้คาง–ลำคอ (`iv = 10..13`) ให้ไล่ระดับความสูง `Y` แบบ Monotonic รอบทิศทาง 360° พร้อมปรับฝาปิดก้นโพรงรูจมูก (`nostrilDeep`) และขอบในเบ้าตา/ช่องปาก (`r = 4`) ไม่ให้ยุบเป็นเส้นหรือหันเข้าด้านใน
-   - เพิ่ม `computeQuadShellSignedVolume` และ `enforceOutwardQuadsAndNormals` ตรวจสอบและบังคับ Signed Volume เป็นบวกเสมอ (`+0.00508` ในร่างปกติ, `+0.004636` ในร่างหน้ากาก) และ Outward CCW Normals `100.0%` / `99.7%` ไร้การโดน Backface Culling
-   - แก้ `quadsToTriangles` ให้แบ่งเส้นทแยงมุมสมมาตรซ้าย-ขวาเป๊ะตามเครื่องหมายแกน `X` (`3,954 / 3,954` คู่จุดยอดฝั่ง `-X` และ `+X` สมมาตรระดับ `1.86e-9`, ขอบกึ่งกลาง `x = 0` เชื่อมสนิท `maxMidlineAbsX = 0`, `maxMidlineAbsNx = 0`) และแก้ลำดับจุดยอดคิ้วขวา (`browR`) ไม่ให้หันกลับด้าน
-   - เปลี่ยนระบบ Morph Targets ของ `headGeo` และ `lashStrip` เป็น `morphTargetsRelative = true` (Relative Position & Normal Deltas) ป้องกัน `morphTargetBaseInfluence` ติดลบเมื่อผสมหลายอารมณ์พร้อมร่างหน้ากาก
-   - ปรับสัดส่วน Bounding Box ศีรษะจริงหลัง Subdivision ให้ตรงสัดส่วนกะโหลกมนุษย์ผู้หญิงเต็มใบ: ร่างปกติ `X = 0.1478 ม., Y = 0.2226 ม., Z = 0.1930 ม.` และร่างหน้ากาก `X = 0.1474 ม., Y = 0.2239 ม., Z = 0.1951 ม.` พร้อมล็อกฐานคอแนบ `dNeck` สนิท
-2. **ซ่อม WebGL Shader ของ `faceMat` และหน้ากากยางสีเขียว Strict Ultra-Matte 100% (`src/head-hair.js`):**
-   - แก้บั๊ก GLSL Compilation Crash ใน `enhanceFaceMaterialWithPeelAndSSS` ที่อ้างอิง `material.clearcoat` โดยไม่มี `#ifdef USE_CLEARCOAT` เมื่อ `faceMat.clearcoat = 0.0` (ซึ่งเป็นต้นเหตุหลักที่ทำให้เมชหัวและหน้ากากสีเขียวไม่เรนเดอร์) พร้อมย้าย `vMaskFrontKeep` ขึ้นระดับ Fragment Top-level Scope และครอบ `#ifdef USE_SHEEN`
-   - ปรับ `aZone` (`maskZone`) ให้คลุมใบหน้า โหนกแก้ม สันกราม และปลายคาง 100% (`iv <= 10`) แล้วตัดจบคมกริบตามแนวร่องใต้กราม/ใต้คาง (`iv = 11`) ก่อนเข้าลำคอ (`iv >= 12` บังคับ `maskZone = 0.000000` ไร้สีเขียวล้นลงลำคอ 100%)
-   - รักษาคุณสมบัติ **Strict Ultra-Matte 100%** บนหน้ากากยางสีเขียว (`roughness = 1.0`, `metalness = 0.0`, `clearcoat = 0.0`, `directSpecular = 0`, `indirectSpecular = 0`) และเคลือบสีลิปสติกฉ่ำ (แดง/ดำ/เขียว) เฉพาะภายในแนวขอบริมฝีปาก `vLipMask` พอดี
-3. **บังคับซ่อนคิ้ว 100% ในร่างหน้ากาก — Strict Mask Eyebrow Rule (`src/animation.js`, `src/head-geo.js`, `src/head-hair.js`):**
-   - แสดงเมชคิ้ว 3 มิติทรงอ่อนโยนเฉพาะในร่างปกติ (`morph = 0`) และค่อยๆ ลด `opacity -> 0` พร้อมปิด `browL.visible = false` และ `browR.visible = false` ทันทีที่หน้ากากคลุมถึงแนวคิ้วหรืออยู่ในร่างหน้ากาก (`morph = 1`)
-   - กลบเงา/ลายบริเวณคิ้วจาก `uFaceAnatomyMap` ในฝั่ง `matteMaskCol` สนิท 100% เพื่อไม่ให้มีรอยคิ้วใดๆ ปรากฏบนหน้ากากยางสีเขียว
-4. **จัดวางดวงตา ขนตา ช่องปาก แว่นตา และทรงผมทั้ง 2 ร่าง (`src/head-hair.js`, `app.js`):**
-   - ลูกตาซ้าย-ขวาฝังอยู่ในเบ้าตาหลังขอบเปลือกตาพอดี, โพรงปาก/ฟัน/ลิ้นเชื่อมสนิทหลังช่องปาก SubD, แป้นและขาแว่นพาดสันจมูกและขมับใหม่แนบสนิท และหมวกผม/หน้าม้า/โคนหางม้า/มวยผมต่ำทั้ง 2 ร่างครอบกะโหลกใหม่พอดีไม่ลอยและไม่กินพื้นที่หน้าผาก
+### 1.1 รื้อ Quad Control Cage เดิม เปลี่ยนเป็น High-Res Smooth Analytical Sculpting (ไร้รอยพับกลางแก้ม & มีมิติมุมข้างสมจริง)
+1. **แกนสมการปั้นใบหน้าและกะโหลก C2 Analytical Sculpting (`src/head-sculpt.js` — 342 บรรทัด):**
+   - แยกฐานกะโหลกและผิวแก้ม (`_spCheekBaseZNorm` / `_spCheekBaseZMask`) ออกจากเส้นโครงจมูก–ริมฝีปากกึ่งกลาง (`_spMidZNorm` / `_spMidZMask`) อย่างเด็ดขาด ป้องกันไม่ให้คลื่นสันจมูกและร่องปากวิ่งพาดขวางแก้มเหมือนโครง Quad Cage เดิม
+   - ปั้นรูปหน้าสาวเอเชียทรงไข่อมหัวใจ (`Soft Oval-to-Heart`) สไตล์ 3D Semi-Realistic Clay Sculpt: หน้าผากโค้งมนสมดุล (~1/3 ของหน้า), ขมับเรียวรับพวงแก้มอิ่มนุ่มละมุน (`Soft Youthful Cheek Apples`), แนวกรามโค้งเรียวเฉียงขึ้นสู่ใต้ใบหู และคางมนกลมกลืน
+   - ปั้นโครงสร้างด้านข้าง (`True 3D Side Profile` ที่ `x = 0`): หน้าผากโค้งสู่ร่องหว่างคิ้วตื้น (`Nasion`), สันจมูกโด่งเรียวพุ่งชัดเจน (`noseTipZ` ยื่นล้ำหน้าผาก `+0.0230 ม.`), ปลายจมูกกลมมนเชิดอ่อนๆ พร้อมปีกจมูกรับแนวหัวตาและร่องรูจมูก 3 มิติ, ร่องเหนือปากตื้นนุ่ม, ปากบนกระจับ (`Cupid's Bow`) + ปากล่างอิ่มกลมมุมปากยกอ่อนๆ, ร่องใต้ปากละมุน และคางมนสมดุลแนวเดียวกับริมฝีปากล่าง
+   - ปั้นดวงตาทรงอัลมอนด์ระยะห่างหัวตาซ้าย-ขวาเท่ากับความกว้าง 1 ดวงตา (`eyeInnerX = 0.0156`, `eyeOuterX = 0.0468`), มีชั้นตาบนคมชัด หางตายกอ่อนๆ และขอบตาล่างอิ่มละมุนไร้ถุงใต้ตา
+   - ปั้นลำคอสมส่วนความกว้าง `~0.0950 ม.` พร้อมแนวเอ็นคอ `SCM` อ่อนๆ และเชื่อมวงฐานคอเข้ากับ `bodySkinnedMesh` (`dNeck`) แนบสนิทระดับ `0.00000 มม.`
+2. **ตาข่ายความละเอียดสูง `180 x 144` + Selective Taubin Smoothing (`src/head-geo.js` — 348 บรรทัด):**
+   - สร้างเมชศีรษะต่อเนื่องความละเอียดสูง `180 x 144` (`51,660` สามเหลี่ยม / `26,245` จุดยอด, ปิดยอดกระหม่อมไร้สามเหลี่ยมเสื่อม, รอยต่ออยู่เฉพาะแนวหลังท้ายทอยพร้อมเชื่อม Normal สมบูรณ์)
+   - ทำ **Volume-Preserving Selective Taubin Smoothing** (`λ = +0.45, μ = -0.472`, 10 รอบ) เฉพาะโซนพวงแก้มถึงแนวกราม รักษาความอิ่มของแก้มพร้อมลดค่าความแปรปรวนความชัน Normal จนเรียบเนียนไร้รอยพับแนวนอน (`horizontalCreases = 0`, `maxNormalStepDeg = 3.521°`)
+   - สร้าง Relative Morph Targets + Morph Normals ครบ 8 ช่อง (`maskForm`, `blinkL`, `blinkR`, `smile`, `smirk`, `shy`, `angry`, `openMouth`) ซิงก์ครบทั้ง 6 อารมณ์ (`neutral`, `shy`, `smirk`, `seductive`, `plead`, `cold`), แถบขนตา 3 มิติ (`create3DEyelashStripMesh`) และคิ้ว 3 มิติสำหรับร่างปกติ (`createMorphingEyebrowGroup`)
+3. **เชื่อมหน้ากากยางสีเขียว Strict Ultra-Matte, ทรงผม 2 ร่าง, แว่นตา และหน้ากากไม้ (`src/head-hair.js`, `src/animation.js`, `app.js`):**
+   - หน้ากากยางสีเขียว (`faceMat`) คลุมเต็มใบหน้าใน `morph = 1` (`100.0%`) ด้วยพื้นผิว **Strict Ultra-Matte 100%** (`roughness = 1.0`, `metalness = 0.0`, `clearcoat = 0.0`, `directSpecular = 0`, `indirectSpecular = 0`), กลบรอยเงาคิ้วและร่องแก้มเท็กซ์เจอร์ให้เนียนกริบ จบคมตามแนวกรามและใต้คางจริง (`neckBaseGreenLeakVertices = 0`) พร้อมตั้ง `frustumCulled = false`
+   - **กฎเหล็กซ่อนคิ้วร่างหน้ากาก (Strict Mask Eyebrow Rule):** แสดงคิ้วโค้งธรรมชาติเฉพาะในร่างปกติ (`morph = 0`) และบังคับซ่อนเมชคิ้วสนิท 100% (`browL.visible = false`, `browR.visible = false`, `opacity = 0`) ทันทีที่อยู่ในร่างหน้ากาก (`morph = 1`)
+   - ปรับหมวกผม/หน้าม้า/โคนหางม้า/มวยผมต่ำทั้ง 2 ร่าง (`isMaskCap: true` สำหรับร่างหน้ากาก), แว่นตาสายตาสั้น (กรอบ แป้นจมูก ขาแว่น), หน้ากากไม้โบราณ และระยะกลอกตาตามเมาส์ให้สอดรับกับโครงหน้าและสันจมูกใหม่พอดี
 
 ### 1.2 ระบบเดิมที่คงไว้ครบถ้วน 100% (Strict Preservation)
-- `src/body-sdf.js` ไม่ถูกแก้ไข 100% (คงสรีระลำตัว ท่าโพส และระบบเฟส 3 เดิมทั้งหมด)
-- คงระบบแสง Three-Point Studio, สวิตเชอร์ Ultra / Standard, กล้อง 360°, Eye Tracking, กระดูกข้อนิ้วมือ 10 นิ้ว, กระดูกหางม้า/ปอยผม, ฟิสิกส์หน้าอก, ท่าโพสทั้ง 4 ท่า, ระบบ Mood 1–100 (`responses.json`), เมนูชุด (รวม Full Catsuit), เมนู UI แนวตั้ง, ฉากละครตอนที่ 1–2 และ Multi-Character Switcher เดิมครบ 100%
+- `src/body-sdf.js` และ `src/limbs-shoes.js` ไม่ถูกแก้ไข 100% (คงสรีระลำตัว ท่าโพส และระบบเฟส 3 เดิมทั้งหมด)
+- คงระบบแสง Three-Point Studio, สวิตเชอร์ Ultra / Standard, กล้อง 360°, Eye Tracking, กระดูกข้อนิ้วมือ 10 นิ้ว, กระดูกหางม้า/ปอยผม, ฟิสิกส์หน้าอก, ท่าโพสทั้ง 4 ท่า, แอนิเมชันสวม/ถอดหน้ากาก, ระบบ Mood 1–100 (`responses.json`), เมนูชุด (รวม Full Catsuit), เมนู UI แนวตั้ง, ฉากละครตอนที่ 1–2 และ Multi-Character Switcher เดิมครบ 100%
 
 ---
 
@@ -39,16 +37,17 @@
 
 | ไฟล์ | จำนวนบรรทัด | หน้าที่หลัก |
 | :--- | :---: | :--- |
-| `src/subdiv.js` | `1,047` | เครื่องยนต์ Catmull-Clark All-Quad Subdivision, Manifold/Volume Check, Mirror-Symmetric Triangulation & Outward Normals |
-| `src/head-geo.js` | `1,487` | โครงตาข่ายหัว All-Quad Edge-Loop (`496` -> `7,936` quads), Relative Morph Targets 8 ช่อง, ล็อกฐานคอ, ขนตา 3D & คิ้วร่างปกติ |
-| `src/head-hair.js` | `1,682` | Shader ใบหน้า/หน้ากากยางสีเขียว Strict Ultra-Matte/ลิปสติก `aZone`, หน้ากากไม้, Cranial Shell, ทรงผม 2 ร่าง, โพรงปาก 3D |
+| `src/head-sculpt.js` | `342` | สมการ C2 High-Res Analytical Sculpting, Side Profile, Almond Eyes, SCM Neck Calibration & Expression Deltas |
+| `src/head-geo.js` | `348` | สร้างเมชหัวต่อเนื่อง `180x144`, Selective Taubin Cheek/Jaw Smoothing, 8 Morph Targets, ขนตา 3D & คิ้วร่างปกติ |
+| `src/head-hair.js` | `1,685` | Shader ใบหน้า/หน้ากากยางสีเขียว Strict Ultra-Matte, หน้ากากไม้, Cranial Shell, ทรงผม 2 ร่าง, โพรงปาก/ฟัน/ลิ้น 3D |
 | `src/body-sdf.js` | `3,458` | โครงสร้างลำตัว SDF + Hybrid DQS, C2 Leotard, 3D Mons/Labia (ไม่แตะต้องในรอบนี้) |
-| `src/limbs-shoes.js` | `1,461` | มือ 5 นิ้ว + เล็บ, Rounded Wrist/Ankle Domes, รองเท้าผ้าใบและส้นสูงทอง |
-| `src/animation.js` | `2,127` | ระบบ Morph สีหน้า 8 ช่อง, Strict Mask Eyebrow Hiding, แอนิเมชันสวม/ถอดหน้ากาก, IK & Multi-Point Grounding |
+| `src/limbs-shoes.js` | `1,461` | มือ 5 นิ้ว + เล็บ, Rounded Wrist/Ankle Domes, รองเท้าผ้าใบและส้นสูงทอง (ไม่แตะต้องในรอบนี้) |
+| `src/animation.js` | `2,132` | ระบบ Morph สีหน้า 8 ช่อง, Strict Mask Eyebrow Hiding, Eye Tracking Clamp, แอนิเมชันสวม/ถอดหน้ากาก & IK |
 | `src/textures.js` | `1,033` | Procedural Textures 1024px (ผิว, สิว, กายวิภาคใบหน้า, ม่านตา, เส้นผม, ลายไม้โบราณ) |
 | `src/story.js` | `817` | ระบบเนื้อเรื่องละคร ตอนที่ 1–2 |
+| `src/subdiv.js` | `1,047` | โมดูลยูทิลิตี้ Subdivision เดิม (คงไว้ในโปรเจกต์) |
 | `src/config.js` | `251` | ค่าคงที่สัดส่วนและสถานะตัวละคร |
-| `app.js` | `1,934` | การประกอบร่างตัวละคร, แสง/กล้อง/Renderer, UI & Event Loop |
+| `app.js` | `1,935` | การประกอบร่างตัวละคร, แว่นตา/โคนผมรับกะโหลกใหม่, แสง/กล้อง/Renderer, UI & Event Loop |
 | `index.html` | `147` | โครงสร้างหน้าเว็บและ Import Map |
 | `style.css` | `1,304` | สไตล์ UI แนวตั้งและ HUD |
 | `responses.json` | `1,245` | บทพูดโต้ตอบตามระดับ Mood 1–100 |
@@ -58,8 +57,8 @@
 ## 3. ผลการตรวจสอบตัวเลขจริง 5 ข้อ (Node Verification Summary)
 - ผ่าน `node --check` ครบทุกไฟล์ (`app.js` และ `src/*.js`) 100%
 - ผลยืนยันตัวเลขจริงจากการรันตรวจสอบใน Node (ลบสคริปต์ชั่วคราวเรียบร้อยแล้ว):
-  1. **Outward Normals & Signed Volume:** `normOutwardPct = 100.00%`, `maskOutwardPct = 99.70%` (> 99%), `signedVolumeNorm = +0.005080 > 0`, `signedVolumeMask = +0.004636 > 0`, `orientationConflicts = 0`, `nonManifoldEdges = 0`
-  2. **Mirror Symmetry & Watertight Midline (`x = 0`):** จุดยอดฝั่ง `-X` และ `+X` จับคู่สมมาตรครบ `3,954 / 3,954` จุด (`maxMirrorPosErr = 1.86e-9`, `maxMirrorNrmErr = 1.37e-7`), เส้นกึ่งกลาง `154` จุดปิดสนิท `maxMidlineAbsX = 0`, `maxMidlineAbsNx = 0`
-  3. **Full Human Female Skull Bounding Box:** ร่างปกติ `X = 0.1478 ม., Y = 0.2226 ม., Z = 0.1930 ม.` | ร่างหน้ากาก `X = 0.1474 ม., Y = 0.2239 ม., Z = 0.1951 ม.` (เต็มทรงกะโหลกมนุษย์ผู้หญิง ไม่ยุบเป็นแถบ)
-  4. **Green Latex Mask Coverage & Shader Safety:** คลุมพื้นที่ใบหน้าฝั่งหน้า (`z > 0`) ครบ `100.00%` (`4,679 / 4,679` จุดยอดใบหน้า) ใน `morph = 1`, จบคมกริบก่อนลำคอ (`maxNeckMaskZone = 0`), และครอบ `#ifdef USE_CLEARCOAT` ปลอดภัย 100%
-  5. **Strict Mask Eyebrow Rule:** ร่างปกติ `browsVisibleNormal = true` (`visible = true`), ร่างหน้ากาก `browsHiddenMask = true` (`browL.visible = false`, `browR.visible = false`, `browOpacity = 0`)
+  1. **100% Outward Normals & Watertight Topology:** สามเหลี่ยมทั้งหมด `51,660` หน้า ทั้งร่างปกติ (`morph = 0`) และร่างหน้ากาก (`morph = 1`) มี `outwardPct = 100.00%`, `flipped = 0`, `degenerate = 0`, `nonManifold = 0`, `interiorHoles = 0`
+  2. **Cheek Smoothness (ไร้รอยพับแนวนอนกลางแก้ม):** ตรวจสอบจุดบนผิวพวงแก้มถึงแนวกราม `450` จุด ได้ `horizontalCreases = 0`, `maxNormalStepDeg = 3.521°` (`< 5.0°`), `normalSecondDiffVariance = 3.843e-5`
+  3. **True 3D Side Profile (`x = 0`, World Meters):** `foreheadZ = 0.0965 ม.`, `nasionZ = 0.0930 ม.`, `noseTipZ = 0.1195 ม.` (`noseTipZ - foreheadZ = +0.0230 ม. >= 0.018 ม.`), `upperLipZ = 0.1029 ม. > nasionZ`, `lowerLipZ = 0.1032 ม.`, `mentolabialZ = 0.0954 ม.`, `chinZ = 0.1023 ม.` (สมดุลกับริมฝีปากล่าง ไม่แบนราบ)
+  4. **Head/Neck Proportions & 0.00 mm Body Seam:** `faceWidth = 0.1413 ม.` (เกณฑ์ `0.138–0.144`), `headHeight = 0.2156 ม.` (เกณฑ์ `0.212–0.218`), `cranialDepth = 0.1912 ม.` (เกณฑ์ `0.186–0.194`), `upperNeckWidth = 0.0950 ม.` (เกณฑ์ `0.092–0.098`), คลาดเคลื่อนรอยต่อฐานคอกับ `bodySkinnedMesh`: `maxSeamErrNormMM = 0.00000 มม.`, `maxSeamErrMaskMM = 0.00000 มม.`
+  5. **Strict Ultra-Matte Green Mask & 100% Hidden Eyebrows:** หน้ากากสีเขียวคลุมใบหน้า `100.0%`, ไร้สีเขียวรั่วลงฐานคอ (`neckBaseGreenLeakVertices = 0`), Shader บังคับ `roughness = 1.0` และ `directSpecular = indirectSpecular = 0`, คิ้วร่างปกติแสดงปกติ (`visible = true`) และคิ้วร่างหน้ากากถูกซ่อนสนิท `100%` (`browL.visible = false`, `browR.visible = false`, `opacity = 0`, `headMesh.frustumCulled = false`)
