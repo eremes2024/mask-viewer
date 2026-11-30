@@ -15,8 +15,8 @@ export const HEAD_LANDMARKS = {
   eyeInnerX: 0.0156,
   eyeOuterX: 0.0468,
   eyeY: 0.0142,
-  eyeZ: 0.0942,
-  corneaApexZ: 0.1075,
+  eyeZ: 0.0928,
+  corneaApexZ: 0.1038,
   browY: 0.0375,
   browZ: 0.1110,
   noseBridgeY: 0.0145,
@@ -27,8 +27,8 @@ export const HEAD_LANDMARKS = {
   noseTipZMask: 0.1304,
   lipCenterY: -0.0494,
   mouthY: -0.0494,
-  mouthZNorm: 0.1180,
-  mouthZMask: 0.1192,
+  mouthZNorm: 0.1150,
+  mouthZMask: 0.1162,
   chinY: -0.0965,
   earX: 0.0772,
   earY: -0.0020,
@@ -55,11 +55,11 @@ const _spCheekBaseZMask = createMonotoneSpline(
 // C2 sagittal midline profile z(y): submental -> chin -> mentolabial -> lips -> nose -> nasion -> forehead -> crown
 const _spMidZNorm = createMonotoneSpline(
   [-0.108, -0.0965, -0.091, -0.0805, -0.0645, -0.0544, -0.0494, -0.0446, -0.0355, -0.0278, -0.0168, 0.0040, 0.0165, 0.0245, 0.0375, 0.0620, 0.0960, 0.1250],
-  [ 0.0420,  0.0900, 0.1105,  0.1138,  0.1086,  0.1158,  0.1130,  0.1182,  0.1128,  0.1138,  0.1320, 0.1200, 0.1110, 0.1052, 0.1086, 0.1080, 0.0945, 0.0000]
+  [ 0.0420,  0.0900, 0.1105,  0.1132,  0.1082,  0.1136,  0.1110,  0.1148,  0.1116,  0.1132,  0.1320, 0.1200, 0.1110, 0.1052, 0.1086, 0.1080, 0.0945, 0.0000]
 );
 const _spMidZMask = createMonotoneSpline(
   [-0.108, -0.0945, -0.089, -0.0795, -0.0642, -0.0544, -0.0494, -0.0444, -0.0352, -0.0275, -0.0165, 0.0042, 0.0165, 0.0245, 0.0375, 0.0620, 0.0940, 0.1220],
-  [ 0.0420,  0.0890, 0.1100,  0.1134,  0.1082,  0.1170,  0.1134,  0.1194,  0.1126,  0.1136,  0.1304, 0.1192, 0.1102, 0.1044, 0.1078, 0.1052, 0.0922, 0.0000]
+  [ 0.0420,  0.0890, 0.1100,  0.1128,  0.1078,  0.1146,  0.1114,  0.1158,  0.1114,  0.1130,  0.1304, 0.1192, 0.1102, 0.1044, 0.1078, 0.1052, 0.0922, 0.0000]
 );
 
 export function evalBodyNeckSDF(ax, yt, z) {
@@ -129,20 +129,21 @@ export function jawLineCurveFn(th, m = 0.0) {
   return yChinTip + THREE.MathUtils.lerp(0.0385, 0.0415, m) * hermite01((th - 0.16) / 1.45);
 }
 
+// Matched 1:1 with human-proportioned eyeball in app.js (radius = 0.0126, scale = [1.05, 0.96, 0.86])
 export function evalEyeballSurfaceZ(x, y) {
-  const dx = (Math.abs(x) - HEAD_LANDMARKS.eyeX) / 1.06;
-  const dy = (y - HEAD_LANDMARKS.eyeY) / 0.88;
-  const r2 = 0.01855 * 0.01855 - dx * dx - dy * dy;
-  return r2 <= 0.0 ? HEAD_LANDMARKS.eyeZ : HEAD_LANDMARKS.eyeZ + Math.sqrt(r2);
+  const dx = (Math.abs(x) - HEAD_LANDMARKS.eyeX) / 1.05;
+  const dy = (y - HEAD_LANDMARKS.eyeY) / 0.96;
+  const r2 = 0.0128 * 0.0128 - dx * dx - dy * dy;
+  return r2 <= 0.0 ? HEAD_LANDMARKS.eyeZ : HEAD_LANDMARKS.eyeZ + Math.sqrt(r2) * 0.86;
 }
 
 export function evalEyeRimContour(ax, m = 0.0) {
   const u = clamp((ax - HEAD_LANDMARKS.eyeInnerX) / (HEAD_LANDMARKS.eyeOuterX - HEAD_LANDMARKS.eyeInnerX), 0.0, 1.0);
   const sinArch = Math.sin(Math.PI * Math.pow(u, 0.90));
-  const yBase = HEAD_LANDMARKS.eyeY - 0.0010 + THREE.MathUtils.lerp(0.0024, 0.0040, m) * hermite01(u);
-  const yUpper = yBase + THREE.MathUtils.lerp(0.0050, 0.0046, m) * Math.pow(sinArch, 0.86);
-  const yLower = yBase - THREE.MathUtils.lerp(0.0035, 0.0032, m) * Math.pow(Math.sin(Math.PI * Math.pow(u, 1.06)), 0.94);
-  const zRim = evalEyeballSurfaceZ(ax, 0.5 * (yUpper + yLower)) + 0.0016;
+  const yBase = HEAD_LANDMARKS.eyeY - 0.0008 + THREE.MathUtils.lerp(0.0022, 0.0036, m) * hermite01(u);
+  const yUpper = yBase + THREE.MathUtils.lerp(0.0048, 0.0044, m) * Math.pow(sinArch, 0.86);
+  const yLower = yBase - THREE.MathUtils.lerp(0.0033, 0.0030, m) * Math.pow(Math.sin(Math.PI * Math.pow(u, 1.06)), 0.94);
+  const zRim = evalEyeballSurfaceZ(ax, 0.5 * (yUpper + yLower)) + 0.0020;
   return { u, yBase, yUpper, yLower, zRim };
 }
 
@@ -231,52 +232,64 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
     z += (tipDome + alarWing + alarCrease + nostrilPocket) * faceMaskW;
     x += signX * (0.0018 * gauss2(ax - alarCx, 0.0048, y + 0.0212, 0.0056)) * faceMaskW;
 
-    // 4. Almond Eyes
+    // 4. Anatomical Almond Eyes & Fleshy Eyelids (Zero Eyeball Clipping)
     const rim = evalEyeRimContour(ax, m);
-    const inEyeSpan = hermite01((ax - (HEAD_LANDMARKS.eyeInnerX - 0.0035)) / 0.0042)
-      * (1.0 - hermite01((ax - (HEAD_LANDMARKS.eyeOuterX + 0.0035)) / 0.0042));
-    
-    // Deepen socket
-    z -= 0.0045 * gauss2(ax - HEAD_LANDMARKS.eyeX, 0.0175, y - (HEAD_LANDMARKS.eyeY + 0.0042), 0.012) * inEyeSpan * faceMaskW;
+    const inEyeSpan = hermite01((ax - (HEAD_LANDMARKS.eyeInnerX - 0.0045)) / 0.0052)
+      * (1.0 - hermite01((ax - (HEAD_LANDMARKS.eyeOuterX + 0.0045)) / 0.0052));
 
-    if (inEyeSpan > 0.001 && y > -0.004 && y < 0.034) {
+    // Gentle orbital socket depression
+    z -= 0.0038 * gauss2(ax - HEAD_LANDMARKS.eyeX, 0.0180, y - (HEAD_LANDMARKS.eyeY + 0.0038), 0.0125) * inEyeSpan * faceMaskW;
+
+    if (inEyeSpan > 0.001 && y > -0.006 && y < 0.036) {
       const eyeOpenMid = 0.5 * (rim.yUpper + rim.yLower);
-      const dNormEye = Math.abs(y - eyeOpenMid) / Math.max(0.0012, 0.5 * (rim.yUpper - rim.yLower));
-      const apertureMask = (1.0 - hermite01((dNormEye - 0.72) / 0.34)) * hermite01((ax - HEAD_LANDMARKS.eyeInnerX) / 0.0024)
-        * (1.0 - hermite01((ax - HEAD_LANDMARKS.eyeOuterX) / 0.0024));
-        
-      const lidSculpt = (0.0032 * gauss(y - (rim.yUpper + 0.0018), 0.0025)
-        - 0.0015 * gauss(y - (rim.yUpper + 0.0045), 0.0020)
-        + 0.0018 * gauss(y - (rim.yLower - 0.0015), 0.0022)) * inEyeSpan;
-      z += lidSculpt * faceMaskW;
-      
-      const rimSnap = (gauss(y - rim.yUpper, 0.0016) + gauss(y - rim.yLower, 0.0016)) * inEyeSpan * 0.72;
-      z = THREE.MathUtils.lerp(z, Math.max(z, rim.zRim), clamp(rimSnap, 0.0, 0.85) * faceMaskW);
+      const halfOpenY = Math.max(0.0012, 0.5 * (rim.yUpper - rim.yLower));
+      const dNormEye = Math.abs(y - eyeOpenMid) / halfOpenY;
+      const horizOpen = hermite01((ax - HEAD_LANDMARKS.eyeInnerX) / 0.0022)
+        * (1.0 - hermite01((ax - HEAD_LANDMARKS.eyeOuterX) / 0.0022));
+      const apertureMask = (1.0 - hermite01((dNormEye - 0.80) / 0.24)) * horizOpen;
+
+      // Full upper & lower eyelid flesh wrapping cleanly over the eyeball surface
+      const upperLidBand = hermite01((y - (rim.yUpper - 0.0012)) / 0.0024)
+        * (1.0 - hermite01((y - (rim.yUpper + 0.0085)) / 0.0045)) * inEyeSpan;
+      const lowerLidBand = hermite01(((rim.yLower + 0.0012) - y) / 0.0024)
+        * (1.0 - hermite01(((rim.yLower - 0.0068) - y) / 0.0042)) * inEyeSpan;
+
+      const ballSurfZ = evalEyeballSurfaceZ(ax, y);
+      const upperLidTargetZ = ballSurfZ + 0.0026 - 0.0013 * gauss(y - (rim.yUpper + 0.0046), 0.0018);
+      const lowerLidTargetZ = ballSurfZ + 0.0020 + 0.0005 * gauss(y - (rim.yLower - 0.0022), 0.0018);
+
+      if (upperLidBand > 0.001) {
+        z = THREE.MathUtils.lerp(z, Math.max(z, upperLidTargetZ), upperLidBand * 0.94 * faceMaskW);
+      }
+      if (lowerLidBand > 0.001) {
+        z = THREE.MathUtils.lerp(z, Math.max(z, lowerLidTargetZ), lowerLidBand * 0.90 * faceMaskW);
+      }
+
       if (apertureMask > 0.001) {
-        z = THREE.MathUtils.lerp(z, evalEyeballSurfaceZ(ax, y) - 0.0052, apertureMask * faceMaskW);
+        z = THREE.MathUtils.lerp(z, ballSurfZ - 0.0055, apertureMask * faceMaskW);
       }
     }
 
-    // 5. Lips and Chin
+    // 5. Natural Plump Lips (Single-Layer Protrusion, Zero Beak) and Chin
     const mouthHalfW = THREE.MathUtils.lerp(0.0222, 0.0246, m);
     const uLip = clamp(ax / mouthHalfW, 0.0, 1.35);
     const cornerLift = THREE.MathUtils.lerp(0.0018, 0.0028, m) * hermite01((uLip - 0.35) / 0.65) * gauss(uLip - 0.95, 0.38);
     const yPart = HEAD_LANDMARKS.lipCenterY + cornerLift;
-    
-    const cupidPeak = THREE.MathUtils.lerp(0.0065, 0.0075, m) * (1.0 - 0.28 * gauss(ax, 0.0035) + 0.22 * gauss(ax - 0.0055, 0.0035))
-      * Math.max(0.0, 1.0 - Math.pow(Math.min(1.08, uLip), 1.65));
-    const lowerThick = THREE.MathUtils.lerp(0.0078, 0.0088, m) * (0.96 + 0.12 * gauss(ax - 0.0058, 0.0055))
-      * Math.max(0.0, 1.0 - Math.pow(Math.min(1.04, uLip), 1.80));
-      
-    const philtrum = -0.0012 * gauss2(ax, 0.0034, y - (yPart + 0.008), 0.0065) + 0.0009 * gauss2(ax - 0.0048, 0.0024, y - (yPart + 0.009), 0.0065);
-    const upperPuff = THREE.MathUtils.lerp(0.0075, 0.0085, m) * gauss(y - (yPart + 0.45 * cupidPeak), Math.max(0.0022, 0.6 * cupidPeak)) * hermite01((1.08 - uLip) / 0.28);
-    const lowerPuff = THREE.MathUtils.lerp(0.0070, 0.0085, m) * gauss(y - (yPart - 0.48 * lowerThick), Math.max(0.0025, 0.65 * lowerThick)) * hermite01((1.05 - uLip) / 0.28);
-    const partCrease = -0.0028 * gauss(y - yPart, 0.0012) * hermite01((1.02 - uLip) / 0.18) - 0.0012 * gauss2(ax - mouthHalfW, 0.0060, y - yPart, 0.0070);
-    const labiomentalFold = -0.0022 * gauss2(ax, 0.018, y - (yPart - lowerThick - 0.006), 0.007);
-    const chinSculpt = THREE.MathUtils.lerp(0.0040, 0.0038, m) * gauss2(ax, 0.0185, y - HEAD_LANDMARKS.chinY + 0.018, 0.0155);
-    
-    const chinMidBlend = gauss(ax, 0.0135) * hermite01((-0.026 - y) / 0.014);
-    z = THREE.MathUtils.lerp(z, midZ, chinMidBlend * 0.72 * faceMaskW);
+
+    const cupidPeak = THREE.MathUtils.lerp(0.0058, 0.0068, m) * (1.0 - 0.24 * gauss(ax, 0.0036) + 0.18 * gauss(ax - 0.0058, 0.0038))
+      * Math.max(0.0, 1.0 - Math.pow(Math.min(1.06, uLip), 1.85));
+    const lowerThick = THREE.MathUtils.lerp(0.0068, 0.0078, m) * (0.96 + 0.10 * gauss(ax - 0.0060, 0.0058))
+      * Math.max(0.0, 1.0 - Math.pow(Math.min(1.04, uLip), 1.95));
+
+    const philtrum = -0.0011 * gauss2(ax, 0.0034, y - (yPart + 0.008), 0.0065) + 0.0008 * gauss2(ax - 0.0048, 0.0024, y - (yPart + 0.009), 0.0065);
+    const upperPuff = THREE.MathUtils.lerp(0.0036, 0.0044, m) * gauss(y - (yPart + 0.46 * cupidPeak), Math.max(0.0022, 0.62 * cupidPeak)) * hermite01((1.06 - uLip) / 0.34);
+    const lowerPuff = THREE.MathUtils.lerp(0.0038, 0.0048, m) * gauss(y - (yPart - 0.48 * lowerThick), Math.max(0.0025, 0.66 * lowerThick)) * hermite01((1.04 - uLip) / 0.34);
+    const partCrease = -0.0024 * gauss(y - yPart, 0.0012) * hermite01((1.02 - uLip) / 0.18) - 0.0010 * gauss2(ax - mouthHalfW, 0.0060, y - yPart, 0.0070);
+    const labiomentalFold = -0.0020 * gauss2(ax, 0.018, y - (yPart - lowerThick - 0.006), 0.007);
+    const chinSculpt = THREE.MathUtils.lerp(0.0036, 0.0034, m) * gauss2(ax, 0.0185, y - HEAD_LANDMARKS.chinY + 0.018, 0.0155);
+
+    const chinMidBlend = gauss(ax, 0.0165) * hermite01((-0.026 - y) / 0.014);
+    z = THREE.MathUtils.lerp(z, midZ, chinMidBlend * 0.58 * faceMaskW);
     z += (philtrum + upperPuff + lowerPuff + partCrease + labiomentalFold + chinSculpt) * faceMaskW;
 
     if (outZone) {
@@ -295,8 +308,9 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
   outPos[0] = x; outPos[1] = y; outPos[2] = z;
 
   if (outZone) {
-    const jawCutoffY = yJawLine - 0.0045 * frontW - 0.008 * backW;
-    const nZone = clamp(hermite01((jawCutoffY - y) / 0.0115), 0.0, 1.0);
+    // Wrap green latex mask cleanly under submental/submandibular plane, cutting crisply right at the neck junction
+    const jawCutoffY = yJawLine - 0.0225 * frontW - 0.0120 * backW;
+    const nZone = clamp(hermite01((jawCutoffY - y) / 0.0075), 0.0, 1.0);
     outZone[2] = v >= 0.90 ? 1.0 : nZone;
     outZone[0] = v >= 0.88 ? 0.0 : clamp(1.0 - hermite01((nZone - 0.36) / 0.24), 0.0, 1.0);
   }
@@ -323,7 +337,7 @@ export function applyAnalyticalExpressionDelta(px, py, pz, zone, mKey, outDelta)
     ), 0.0, 1.0);
     const newY = THREE.MathUtils.lerp(py, closedY, w * 0.94);
     outDelta[1] = (newY - py) * neckLock;
-    outDelta[2] = Math.max(0.0, evalEyeballSurfaceZ(ax, newY) + 0.0017 - pz) * w * neckLock;
+    outDelta[2] = Math.max(0.0, evalEyeballSurfaceZ(ax, newY) + 0.0022 - pz) * w * neckLock;
   } else if (mKey === 'smile') {
     const cornerW = gauss2(ax - mouthW, 0.011, dyM, 0.012);
     const cheekLift = gauss2(ax - 0.038, 0.020, py + 0.012, 0.020);
@@ -349,8 +363,4 @@ export function applyAnalyticalExpressionDelta(px, py, pz, zone, mKey, outDelta)
   } else if (mKey === 'openMouth') {
     const jawW = hermite01((HEAD_LANDMARKS.mouthY + 0.0004 - py) / 0.0042) * (1.0 - hermite01((0.052 - pz) / 0.048));
     const upperLift = gauss2(ax, 0.018, py - (HEAD_LANDMARKS.mouthY + 0.0032), 0.0045);
-    const slitSpan = hermite01((0.0195 - ax) / 0.0045) * gauss(dyM, 0.0015);
-    outDelta[1] = (-0.0088 * jawW + 0.0016 * upperLift) * neckLock;
-    outDelta[2] = (-0.0024 * jawW - 0.0138 * slitSpan) * neckLock;
-  }
-}
+    const slitSpan = hermite01((0.0195 - ax) / 0.0045)
