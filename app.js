@@ -863,31 +863,31 @@ function buildCharacter(charId) {
     eyeGroup.position.set(side * HEAD_LANDMARKS.eyeX, HEAD_LANDMARKS.eyeY, HEAD_LANDMARKS.eyeZ);
     eyeGroup.rotation.y = side * 0.065;
 
-    const eyeShapeGroup = new THREE.Group();
-    eyeShapeGroup.scale.set(1.06, 0.88, 0.72);
+const eyeShapeGroup = new THREE.Group();
+    eyeShapeGroup.scale.set(1.02, 0.96, 0.90);
     eyeGroup.add(eyeShapeGroup);
 
     const pupil = new THREE.Group();
-    const white = new THREE.Mesh(new THREE.SphereGeometry(0.0180, 28, 22), eyeWhiteMat);
+    const white = new THREE.Mesh(new THREE.SphereGeometry(0.0122, 28, 22), eyeWhiteMat);
 
-    const irisCapGeo = new THREE.SphereGeometry(0.01822, 36, 18, 0, Math.PI * 2, 0, 0.48);
+    const irisCapGeo = new THREE.SphereGeometry(0.01238, 36, 18, 0, Math.PI * 2, 0, 0.52);
     irisCapGeo.rotateX(Math.PI / 2);
     const irisDisc = new THREE.Mesh(irisCapGeo, irisMat);
 
-    const darkCoreGeo = new THREE.SphereGeometry(0.01842, 26, 12, 0, Math.PI * 2, 0, 0.205);
+    const darkCoreGeo = new THREE.SphereGeometry(0.01252, 26, 12, 0, Math.PI * 2, 0, 0.22);
     darkCoreGeo.rotateX(Math.PI / 2);
     const darkCore = new THREE.Mesh(darkCoreGeo, pupilCoreMat);
     pupil.add(white, irisDisc, darkCore);
 
-    const hiMain = new THREE.Mesh(new THREE.CircleGeometry(0.0024, 16), hiMat);
-    hiMain.position.set(0.0033, 0.0034, 0.01850);
-    const hiSub = new THREE.Mesh(new THREE.CircleGeometry(0.00115, 12), hiSoftMat);
-    hiSub.position.set(-0.0028, -0.0022, 0.01848);
+    const hiMain = new THREE.Mesh(new THREE.CircleGeometry(0.0017, 16), hiMat);
+    hiMain.position.set(0.0023, 0.0024, 0.01262);
+    const hiSub = new THREE.Mesh(new THREE.CircleGeometry(0.00085, 12), hiSoftMat);
+    hiSub.position.set(-0.0019, -0.0016, 0.01260);
 
     // เนื้อหัวตาสีชมพูอ่อน (Lacrimal Caruncle) เพิ่มความสมจริงระดับใกล้ชิด
-    const caruncle = new THREE.Mesh(new THREE.SphereGeometry(0.0020, 10, 8), caruncleMat);
+    const caruncle = new THREE.Mesh(new THREE.SphereGeometry(0.0016, 10, 8), caruncleMat);
     caruncle.scale.set(1.15, 0.85, 0.70);
-    caruncle.position.set(-side * 0.0138, -0.0012, 0.0112);
+    caruncle.position.set(-side * 0.0116, -0.0008, 0.0086);
 
     // คง dummy Group สำหรับ lid / lowerLid / eyeliner เพื่อความเข้ากันได้ 100% (เปลือกตาจริงถูกปั้นอยู่ใน headMesh SubD แล้ว)
     const lid = new THREE.Group();
