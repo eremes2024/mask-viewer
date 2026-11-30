@@ -7,7 +7,7 @@ import {
   HEAD_LANDMARKS,
   buildHeadSubdivisionData,
   evalSubdivCraniumSurface,
-  evalSubdivFaceZ,
+  evalSubdivFaceZ as baseEvalSubdivFaceZ,
   createSubdividedHeadGeometry,
   create3DEyelashStripMesh,
   createEyelashMaterial,
@@ -234,12 +234,11 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
 
         // ขอบริมฝีปาก (Vermilion Border) และขอบแนวกราม/ใต้คางหน้ากากยาง (Jawline Mask Cutoff) คมกริบระดับ Sub-pixel AA ไร้สีเลอะ
         float aaLip = max(fwidth(vZone.y), 0.015);
-        vLipMask = smoothstep(0.49 - aaLip, 0.49 + aaLip, vZone.y) * isMainHeadMesh;
+        vLipMask = smoothstep(0.15 - aaLip, 0.25 + aaLip, vZone.y) * isMainHeadMesh;
 
         vNeckFactor = clamp(vZone.z, 0.0, 1.0);
-        float aaJaw = max(fwidth(vZone.x), 0.018);
-        float jawMaskGate = smoothstep(0.46 - aaJaw, 0.46 + aaJaw, vZone.x)
-                          * (1.0 - smoothstep(0.55, 0.78, vNeckFactor));
+        float aaJaw = max(fwidth(vNeckFactor), 0.012);
+        float jawMaskGate = 1.0 - smoothstep(0.92 - aaJaw, 0.96 + aaJaw, vNeckFactor);
 
         vec3 headDiff = vFaceWorldPos - uHeadCenterW;
         float headDiffLen = length(headDiff);
@@ -327,6 +326,7 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
           material.clearcoat = mix(0.08, 0.96, uFaceMorph * vMaskFrontKeep) * vLipMask;
           material.clearcoatRoughness = mix(0.22, 0.055, uFaceMorph * vMaskFrontKeep);
         #endif
+        material.specularColor *= clamp(1.0 - vLocalMaskFactor, 0.0, 1.0);
         #ifdef USE_SHEEN
           material.sheenColor *= clamp(1.0 - vLocalMaskFactor, 0.0, 1.0);
         #endif`
@@ -375,9 +375,9 @@ export function sculptMaskLatexHeadPoint(nx, ny, nz, radius, outVec, withEyeSock
   return evalSubdivCraniumSurface(nx, ny, nz, radius, outVec, true, withEyeSockets);
 }
 
-export function evalMaskFaceSurfaceZ(targetX, targetY, radius = 0.128, faceMorph = 1.0) {
+export function evalSubdivFaceZ(targetX, targetY, radius = 0.128, faceMorph = 1.0) {
   const scaleR = radius / 0.128;
-  return evalSubdivFaceZ(targetX / scaleR, targetY / scaleR, faceMorph) * scaleR;
+  return baseEvalSubdivFaceZ(targetX / scaleR, targetY / scaleR, faceMorph) * scaleR;
 }
 
 // สร้างเรขาคณิตส่วนหัวและใบหน้าด้วย Procedural All-Quad Edge-Loop Control Cage + Catmull-Clark Subdivision 2 ระดับ
@@ -986,15 +986,15 @@ export function createNormalPonytailCapGeometry() {
 // 1B. ช่อผมหางม้าสูงทึบสนิท 3 มิติ (Watertight Capped High Ponytail Cascade — แก้ทิศ Normal ชี้ออกด้านนอกและปิดหัว-ท้ายทึบ 100%)
 export function createHighPonytailGeometry() {
   const curve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.0, 0.086, -0.066),
-    new THREE.Vector3(0.0, 0.104, -0.092),
-    new THREE.Vector3(0.0, 0.132, -0.124),
-    new THREE.Vector3(0.0, 0.128, -0.162),
-    new THREE.Vector3(0.0, 0.054, -0.180),
-    new THREE.Vector3(0.0, -0.046, -0.174),
-    new THREE.Vector3(0.0, -0.138, -0.164),
-    new THREE.Vector3(0.0, -0.198, -0.172),
-    new THREE.Vector3(0.0, -0.226, -0.200)
+    new THREE.Vector3(0.0, 0.076, -0.066),
+    new THREE.Vector3(0.0, 0.094, -0.092),
+    new THREE.Vector3(0.0, 0.114, -0.124),
+    new THREE.Vector3(0.0, 0.110, -0.162),
+    new THREE.Vector3(0.0, 0.042, -0.180),
+    new THREE.Vector3(0.0, -0.052, -0.174),
+    new THREE.Vector3(0.0, -0.142, -0.164),
+    new THREE.Vector3(0.0, -0.200, -0.172),
+    new THREE.Vector3(0.0, -0.228, -0.200)
   ]);
 
   const rings = 48;
@@ -1373,7 +1373,7 @@ export function buildExpressiveMaskGrinGroup(initialLipKey = 'red') {
   const grinGroup = new THREE.Group();
   const W_HALF = 0.0232;
   const HEAD_R = 0.128;
-  const Z_FACE0 = evalMaskFaceSurfaceZ(0, -0.0496, HEAD_R);
+  const Z_FACE0 = evalSubdivFaceZ(0, -0.0496, HEAD_R);
 
   // ช่วยกลับทิศทางสามเหลี่ยมอัตโนมัติหาก Normal เฉลี่ยไม่ชี้ไปตามทิศเป้าหมาย
   function ensureOutwardWinding(geo, refDirX, refDirY, refDirZ) {
@@ -1413,7 +1413,7 @@ export function buildExpressiveMaskGrinGroup(initialLipKey = 'red') {
       const x = Math.cos(a) * rx;
       const smileLift = 0.0024 * Math.pow(x / 0.0195, 2);
       const y = -0.0498 + smileLift + Math.sin(a) * ry;
-      const zSurf = evalMaskFaceSurfaceZ(x, y, HEAD_R);
+      const zSurf = evalSubdivFaceZ(x, y, HEAD_R);
       const depth = 0.0012 + 0.0163 * (1.0 - rf * rf);
       cavPos.push(x, y, zSurf - depth);
     }

@@ -22,7 +22,7 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 8) {
       const cheekBand = hermite01((ax - 0.0165) / 0.0075) * (1.0 - hermite01((y - 0.012) / 0.012)) * (1.0 - hermite01((-0.095 - y) / 0.014));
       const eyeKeep = Math.exp(-Math.pow((ax - HEAD_LANDMARKS.eyeX) / 0.020, 2) - Math.pow((y - HEAD_LANDMARKS.eyeY) / 0.0072, 2));
       const noseKeep = Math.exp(-Math.pow(ax / 0.0175, 2) - Math.pow((y + 0.004) / 0.030, 2));
-      const lipKeep = clamp(zones[i3 + 1] * 1.6 + Math.exp(-Math.pow(ax / 0.026, 2) - Math.pow((y - HEAD_LANDMARKS.mouthY) / 0.010, 2)), 0.0, 1.0);
+      const lipKeep = clamp(zones[i3 + 1] * 1.2 + 0.65 * Math.exp(-Math.pow(ax / 0.026, 2) - Math.pow((y - HEAD_LANDMARKS.mouthY) / 0.010, 2)), 0.0, 1.0);
       wMask[idx] = clamp(frontRegion * (0.20 + 0.72 * cheekBand) * (1.0 - 0.92 * Math.max(eyeKeep, noseKeep, lipKeep)), 0.0, 0.88);
     }
   }
@@ -214,6 +214,7 @@ export function buildHeadSubdivisionData(opts = {}) {
       applyAnalyticalExpressionDelta(baseVerts[i3], baseVerts[i3 + 1], baseVerts[i3 + 2], zTmp, mKey, dTmp);
       mArr[i3] += dTmp[0]; mArr[i3 + 1] += dTmp[1]; mArr[i3 + 2] += dTmp[2];
     }
+    applySelectiveTaubinSmoothing(mArr, zones, 6);
     morphTargets[mKey] = mArr;
     morphNormals[mKey] = computeWeldedHeadNormals(mArr, indices, neckCal, false).normals;
   }

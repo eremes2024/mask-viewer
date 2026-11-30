@@ -733,19 +733,19 @@ function buildCharacter(charId) {
   // แกนชั้นในโคนหางม้าทึบสนิท (Solid Root Core) ปิดช่องว่างบริเวณโคนรัดผมและยอดหางม้าทุกมุมมอง
   const ponytailRootCore = new THREE.Mesh(new THREE.SphereGeometry(0.035, 22, 18), normalHairMat);
   ponytailRootCore.scale.set(1.06, 0.96, 1.12);
-  ponytailRootCore.position.set(0.0, 0.114, -0.102);
+  ponytailRootCore.position.set(0.0, 0.098, -0.100);
   ponytailRootCore.castShadow = true;
   ponytailRootCore.receiveShadow = true;
 
   const ponytailCrownPlug = new THREE.Mesh(new THREE.SphereGeometry(0.030, 18, 14), normalHairMat);
   ponytailCrownPlug.scale.set(1.10, 0.88, 1.05);
-  ponytailCrownPlug.position.set(0.0, 0.126, -0.120);
+  ponytailCrownPlug.position.set(0.0, 0.110, -0.118);
   ponytailCrownPlug.castShadow = true;
   ponytailCrownPlug.receiveShadow = true;
 
   const bunTieMat = new THREE.MeshStandardMaterial({ color: 0x151216, roughness: 0.72 });
   const ponytailTie = new THREE.Mesh(new THREE.TorusGeometry(0.030, 0.0072, 12, 28), bunTieMat);
-  ponytailTie.position.set(0.0, 0.110, -0.100);
+  ponytailTie.position.set(0.0, 0.096, -0.100);
   ponytailTie.rotation.x = Math.PI * 0.28;
   ponytailTie.castShadow = true;
   ponytailGroup.add(ponytailMesh, ponytailRootCore, ponytailCrownPlug, ponytailTie);
@@ -930,7 +930,7 @@ function buildCharacter(charId) {
   rig.joints.armR.hand.add(rightGrabSocket);
 
   const faceMaskSocket = new THREE.Group();
-  faceMaskSocket.position.set(0, 0.004, 0.1342);
+  faceMaskSocket.position.set(0, 0.0, 0.1320);
   headAnchor.add(faceMaskSocket);
 
   const chestHoldSocket = new THREE.Group();
