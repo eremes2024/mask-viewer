@@ -20,10 +20,10 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 8) {
       const ax = Math.abs(verts[i3]), y = verts[i3 + 1], z = verts[i3 + 2];
       const frontRegion = hermite01((z + 0.015) / 0.045) * (1.0 - hermite01((zones[i3 + 2] - 0.65) / 0.22));
       const cheekBand = hermite01((ax - 0.0165) / 0.0075) * (1.0 - hermite01((y - 0.012) / 0.012)) * (1.0 - hermite01((-0.095 - y) / 0.014));
-      const eyeKeep = Math.exp(-Math.pow((ax - HEAD_LANDMARKS.eyeX) / 0.020, 2) - Math.pow((y - HEAD_LANDMARKS.eyeY) / 0.0072, 2));
+      const eyeKeep = Math.exp(-Math.pow((ax - HEAD_LANDMARKS.eyeX) / 0.022, 2) - Math.pow((y - HEAD_LANDMARKS.eyeY) / 0.0105, 2));
       const noseKeep = Math.exp(-Math.pow(ax / 0.0175, 2) - Math.pow((y + 0.004) / 0.030, 2));
       const lipKeep = clamp(zones[i3 + 1] * 1.2 + 0.65 * Math.exp(-Math.pow(ax / 0.026, 2) - Math.pow((y - HEAD_LANDMARKS.mouthY) / 0.010, 2)), 0.0, 1.0);
-      wMask[idx] = clamp(frontRegion * (0.20 + 0.72 * cheekBand) * (1.0 - 0.92 * Math.max(eyeKeep, noseKeep, lipKeep)), 0.0, 0.88);
+      wMask[idx] = clamp(frontRegion * (0.20 + 0.72 * cheekBand) * (1.0 - 0.94 * Math.max(eyeKeep, noseKeep, lipKeep)), 0.0, 0.88);
     }
   }
   const stepPass = (src, dst, factor) => {
@@ -238,112 +238,5 @@ export function evalSubdivCraniumSurface(nx, ny, nz, radius, outVec, isMask = fa
   let rSurf = (lut.grid[iv0 * lut.NAZ + iu0] * (1 - fu) + lut.grid[iv0 * lut.NAZ + iu1] * fu) * (1 - fv)
     + (lut.grid[iv1 * lut.NAZ + iu0] * (1 - fu) + lut.grid[iv1 * lut.NAZ + iu1] * fu) * fv;
   if (!includeNose && dz > 0.55 && dy < 0.25 && dy > -0.45 && Math.abs(dx) < 0.28) rSurf = Math.min(rSurf, 0.114);
-  const rFinal = Math.max(0.030, rSurf + (radius - 0.128));
-  return outVec ? outVec.set(dx * rFinal, lut.cy + dy * rFinal, dz * rFinal)
-    : new THREE.Vector3(dx * rFinal, lut.cy + dy * rFinal, dz * rFinal);
-}
-
-export function evalSubdivFaceZ(x, y, morph = 0.0) {
-  const vN = new THREE.Vector3(), vM = new THREE.Vector3();
-  const dz = Math.sqrt(Math.max(0.01, 0.13 * 0.13 - x * x - (y - 0.010) * (y - 0.010)));
-  evalSubdivCraniumSurface(x, y - 0.010, dz, 0.128, vN, false, true);
-  evalSubdivCraniumSurface(x, y - 0.010, dz, 0.128, vM, true, true);
-  return THREE.MathUtils.lerp(vN.z, vM.z, morph);
-}
-
-export function createSubdividedHeadGeometry(radius = 0.128, opts = {}) {
-  const data = buildHeadSubdivisionData(opts), s = radius / 0.128;
-  const scaleCopy = (arr, k) => Float32Array.from(arr, (v) => v * k);
-  const makeDelta = (tgt, base, k) => {
-    const out = new Float32Array(base.length);
-    for (let i = 0; i < base.length; i++) out[i] = (tgt[i] - base[i]) * k;
-    return out;
-  };
-  const geo = new THREE.BufferGeometry();
-  geo.morphTargetsRelative = true;
-  geo.setAttribute('position', new THREE.BufferAttribute(scaleCopy(data.vertices, s), 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(data.normals), 3));
-  geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(data.uvs), 2));
-  geo.setAttribute('aZone', new THREE.BufferAttribute(new Float32Array(data.attributes.aZone.array), 3));
-  geo.setIndex(new THREE.BufferAttribute(data.indices, 1));
-  geo.morphAttributes.position = HEAD_MORPH_ORDER.map((k) => new THREE.BufferAttribute(makeDelta(data.morphTargets[k], data.vertices, s), 3));
-  geo.morphAttributes.normal = HEAD_MORPH_ORDER.map((k) => new THREE.BufferAttribute(makeDelta(data.morphNormals[k] || data.normals, data.normals, 1.0), 3));
-  geo.userData = {
-    morphIndex: HEAD_MORPH_INDEX, quadCount: data.quadCount, vertexCount: data.vertexCount,
-    signedVolume: data.signedVolume, outwardRatio: data.outwardRatio
-  };
-  return geo;
-}
-
-export function createEyelashMaterial() {
-  return new THREE.MeshStandardMaterial({ color: 0x110c0e, roughness: 0.42, metalness: 0.04, side: THREE.DoubleSide });
-}
-
-export function create3DEyelashStripMesh(side, lashMat) {
-  const uSegs = 24, vSegs = 3, stride = uSegs + 1;
-  const posBase = [], posMask = [], posBlink = [], uvs = [], indices = [];
-  for (let iv = 0; iv <= vSegs; iv++) {
-    const v = iv / vSegs, curlUp = Math.pow(v, 1.45);
-    for (let iu = 0; iu <= uSegs; iu++) {
-      const u = iu / uSegs, ax = THREE.MathUtils.lerp(HEAD_LANDMARKS.eyeInnerX + 0.0018, HEAD_LANDMARKS.eyeOuterX + 0.0008, u);
-      const rN = evalEyeRimContour(ax, 0.0), rM = evalEyeRimContour(ax, 1.0);
-      const flare = (0.0022 + 0.0022 * Math.pow(u, 1.25)) * Math.sin(Math.PI * Math.min(1.0, u * 0.88 + 0.12)), flareM = flare * 1.28;
-      posBase.push(side * (ax + 0.0014 * u * v), rN.yUpper + 0.0002 + flare * (0.35 * v + 0.55 * curlUp), rN.zRim + 0.0003 + flare * (0.85 * v));
-      posMask.push(side * (ax + 0.0020 * u * v), rM.yUpper + 0.0002 + flareM * (0.38 * v + 0.60 * curlUp), rM.zRim + 0.0003 + flareM * (0.86 * v));
-      const yClosed = rN.yLower + 0.0008;
-      posBlink.push(side * (ax + 0.0012 * u * v), yClosed - flare * (0.52 * v), evalEyeballSurfaceZ(ax, yClosed) + 0.0018 + flare * (0.78 * v));
-      uvs.push(u, v);
-    }
-  }
-  for (let iv = 0; iv < vSegs; iv++) {
-    for (let iu = 0; iu < uSegs; iu++) {
-      const a = iv * stride + iu, b = a + 1, c = a + stride, d = c + 1;
-      if (side > 0) indices.push(a, b, c, b, d, c);
-      else indices.push(a, c, b, b, c, d);
-    }
-  }
-  const makeDelta = (tgt, base) => Float32Array.from(base, (b, i) => tgt[i] - b);
-  const geo = new THREE.BufferGeometry();
-  geo.morphTargetsRelative = true;
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(posBase, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  geo.morphAttributes.position = [new THREE.BufferAttribute(makeDelta(posMask, posBase), 3), new THREE.BufferAttribute(makeDelta(posBlink, posBase), 3)];
-  const mesh = new THREE.Mesh(geo, lashMat);
-  mesh.frustumCulled = false;
-  return mesh;
-}
-
-export function createMorphingEyebrowGroup(side, browMat) {
-  const group = new THREE.Group(), pivotX = side * 0.0295, pivotY = HEAD_LANDMARKS.browY, pivotZ = HEAD_LANDMARKS.browZ;
-  group.position.set(pivotX, pivotY, pivotZ);
-  const uSegs = 22, rSegs = 8, stride = rSegs + 1, pos = [], indices = [], vSurf = new THREE.Vector3();
-  for (let iu = 0; iu <= uSegs; iu++) {
-    const u = iu / uSegs, xW = side * THREE.MathUtils.lerp(0.0135, 0.0485, u);
-    const yW = HEAD_LANDMARKS.browY - 0.0018 + 0.0034 * Math.sin(Math.pow(u, 0.82) * Math.PI) - 0.0016 * Math.pow(Math.max(0, u - 0.62) / 0.38, 1.5);
-    evalSubdivCraniumSurface(xW, yW - 0.010, 0.115, 0.1288, vSurf, false, false);
-    const zW = vSurf.z + 0.0009, tp = Math.pow(Math.sin(clamp(u * 0.90 + 0.08, 0.04, 0.98) * Math.PI), 0.65);
-    for (let ir = 0; ir <= rSegs; ir++) {
-      const a = (ir / rSegs) * Math.PI * 2.0;
-      pos.push(xW - pivotX, (yW + Math.sin(a) * 0.0021 * tp) - pivotY, (zW + Math.cos(a) * 0.0011 * tp) - pivotZ);
-    }
-  }
-  for (let iu = 0; iu < uSegs; iu++) {
-    for (let ir = 0; ir < rSegs; ir++) {
-      const a = iu * stride + ir, b = a + 1, c = a + stride, d = c + 1;
-      indices.push(a, c, b, b, c, d);
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  geo.morphTargetsRelative = true;
-  geo.morphAttributes.position = [new THREE.BufferAttribute(new Float32Array(pos.length), 3)];
-  const mesh = new THREE.Mesh(geo, browMat);
-  mesh.castShadow = false; mesh.receiveShadow = true;
-  group.add(mesh);
-  group.userData = { browMesh: mesh, restY: pivotY, restZ: pivotZ };
-  return group;
-}
+  const rFinal = Math.max
+  
