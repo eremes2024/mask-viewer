@@ -412,47 +412,64 @@ export function createSculptedHeadGeometry(radius = 0.128, opts = {}) {
 
 // สร้างเรขาคณิตใบหู 3 มิติตามกายวิภาค (Sculpted Pinna: ขอบใบหู Helix, แอ่งใบหู Concha, สัน Antihelix, Tragus และติ่งหู Earlobe)
 export function createSculptedEarGeometry(side) {
-  const uSegs = 36;
-  const vSegs = 28;
+  const uSegs = 40;
+  const vSegs = 32;
   const positions = [];
   const uvs = [];
   const zones = [];
   const indices = [];
 
   for (let iv = 0; iv <= vSegs; iv++) {
-    const v = iv / vSegs; // 0 = บนสุดของใบหู -> 1 = ปลายติ่งหูด้านล่าง
+    const v = iv / vSegs; // 0 = ยอดใบหู -> 1 = ปลายติ่งหู
     const phi = v * Math.PI;
     const sinP = Math.sin(phi);
     const cosP = Math.cos(phi);
 
     for (let iu = 0; iu <= uSegs; iu++) {
       const u = iu / uSegs;
-      const theta = u * Math.PI * 2; // 0 = ด้านหน้าติดขมับ (+Z), π = ขอบหลังใบหู (-Z), ±π/2 = ผิวนอก/ผิวใน
+      const theta = u * Math.PI * 2; // 0 = ด้านหน้า (+Z), π = ขอบหลัง (-Z)
       const sinT = Math.sin(theta);
       const cosT = Math.cos(theta);
 
-// รูปทรงใบหูมนุษย์สมจริง: ขอบใบหูม้วน (Helix), สันใน (Antihelix), แอ่งหูลึก (Concha), ติ่งหน้าหู (Tragus) และติ่งหูมน
-      const upperSpread = 1.0 + 0.22 * Math.exp(-Math.pow((v - 0.28) / 0.24, 2));
-      const lobeNarrow = 1.0 - 0.36 * smoothstep01((v - 0.66) / 0.34);
-      const ry = 0.0245;
-      const rz = 0.0145 * upperSpread * lobeNarrow;
-      const rx = 0.0044;
+      // โครงร่างใบหูมนุษย์ผู้หญิง: ส่วนบนโค้งกว้าง กลางหลังเรียวเล็กน้อย ติ่งหูมนอ่อนหวาน
+      const upperSpread = 1.0 + 0.18 * Math.exp(-Math.pow((v - 0.26) / 0.22, 2));
+      const midPinch = 1.0 - 0.08 * Math.exp(-Math.pow((v - 0.68) / 0.14, 2));
+      const lobeNarrow = 1.0 - 0.30 * smoothstep01((v - 0.72) / 0.28);
+      const ry = 0.0268;
+      const rz = 0.0148 * upperSpread * midPinch * lobeNarrow;
+      const rx = 0.0046;
 
-      let py = cosP * ry;
+      const py = cosP * ry;
       let pz = sinP * cosT * rz;
-      pz -= py * 0.22;
+      // เฉียงแนวแกนใบหูไปด้านหลัง ~11 องศาตามกายวิภาคจริง (ภาพอ้างอิงด้านข้าง)
+      pz -= py * 0.20;
+      // กดด้านหน้าใบหูชิดโคนติดกะโหลกและยื่นขอบหลังออกเป็นรูปตัว C
+      if (cosT > 0) pz *= 0.76;
 
       let px = sinP * sinT * rx;
       const isOuter = side * sinT > 0 ? 1.0 : 0.0;
-      const backRim = smoothstep01((-cosT - 0.05) / 0.75);
+      const backFlare = smoothstep01((-cosT + 0.28) / 1.28);
       const midHeight = Math.sin(v * Math.PI);
-      const helixRim = Math.exp(-Math.pow((cosT + 0.86) / 0.28, 2)) * smoothstep01((0.80 - v) / 0.22) * midHeight;
-      const antiHelix = Math.exp(-Math.pow((cosT + 0.36) / 0.22, 2)) * Math.exp(-Math.pow((v - 0.44) / 0.26, 2));
-      const conchaBowl = Math.exp(-Math.pow((v - 0.54) / 0.22, 2)) * Math.exp(-Math.pow((cosT - 0.12) / 0.38, 2));
-      const tragusBump = Math.exp(-Math.pow((v - 0.58) / 0.11, 2)) * Math.exp(-Math.pow((cosT - 0.72) / 0.22, 2));
-      const lobePlump = Math.exp(-Math.pow((v - 0.84) / 0.14, 2)) * Math.exp(-Math.pow((cosT + 0.10) / 0.55, 2));
 
-      px += side * (0.0052 * backRim * midHeight + isOuter * (0.0032 * helixRim + 0.0018 * antiHelix - 0.0042 * conchaBowl + 0.0022 * tragusBump + 0.0012 * lobePlump));
+      // ขอบใบหูม้วน (Helix), ร่องใน (Scapha), สันโค้ง (Antihelix), แอ่งหู (Concha), ติ่งหน้าหู (Tragus), ติ่งหู (Earlobe)
+      const helixRim = Math.exp(-Math.pow((cosT + 0.88) / 0.26, 2)) * smoothstep01((0.82 - v) / 0.22) * midHeight;
+      const topHelix = Math.exp(-Math.pow((v - 0.14) / 0.10, 2)) * smoothstep01((-cosT + 0.55) / 0.90);
+      const scaphaGroove = Math.exp(-Math.pow((cosT + 0.56) / 0.18, 2)) * Math.exp(-Math.pow((v - 0.42) / 0.26, 2));
+      const antiHelix = Math.exp(-Math.pow((cosT + 0.24) / 0.20, 2)) * Math.exp(-Math.pow((v - 0.44) / 0.24, 2));
+      const conchaBowl = Math.exp(-Math.pow((v - 0.52) / 0.20, 2)) * Math.exp(-Math.pow((cosT - 0.18) / 0.34, 2));
+      const tragusBump = Math.exp(-Math.pow((v - 0.57) / 0.10, 2)) * Math.exp(-Math.pow((cosT - 0.78) / 0.22, 2));
+      const lobePlump = Math.exp(-Math.pow((v - 0.86) / 0.13, 2)) * Math.exp(-Math.pow((cosT + 0.08) / 0.58, 2));
+
+      const relief = 0.0038 * (helixRim + 0.55 * topHelix)
+        - 0.0018 * scaphaGroove
+        + 0.0024 * antiHelix
+        - 0.0048 * conchaBowl
+        + 0.0026 * tragusBump
+        + 0.0018 * lobePlump;
+
+      // โคนหน้าฝังเข้ากะโหลกเล็กน้อยกันช่องโหว่ และกางขอบหลังออกอย่างเป็นธรรมชาติ
+      const rootEmbed = smoothstep01((cosT - 0.35) / 0.65) * 0.0022;
+      px += side * (0.0108 * backFlare * (0.35 + 0.65 * midHeight) - rootEmbed + isOuter * relief);
 
       positions.push(px, py, pz);
       uvs.push(u, 1.0 - v);
@@ -995,20 +1012,20 @@ export function createNormalPonytailCapGeometry() {
         const t = a / 0.68;
         return 0.420 - 0.022 * t * t;
       }
-      if (a <= 1.18) {
-        const t = (a - 0.68) / 0.50;
-        return THREE.MathUtils.lerp(0.398, 0.115, smoothstep01(t));
+      if (a <= 1.32) {
+        const t = (a - 0.68) / 0.64;
+        return THREE.MathUtils.lerp(0.398, 0.085, smoothstep01(t));
       }
-      // โค้งเว้าพ้นใบหูตำแหน่งใหม่ (earZ = +0.0035 -> az ≈ 1.52) อย่างกลมกลืน
-      if (a <= 1.78) {
-        const earArch = Math.sin(((a - 1.18) / 0.60) * Math.PI);
-        return 0.115 + 0.125 * earArch;
+      // โค้งเว้าโอบเหนือใบหูตำแหน่งกายวิภาคใหม่ (earZ = -0.016 -> az ≈ 1.68)
+      if (a <= 1.98) {
+        const earArch = Math.sin(((a - 1.32) / 0.66) * Math.PI);
+        return 0.085 + 0.155 * earArch;
       }
-      if (a <= 2.04) {
-        const t = (a - 1.78) / 0.26;
-        return THREE.MathUtils.lerp(0.115, -0.92, smoothstep01(t));
+      if (a <= 2.22) {
+        const t = (a - 1.98) / 0.24;
+        return THREE.MathUtils.lerp(0.085, -0.90, smoothstep01(t));
       }
-      return -0.92;
+      return -0.90;
     }
   });
 }
@@ -1722,14 +1739,14 @@ export function buildExpressiveMaskGrinGroup(initialLipKey = 'red') {
 function updateMouthState(jawOpen = 0.0, smileExtra = 0.0, talkPulse = 0.0, lipMorph = 0.0) {
     const mLip = clamp(lipMorph, 0.0, 1.0);
     // ถอยชุดโพรงปาก ฟันบน-ล่าง และลิ้น 3 มิติให้อยู่หลังริมฝีปากที่ปิดสนิท ป้องกันฟันทะลุปากปิด
-    const zMouthRef = THREE.MathUtils.lerp(0.1085, 0.1095, mLip);
+const zMouthRef = THREE.MathUtils.lerp(0.1015, 0.1045, mLip);
     oralInnerGroup.visible = jawOpen > 0.0005;
     oralInnerGroup.scale.set(
       THREE.MathUtils.lerp(0.76, 0.90, mLip) * (1.0 + 0.05 * smileExtra),
       THREE.MathUtils.lerp(0.74, 0.92, mLip),
       1.0
     );
-    oralInnerGroup.position.set(0.0, -0.0494, zMouthRef);
+    oralInnerGroup.position.set(0.0, -0.0488, zMouthRef);
 
     // ขยับขากรรไกรล่าง ฟันล่าง และลิ้น 3 มิติสัมพันธ์กับ openMouth Morph Target ของใบหน้าโดยไม่ทะลุคางหรือริมฝีปาก
     const safeJaw = clamp(jawOpen, -0.0018, 0.0088);
