@@ -285,7 +285,7 @@ export function applyBodyAndAppearance(bodyM, faceM) {
     }
   }
 
-  const showEars = !mannequin.maskHairGroup.visible;
+  const showEars = !mannequin.maskHairGroup.visible && !(state.shellVisible && state.shellWoodGrow > 0.36);
   mannequin.earL.visible = showEars;
   mannequin.earR.visible = showEars;
 
@@ -296,9 +296,9 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   mannequin.headMesh.morphTargetInfluences[HEAD_MORPH_INDEX.maskForm] = faceM;
   faceUniforms.uFaceMorph.value = faceM;
   faceUniforms.uMaskPeelPhi.value = state.maskPeelPhi;
-  faceUniforms.uMouthOpenCut.value = 1.0;
+  faceUniforms.uMouthOpenCut.value = mannequin.headMesh.morphTargetInfluences[HEAD_MORPH_INDEX.openMouth] || 0.0;
   mannequin.faceMat.roughness = THREE.MathUtils.lerp(0.56, 0.52, faceM);
-  mannequin.faceMat.bumpScale = THREE.MathUtils.lerp(0.0008, 0.0003, faceM);
+  mannequin.faceMat.bumpScale = THREE.MathUtils.lerp(0.0008, 0.0, faceM);
   mannequin.faceMat.sheen = 0.38;
   mannequin.faceMat.reflectivity = 0.48;
   mannequin.faceMat.specularIntensity = 1.0;
@@ -852,6 +852,9 @@ export function applyExpression(t) {
   inf[HEAD_MORPH_INDEX.shy] = THREE.MathUtils.lerp(inf[HEAD_MORPH_INDEX.shy] || 0, wShy, kExpr);
   inf[HEAD_MORPH_INDEX.angry] = THREE.MathUtils.lerp(inf[HEAD_MORPH_INDEX.angry] || 0, wAngry, kExpr);
   inf[HEAD_MORPH_INDEX.openMouth] = THREE.MathUtils.lerp(inf[HEAD_MORPH_INDEX.openMouth] || 0, wOpenMouth, 0.24);
+  if (mannequin.faceUniforms?.uMouthOpenCut) {
+    mannequin.faceUniforms.uMouthOpenCut.value = inf[HEAD_MORPH_INDEX.openMouth];
+  }
 
   // ซิงก์แถบขนตา 3 มิติให้พับลงตามน้ำหนักกระพริบตาจริงแบบ 1-ต่อ-1
   if (leftEye.lashStrip) {

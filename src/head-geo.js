@@ -57,6 +57,57 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
   }
 }
 
+// เกลี่ยขอบเปลือกตาอย่างนุ่มนวลเพื่อขจัดคลื่นฟันปลาจากตารางเมช โดยยังคงความโค้งแนบเหนือลูกตาจริง
+function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4) {
+  const tmp = new Float32Array(verts.length);
+  const wEye = new Float32Array(verts.length / 3);
+  for (let iv = 2; iv < NV - 2; iv++) {
+    for (let iu = 1; iu < NU; iu++) {
+      const idx = iv * STRIDE + iu, i3 = idx * 3;
+      const z = verts[i3 + 2];
+      if (z < 0.055) continue;
+      const ax = Math.abs(verts[i3]), y = verts[i3 + 1];
+      const dx = (ax - HEAD_LANDMARKS.eyeX) / 0.019;
+      const dy = (y - HEAD_LANDMARKS.eyeY) / 0.013;
+      const r2 = dx * dx + dy * dy;
+      if (r2 < 1.85) {
+        wEye[idx] = Math.exp(-r2 * 0.95) * hermite01((1.85 - r2) / 0.75);
+      }
+    }
+  }
+  for (let p = 0; p < passes; p++) {
+    tmp.set(verts);
+    for (let iv = 2; iv < NV - 2; iv++) {
+      for (let iu = 1; iu < NU; iu++) {
+        const idx = iv * STRIDE + iu, w = wEye[idx];
+        if (w <= 1e-4) continue;
+        const n0 = (iv - 1) * STRIDE + iu, n1 = (iv + 1) * STRIDE + iu;
+        const n2 = iv * STRIDE + (iu - 1), n3 = iv * STRIDE + (iu + 1);
+        const i3 = idx * 3;
+        const k = 0.34 * w;
+        // เกลี่ยเฉพาะแกน Z และ Y เล็กน้อยเพื่อลบคลื่นบนขอบเปลือกตาโดยไม่หดความกว้างตา
+        const avgY = 0.25 * (verts[n0 * 3 + 1] + verts[n1 * 3 + 1] + verts[n2 * 3 + 1] + verts[n3 * 3 + 1]);
+        const avgZ = 0.25 * (verts[n0 * 3 + 2] + verts[n1 * 3 + 2] + verts[n2 * 3 + 2] + verts[n3 * 3 + 2]);
+        const newY = verts[i3 + 1] + k * 0.28 * (avgY - verts[i3 + 1]);
+        let newZ = verts[i3 + 2] + k * (avgZ - verts[i3 + 2]);
+        const ax = Math.abs(verts[i3]);
+        const rim = evalEyeRimContour(ax, m);
+        const eyeOpenMid = 0.5 * (rim.yUpper + rim.yLower);
+        const halfOpen = Math.max(0.0012, 0.5 * (rim.yUpper - rim.yLower));
+        const inSpanX = ax > HEAD_LANDMARKS.eyeInnerX && ax < HEAD_LANDMARKS.eyeOuterX;
+        const dNorm = Math.abs(newY - eyeOpenMid) / halfOpen;
+        if (!inSpanX || dNorm > 1.02) {
+          const minZ = evalEyeballSurfaceZ(ax, newY) + 0.0013;
+          if (newZ < minZ) newZ = minZ;
+        }
+        tmp[i3 + 1] = newY;
+        tmp[i3 + 2] = newZ;
+      }
+    }
+    verts.set(tmp);
+  }
+}
+
 // Compute welded outward vertex normals + verify 100% outward face normals
 function computeWeldedHeadNormals(verts, indices, neckCal, isMask) {
   const nrm = new Float32Array(verts.length);
@@ -120,10 +171,10 @@ function buildCraniumLookupGrid(verts) {
   }
   const filled = new Float32Array(NAZ * NEL);
   for (let i = 0; i < filled.length; i++) {
-    filled[i] = cntR[i] > 0 ? sumR[i] / cntR[i] : 0.0;
+    filled[i] = cntR[i] > 0 ? Math.max(gridR[i], sumR[i] / cntR[i]) : 0.0;
   }
   const tmp = new Float32Array(filled.length);
-  for (let pass = 0; pass < 18; pass++) {
+  for (let pass = 0; pass < 16; pass++) {
     for (let iv = 0; iv < NEL; iv++) {
       for (let iu = 0; iu < NAZ; iu++) {
         const idx = iv * NAZ + iu;
@@ -132,10 +183,12 @@ function buildCraniumLookupGrid(verts) {
         if (filled[idx] < 0.025) {
           let s = 0, c = 0;
           for (const nb of [pU, nU, pV, nV]) if (filled[nb] > 0.025) { s += filled[nb]; c++; }
-          tmp[idx] = c > 0 ? s / c : (pass > 4 ? 0.100 : 0.0);
+          tmp[idx] = c > 0 ? s / c : (pass > 4 ? 0.104 : 0.0);
         } else {
           const avg = 0.25 * (filled[pU] + filled[nU] + filled[pV] + filled[nV]);
-          tmp[idx] = 0.45 * filled[idx] + 0.55 * avg;
+          const blended = 0.50 * filled[idx] + 0.50 * avg;
+          // คงขอบนอกไม่ให้ยุบต่ำกว่าผิวกะโหลกจริง ป้องกันผิวหนังทะลุผมและหน้ากากไม้ 100%
+          tmp[idx] = cntR[idx] > 0 ? Math.max(gridR[idx] + 0.0004, blended) : blended;
         }
       }
     }
@@ -180,6 +233,8 @@ export function buildHeadSubdivisionData(opts = {}) {
 
   applySelectiveTaubinSmoothing(baseVerts, zones, 10, false);
   applySelectiveTaubinSmoothing(maskVerts, zones, 14, true);
+  applyEyelidRimSmoothing(baseVerts, 0.0, 4);
+  applyEyelidRimSmoothing(maskVerts, 1.0, 4);
 
   const lockNeckRing = (verts, scale, radScale, isMask) => {
     const refY = 1.4285 + (0.018 + (1.0 - scale) * 0.120);
@@ -223,7 +278,6 @@ export function buildHeadSubdivisionData(opts = {}) {
       applyAnalyticalExpressionDelta(baseVerts[i3], baseVerts[i3 + 1], baseVerts[i3 + 2], zTmp, mKey, dTmp);
       mArr[i3] += dTmp[0]; mArr[i3 + 1] += dTmp[1]; mArr[i3 + 2] += dTmp[2];
     }
-    applySelectiveTaubinSmoothing(mArr, zones, 6);
     morphTargets[mKey] = mArr;
     morphNormals[mKey] = computeWeldedHeadNormals(mArr, indices, neckCal, false).normals;
   }
@@ -250,6 +304,25 @@ export function evalSubdivCraniumSurface(nx, ny, nz, radius, outVec, isMask = fa
   const rFinal = Math.max(0.030, rSurf + (radius - 0.128));
   return outVec ? outVec.set(dx * rFinal, lut.cy + dy * rFinal, dz * rFinal)
     : new THREE.Vector3(dx * rFinal, lut.cy + dy * rFinal, dz * rFinal);
+}
+
+export function evalSubdivCraniumMaxSurface(nx, ny, nz, radius, outVec, includeNose = true) {
+  const data = buildHeadSubdivisionData();
+  const lutN = data.craniumNorm, lutM = data.craniumMask;
+  const len = Math.hypot(nx, ny, nz) || 1.0, dx = nx / len, dy = ny / len, dz = nz / len;
+  const u = ((Math.atan2(dx, dz) + Math.PI) / (Math.PI * 2.0)) * lutN.NAZ;
+  const v = clamp((dy + 1.0) * 0.5, 0.0, 1.0) * (lutN.NEL - 1);
+  const iu0 = Math.floor(u) % lutN.NAZ, iu1 = (iu0 + 1) % lutN.NAZ, fu = u - Math.floor(u);
+  const iv0 = clamp(Math.floor(v), 0, lutN.NEL - 1), iv1 = Math.min(lutN.NEL - 1, iv0 + 1), fv = v - Math.floor(v);
+  const rN = (lutN.grid[iv0 * lutN.NAZ + iu0] * (1 - fu) + lutN.grid[iv0 * lutN.NAZ + iu1] * fu) * (1 - fv)
+    + (lutN.grid[iv1 * lutN.NAZ + iu0] * (1 - fu) + lutN.grid[iv1 * lutN.NAZ + iu1] * fu) * fv;
+  const rM = (lutM.grid[iv0 * lutM.NAZ + iu0] * (1 - fu) + lutM.grid[iv0 * lutM.NAZ + iu1] * fu) * (1 - fv)
+    + (lutM.grid[iv1 * lutM.NAZ + iu0] * (1 - fu) + lutM.grid[iv1 * lutM.NAZ + iu1] * fu) * fv;
+  let rSurf = Math.max(rN, rM);
+  if (!includeNose && dz > 0.55 && dy < 0.25 && dy > -0.45 && Math.abs(dx) < 0.28) rSurf = Math.min(rSurf, 0.114);
+  const rFinal = Math.max(0.030, rSurf + (radius - 0.128));
+  return outVec ? outVec.set(dx * rFinal, lutN.cy + dy * rFinal, dz * rFinal)
+    : new THREE.Vector3(dx * rFinal, lutN.cy + dy * rFinal, dz * rFinal);
 }
 
 export function evalSubdivFaceZ(x, y, morph = 0.0) {
