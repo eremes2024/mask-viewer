@@ -104,7 +104,7 @@ function computeWeldedHeadNormals(verts, indices, neckCal, isMask) {
 }
 
 function buildCraniumLookupGrid(verts) {
-  const NAZ = 144, NEL = 96, cy = 0.010, gridR = new Float32Array(NAZ * NEL);
+  const NAZ = 144, NEL = 96, cy = 0.016, gridR = new Float32Array(NAZ * NEL);
   const sumR = new Float32Array(NAZ * NEL), cntR = new Float32Array(NAZ * NEL);
   for (let i = 0; i < verts.length; i += 3) {
     const x = verts[i], y = verts[i + 1], z = verts[i + 2];
@@ -123,7 +123,7 @@ function buildCraniumLookupGrid(verts) {
     filled[i] = cntR[i] > 0 ? sumR[i] / cntR[i] : 0.0;
   }
   const tmp = new Float32Array(filled.length);
-  for (let pass = 0; pass < 16; pass++) {
+  for (let pass = 0; pass < 18; pass++) {
     for (let iv = 0; iv < NEL; iv++) {
       for (let iu = 0; iu < NAZ; iu++) {
         const idx = iv * NAZ + iu;
@@ -132,11 +132,10 @@ function buildCraniumLookupGrid(verts) {
         if (filled[idx] < 0.025) {
           let s = 0, c = 0;
           for (const nb of [pU, nU, pV, nV]) if (filled[nb] > 0.025) { s += filled[nb]; c++; }
-          tmp[idx] = c > 0 ? s / c : (pass > 4 ? 0.104 : 0.0);
+          tmp[idx] = c > 0 ? s / c : (pass > 4 ? 0.100 : 0.0);
         } else {
           const avg = 0.25 * (filled[pU] + filled[nU] + filled[pV] + filled[nV]);
-          const blended = 0.52 * filled[idx] + 0.48 * avg;
-          tmp[idx] = pass < 10 ? Math.max(gridR[idx] - 0.0005, blended) : blended;
+          tmp[idx] = 0.45 * filled[idx] + 0.55 * avg;
         }
       }
     }
@@ -285,23 +284,87 @@ export function createSubdividedHeadGeometry(radius = 0.128, opts = {}) {
   return geo;
 }
 
+let _sharedMaskEyelinerTex = null;
+function getMaskEyelinerTexture() {
+  if (_sharedMaskEyelinerTex) return _sharedMaskEyelinerTex;
+  if (typeof document === 'undefined') return null;
+  const w = 256, h = 64;
+  const cvs = document.createElement('canvas');
+  cvs.width = w; cvs.height = h;
+  const ctx = cvs.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+
+  // เส้นอายไลเนอร์เรียวคมและปลายวิงหางตาไล่บางเนียนไร้ขอบเหลี่ยม
+  const grad = ctx.createLinearGradient(0, 0, w, 0);
+  grad.addColorStop(0.00, 'rgba(10, 8, 12, 0.00)');
+  grad.addColorStop(0.10, 'rgba(10, 8, 12, 0.88)');
+  grad.addColorStop(0.78, 'rgba(8, 6, 10, 1.00)');
+  grad.addColorStop(0.95, 'rgba(8, 6, 10, 0.72)');
+  grad.addColorStop(1.00, 'rgba(10, 8, 12, 0.00)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(0, h * 0.92);
+  ctx.quadraticCurveTo(w * 0.48, h * 0.16, w * 0.82, h * 0.10);
+  ctx.quadraticCurveTo(w * 0.96, h * 0.24, w, h * 0.50);
+  ctx.quadraticCurveTo(w * 0.86, h * 0.82, w * 0.72, h * 0.92);
+  ctx.closePath();
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(cvs);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  _sharedMaskEyelinerTex = tex;
+  return tex;
+}
+
 export function createEyelashMaterial() {
-  return new THREE.MeshStandardMaterial({ color: 0x110c0e, roughness: 0.42, metalness: 0.04, side: THREE.DoubleSide });
+  const tex = getMaskEyelinerTexture();
+  return new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: tex,
+    transparent: true,
+    opacity: 0.0,
+    depthWrite: false,
+    roughness: 0.34,
+    metalness: 0.02,
+    side: THREE.DoubleSide
+  });
 }
 
 export function create3DEyelashStripMesh(side, lashMat) {
-  const uSegs = 24, vSegs = 3, stride = uSegs + 1;
+  const uSegs = 28, vSegs = 3, stride = uSegs + 1;
   const posBase = [], posMask = [], posBlink = [], uvs = [], indices = [];
+  const xStart = HEAD_LANDMARKS.eyeInnerX + 0.0010;
+  const xOuter = HEAD_LANDMARKS.eyeOuterX;
+  const wingLen = 0.0044;
+
   for (let iv = 0; iv <= vSegs; iv++) {
-    const v = iv / vSegs, curlUp = Math.pow(v, 1.45);
+    const v = iv / vSegs; // 0 = ชิดขอบขนตา, 1 = ขอบบนเส้นอายไลเนอร์
     for (let iu = 0; iu <= uSegs; iu++) {
-      const u = iu / uSegs, ax = THREE.MathUtils.lerp(HEAD_LANDMARKS.eyeInnerX + 0.0018, HEAD_LANDMARKS.eyeOuterX + 0.0008, u);
-      const rN = evalEyeRimContour(ax, 0.0), rM = evalEyeRimContour(ax, 1.0);
-      const flare = (0.0022 + 0.0022 * Math.pow(u, 1.25)) * Math.sin(Math.PI * Math.min(1.0, u * 0.88 + 0.12)), flareM = flare * 1.28;
-      posBase.push(side * (ax + 0.0014 * u * v), rN.yUpper + 0.0002 + flare * (0.35 * v + 0.55 * curlUp), rN.zRim + 0.0003 + flare * (0.85 * v));
-      posMask.push(side * (ax + 0.0020 * u * v), rM.yUpper + 0.0002 + flareM * (0.38 * v + 0.60 * curlUp), rM.zRim + 0.0003 + flareM * (0.86 * v));
-      const yClosed = rN.yLower + 0.0008;
-      posBlink.push(side * (ax + 0.0012 * u * v), yClosed - flare * (0.52 * v), evalEyeballSurfaceZ(ax, yClosed) + 0.0018 + flare * (0.78 * v));
+      const u = iu / uSegs;
+      const isWing = u > 0.82;
+      const uLid = Math.min(1.0, u / 0.82);
+      const uWing = isWing ? (u - 0.82) / 0.18 : 0.0;
+
+      const axLid = THREE.MathUtils.lerp(xStart, xOuter, uLid);
+      const ax = axLid + uWing * wingLen;
+      const rM = evalEyeRimContour(axLid, 1.0);
+
+      // แนววิงหางตาเชิดขึ้นนุ่มนวลและโค้งลู่แนบแก้มด้านข้าง ไม่ยื่นลอยออกนอกผิวหน้า
+      const wingLiftY = uWing * 0.0022;
+      const wingBackZ = -uWing * 0.0020;
+      const bandH = (0.0007 + 0.0015 * Math.pow(uLid, 1.15)) * (1.0 - 0.80 * uWing);
+
+      const xPos = side * ax;
+      const yPos = rM.yUpper - 0.0001 + wingLiftY + bandH * v;
+      const zPos = rM.zRim + 0.00055 + wingBackZ - 0.0002 * v;
+
+      posBase.push(xPos, yPos, zPos);
+      posMask.push(xPos, yPos, zPos);
+
+      const yClosed = rM.yLower + 0.0007 + wingLiftY * 0.35 + bandH * 0.45 * v;
+      const zClosed = evalEyeballSurfaceZ(axLid, rM.yLower + 0.0007) + 0.0021 + wingBackZ;
+      posBlink.push(xPos, yClosed, zClosed);
       uvs.push(u, v);
     }
   }
@@ -319,8 +382,13 @@ export function create3DEyelashStripMesh(side, lashMat) {
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  geo.morphAttributes.position = [new THREE.BufferAttribute(makeDelta(posMask, posBase), 3), new THREE.BufferAttribute(makeDelta(posBlink, posBase), 3)];
+  geo.morphAttributes.position = [
+    new THREE.BufferAttribute(makeDelta(posMask, posBase), 3),
+    new THREE.BufferAttribute(makeDelta(posBlink, posBase), 3)
+  ];
   const mesh = new THREE.Mesh(geo, lashMat);
+  mesh.visible = false;
+  mesh.renderOrder = 4;
   mesh.frustumCulled = false;
   return mesh;
 }
