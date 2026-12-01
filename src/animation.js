@@ -324,6 +324,8 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   mannequin.maskLipstickMat.roughness = THREE.MathUtils.lerp(0.46, 0.14, faceM);
   mannequin.maskLipstickMat.clearcoat = THREE.MathUtils.lerp(0.08, 0.95, faceM);
   mannequin.maskLipstickMat.envMapIntensity = THREE.MathUtils.lerp(0.48, 1.18, faceM);
+  if (faceUniforms.uLipCol?.value) faceUniforms.uLipCol.value.copy(mannequin.maskLipstickMat.color);
+  if (faceUniforms.uLipSheenCol?.value) faceUniforms.uLipSheenCol.value.copy(mannequin.maskLipstickMat.sheenColor);
   mannequin.maskGrinGroup.visible = true;
 
   // 5. เปลือกหน้ากากหุ้มศีรษะชิ้นเดียว (Strict Ultra-Matte: envMapIntensity = 0.0, roughness = 1.0 เมื่อซึมเป็นหน้ากากยางสีเขียว)
