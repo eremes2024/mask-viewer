@@ -650,18 +650,18 @@ export function buildCranialMaskShell() {
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-        // ตัดขอบช่องดวงตาตรงกับ HEAD_LANDMARKS.eyeX (0.0312) / eyeY (0.0142) พอดีไม่โชว์ขอบเปลือกตาคนละสี
+        // ตัดขอบช่องดวงตาและปากตรงกับ HEAD_LANDMARKS ใหม่ + แนวขอบหน้ากากใต้คางเส้นเดียวกับ faceMat
         if (vBasePos.z > 0.045) {
-          vec2 eL = vec2((vBasePos.x + 0.0312) / 0.0148, (vBasePos.y - 0.0142) / 0.0066);
-          vec2 eR = vec2((vBasePos.x - 0.0312) / 0.0148, (vBasePos.y - 0.0142) / 0.0066);
-          float mRx = mix(0.0135, 0.0268, uRubberInfuse);
-          float mRy = mix(0.0065, 0.0124, uRubberInfuse);
-          float mCy = mix(-0.050, -0.0494, uRubberInfuse) + 0.003 * pow(vBasePos.x / 0.026, 2.0) * uRubberInfuse;
+          vec2 eL = vec2((vBasePos.x + 0.0300) / 0.0128, (vBasePos.y - 0.0142) / 0.0056);
+          vec2 eR = vec2((vBasePos.x - 0.0300) / 0.0128, (vBasePos.y - 0.0142) / 0.0056);
+          float mRx = mix(0.0130, 0.0252, uRubberInfuse);
+          float mRy = mix(0.0062, 0.0114, uRubberInfuse);
+          float mCy = mix(-0.0492, -0.0488, uRubberInfuse) + 0.0020 * pow(vBasePos.x / 0.025, 2.0) * uRubberInfuse;
           vec2 mH = vec2(vBasePos.x / mRx, (vBasePos.y - mCy) / mRy);
           if (dot(eL, eL) < 1.0 || dot(eR, eR) < 1.0 || dot(mH, mH) < 1.0) discard;
         }
-        float neckCutY = -0.104 + 0.018 * smoothstep(0.04, -0.07, vBasePos.z);
-        if (vBasePos.z < 0.050 && vBasePos.y < neckCutY) discard;
+        float maskEdgeY = (-0.0815 - 0.24 * (vBasePos.z / 1.03)) * 1.03;
+        if (vBasePos.y < maskEdgeY) discard;
 
         // ตัดขอบการงอกของเนื้อไม้จากขอบหน้ากากอ้อมขมับและหลังใบหูไปปิดท้ายทอยอย่างเป็นธรรมชาติ
         float grainWave = (diffuseColor.r - 0.25) * 0.055;
