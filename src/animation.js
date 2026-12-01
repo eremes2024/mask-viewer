@@ -372,10 +372,15 @@ export function applyBodyAndAppearance(bodyM, faceM) {
     }
   }
 
-  // 7. มือและเล็บทรงแอลมอนด์สีดำเงา (ปรับความกว้างข้อมือให้ตรงกับหน้าตัดปลายท่อนแขนจริงทั้งสองร่างอย่างไร้ขั้นขอบ)
-  const handWidthScale = THREE.MathUtils.lerp(0.985, 1.065, bodyM);
-  mannequin.leftHandGroup.scale.set(handWidthScale, 1.0, handWidthScale);
-  mannequin.rightHandGroup.scale.set(handWidthScale, 1.0, handWidthScale);
+  // 7. มือและเล็บทรงแอลมอนด์สีดำเงา (ซิงก์ Palm Morph Target กับ bodyM โดยตรงเพื่อให้วงคอข้อมือตรงหน้าตัดปลายแขน SDF 0.00 มม. ทั้งสองร่าง)
+  mannequin.leftHandGroup.scale.set(1.0, 1.0, 1.0);
+  mannequin.rightHandGroup.scale.set(1.0, 1.0, 1.0);
+  if (mannequin.leftPalmMesh?.morphTargetInfluences) {
+    mannequin.leftPalmMesh.morphTargetInfluences[0] = bodyM;
+  }
+  if (mannequin.rightPalmMesh?.morphTargetInfluences) {
+    mannequin.rightPalmMesh.morphTargetInfluences[0] = bodyM;
+  }
 
   mannequin.nailMat.color.lerpColors(colors.nailColorNormal, colors.nailColorMask, bodyM);
   mannequin.nailMat.roughness = THREE.MathUtils.lerp(0.46, 0.07, bodyM);

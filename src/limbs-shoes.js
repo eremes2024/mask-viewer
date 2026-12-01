@@ -64,10 +64,10 @@ export function getSharedAlmondNailGeometry() {
   return geo;
 }
 
-// ปั้นฝ่ามือ 3 มิติสัดส่วนกายวิภาคจริง เชื่อมต่อข้อมือแบบ 0.00 มม. ด้วย wristProfile จริงจากปลายแขน SDF และรองรับ Morph 2 ร่าง
+// ปั้นฝ่ามือ 3 มิติสัดส่วนกายวิภาคจริง เชื่อมต่อข้อมือแบบ 0.00 มม. ด้วย wristProfile จริงจากปลายแขน SDF + โคนนิ้วโค้งมนรับนิ้วทั้ง 4
 export function createSculptedPalmGeometry(side, wristProfile = null) {
-  const rings = 36;
-  const segs = 32;
+  const rings = 40;
+  const segs = 36;
   const positions = [];
   const uvs = [];
   const indices = [];
@@ -77,31 +77,50 @@ export function createSculptedPalmGeometry(side, wristProfile = null) {
   const wrDX = wristProfile && isFinite(wristProfile.dx) ? side * wristProfile.dx : 0.0;
   const wrDZ = wristProfile && isFinite(wristProfile.dz) ? wristProfile.dz : 0.0;
 
+  // พิกัด Z ของโคนนิ้วทั้ง 4 (ชี้, กลาง, นาง, ก้อย) สำหรับปั้นสันข้อนิ้ว (MCP) และพังผืดโคนนิ้วโค้งรับ
+  const fingerZs = [0.0218, 0.0072, -0.0074, -0.0208];
+
   for (let ir = 0; ir <= rings; ir++) {
-    const u = ir / rings; // 0..0.28 = ฝาครอบข้อต่อข้อมือทรงกลมมน (Rounded Carpal Wrist Cap สอดลึก +1.75 ซม. ในปลายแขน), 0.28..1 = ฝ่ามือถึงแนวข้อนิ้ว (y=-0.065)
-    let yBase, palmT, wristHalfX, wristHalfZ, collarAlign;
-    if (u <= 0.28) {
-      const capLat = (1.0 - u / 0.28) * (Math.PI * 0.5);
+    const u = ir / rings;
+    // 0..0.18 = ฝาปิดด้านในฝังซ่อนในปลายแขน (y = +0.015 -> +0.003)
+    // 0.18..0.30 = วงคอข้อมือทรงกระบอกตรงเป๊ะ 0.00 มม. กับ measureWristProfile (y = +0.003 -> -0.006)
+    // 0.30..0.92 = ตัวฝ่ามือขยายสู่โคนนิ้ว (y = -0.006 -> -0.062)
+    // 0.92..1.00 = ขอบปลายฝ่ามือโค้งมนปิดรับโคนนิ้วทั้ง 4 ไร้สันตัดเหลี่ยมแบน
+    let yBase, palmT, wristHalfX, wristHalfZ, collarAlign, distalClose;
+    if (u <= 0.18) {
+      const capT = u / 0.18;
+      const capLat = (1.0 - capT) * (Math.PI * 0.5);
       const capCos = Math.max(0.0006, Math.cos(capLat));
-      yBase = 0.0175 * Math.sin(capLat);
+      yBase = 0.003 + 0.012 * Math.sin(capLat);
       palmT = 0.0;
-      wristHalfX = wrRX * capCos;
-      wristHalfZ = wrRZ * capCos;
+      wristHalfX = wrRX * (0.96 * capCos + 0.04 * capT);
+      wristHalfZ = wrRZ * (0.96 * capCos + 0.04 * capT);
       collarAlign = 1.0;
-    } else {
-      const palmU = (u - 0.28) / 0.72;
-      yBase = -0.0650 * palmU;
-      palmT = smoothstep01(palmU);
+      distalClose = 1.0;
+    } else if (u <= 0.30) {
+      const colT = (u - 0.18) / 0.12;
+      yBase = THREE.MathUtils.lerp(0.003, -0.006, colT);
+      palmT = 0.0;
       wristHalfX = wrRX;
       wristHalfZ = wrRZ;
-      collarAlign = 1.0 - smoothstep01((palmU - 0.02) / 0.36);
+      collarAlign = 1.0;
+      distalClose = 1.0;
+    } else {
+      const palmU = (u - 0.30) / 0.70;
+      yBase = -0.006 - 0.0605 * palmU;
+      palmT = smoothstep01(Math.min(1.0, palmU / 0.88));
+      wristHalfX = wrRX;
+      wristHalfZ = wrRZ;
+      collarAlign = 1.0 - smoothstep01((palmU - 0.04) / 0.38);
+      const capU = clamp((palmU - 0.84) / 0.16, 0.0, 1.0);
+      distalClose = Math.sqrt(Math.max(0.06, 1.0 - capU * capU * 0.88));
     }
-    const wristBlend = smoothstep01((u - 0.32) / 0.34);
-    const tipCap = u > 0.94 ? Math.sqrt(Math.max(0.45, 1.0 - Math.pow((u - 0.94) / 0.06, 2) * 0.55)) : 1.0;
 
-    const halfThickX = THREE.MathUtils.lerp(wristHalfX, 0.0094, palmT) * (0.78 + 0.22 * tipCap);
-    const halfWidthZ = THREE.MathUtils.lerp(wristHalfZ, 0.0296, Math.pow(palmT, 0.82)) * (0.86 + 0.14 * tipCap);
-    const palmCupShiftX = -side * 0.0018 * palmT * palmT;
+    const wristBlend = smoothstep01((u - 0.32) / 0.30);
+    const knuckleZone = smoothstep01((u - 0.68) / 0.24);
+    const halfThickX = THREE.MathUtils.lerp(wristHalfX, 0.0092, palmT) * (0.36 + 0.64 * distalClose);
+    const halfWidthZ = THREE.MathUtils.lerp(wristHalfZ, 0.0294, Math.pow(palmT, 0.84)) * (0.76 + 0.24 * distalClose);
+    const palmCupShiftX = -side * 0.0016 * palmT * palmT;
     const centerOffX = wrDX * collarAlign;
     const centerOffZ = wrDZ * collarAlign;
 
@@ -116,27 +135,34 @@ export function createSculptedPalmGeometry(side, wristProfile = null) {
       const ulnar = Math.max(0, -sa);
       const midBelly = Math.sin(clamp(palmT, 0, 1) * Math.PI);
 
-      const thenarPad = radial * palmar * midBelly * 0.0056;
-      const hypothenarPad = ulnar * palmar * midBelly * 0.0034;
-      const centerHollow = (1.0 - Math.min(1.0, sa * sa * 2.4)) * palmar * wristBlend * 0.0020;
-      const metacarpalArch = -side * (sa * sa) * wristBlend * 0.0022;
+      const thenarPad = radial * palmar * midBelly * 0.0054;
+      const hypothenarPad = ulnar * palmar * midBelly * 0.0032;
+      const centerHollow = (1.0 - Math.min(1.0, sa * sa * 2.4)) * palmar * wristBlend * 0.0018;
+      const metacarpalArch = -side * (sa * sa) * wristBlend * 0.0020;
 
       const zCur = sa * halfWidthZ;
-      const mcpSocketGlow = dorsal * smoothstep01((palmT - 0.65) / 0.35) * 0.0012
-        * (Math.exp(-Math.pow((zCur - 0.021) / 0.006, 2))
-          + Math.exp(-Math.pow((zCur - 0.007) / 0.006, 2))
-          + Math.exp(-Math.pow((zCur + 0.007) / 0.006, 2))
-          + Math.exp(-Math.pow((zCur + 0.020) / 0.006, 2)));
+      // ปั้นสันข้อนิ้ว (MCP Knuckles) บนหลังมือและเนื้อพังผืดรับโคนนิ้วทั้ง 4
+      let mcpKnuckle = 0.0;
+      for (let fi = 0; fi < fingerZs.length; fi++) {
+        mcpKnuckle += Math.exp(-Math.pow((zCur - fingerZs[fi]) / 0.0052, 2));
+      }
+      const webDip = (Math.exp(-Math.pow((zCur - 0.0145) / 0.0038, 2))
+        + Math.exp(-Math.pow((zCur - 0.0000) / 0.0038, 2))
+        + Math.exp(-Math.pow((zCur + 0.0142) / 0.0038, 2))) * knuckleZone;
+
+      const mcpRelief = dorsal * knuckleZone * 0.0016 * mcpKnuckle - 0.0008 * webDip;
 
       const x = centerOffX
         + palmCupShiftX
         + ca * halfThickX
-        - side * (thenarPad + hypothenarPad - centerHollow - mcpSocketGlow)
+        - side * (thenarPad + hypothenarPad - centerHollow - mcpRelief)
         + metacarpalArch;
-      const z = centerOffZ + zCur + radial * midBelly * 0.0030 - ulnar * palmT * 0.0012;
+      const z = centerOffZ + zCur + radial * midBelly * 0.0028 - ulnar * palmT * 0.0010;
 
-      const knuckleCurveY = -0.0044 * (1.0 - Math.pow(sa - 0.18, 2)) * wristBlend;
-      const y = yBase + knuckleCurveY;
+      // แนวโค้งโคนนิ้ว (กลางต่ำสุด -> ชี้/นาง -> ก้อยสูงกว่า) พร้อมร่องพังผืดระหว่างนิ้วให้โค้งรับโคนนิ้วทั้ง 4 ไร้ขอบสี่เหลี่ยมตัด
+      const knuckleArchY = -0.0038 * (1.0 - Math.pow(sa - 0.16, 2)) * wristBlend;
+      const webYShift = 0.0028 * webDip;
+      const y = yBase + knuckleArchY + webYShift;
 
       positions.push(x, y, z);
       uvs.push(is / segs, u);
@@ -159,6 +185,30 @@ export function createSculptedPalmGeometry(side, wristProfile = null) {
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   weldPeriodicGridNormals(geo, segs, rings);
+
+  // เกลี่ย Normal วงคอข้อมือ (u <= 0.34) ให้ขนานแนวรัศมีท่อนแขน 100% เพื่อลบรอยขีดเงาตรงรอยต่อข้อมือ
+  const nAttr = geo.attributes.normal;
+  const invRx2 = 1.0 / Math.max(1e-6, wrRX * wrRX);
+  const invRz2 = 1.0 / Math.max(1e-6, wrRZ * wrRZ);
+  for (let ir = 0; ir <= rings; ir++) {
+    const u = ir / rings;
+    if (u > 0.36) break;
+    const alignW = u <= 0.28 ? 1.0 : (1.0 - smoothstep01((u - 0.28) / 0.08));
+    for (let is = 0; is <= segs; is++) {
+      const idx = ir * stride + is;
+      const a = (is / segs) * Math.PI * 2;
+      const rxN = Math.cos(a) * invRx2;
+      const rzN = Math.sin(a) * invRz2;
+      const rLen = Math.hypot(rxN, rzN) || 1.0;
+      const tx = rxN / rLen, ty = 0.0, tz = rzN / rLen;
+      const nx = THREE.MathUtils.lerp(nAttr.getX(idx), tx, alignW);
+      const ny = THREE.MathUtils.lerp(nAttr.getY(idx), ty, alignW);
+      const nz = THREE.MathUtils.lerp(nAttr.getZ(idx), tz, alignW);
+      const len = Math.hypot(nx, ny, nz) || 1.0;
+      nAttr.setXYZ(idx, nx / len, ny / len, nz / len);
+    }
+  }
+  nAttr.needsUpdate = true;
   return geo;
 }
 

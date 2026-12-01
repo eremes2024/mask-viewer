@@ -633,20 +633,21 @@ export function createPubicHairTextures() {
     return (seed - 1) / 2147483646;
   };
 
-  // หมายเหตุ: ใน Canvas py=0 (cy=0) คือด้านบนเนินหัวหน่าว (UV.y=1) และ py=S (cy=1) คือปลายแหลมด้านล่าง (UV.y=0)
-  // รูปทรงสามเหลี่ยมคว่ำโค้งละมุนแบบผู้หญิง: ด้านบนโค้งอ่อนโยน กว้างพอดีเนินหัวหน่าว แล้วค่อยๆ เรียวสอบลงสู่ขอบบนร่องรัก
+  // หมายเหตุ: ใน Canvas py=0 (cy=0) คือด้านบนเนินหัวหน่าว (UV.y=1) และ py=S (cy=1) คือขอบล่างคลุมกลีบด้านนอกและร่องรัก (UV.y=0)
+  // ทรงขนลับผู้หญิงธรรมชาติที่ไม่ได้เล็ม: ด้านบนฟูกว้างรับแนวหัวหน่าวและขอบบิกินีเล็กน้อย และคลุมต่อเนื่องลงมาถึงขอบล่างโดยไม่ตัดขาดก่อนร่องรัก
   function evalEscutcheonDensity(u, cy) {
-    const du = (u - 0.50) / 0.38;
-    const topArch = 0.19 + 0.042 * (1.0 - Math.min(1.0, du * du));
-    const taperT = THREE.MathUtils.smoothstep(cy, 0.28, 0.86);
-    const wLimit = THREE.MathUtils.lerp(0.94, 0.20, Math.pow(taperT, 0.88));
-    const dv = (cy - 0.47) / 0.38;
-    const dRad = Math.sqrt(Math.pow(du / Math.max(0.14, wLimit), 2) + Math.pow(dv, 2));
-    if (dRad >= 1.0) return 0.0;
-    const baseD = Math.pow(1.0 - dRad, 1.38);
-    const topClip = THREE.MathUtils.smoothstep(cy, topArch - 0.03, topArch + 0.09);
-    const botFade = 1.0 - THREE.MathUtils.smoothstep(cy, 0.72, 0.89);
-    return baseD * topClip * botFade;
+    const du = (u - 0.50) / 0.42;
+    const topArch = 0.13 + 0.045 * (1.0 - Math.min(1.0, du * du));
+    const taperT = THREE.MathUtils.smoothstep(cy, 0.24, 0.94);
+    const wLimit = THREE.MathUtils.lerp(0.98, 0.44, Math.pow(taperT, 0.85));
+    const xNorm = du / Math.max(0.24, wLimit);
+    const lateral = 1.0 - THREE.MathUtils.smoothstep(Math.abs(xNorm), 0.35, 1.02);
+    if (lateral <= 0.001) return 0.0;
+    const topClip = THREE.MathUtils.smoothstep(cy, topArch - 0.03, topArch + 0.10);
+    // คงความหนาแน่นต่อเนื่องลงมาคลุมกลีบด้านนอกจนถึงปลายล่าง (เฟดอ่อนเฉพาะขอบสุด 0.92..0.995)
+    const botFade = 1.0 - THREE.MathUtils.smoothstep(cy, 0.92, 0.995);
+    const coreBoost = 0.72 + 0.28 * Math.exp(-Math.pow((cy - 0.56) / 0.34, 2));
+    return Math.pow(lateral, 1.15) * topClip * botFade * coreBoost;
   }
 
   const coreImg = bCtx.createImageData(S, S);
@@ -657,48 +658,48 @@ export function createPubicHairTextures() {
       const dens = evalEscutcheonDensity(u, cy);
       if (dens <= 0.002) continue;
       const idx = (py * S + px) * 4;
-      coreImg.data[idx] = 24;
-      coreImg.data[idx + 1] = 17;
-      coreImg.data[idx + 2] = 18;
-      coreImg.data[idx + 3] = Math.round(Math.min(1.0, Math.pow(dens, 1.24) * 0.76) * 255);
+      coreImg.data[idx] = 22;
+      coreImg.data[idx + 1] = 16;
+      coreImg.data[idx + 2] = 17;
+      coreImg.data[idx + 3] = Math.round(Math.min(1.0, Math.pow(dens, 1.15) * 0.82) * 255);
     }
   }
   bCtx.putImageData(coreImg, 0, 0);
 
   bCtx.lineCap = 'round';
   sCtx.lineCap = 'round';
-  for (let i = 0; i < 2900; i++) {
-    const u = 0.14 + rnd() * 0.72;
-    const cy = 0.16 + rnd() * 0.70;
+  for (let i = 0; i < 3600; i++) {
+    const u = 0.08 + rnd() * 0.84;
+    const cy = 0.10 + rnd() * 0.86;
     const dens = evalEscutcheonDensity(u, cy);
-    if (dens < 0.04 || rnd() > dens * 1.18) continue;
+    if (dens < 0.03 || rnd() > dens * 1.24) continue;
 
     const sx = u * S;
     const sy = cy * S;
-    const len = (20 + rnd() * 34) * (0.52 + 0.48 * dens);
-    const inwardBias = (0.5 - u) * 1.02;
-    const ang = inwardBias + (rnd() - 0.5) * 1.10;
-    const curl1X = (rnd() - 0.5) * 18;
-    const curl1Y = len * 0.36 + (rnd() - 0.5) * 8;
-    const curl2X = -curl1X * 0.70 + (rnd() - 0.5) * 14;
-    const curl2Y = len * 0.72 + (rnd() - 0.5) * 8;
-    const endX = THREE.MathUtils.clamp(sx + Math.sin(ang) * len, S * 0.10, S * 0.90);
-    const endY = THREE.MathUtils.clamp(sy + Math.cos(ang) * len * 0.88, S * 0.12, S * 0.90);
+    const len = (20 + rnd() * 36) * (0.54 + 0.46 * dens);
+    const inwardBias = (0.5 - u) * 0.88;
+    const ang = inwardBias + (rnd() - 0.5) * 1.25;
+    const curl1X = (rnd() - 0.5) * 20;
+    const curl1Y = len * 0.36 + (rnd() - 0.5) * 9;
+    const curl2X = -curl1X * 0.72 + (rnd() - 0.5) * 16;
+    const curl2Y = len * 0.74 + (rnd() - 0.5) * 9;
+    const endX = THREE.MathUtils.clamp(sx + Math.sin(ang) * len, S * 0.04, S * 0.96);
+    const endY = THREE.MathUtils.clamp(sy + Math.cos(ang) * len * 0.90, S * 0.08, S * 0.985);
 
     const shade = 14 + ((rnd() * 20) | 0);
-    const alphaBase = (0.44 + rnd() * 0.42) * Math.min(1.0, dens * 1.36);
+    const alphaBase = (0.46 + rnd() * 0.42) * Math.min(1.0, dens * 1.38);
     bCtx.strokeStyle = `rgba(${shade + 4}, ${shade}, ${shade + 1}, ${alphaBase.toFixed(3)})`;
-    bCtx.lineWidth = 1.45 + rnd() * 1.45;
+    bCtx.lineWidth = 1.40 + rnd() * 1.45;
     bCtx.beginPath();
     bCtx.moveTo(sx, sy);
     bCtx.bezierCurveTo(sx + curl1X, sy + curl1Y, sx + curl2X, sy + curl2Y, endX, endY);
     bCtx.stroke();
 
-    if (dens > 0.10) {
-      const shellReach = THREE.MathUtils.clamp((0.42 + rnd() * 0.50) * Math.pow(dens, 0.60), 0.16, 0.96);
+    if (dens > 0.08) {
+      const shellReach = THREE.MathUtils.clamp((0.44 + rnd() * 0.50) * Math.pow(dens, 0.56), 0.18, 0.97);
       const sShade = 16 + ((rnd() * 22) | 0);
       sCtx.strokeStyle = `rgba(${sShade + 5}, ${sShade + 1}, ${sShade + 2}, ${shellReach.toFixed(3)})`;
-      sCtx.lineWidth = 1.55 + rnd() * 1.50;
+      sCtx.lineWidth = 1.50 + rnd() * 1.50;
       sCtx.beginPath();
       sCtx.moveTo(sx, sy);
       sCtx.bezierCurveTo(sx + curl1X * 1.08, sy + curl1Y, sx + curl2X * 1.08, sy + curl2Y, endX, endY);
