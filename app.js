@@ -884,12 +884,7 @@ const eyeShapeGroup = new THREE.Group();
     const hiSub = new THREE.Mesh(new THREE.CircleGeometry(0.00085, 12), hiSoftMat);
     hiSub.position.set(-0.0019, -0.0016, 0.01260);
 
-    // เนื้อหัวตาสีชมพูอ่อน (Lacrimal Caruncle) เพิ่มความสมจริงระดับใกล้ชิด
-    const caruncle = new THREE.Mesh(new THREE.SphereGeometry(0.0016, 10, 8), caruncleMat);
-    caruncle.scale.set(1.15, 0.85, 0.70);
-    caruncle.position.set(-side * 0.0116, -0.0008, 0.0086);
-
-    // คง dummy Group สำหรับ lid / lowerLid / eyeliner เพื่อความเข้ากันได้ 100% (เปลือกตาจริงถูกปั้นอยู่ใน headMesh SubD แล้ว)
+// คง dummy Group สำหรับ lid / lowerLid / eyeliner เพื่อความเข้ากันได้ 100% (เปลือกตาจริงถูกปั้นอยู่ใน headMesh SubD แล้ว)
     const lid = new THREE.Group();
     const lowerLid = new THREE.Group();
     const eyeliner = new THREE.Group();
@@ -897,7 +892,7 @@ const eyeShapeGroup = new THREE.Group();
     const lashStrip = create3DEyelashStripMesh(side, lashStripMat);
     headAnchor.add(lashStrip);
 
-    eyeShapeGroup.add(pupil, hiMain, hiSub, caruncle, lid, lowerLid);
+    eyeShapeGroup.add(pupil, hiMain, hiSub, lid, lowerLid);
     return { eyeGroup, pupil, lid, lowerLid, eyeliner, lashStrip };
   }
   const leftEye = makeEye(-1);
