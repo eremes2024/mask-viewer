@@ -23,7 +23,7 @@ import {
 } from "./config.js";
 import { HEAD_MORPH_INDEX } from "./head-geo.js";
 
-const _browColNorm = new THREE.Color(0x261c1a);
+const _browColNorm = new THREE.Color(0x3a2a24);
 const _browColMask = new THREE.Color(0x1b110f);
 
 // Bridge for UI & Audio effects initiated from animation / transformation

@@ -855,7 +855,7 @@ function buildCharacter(charId) {
   const hiSoftMat = new THREE.MeshBasicMaterial({ color: 0xfff5f7, transparent: true, opacity: 0.68 });
   const caruncleMat = new THREE.MeshPhysicalMaterial({ color: 0xd97d82, roughness: 0.28, clearcoat: 0.65 });
   const lashStripMat = createEyelashMaterial();
-  const browMat = new THREE.MeshStandardMaterial({ color: 0x261c1a, roughness: 0.60 });
+  const browMat = new THREE.MeshStandardMaterial({ color: 0x3a2a24, roughness: 0.60 });
 
   function makeEye(side) {
     const eyeGroup = new THREE.Group();
