@@ -325,34 +325,119 @@ export function create3DEyelashStripMesh(side, lashMat) {
   return mesh;
 }
 
+let _sharedNaturalBrowTex = null;
+function getNaturalBrowTexture() {
+  if (_sharedNaturalBrowTex) return _sharedNaturalBrowTex;
+  if (typeof document === 'undefined') return null;
+  const w = 512, h = 192;
+  const cvs = document.createElement('canvas');
+  cvs.width = w; cvs.height = h;
+  const ctx = cvs.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+
+  // พื้นเงาขนคิ้วจางๆ ฟุ้งละมุน (Soft Powder Base)
+  const baseGrad = ctx.createLinearGradient(0, 0, w, 0);
+  baseGrad.addColorStop(0.00, 'rgba(255,255,255,0.00)');
+  baseGrad.addColorStop(0.14, 'rgba(255,255,255,0.22)');
+  baseGrad.addColorStop(0.48, 'rgba(255,255,255,0.34)');
+  baseGrad.addColorStop(0.76, 'rgba(255,255,255,0.28)');
+  baseGrad.addColorStop(1.00, 'rgba(255,255,255,0.00)');
+  ctx.fillStyle = baseGrad;
+  ctx.beginPath();
+  ctx.ellipse(w * 0.50, h * 0.52, w * 0.46, h * 0.24, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // วาดเส้นขนคิ้วละเอียด ~320 เส้น เรียงทิศทางตามธรรมชาติ (หัวคิ้วตั้งฟุ้ง -> กลางคิ้วเอน -> หางคิ้วเรียว)
+  let seed = 1337;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 340; i++) {
+    const u = Math.pow(rand(), 0.92);
+    const px = (0.04 + u * 0.92) * w;
+    // ความหนาแถวคิ้ว: หัวคิ้วฟุ้งพอดี กลางคิ้วเต็ม หางคิ้วเรียวบาง
+    const halfBand = h * (u < 0.58 ? (0.28 - 0.05 * u) : Math.max(0.05, 0.25 * (1.0 - (u - 0.58) / 0.44)));
+    const py = h * 0.52 + (rand() * 2.0 - 1.0) * halfBand * 0.85;
+    const ang = THREE.MathUtils.lerp(-1.05, -0.18, Math.pow(u, 0.65)) + (rand() - 0.5) * 0.24;
+    const len = (24 + rand() * 26) * (1.0 - 0.35 * u);
+    const edgeFade = Math.sin(clamp(u, 0.02, 0.98) * Math.PI);
+    const headSoft = u < 0.18 ? (0.30 + 0.70 * (u / 0.18)) : 1.0;
+    const alpha = clamp((0.28 + rand() * 0.46) * Math.pow(edgeFade, 0.55) * headSoft, 0.05, 0.82);
+    const lum = Math.round(205 + rand() * 50);
+
+    ctx.strokeStyle = `rgba(${lum},${lum},${lum},${alpha.toFixed(3)})`;
+    ctx.lineWidth = 1.2 + rand() * 1.9;
+    ctx.beginPath();
+    ctx.moveTo(px - Math.cos(ang) * len * 0.45, py - Math.sin(ang) * len * 0.45);
+    ctx.quadraticCurveTo(px, py - 2.5 * (1.0 - u), px + Math.cos(ang) * len * 0.55, py + Math.sin(ang) * len * 0.55);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(cvs);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  _sharedNaturalBrowTex = tex;
+  return tex;
+}
+
 export function createMorphingEyebrowGroup(side, browMat) {
-  const group = new THREE.Group(), pivotX = side * 0.0295, pivotY = HEAD_LANDMARKS.browY, pivotZ = HEAD_LANDMARKS.browZ;
+  const group = new THREE.Group();
+  const pivotX = side * 0.0300;
+  const pivotY = HEAD_LANDMARKS.browY;
+  const pivotZ = evalSubdivFaceZ(0.0300, pivotY, 0.0);
   group.position.set(pivotX, pivotY, pivotZ);
-  const uSegs = 22, rSegs = 8, stride = rSegs + 1, pos = [], indices = [], vSurf = new THREE.Vector3();
+
+  const browTex = getNaturalBrowTexture();
+  if (browMat && browTex) {
+    browMat.map = browTex;
+    browMat.transparent = true;
+    browMat.depthWrite = false;
+    browMat.alphaTest = 0.02;
+    browMat.roughness = 0.88;
+    browMat.metalness = 0.0;
+    browMat.side = THREE.DoubleSide;
+    browMat.needsUpdate = true;
+  }
+
+  const uSegs = 28, vSegs = 6, stride = vSegs + 1;
+  const pos = [], uvs = [], indices = [];
   for (let iu = 0; iu <= uSegs; iu++) {
-    const u = iu / uSegs, xW = side * THREE.MathUtils.lerp(0.0135, 0.0485, u);
-    const yW = HEAD_LANDMARKS.browY - 0.0018 + 0.0034 * Math.sin(Math.pow(u, 0.82) * Math.PI) - 0.0016 * Math.pow(Math.max(0, u - 0.62) / 0.38, 1.5);
-    evalSubdivCraniumSurface(xW, yW - 0.010, 0.115, 0.1288, vSurf, false, false);
-    const zW = vSurf.z + 0.0009, tp = Math.pow(Math.sin(clamp(u * 0.90 + 0.08, 0.04, 0.98) * Math.PI), 0.65);
-    for (let ir = 0; ir <= rSegs; ir++) {
-      const a = (ir / rSegs) * Math.PI * 2.0;
-      pos.push(xW - pivotX, (yW + Math.sin(a) * 0.0021 * tp) - pivotY, (zW + Math.cos(a) * 0.0011 * tp) - pivotZ);
+    const u = iu / uSegs;
+    const ax = THREE.MathUtils.lerp(0.0138, 0.0482, u);
+    const xW = side * ax;
+    const yMid = evalBrowCenterY(ax);
+    const halfH = 0.0036 * (u < 0.58 ? (0.94 + 0.08 * Math.sin(u * Math.PI)) : Math.max(0.32, 0.96 * (1.0 - 0.65 * (u - 0.58) / 0.42)));
+    for (let iv = 0; iv <= vSegs; iv++) {
+      const v = iv / vSegs; // 0 = ล่าง, 1 = บน
+      const yW = yMid + (v * 2.0 - 1.0) * halfH;
+      const zSurf = evalSubdivFaceZ(ax, yW, 0.0);
+      const archLift = 0.00042 + 0.00022 * Math.sin(v * Math.PI);
+      pos.push(xW - pivotX, yW - pivotY, (zSurf + archLift) - pivotZ);
+      uvs.push(u, v);
     }
   }
   for (let iu = 0; iu < uSegs; iu++) {
-    for (let ir = 0; ir < rSegs; ir++) {
-      const a = iu * stride + ir, b = a + 1, c = a + stride, d = c + 1;
-      indices.push(a, c, b, b, c, d);
+    for (let iv = 0; iv < vSegs; iv++) {
+      const a = iu * stride + iv, b = a + 1, c = a + stride, d = c + 1;
+      if (side > 0) indices.push(a, c, b, b, c, d);
+      else indices.push(a, b, c, b, d, c);
     }
   }
+
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
   geo.morphTargetsRelative = true;
   geo.morphAttributes.position = [new THREE.BufferAttribute(new Float32Array(pos.length), 3)];
+
   const mesh = new THREE.Mesh(geo, browMat);
-  mesh.castShadow = false; mesh.receiveShadow = true;
+  mesh.castShadow = false;
+  mesh.receiveShadow = true;
+  mesh.renderOrder = 3;
   group.add(mesh);
   group.userData = { browMesh: mesh, restY: pivotY, restZ: pivotZ };
   return group;
