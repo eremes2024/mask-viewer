@@ -875,29 +875,28 @@ export function createThickMyopiaLensGroup(glassLensMat, glassEdgeMat) {
 }
 
 
-// สร้างโดมผมคลุมศีรษะแบบปิดจุดยอดสนิท 100% (Shared Closed Top Pole, theta = 0) พร้อมความหนาขอบผมแบบ Watertight
-// ป้องกันจุดสีเขียวกลางกระหม่อม (Crown Clipping) และปิดคลุมท้ายทอยสนิท 360 องศา
+// โดมผมคลุมศีรษะเรียบเนียน (ขอบม้วนโค้ง Cosine 6 วง ไร้สันหัก 90° + เชื่อม Normal รอยต่อ)
 export function createClosedPoleHairCapGeometry(opts) {
   const {
     minNyFn,
-    crownRadius = 0.1385,
-    frontPuff = 0.004,
-    backPuff = 0.005,
+    crownRadius = 0.1322,
+    frontPuff = 0.0024,
+    backPuff = 0.0036,
     earCoverWeight = 0.0,
     isMaskCap = false
   } = opts;
   const evalSurfFn = isMaskCap ? sculptMaskLatexHeadPoint : sculptHeadSurfacePoint;
 
-  const azSegs = 88;
-  const domeSegs = 44;
-  const totalRings = domeSegs + 2; // +2 วงพับขอบโค้งมนเข้าหาหนังศีรษะ/ลำคอแบบมีมิติ
+  const azSegs = 112;
+  const domeSegs = 52;
+  const rimRings = 6;
+  const totalRings = domeSegs + rimRings;
 
   const positions = [];
   const uvs = [];
   const indices = [];
   const pTmp = new THREE.Vector3();
 
-  // จุดยอดบนสุดของเส้นผม (Top Pole เดี่ยวที่ nx=0, ny=1, nz=0 — ปิดรูกลางกระหม่อมสนิท 100%!)
   evalSurfFn(0, 1, 0, crownRadius, pTmp, false);
   positions.push(pTmp.x, pTmp.y, pTmp.z);
   uvs.push(0.5, 1.0);
@@ -906,64 +905,57 @@ export function createClosedPoleHairCapGeometry(opts) {
   for (let ir = 1; ir <= totalRings; ir++) {
     let domeT, rimReturnT = 0.0;
     if (ir <= domeSegs) {
-      domeT = ir / domeSegs; // 0 -> 1 จากยอดกระหม่อมลงสู่ขอบไรผม
+      domeT = ir / domeSegs;
     } else {
       domeT = 1.0;
-      rimReturnT = (ir - domeSegs) / 2.0; // 0.5, 1.0 พับขอบโค้งเข้าด้านในให้หน้าม้าและท้ายทอยมีความหนาจริง
+      rimReturnT = (ir - domeSegs) / rimRings;
     }
 
     for (let ia = 0; ia <= azSegs; ia++) {
       const u = ia / azSegs;
-      const az = (u - 0.5) * Math.PI * 2; // -π .. +π (0 = หน้าผาก +Z, ±π = ท้ายทอย -Z)
+      const az = (u - 0.5) * Math.PI * 2;
       const minNy = minNyFn(az);
 
-      // ไล่ค่า ny จากยอดบนสุด (1.0) ลงสู่ขอบไรผม (minNy) อย่างนุ่มนวล
-      const baseNy = THREE.MathUtils.lerp(1.0, minNy, Math.pow(domeT, 0.92));
-      const ny = clamp(baseNy - 0.008 * Math.sin(rimReturnT * Math.PI * 0.5), -0.985, 0.9999);
+      const baseNy = THREE.MathUtils.lerp(1.0, minNy, Math.pow(domeT, 0.94));
+      const ny = clamp(baseNy - 0.0045 * Math.sin(rimReturnT * Math.PI * 0.5), -0.985, 0.9999);
       const horiz = Math.sqrt(Math.max(0.0, 1.0 - ny * ny));
       const nx = Math.sin(az) * horiz;
       const nz = Math.cos(az) * horiz;
 
-      // คำนวณความพองและระยะห่างเหนือศีรษะ (ปลอดภัยไม่ทะลุหัวสีเขียวทุกมุมมองรวมถึง Top-down)
       const frontW = Math.max(0.0, Math.cos(az));
       const backW = Math.max(0.0, -Math.cos(az));
-      const domeBell = Math.sin(clamp(domeT * 0.88 + 0.08, 0.0, 1.0) * Math.PI);
-      let rOuter = crownRadius + (frontPuff * frontW + backPuff * backW) * domeBell;
+      const domeBell = Math.sin(clamp(domeT * 0.92 + 0.04, 0.0, 1.0) * Math.PI);
+      // เรียวความหนาลงอย่างนุ่มนวลช่วงขอบหน้าม้า ไม่ให้ป่องเป็นกันสาดเหลี่ยม
+      const rimSoftTaper = 1.0 - 0.35 * smoothstep01((domeT - 0.72) / 0.28) * frontW;
+      let rOuter = crownRadius + (frontPuff * frontW * rimSoftTaper + backPuff * backW) * domeBell;
 
-      // เมื่อเป็นทรงปิดหู (ร่างหน้ากาก) ให้โอบแนบใบหูและปิดท้ายทอยเข้าหาลำคออย่างกระชับไม่พองลอย
       if (earCoverWeight > 0.001) {
-        const earW = Math.exp(-Math.pow((Math.abs(az) - 1.56) / 0.34, 2))
-          * Math.exp(-Math.pow((ny + 0.05) / 0.34, 2));
-        rOuter += 0.0065 * earW * earCoverWeight;
+        const earW = Math.exp(-Math.pow((Math.abs(az) - 1.50) / 0.36, 2))
+          * Math.exp(-Math.pow((ny + 0.03) / 0.34, 2));
+        rOuter += 0.0042 * earW * earCoverWeight;
       }
 
-      const rInner = ny < -0.78 ? 0.116 : 0.1275;
+      const rInner = ny < -0.78 ? 0.116 : 0.1272;
+      const rollEase = 0.5 - 0.5 * Math.cos(rimReturnT * Math.PI);
       const rFinal = rimReturnT <= 0.001
         ? rOuter
-        : THREE.MathUtils.lerp(rOuter, rInner, smoothstep01(rimReturnT));
+        : THREE.MathUtils.lerp(rOuter, rInner, rollEase);
 
       evalSurfFn(nx, ny, nz, rFinal, pTmp, false);
       positions.push(pTmp.x, pTmp.y, pTmp.z);
-      uvs.push(u * 2.0, 1.0 - domeT * 0.92 - rimReturnT * 0.08);
+      uvs.push(u * 2.0, 1.0 - domeT * 0.94 - rimReturnT * 0.06);
     }
   }
 
   const stride = azSegs + 1;
-  // วงบนสุดเชื่อมกับจุดยอดเดี่ยว (apexIdx) หัน Normal พุ่งขึ้นด้านนอกสวยงามไร้รูเปิด
   for (let ia = 0; ia < azSegs; ia++) {
-    const cur1 = 1 + ia;
-    const next1 = 1 + ia + 1;
-    indices.push(apexIdx, cur1, next1);
+    indices.push(apexIdx, 1 + ia, 1 + ia + 1);
   }
-  // วงถัดไปไล่ลงจนถึงขอบพับด้านใน (+Outward Winding รอบทิศทาง)
   for (let ir = 1; ir < totalRings; ir++) {
     const row0 = 1 + (ir - 1) * stride;
     const row1 = row0 + stride;
     for (let ia = 0; ia < azSegs; ia++) {
-      const a = row0 + ia;
-      const b = a + 1;
-      const c = row1 + ia;
-      const d = c + 1;
+      const a = row0 + ia, b = a + 1, c = row1 + ia, d = c + 1;
       indices.push(a, c, b, b, c, d);
     }
   }
@@ -973,37 +965,48 @@ export function createClosedPoleHairCapGeometry(opts) {
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
+
+  // เชื่อม Normal รอยต่อตะเข็บหลังศีรษะให้เรียบเนียน 360 องศา
+  const nAttr = geo.attributes.normal;
+  for (let ir = 1; ir <= totalRings; ir++) {
+    const i0 = 1 + (ir - 1) * stride;
+    const iN = i0 + azSegs;
+    const nx = nAttr.getX(i0) + nAttr.getX(iN);
+    const ny = nAttr.getY(i0) + nAttr.getY(iN);
+    const nz = nAttr.getZ(i0) + nAttr.getZ(iN);
+    const inv = 1.0 / (Math.hypot(nx, ny, nz) || 1.0);
+    nAttr.setXYZ(i0, nx * inv, ny * inv, nz * inv);
+    nAttr.setXYZ(iN, nx * inv, ny * inv, nz * inv);
+  }
+  nAttr.needsUpdate = true;
   return geo;
 }
 
-// 1A. พื้นผมร่างปกติ + หน้าม้าตรงหนาเรียบร้อยเหนือกรอบแว่นตา (แนบสนิทรับศีรษะใหม่ไร้ช่องว่างและไม่กินพื้นที่หน้าผาก/คิ้ว)
+// 1A. พื้นผมร่างปกติ: หน้าม้าโค้งนุ่มเหนือคิ้วธรรมชาติ + เว้าโค้งรับตำแหน่งใบหูใหม่ (az ≈ 1.48)
 export function createNormalPonytailCapGeometry() {
   return createClosedPoleHairCapGeometry({
-    crownRadius: 0.1338,
-    frontPuff: 0.0042,
-    backPuff: 0.0042,
+    crownRadius: 0.1318,
+    frontPuff: 0.0022,
+    backPuff: 0.0034,
     earCoverWeight: 0.0,
     minNyFn(az) {
       const a = Math.abs(az);
-      // หน้าม้าตรงเหนือคิ้วและกรอบแว่นตาสีแดงอย่างพอดี (y ≈ +0.052 ไม่กินหน้าผากลงมาทับคิ้ว)
-      if (a <= 0.64) {
-        const t = a / 0.64;
-        return 0.435 - 0.024 * t * t;
+      if (a <= 0.68) {
+        const t = a / 0.68;
+        return 0.420 - 0.022 * t * t;
       }
-      // จอนข้างขมับโค้งลงเล็กน้อยหน้าใบหู
-      if (a <= 1.15) {
-        const t = (a - 0.64) / 0.51;
-        return THREE.MathUtils.lerp(0.411, 0.095, smoothstep01(t));
+      if (a <= 1.18) {
+        const t = (a - 0.68) / 0.50;
+        return THREE.MathUtils.lerp(0.398, 0.115, smoothstep01(t));
       }
-      // โค้งเว้าพ้นขอบบนใบหู 3 มิติใหม่อย่างสะอาดตา
-      if (a <= 1.66) {
-        const earArch = Math.sin(((a - 1.15) / 0.51) * Math.PI);
-        return 0.095 + 0.105 * earArch;
+      // โค้งเว้าพ้นใบหูตำแหน่งใหม่ (earZ = +0.0035 -> az ≈ 1.52) อย่างกลมกลืน
+      if (a <= 1.78) {
+        const earArch = Math.sin(((a - 1.18) / 0.60) * Math.PI);
+        return 0.115 + 0.125 * earArch;
       }
-      // หลังใบหูทิ้งตัวลงคลุมท้ายทอยเต็มพื้นที่ถึงโคนคอ (ny = -0.92) ไม่มีช่องว่าง
-      if (a <= 1.92) {
-        const t = (a - 1.66) / 0.26;
-        return THREE.MathUtils.lerp(0.095, -0.92, smoothstep01(t));
+      if (a <= 2.04) {
+        const t = (a - 1.78) / 0.26;
+        return THREE.MathUtils.lerp(0.115, -0.92, smoothstep01(t));
       }
       return -0.92;
     }
@@ -1179,58 +1182,57 @@ export function createMaskFullCoverageCapGeometry() {
   });
 }
 
-// 2B. หน้าม้าปัดข้างโค้งนุ่มนวลแนบกระชับหน้าผากสำหรับร่างหน้ากาก (ฝังขอบบน/ขอบข้างเข้าในโดมผมไร้สีเขียวทะลุ)
+// 2B. หน้าม้าปัดข้างร่างหน้ากากเรียบเนียน (ฝังขอบบน/ข้างกลืนเข้าโดมผม + ขอบล่างม้วนมน 5 วง + เกลี่ยผิว 4 รอบ)
 export function createMaskSideSweptBangsGeometry() {
-  const uSegs = 64;
-  const vSegs = 28;
-  const totalV = vSegs + 2; // พับขอบล่างให้หน้าม้าปัดข้างมีความหนานุ่มมีมิติ
+  const uSegs = 80;
+  const vSegs = 36;
+  const rimRings = 5;
+  const totalV = vSegs + rimRings;
   const positions = [];
   const uvs = [];
   const indices = [];
   const pTmp = new THREE.Vector3();
 
-  // มุมแสกผมด้านซ้ายบนของหน้าผาก (azPart = +0.44) กวาดโค้งปัดไปทางขวา (-1.02) และโอบขมับซ้าย (+1.02)
-  const azMin = -1.02;
-  const azMax = 1.02;
+  const azMin = -1.04;
+  const azMax = 1.04;
   const azPart = 0.44;
 
   function bangsBottomNy(az) {
     if (az <= azPart) {
       const s = (azPart - az) / (azPart - azMin);
-      const arch = Math.sin(Math.min(1.0, s * 1.12) * Math.PI * 0.5);
-      const cheekDrop = smoothstep01((s - 0.72) / 0.28) * 0.24;
-      return 0.62 - 0.23 * arch - cheekDrop;
+      const arch = Math.sin(Math.min(1.0, s * 1.10) * Math.PI * 0.5);
+      const cheekDrop = smoothstep01((s - 0.72) / 0.28) * 0.22;
+      return 0.60 - 0.22 * arch - cheekDrop;
     }
     const s = (az - azPart) / (azMax - azPart);
-    return THREE.MathUtils.lerp(0.62, 0.04, Math.pow(s, 1.32));
+    return THREE.MathUtils.lerp(0.60, 0.06, Math.pow(s, 1.32));
   }
 
   for (let iv = 0; iv <= totalV; iv++) {
     const v = Math.min(1.0, iv / vSegs);
-    const rimT = iv > vSegs ? (iv - vSegs) / 2.0 : 0.0;
+    const rimT = iv > vSegs ? (iv - vSegs) / rimRings : 0.0;
     for (let iu = 0; iu <= uSegs; iu++) {
       const u = iu / uSegs;
       const az = THREE.MathUtils.lerp(azMin, azMax, u);
       const nyTop = 0.94;
       const nyBot = bangsBottomNy(az);
-      const ny = THREE.MathUtils.lerp(nyTop, nyBot, Math.pow(v, 0.90)) - 0.005 * rimT;
+      const ny = THREE.MathUtils.lerp(nyTop, nyBot, Math.pow(v, 0.92)) - 0.0035 * Math.sin(rimT * Math.PI * 0.5);
       const horiz = Math.sqrt(Math.max(0.0, 1.0 - ny * ny));
       const nx = Math.sin(az) * horiz;
       const nz = Math.cos(az) * horiz;
 
-      const partNotch = 1.0 - 0.50 * Math.exp(-Math.pow((az - azPart) / 0.08, 2)) * smoothstep01((v - 0.45) / 0.55);
-      const strandLocks = 0.0016 * Math.sin((az - azPart) * 9.5 + v * 2.2) * Math.sin(v * Math.PI);
-      const topBlend = smoothstep01(v / 0.22);
-      const sideFade = Math.sin(clamp(u, 0.02, 0.98) * Math.PI);
-      const puff = (0.0048 * Math.sin(clamp(v * 0.85 + 0.10, 0, 1) * Math.PI) * partNotch + strandLocks)
-        * topBlend * Math.pow(sideFade, 0.35);
+      const partNotch = 1.0 - 0.42 * Math.exp(-Math.pow((az - azPart) / 0.09, 2)) * smoothstep01((v - 0.48) / 0.52);
+      const topBlend = smoothstep01(v / 0.30);
+      const sideFade = Math.sin(clamp(u, 0.0, 1.0) * Math.PI);
+      const puff = (0.0028 * Math.sin(clamp(v * 0.88 + 0.06, 0, 1) * Math.PI) * partNotch)
+        * topBlend * Math.pow(sideFade, 0.55);
 
-      // ฝังขอบบน (v=0) และขอบด้านข้าง (u=0,1) ให้จมแนบเข้าไปใน maskCapMesh ไร้ช่องว่างและไร้สีเขียวทะลุ
-      const topTuck = (1.0 - smoothstep01(v / 0.14)) * 0.0056;
-      const sideTuck = (1.0 - smoothstep01(Math.min(u, 1.0 - u) / 0.08)) * 0.0048;
-      const rOuter = 0.1350 + puff - topTuck - sideTuck;
-      const rInner = 0.1286;
-      const rFinal = rimT <= 0.001 ? rOuter : THREE.MathUtils.lerp(rOuter, rInner, smoothstep01(rimT));
+      const topTuck = (1.0 - smoothstep01(v / 0.26)) * 0.0068;
+      const sideTuck = (1.0 - smoothstep01(Math.min(u, 1.0 - u) / 0.14)) * 0.0062;
+      const rOuter = 0.1332 + puff - topTuck - sideTuck;
+      const rInner = 0.1274;
+      const rollEase = 0.5 - 0.5 * Math.cos(rimT * Math.PI);
+      const rFinal = rimT <= 0.001 ? rOuter : THREE.MathUtils.lerp(rOuter, rInner, rollEase);
 
       sculptMaskLatexHeadPoint(nx, ny, nz, rFinal, pTmp, false);
       positions.push(pTmp.x, pTmp.y, pTmp.z);
@@ -1238,7 +1240,24 @@ export function createMaskSideSweptBangsGeometry() {
     }
   }
 
+  // เกลี่ยพื้นผิวด้านใน 4 รอบให้โค้งเนียนไร้เหลี่ยม
   const st = uSegs + 1;
+  const posArr = Float32Array.from(positions);
+  const tmpArr = Float32Array.from(positions);
+  for (let pass = 0; pass < 4; pass++) {
+    tmpArr.set(posArr);
+    for (let iv = 1; iv < totalV; iv++) {
+      for (let iu = 1; iu < uSegs; iu++) {
+        const c = (iv * st + iu) * 3;
+        const l = c - 3, r = c + 3, uIdx = c - st * 3, dIdx = c + st * 3;
+        for (let k = 0; k < 3; k++) {
+          tmpArr[c + k] = posArr[c + k] * 0.65 + (posArr[l + k] + posArr[r + k] + posArr[uIdx + k] + posArr[dIdx + k]) * 0.0875;
+        }
+      }
+    }
+    posArr.set(tmpArr);
+  }
+
   for (let iv = 0; iv < totalV; iv++) {
     for (let iu = 0; iu < uSegs; iu++) {
       const a = iv * st + iu, b = a + 1, c = a + st, d = c + 1;
@@ -1247,7 +1266,7 @@ export function createMaskSideSweptBangsGeometry() {
   }
 
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
@@ -1271,7 +1290,7 @@ export function createSculptedBunGeometry(radius, twistWaves = 5, twistAmp = 0.0
   return geo;
 }
 
-// 2D. ผมบ๊อบด้านข้างแนบกระชับโอบโหนกแก้มและโค้งงุ้มรับแนวกรามใหม่โดยไม่จมทะลุแก้มหรือแนวกราม (Sleek Jaw-Hugging Bob Side Locks)
+// 2D. ผมบ๊อบข้างร่างหน้ากากเรียบเนียน (ฝังโคนบนกลืนเข้าโดมผมไร้สันตั้งเหลี่ยมตรงขมับ + ปลายโค้งงุ้มละมุน)
 export function createMaskCurvedSideLockGeometry(side, opts) {
   const {
     zFrontTop, zFrontCheek, zFrontTip,
@@ -1280,8 +1299,8 @@ export function createMaskCurvedSideLockGeometry(side, opts) {
     puffMax, inwardCurl
   } = opts;
 
-  const uSegs = 32;
-  const vSegs = 36;
+  const uSegs = 40;
+  const vSegs = 44;
   const innerPts = [];
   const outerPts = [];
   const uvs = [];
@@ -1289,10 +1308,11 @@ export function createMaskCurvedSideLockGeometry(side, opts) {
 
   for (let iv = 0; iv <= vSegs; iv++) {
     const v = iv / vSegs;
+    const topMerge = smoothstep01(v / 0.28);
 
     for (let iu = 0; iu <= uSegs; iu++) {
       const u = iu / uSegs;
-      const yBotU = THREE.MathUtils.lerp(yTip, yTip + 0.015, smoothstep01(u));
+      const yBotU = THREE.MathUtils.lerp(yTip, yTip + 0.014, smoothstep01(u));
       const y = THREE.MathUtils.lerp(yTop, yBotU, v);
 
       const zF = v < 0.52
@@ -1305,22 +1325,23 @@ export function createMaskCurvedSideLockGeometry(side, opts) {
       const nzApprox = clamp(z / 0.134, -0.96, 0.96);
       const nxMag = Math.sqrt(Math.max(0.02, 1.0 - nyApprox * nyApprox - nzApprox * nzApprox));
       sculptMaskLatexHeadPoint(side * nxMag, nyApprox, nzApprox, 0.1310, pHead, false);
-      let baseAbsX = Math.abs(pHead.x) + 0.0032;
 
-      // โอบพ้นตำแหน่งใบหูและโหนกแก้มของโครงหน้าใหม่อย่างพอดี ไม่จมทะลุแก้มหรือแนวกราม
-      const earBulge = Math.exp(-Math.pow((y + 0.008) / 0.034, 2)) * Math.exp(-Math.pow((z + 0.008) / 0.030, 2));
-      baseAbsX += 0.0042 * earBulge;
+      // จมโคนผมด้านบน (v < 0.28) เข้าในโดมผมอย่างเนียนสนิท ลบขอบแผ่นตั้งเหลี่ยมตรงขมับ 100%
+      const topTuckIn = (1.0 - topMerge) * 0.0055;
+      let baseAbsX = Math.abs(pHead.x) + 0.0026 * topMerge - topTuckIn;
 
-      const jawCurlT = Math.pow(smoothstep01((v - 0.50) / 0.50), 1.35);
-      const minSafeHeadX = y > -0.104 ? (Math.abs(pHead.x) + 0.0032) : 0.044;
+      const earBulge = Math.exp(-Math.pow((y + 0.004) / 0.034, 2)) * Math.exp(-Math.pow((z - 0.002) / 0.030, 2));
+      baseAbsX += 0.0034 * earBulge * topMerge;
+
+      const jawCurlT = Math.pow(smoothstep01((v - 0.48) / 0.52), 1.35);
+      const minSafeHeadX = y > -0.102 ? (Math.abs(pHead.x) + 0.0026 * topMerge - topTuckIn) : 0.044;
       const innerAbsX = Math.max(minSafeHeadX, baseAbsX - inwardCurl * jawCurlT * (1.0 - 0.55 * u));
 
-      const uProfile = Math.pow(Math.sin(clamp(u, 0.02, 0.98) * Math.PI), 0.52)
-        * (u > 0.68 ? smoothstep01((1.02 - u) / 0.34) : 1.0);
-      const topMerge = smoothstep01(v / 0.18);
-      const tipTaper = v > 0.72 ? Math.sqrt(Math.max(0.015, 1.0 - Math.pow((v - 0.72) / 0.28, 2))) : 1.0;
-      const midPuff = 0.45 + 0.55 * Math.sin(clamp(v * 0.92 + 0.06, 0, 1) * Math.PI);
-      const thick = puffMax * topMerge * midPuff * tipTaper * uProfile;
+      const uProfile = Math.pow(Math.sin(clamp(u, 0.01, 0.99) * Math.PI), 0.65)
+        * (u > 0.66 ? smoothstep01((1.02 - u) / 0.36) : 1.0);
+      const tipTaper = v > 0.68 ? Math.sqrt(Math.max(0.01, 1.0 - Math.pow((v - 0.68) / 0.32, 2))) : 1.0;
+      const midPuff = 0.42 + 0.58 * Math.sin(clamp(v * 0.92 + 0.05, 0, 1) * Math.PI);
+      const thick = puffMax * Math.pow(topMerge, 1.45) * midPuff * tipTaper * uProfile;
 
       innerPts.push(side * innerAbsX, y, z);
       outerPts.push(side * (innerAbsX + thick), y, z);
@@ -1328,11 +1349,28 @@ export function createMaskCurvedSideLockGeometry(side, opts) {
     }
   }
 
-  const positions = [...outerPts, ...innerPts];
+  // เกลี่ยผิวชั้นนอก 4 รอบให้ปอยผมบ๊อบโค้งนุ่มละมุน
+  const st = uSegs + 1;
+  const outArr = Float32Array.from(outerPts);
+  const tmpArr = Float32Array.from(outerPts);
+  for (let pass = 0; pass < 4; pass++) {
+    tmpArr.set(outArr);
+    for (let iv = 1; iv < vSegs; iv++) {
+      for (let iu = 1; iu < uSegs; iu++) {
+        const c = (iv * st + iu) * 3;
+        const l = c - 3, r = c + 3, uIdx = c - st * 3, dIdx = c + st * 3;
+        for (let k = 0; k < 3; k++) {
+          tmpArr[c + k] = outArr[c + k] * 0.64 + (outArr[l + k] + outArr[r + k] + outArr[uIdx + k] + outArr[dIdx + k]) * 0.09;
+        }
+      }
+    }
+    outArr.set(tmpArr);
+  }
+
+  const positions = [...outArr, ...innerPts];
   const fullUvs = [...uvs, ...uvs];
   const indices = [];
   const layerOffset = (uSegs + 1) * (vSegs + 1);
-  const st = uSegs + 1;
 
   for (let iv = 0; iv < vSegs; iv++) {
     for (let iu = 0; iu < uSegs; iu++) {
@@ -1348,7 +1386,6 @@ export function createMaskCurvedSideLockGeometry(side, opts) {
     }
   }
 
-  // เย็บปิดขอบหน้า ขอบหลัง และปลายผมให้เป็นชิ้นเนื้อปิดสนิทไร้รูรั่ว
   for (let iv = 0; iv < vSegs; iv++) {
     const f0 = iv * st, f1 = (iv + 1) * st;
     const fi0 = layerOffset + f0, fi1 = layerOffset + f1;
@@ -1365,11 +1402,8 @@ export function createMaskCurvedSideLockGeometry(side, opts) {
   for (let iu = 0; iu < uSegs; iu++) {
     const b0 = vSegs * st + iu, b1 = b0 + 1;
     const bi0 = layerOffset + b0, bi1 = layerOffset + b1;
-    if (side > 0) {
-      indices.push(b0, bi0, b1, b1, bi0, bi1);
-    } else {
-      indices.push(b0, b1, bi0, b1, bi1, bi0);
-    }
+    if (side > 0) indices.push(b0, bi0, b1, b1, bi0, bi1);
+    else indices.push(b0, b1, bi0, b1, bi1, bi0);
   }
 
   const geo = new THREE.BufferGeometry();
