@@ -407,8 +407,8 @@ function buildCharacter(charId) {
     side: THREE.DoubleSide
   });
 
-  const leftHandDetail = buildHandFingersAndNails(-1, limbSkinMat, nailMat);
-  const rightHandDetail = buildHandFingersAndNails(1, limbSkinMat, nailMat);
+  const leftHandDetail = buildHandFingersAndNails(-1, limbSkinMat, nailMat, bodyData.normWristProfile, bodyData.maskWristProfile);
+  const rightHandDetail = buildHandFingersAndNails(1, limbSkinMat, nailMat, bodyData.normWristProfile, bodyData.maskWristProfile);
   rig.joints.armL.hand.add(leftHandDetail.handGroup);
   rig.joints.armR.hand.add(rightHandDetail.handGroup);
   const allNails = [...leftHandDetail.nails, ...rightHandDetail.nails];
@@ -995,6 +995,8 @@ const eyeShapeGroup = new THREE.Group();
     bodyUniforms,
     leftHandGroup: leftHandDetail.handGroup,
     rightHandGroup: rightHandDetail.handGroup,
+    leftPalmMesh: leftHandDetail.palmMesh,
+    rightPalmMesh: rightHandDetail.palmMesh,
     leftFingerRig: leftHandDetail.fingerRig,
     rightFingerRig: rightHandDetail.fingerRig,
     allNails,
@@ -1923,6 +1925,12 @@ function animate() {
   if (curMannequin) {
     updateTransformation(dt);
     applyBodyAndAppearance(state.morphCurrent, state.faceMorphCurrent);
+    if (curMannequin.leftPalmMesh && curMannequin.leftPalmMesh.morphTargetInfluences) {
+      curMannequin.leftPalmMesh.morphTargetInfluences[0] = state.morphCurrent;
+    }
+    if (curMannequin.rightPalmMesh && curMannequin.rightPalmMesh.morphTargetInfluences) {
+      curMannequin.rightPalmMesh.morphTargetInfluences[0] = state.morphCurrent;
+    }
     applyExpression(t);
     applySkeletonPoseAndMaskProp(t, dt);
 

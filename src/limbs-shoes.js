@@ -64,30 +64,37 @@ export function getSharedAlmondNailGeometry() {
   return geo;
 }
 
-// ปั้นฝ่ามือ 3 มิติสัดส่วนกายวิภาคจริง เชื่อมต่อข้อมือและโคนนิ้วทั้ง 5 อย่างกลมกลืนไร้รอยคอด/รอยต่อ
-export function createSculptedPalmGeometry(side) {
+// ปั้นฝ่ามือ 3 มิติสัดส่วนกายวิภาคจริง เชื่อมต่อข้อมือแบบ 0.00 มม. ด้วย wristProfile จริงจากปลายแขน SDF และรองรับ Morph 2 ร่าง
+export function createSculptedPalmGeometry(side, wristProfile = null) {
   const rings = 36;
   const segs = 32;
   const positions = [];
   const uvs = [];
   const indices = [];
 
+  const wrRX = wristProfile && isFinite(wristProfile.rx) ? wristProfile.rx : 0.0156;
+  const wrRZ = wristProfile && isFinite(wristProfile.rz) ? wristProfile.rz : 0.0188;
+  const wrDX = wristProfile && isFinite(wristProfile.dx) ? side * wristProfile.dx : 0.0;
+  const wrDZ = wristProfile && isFinite(wristProfile.dz) ? wristProfile.dz : 0.0;
+
   for (let ir = 0; ir <= rings; ir++) {
-    const u = ir / rings; // 0..0.28 = ฝาครอบข้อต่อข้อมือทรงกลมมน (Rounded Carpal Wrist Cap ศูนย์กลาง y=0), 0.28..1 = ฝ่ามือถึงแนวข้อนิ้ว (y=-0.065)
-    let yBase, palmT, wristHalfX, wristHalfZ;
+    const u = ir / rings; // 0..0.28 = ฝาครอบข้อต่อข้อมือทรงกลมมน (Rounded Carpal Wrist Cap สอดลึก +1.75 ซม. ในปลายแขน), 0.28..1 = ฝ่ามือถึงแนวข้อนิ้ว (y=-0.065)
+    let yBase, palmT, wristHalfX, wristHalfZ, collarAlign;
     if (u <= 0.28) {
       const capLat = (1.0 - u / 0.28) * (Math.PI * 0.5);
       const capCos = Math.max(0.0006, Math.cos(capLat));
-      yBase = 0.0158 * Math.sin(capLat);
+      yBase = 0.0175 * Math.sin(capLat);
       palmT = 0.0;
-      wristHalfX = 0.0152 * capCos;
-      wristHalfZ = 0.0178 * capCos;
+      wristHalfX = wrRX * capCos;
+      wristHalfZ = wrRZ * capCos;
+      collarAlign = 1.0;
     } else {
       const palmU = (u - 0.28) / 0.72;
       yBase = -0.0650 * palmU;
       palmT = smoothstep01(palmU);
-      wristHalfX = 0.0152;
-      wristHalfZ = 0.0178;
+      wristHalfX = wrRX;
+      wristHalfZ = wrRZ;
+      collarAlign = 1.0 - smoothstep01((palmU - 0.02) / 0.36);
     }
     const wristBlend = smoothstep01((u - 0.32) / 0.34);
     const tipCap = u > 0.94 ? Math.sqrt(Math.max(0.45, 1.0 - Math.pow((u - 0.94) / 0.06, 2) * 0.55)) : 1.0;
@@ -95,6 +102,8 @@ export function createSculptedPalmGeometry(side) {
     const halfThickX = THREE.MathUtils.lerp(wristHalfX, 0.0094, palmT) * (0.78 + 0.22 * tipCap);
     const halfWidthZ = THREE.MathUtils.lerp(wristHalfZ, 0.0296, Math.pow(palmT, 0.82)) * (0.86 + 0.14 * tipCap);
     const palmCupShiftX = -side * 0.0018 * palmT * palmT;
+    const centerOffX = wrDX * collarAlign;
+    const centerOffZ = wrDZ * collarAlign;
 
     for (let is = 0; is <= segs; is++) {
       const a = (is / segs) * Math.PI * 2;
@@ -119,11 +128,12 @@ export function createSculptedPalmGeometry(side) {
           + Math.exp(-Math.pow((zCur + 0.007) / 0.006, 2))
           + Math.exp(-Math.pow((zCur + 0.020) / 0.006, 2)));
 
-      const x = palmCupShiftX
+      const x = centerOffX
+        + palmCupShiftX
         + ca * halfThickX
         - side * (thenarPad + hypothenarPad - centerHollow - mcpSocketGlow)
         + metacarpalArch;
-      const z = zCur + radial * midBelly * 0.0030 - ulnar * palmT * 0.0012;
+      const z = centerOffZ + zCur + radial * midBelly * 0.0030 - ulnar * palmT * 0.0012;
 
       const knuckleCurveY = -0.0044 * (1.0 - Math.pow(sa - 0.18, 2)) * wristBlend;
       const y = yBase + knuckleCurveY;
@@ -376,7 +386,7 @@ export function createAnatomicalThumbGeometry(side) {
   return { geo, bones: [mcp, pip, dip], dip, nailPos, nailQuat, rT: 0.0062, len: 0.050 };
 }
 
-export function buildHandFingersAndNails(side, fingerSkinMat, nailMat) {
+export function buildHandFingersAndNails(side, fingerSkinMat, nailMat, normWristProfile = null, maskWristProfile = null) {
   const handGroup = new THREE.Group();
   const nailGeo = getSharedAlmondNailGeometry();
   const nails = [];
@@ -388,8 +398,13 @@ export function buildHandFingersAndNails(side, fingerSkinMat, nailMat) {
     thumb: null
   };
 
-  // 1. ฝ่ามือสัดส่วนสมจริงเชื่อมรับข้อมือไร้รอยหัก
-  const palmMesh = new THREE.Mesh(createSculptedPalmGeometry(side), fingerSkinMat);
+  // 1. ฝ่ามือสัดส่วนสมจริงเชื่อมรับข้อมือแบบ 0.00 มม. และรองรับ Morph ระหว่างร่างปกติกับร่างหน้ากาก
+  const palmGeo = createSculptedPalmGeometry(side, normWristProfile);
+  const palmMaskGeo = createSculptedPalmGeometry(side, maskWristProfile || normWristProfile);
+  palmGeo.morphAttributes.position = [palmMaskGeo.attributes.position.clone()];
+  palmGeo.morphAttributes.normal = [palmMaskGeo.attributes.normal.clone()];
+  const palmMesh = new THREE.Mesh(palmGeo, fingerSkinMat);
+  palmMesh.morphTargetInfluences = [0];
   palmMesh.castShadow = true;
   palmMesh.receiveShadow = true;
   handGroup.add(palmMesh);
@@ -474,7 +489,7 @@ export function buildHandFingersAndNails(side, fingerSkinMat, nailMat) {
     longLen: thumbData.len * 0.48
   });
 
-  return { handGroup, nails, fingerRig };
+  return { handGroup, nails, fingerRig, palmMesh };
 }
 
 // เกลี่ยรอยต่อ Normal รอบตะเข็บปิด 360° ของ Polar-Lofted Mesh (นำเข้าและส่งออกจาก src/config.js)
