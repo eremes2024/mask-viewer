@@ -5,11 +5,11 @@
 - ห้ามเปิดพรีวิว/แคปภาพ, ห้ามเพิ่ม Paid API, คงระบบเดิมทั้งหมด.
 
 ## Approved Specs & Preferences (ห้ามแก้ย้อนหลัง)
-- โครงสร้างตัวละคร/สัดส่วนที่โอเคแล้ว: รูปทรงกะโหลก ศีรษะ สัดส่วนใบหน้า โครงตาอัลมอนด์ หุ้มเปลือกตารอบเบ้าตา สันกรามมนุษย์ผู้หญิง ริมฝีปากอวบอิ่ม 3D, การเกลี่ยพื้นผิว Cranium Lookup Grid, ขนคิ้วธรรมชาติ Natural Eyebrow Texture & Ribbon Mesh (Transparent & DepthWrite Fix), โทนสีคิ้วธรรมชาติ (_browColNorm 0x3a2a24), การเกลี่ยความเนียนพื้นผิวหน้ากาก Taubin Smoothing 14 passes, Per-Pixel Lip SDF & Satin-Rubber Face Shader, ลิปสติกเชื่อมโยงสีและ Sheen สู่ Shader แบบ Real-time, Cranial Mask Cutouts & Satin-Rubber Material Sync, ทรงผมหมวกปิดกระหม่อมมิด (Closed Pole Hair Cap, Smooth Bangs & Side Locks)
+- โครงสร้างตัวละคร/สัดส่วนที่โอเคแล้ว: รูปทรงกะโหลก ศีรษะ สัดส่วนใบหน้า โครงตาอัลมอนด์ หุ้มเปลือกตารอบเบ้าตา สันกรามมนุษย์ผู้หญิง ริมฝีปากอวบอิ่ม 3D, การเกลี่ยพื้นผิว Cranium Lookup Grid, ขนคิ้วธรรมชาติ Natural Eyebrow Texture & Ribbon Mesh, โทนสีคิ้วธรรมชาติ (_browColNorm 0x3a2a24), การเกลี่ยความเนียนพื้นผิวหน้ากาก Taubin Smoothing 14 passes, Per-Pixel Lip SDF & Satin-Rubber Face Shader, ลิปสติกเชื่อมโยงสีและ Sheen สู่ Shader แบบ Real-time, ซิงก์คลื่นการกลืนกินหน้ากากยางเขียว (maskPeelPhi Sync), ทรงผมหมวกปิดกระหม่อมมิด (Closed Pole Hair Cap, Smooth Bangs & Side Locks)
 - ระบบโต้ตอบที่ผ่านแล้ว: กล้อง 360°, ดวงตามองตาม, Mood 1-100 จาก `responses.json`, HUD, Character Switcher
 
 ## Active Files
 - `src/animation.js`, `app.js`, `src/head-hair.js`, `src/head-sculpt.js`, `src/head-geo.js`
 
 ## Current Focus (แก้จบแล้วลบทิ้ง)
-- ปรับปรุงการจัดการ transparent และ depthWrite ของ browMat ใน src/animation.js ให้รองรับ alpha texture ของคิ้วธรรมชาติอย่างไร้ depth artifact
+- ปรับแต่งการไล่คลื่นสีเขียวบนใบหน้าและเปลือกตา (state.maskPeelPhi 0.0 -> 1.25) ในช่วงการหลอมรวม Beat 3 ให้ซิงก์กับการซึมของเนื้อยางอย่างนุ่มนวล

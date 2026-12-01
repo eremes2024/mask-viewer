@@ -490,10 +490,12 @@ export function updateTransformation(dt) {
       mannequin.woodenMaskGroup.visible = false;
       state.shellVisible = true;
       state.shellWoodGrow = 1.0;
-      state.shellRubberInfuse = smoothstep01(p);
-      state.maskPeelPhi = 1.25;
-      state.faceMorphCurrent = smoothstep01(clamp((p - 0.12) / 0.76, 0, 1));
-      state.morphCurrent = smoothstep01(p) * 0.14;
+      const infuseP = smoothstep01(p);
+      state.shellRubberInfuse = infuseP;
+      // คลื่นสีเขียวบนใบหน้าและเปลือกตาไล่จากด้านหน้าไปด้านหลังพร้อมเปลือกหน้ากากแบบต่อเนื่อง (ไม่ค้างเป็นคนละสี)
+      state.maskPeelPhi = THREE.MathUtils.lerp(0.0, 1.25, infuseP);
+      state.faceMorphCurrent = smoothstep01(clamp(p / 0.22, 0, 1));
+      state.morphCurrent = infuseP * 0.14;
       magicLight.intensity = 1.7 + Math.sin(p * Math.PI) * 1.3;
       updateSwirlEffects(dt, 0.42 + p * 0.42);
     } else if (t < 9.2) {
