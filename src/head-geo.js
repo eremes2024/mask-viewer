@@ -243,7 +243,7 @@ export function buildHeadSubdivisionData(opts = {}) {
   applyEyelidRimSmoothing(maskVerts, 1.0, 4);
 
   const lockNeckRing = (verts, scale, radScale, isMask) => {
-    const refY = 1.4285 + (0.018 + (1.0 - scale) * 0.120);
+    const refY = 1.4125 + (0.018 + (1.0 - scale) * 0.120);
     for (let iv = NV - 7; iv <= NV; iv++) {
       const lockW = hermite01((iv - (NV - 7)) / 7.0);
       for (let iu = 0; iu <= NU; iu++) {

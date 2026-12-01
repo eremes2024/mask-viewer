@@ -306,11 +306,15 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   // 4. อัปเดตโครงหน้า SubD All-Quad, ม่านตาสีแดงสดใสมีมิติ และริมฝีปาก Vermilion Loop ต่อเนื่อง
   // Shader ใน faceMat บังคับหน้ากากยางสีเขียวให้เป็น Strict Ultra-Matte 100% (roughness=1.0, clearcoat=0, directSpecular=0, indirectSpecular=0)
   // พร้อมรักษาค่าพื้นฐานของผิวลำคอบน headMesh ให้ตรงกับลำคอบน bodySkinnedMesh แบบไร้รอยต่อ 100%
+  const headGeomM = state.isTransforming ? (state.headGeomMorph ?? faceM) : faceM;
+  const lipRevealVal = state.isTransforming ? (state.lipReveal ?? 1.0) : 1.0;
+  const lipColorM = clamp(faceM * lipRevealVal, 0.0, 1.0);
   mannequin.headMesh.frustumCulled = false;
-  mannequin.headMesh.morphTargetInfluences[HEAD_MORPH_INDEX.maskForm] = faceM;
+  mannequin.headMesh.morphTargetInfluences[HEAD_MORPH_INDEX.maskForm] = headGeomM;
   faceUniforms.uFaceMorph.value = faceM;
   faceUniforms.uMaskPeelPhi.value = state.maskPeelPhi;
   faceUniforms.uMouthOpenCut.value = mannequin.headMesh.morphTargetInfluences[HEAD_MORPH_INDEX.openMouth] || 0.0;
+  if (faceUniforms.uLipReveal) faceUniforms.uLipReveal.value = lipRevealVal;
   mannequin.faceMat.roughness = THREE.MathUtils.lerp(0.56, 0.52, faceM);
   mannequin.faceMat.bumpScale = THREE.MathUtils.lerp(0.0008, 0.0, faceM);
   mannequin.faceMat.sheen = 0.38;
@@ -319,25 +323,25 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   mannequin.faceMat.envMapIntensity = 1.0;
 
   if (mannequin.leftEye.lashStrip) {
-    mannequin.leftEye.lashStrip.morphTargetInfluences[0] = faceM;
+    mannequin.leftEye.lashStrip.morphTargetInfluences[0] = headGeomM;
   }
   if (mannequin.rightEye.lashStrip) {
-    mannequin.rightEye.lashStrip.morphTargetInfluences[0] = faceM;
+    mannequin.rightEye.lashStrip.morphTargetInfluences[0] = headGeomM;
   }
 
   mannequin.irisMat.color.lerpColors(colors.irisColorNormal, colors.irisColorMask, faceM);
   mannequin.irisMat.emissive.lerpColors(colors.irisEmissiveNormal, colors.irisEmissiveMask, faceM);
   mannequin.irisMat.emissiveIntensity = THREE.MathUtils.lerp(0.0, 1.08, faceM);
 
-  // เกลี่ยสีและความฉ่ำวาวของริมฝีปากต่อเนื่องจากสีธรรมชาติร่างปกติ (faceM = 0) -> ลิปสติกฉ่ำอวบอิ่มร่างหน้ากาก (faceM = 1)
+  // เกลี่ยสีและความฉ่ำวาวของริมฝีปากต่อเนื่องจากสีธรรมชาติร่างปกติ -> ลิปสติกฉ่ำอวบอิ่มร่างหน้ากาก (ซิงก์กับ uLipReveal)
   const activeLipPreset = LIPSTICK_PRESETS[state.lipstick] || LIPSTICK_PRESETS.red;
   _tmpLipTargetCol.setHex(activeLipPreset.color);
   _tmpLipSheenTarget.setHex(activeLipPreset.sheen);
-  mannequin.maskLipstickMat.color.lerpColors(colors.lipColorNormal, _tmpLipTargetCol, faceM);
-  mannequin.maskLipstickMat.sheenColor.lerpColors(_tmpLipSheenNorm, _tmpLipSheenTarget, faceM);
-  mannequin.maskLipstickMat.roughness = THREE.MathUtils.lerp(0.46, 0.14, faceM);
-  mannequin.maskLipstickMat.clearcoat = THREE.MathUtils.lerp(0.08, 0.95, faceM);
-  mannequin.maskLipstickMat.envMapIntensity = THREE.MathUtils.lerp(0.48, 1.18, faceM);
+  mannequin.maskLipstickMat.color.lerpColors(colors.lipColorNormal, _tmpLipTargetCol, lipColorM);
+  mannequin.maskLipstickMat.sheenColor.lerpColors(_tmpLipSheenNorm, _tmpLipSheenTarget, lipColorM);
+  mannequin.maskLipstickMat.roughness = THREE.MathUtils.lerp(0.46, 0.14, lipColorM);
+  mannequin.maskLipstickMat.clearcoat = THREE.MathUtils.lerp(0.08, 0.95, lipColorM);
+  mannequin.maskLipstickMat.envMapIntensity = THREE.MathUtils.lerp(0.48, 1.18, lipColorM);
   if (faceUniforms.uLipCol?.value) faceUniforms.uLipCol.value.copy(mannequin.maskLipstickMat.color);
   if (faceUniforms.uLipSheenCol?.value) faceUniforms.uLipSheenCol.value.copy(mannequin.maskLipstickMat.sheenColor);
   mannequin.maskGrinGroup.visible = true;
@@ -434,6 +438,8 @@ export function updateTransformation(dt) {
     state.shellSnapToFront = 0;
     state.maskPeelPhi = 1.25;
     state.maskBlendToFace = isMask ? 1 : 0;
+    state.headGeomMorph = isMask ? 1 : 0;
+    state.lipReveal = 1.0;
     return;
   }
 
@@ -457,6 +463,8 @@ export function updateTransformation(dt) {
       state.shellSnapToFront = 0;
       state.maskPeelPhi = 1.25;
       state.maskBlendToFace = smoothstep01(p);
+      state.headGeomMorph = 0.0;
+      state.lipReveal = 1.0;
       state.browsHidden = p >= 0.90;
       mannequin.glowEyeMat.opacity = smoothstep01((p - 0.25) / 0.75) * 0.85;
       state.glassesOpacity = p < 0.55 ? 1 : Math.max(0, 1 - (p - 0.55) / 0.35);
@@ -502,6 +510,8 @@ export function updateTransformation(dt) {
       state.shellSnapToFront = 0;
       state.maskPeelPhi = 1.25;
       state.faceMorphCurrent = 0;
+      state.headGeomMorph = 0.0;
+      state.lipReveal = 1.0;
       magicLight.intensity = 0.85 + p * 0.85;
       updateSwirlEffects(dt, p * 0.35);
     } else if (t < 5.8) {
@@ -523,9 +533,11 @@ export function updateTransformation(dt) {
       state.shellWoodGrow = 1.0;
       const infuseP = smoothstep01(p);
       state.shellRubberInfuse = infuseP;
-      // คลื่นสีเขียวบนใบหน้าและเปลือกตาไล่จากด้านหน้าไปด้านหลังพร้อมเปลือกหน้ากากแบบต่อเนื่อง (ไม่ค้างเป็นคนละสี)
+      // หน้ากากยางสีเขียวเคลือบทับริมฝีปากเก่าให้เรียบเนียนทั้งหน้า (uLipReveal = 0, headGeomMorph = 0) ไม่มีรูกลวงและไม่มีปากแดงโผล่ตัดหน้ายาง
       state.maskPeelPhi = THREE.MathUtils.lerp(0.0, 1.25, infuseP);
       state.faceMorphCurrent = smoothstep01(clamp(p / 0.22, 0, 1));
+      state.headGeomMorph = 0.0;
+      state.lipReveal = 0.0;
       state.morphCurrent = infuseP * 0.14;
       magicLight.intensity = 1.7 + Math.sin(p * Math.PI) * 1.3;
       updateSwirlEffects(dt, 0.42 + p * 0.42);
@@ -549,6 +561,9 @@ export function updateTransformation(dt) {
       state.shellRubberInfuse = 1.0;
       state.maskPeelPhi = 1.25;
       state.faceMorphCurrent = 1.0;
+      // ค่อยๆ morph โครงริมฝีปากยางให้พองอวบอิ่มขึ้น (0 -> 1) พร้อมแปรสีและความฉ่ำวาวกลายเป็นริมฝีปากใหม่ของร่างหน้ากาก
+      state.headGeomMorph = smoothstep01(clamp(p / 0.72, 0, 1));
+      state.lipReveal = smoothstep01(clamp((p - 0.14) / 0.70, 0, 1));
       state.morphCurrent = THREE.MathUtils.lerp(0.14, 1.0, smoothstep01(p));
       magicLight.intensity = 2.2 + Math.sin(p * Math.PI) * 1.5;
       updateSwirlEffects(dt, 0.85 * Math.sin(p * Math.PI * 0.85 + 0.15));
@@ -557,6 +572,8 @@ export function updateTransformation(dt) {
       state.browsHidden = true;
       state.morphCurrent = 1;
       state.faceMorphCurrent = 1;
+      state.headGeomMorph = 1.0;
+      state.lipReveal = 1.0;
       state.maskPeelPhi = 1.25;
       state.glassesOpacity = 0;
       mannequin.woodenMaskGroup.visible = false;
@@ -592,6 +609,8 @@ export function updateTransformation(dt) {
       mannequin.woodenMaskGroup.visible = false;
       state.browsHidden = true;
       state.faceMorphCurrent = 1.0;
+      state.headGeomMorph = 1.0;
+      state.lipReveal = 1.0;
       state.maskPeelPhi = 1.25;
       state.shellPeelBackToFront = 0.0;
       state.shellSnapToFront = 0.0;
@@ -626,6 +645,8 @@ export function updateTransformation(dt) {
       state.shellSnapToFront = 0.0;
 
       state.faceMorphCurrent = 1.0;
+      state.headGeomMorph = 1.0;
+      state.lipReveal = 1.0;
       state.maskPeelPhi = THREE.MathUtils.lerp(1.02, 0.36, peelP);
       state.browsHidden = true;
 
@@ -656,6 +677,8 @@ export function updateTransformation(dt) {
           state.shellWoodGrow = Math.max(0.0, 1.0 - retractP);
           state.shellRubberInfuse = 1.0;
           state.faceMorphCurrent = 1.0;
+          state.headGeomMorph = 1.0 - retractP * 0.35;
+          state.lipReveal = 1.0;
           state.maskPeelPhi = THREE.MathUtils.lerp(0.36, 0.0, retractP);
           state.browsHidden = retractP < 0.72;
         } else {
@@ -664,6 +687,8 @@ export function updateTransformation(dt) {
           state.shellWoodGrow = 0.0;
           state.shellRubberInfuse = 1.0 - woodBackP;
           state.faceMorphCurrent = 0.0;
+          state.headGeomMorph = 0.0;
+          state.lipReveal = 1.0;
           state.maskPeelPhi = 0.0;
           state.browsHidden = false;
         }
@@ -675,6 +700,8 @@ export function updateTransformation(dt) {
         mannequin.glowEyeMat.opacity = Math.max(0, (1 - hp * 2.5) * 0.35);
         state.maskBlendToFace = (1.0 - hp) * 0.54;
         state.faceMorphCurrent = 0.0;
+        state.headGeomMorph = 0.0;
+        state.lipReveal = 1.0;
         state.maskPeelPhi = 0.0;
         state.browsHidden = false;
       }
@@ -702,6 +729,8 @@ export function updateTransformation(dt) {
         state.transformStoryBeats = null;
         state.morphCurrent = 0;
         state.faceMorphCurrent = 0;
+        state.headGeomMorph = 0;
+        state.lipReveal = 1.0;
         state.browsHidden = false;
         state.glassesOpacity = 1;
         state.maskBlendToFace = 0;

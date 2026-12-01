@@ -518,13 +518,14 @@ function buildCharacter(charId) {
     uFaceMorph: { value: 0.0 },
     uMaskPeelPhi: { value: 1.25 },
     uMouthOpenCut: { value: 1.0 },
+    uLipReveal: { value: 1.0 },
     uSkinCol: { value: skinColorNormal.clone() },
     uMaskCol: { value: maskColorGreen.clone() },
     uLipCol: { value: maskMouthRig.maskLipstickMat.color },
     uLipSheenCol: { value: maskMouthRig.maskLipstickMat.sheenColor },
     uFacialAcneMap: { value: facialAcneTex },
     uFaceAnatomyMap: { value: faceAnatomyTex },
-    uHeadCenterW: { value: new THREE.Vector3(0, 1.42, 0) },
+    uHeadCenterW: { value: new THREE.Vector3(0, 1.41, 0) },
     uHeadForwardW: { value: new THREE.Vector3(0, 0, 1) }
   };
   const faceMat = new THREE.MeshPhysicalMaterial({
@@ -543,7 +544,7 @@ function buildCharacter(charId) {
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb494)
   });
-  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v13');
+  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v14');
 
   const headAnchor = new THREE.Group();
   headAnchor.position.set(0, 0.018 + (1.0 - HEAD_SCALE_NORM) * 0.120, 0.0);
@@ -558,16 +559,16 @@ function buildCharacter(charId) {
   headMesh.frustumCulled = false;
   headAnchor.add(headMesh);
 
-  // ใบหู 3 มิติ (Helix / Concha / Tragus / Earlobe) ปรับตำแหน่งและมุมแนบข้างกะโหลก SubD ตามสัดส่วนแนวตา-ปลายจมูก
+  // ใบหู 3 มิติ (Helix / Antihelix / Scapha / Concha + AO / Tragus / Earlobe) จัดมุมแนบขมับอย่างเป็นธรรมชาติ
   const earL = new THREE.Mesh(createSculptedEarGeometry(-1), faceMat);
   earL.position.set(-HEAD_LANDMARKS.earX, HEAD_LANDMARKS.earY, HEAD_LANDMARKS.earZ);
-  earL.rotation.set(-0.04, 0.10, 0.04);
+  earL.rotation.set(-0.04, 0.14, 0.04);
   earL.castShadow = true;
   earL.receiveShadow = true;
   earL.frustumCulled = false;
   const earR = new THREE.Mesh(createSculptedEarGeometry(1), faceMat);
   earR.position.set(HEAD_LANDMARKS.earX, HEAD_LANDMARKS.earY, HEAD_LANDMARKS.earZ);
-  earR.rotation.set(-0.04, -0.10, -0.04);
+  earR.rotation.set(-0.04, -0.14, -0.04);
   earR.castShadow = true;
   earR.receiveShadow = true;
   earR.frustumCulled = false;
@@ -738,25 +739,19 @@ function buildCharacter(charId) {
   ponytailMesh.receiveShadow = true;
   const ponytailBones = ponyData.bones;
 
-  // แกนชั้นในโคนหางม้าทึบสนิท (Solid Root Core) ปิดช่องว่างบริเวณโคนรัดผมและยอดหางม้าทุกมุมมอง
-  const ponytailRootCore = new THREE.Mesh(new THREE.SphereGeometry(0.032, 22, 18), normalHairMat);
-  ponytailRootCore.scale.set(1.06, 0.94, 1.10);
-  ponytailRootCore.position.set(0.0, 0.080, -0.102);
+  // แกนปิดโคนรัดผมฝังแนบเนียนด้านในยางรัดผม (ลบลูกกลมซ้อน ponytailCrownPlug ออก 100%)
+  const ponytailRootCore = new THREE.Mesh(new THREE.SphereGeometry(0.021, 18, 14), normalHairMat);
+  ponytailRootCore.scale.set(0.95, 0.88, 0.90);
+  ponytailRootCore.position.set(0.0, 0.075, -0.096);
   ponytailRootCore.castShadow = true;
   ponytailRootCore.receiveShadow = true;
 
-  const ponytailCrownPlug = new THREE.Mesh(new THREE.SphereGeometry(0.028, 18, 14), normalHairMat);
-  ponytailCrownPlug.scale.set(1.08, 0.86, 1.04);
-  ponytailCrownPlug.position.set(0.0, 0.086, -0.120);
-  ponytailCrownPlug.castShadow = true;
-  ponytailCrownPlug.receiveShadow = true;
-
   const bunTieMat = new THREE.MeshStandardMaterial({ color: 0x151216, roughness: 0.72 });
-  const ponytailTie = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.0068, 12, 28), bunTieMat);
-  ponytailTie.position.set(0.0, 0.078, -0.102);
-  ponytailTie.rotation.x = Math.PI * 0.32;
+  const ponytailTie = new THREE.Mesh(new THREE.TorusGeometry(0.0225, 0.0054, 12, 28), bunTieMat);
+  ponytailTie.position.set(0.0, 0.076, -0.100);
+  ponytailTie.rotation.x = Math.PI * 0.36;
   ponytailTie.castShadow = true;
-  ponytailGroup.add(ponytailMesh, ponytailRootCore, ponytailCrownPlug, ponytailTie);
+  ponytailGroup.add(ponytailMesh, ponytailRootCore, ponytailTie);
   normalHairGroup.add(ponytailGroup);
   headAnchor.add(normalHairGroup);
 

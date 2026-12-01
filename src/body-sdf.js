@@ -177,8 +177,8 @@ export function createBodyRigHierarchy(morphAmount = 0) {
 
   const head = new THREE.Bone();
   head.name = 'head';
-  // เพิ่มความยาวช่วงคอ +2.6 ซม. ให้ทั้งสองร่างดูระหงสมส่วน ไม่ตันติดไหปลาร้า
-  head.position.set(0, 0.150, 0.004);
+  // ปรับความยาวช่วงคอให้สมส่วนมนุษย์หญิง (ลดลง ~1.6 ซม. เชื่อมศีรษะกับลำคอพอดี)
+  head.position.set(0, 0.134, 0.004);
   neck.add(head);
 
   const breastL = new THREE.Bone();
@@ -659,7 +659,7 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
 
     // 2. ลำคอเพรียวสมส่วนเชื่อมโคนคอเข้ากับบ่าและไหปลาร้าอย่างเรียบเนียน (สีผิวมนุษย์ 100% ไร้สีเขียวล้นลงลำคอ)
     if (yt > 1.19) {
-      const dNeck = sdRoundCone(ax, yt, z, 0.0, 1.252, -0.006, 0.0, 1.484, -0.004, 0.044, 0.037);
+      const dNeck = sdRoundCone(ax, yt, z, 0.0, 1.252, -0.006, 0.0, 1.466, -0.004, 0.044, 0.037);
       d = smin(d, dNeck, 0.046);
     }
 

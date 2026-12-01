@@ -884,7 +884,13 @@ export function createSlickedDarkGrayStreakHairTexture() {
   bumpC.width = W; bumpC.height = H;
   const bCtx = bumpC.getContext('2d');
 
-  ctx.fillStyle = '#1d181b';
+  // พื้นสีผมน้ำตาลเข้มเกือบดำไล่เฉดแสงเงาอ่อนๆ ตามความยาวเส้นผม
+  const baseGrad = ctx.createLinearGradient(0, 0, 0, H);
+  baseGrad.addColorStop(0.0, '#171214');
+  baseGrad.addColorStop(0.42, '#221b1e');
+  baseGrad.addColorStop(0.76, '#1c1619');
+  baseGrad.addColorStop(1.0, '#141012');
+  ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, W, H);
   bCtx.fillStyle = '#808080';
   bCtx.fillRect(0, 0, W, H);
@@ -895,50 +901,76 @@ export function createSlickedDarkGrayStreakHairTexture() {
     return (s - 1) / 2147483646;
   };
 
-  // เส้นผมสีเข้มหวีรวบตึง 920 เส้น
-  for (let i = 0; i < 920; i++) {
+  // แถบช่อผมนุ่มๆ กว้างปานกลางช่วยเกลี่ยแสงเงาให้เป็นธรรมชาติไม่เป็นลายบาร์โค้ด
+  for (let i = 0; i < 110; i++) {
     const x = rnd() * W;
-    const w = 1.2 + rnd() * 2.5;
-    const sw = (rnd() - 0.5) * 10.0;
-    const shade = rnd() > 0.48
-      ? `rgba(46, 39, 43, ${0.30 + rnd() * 0.30})`
-      : `rgba(14, 11, 13, ${0.35 + rnd() * 0.35})`;
+    const bw = 6.0 + rnd() * 14.0;
+    const sw = (rnd() - 0.5) * 18.0;
+    const isLight = rnd() > 0.45;
+    const col = isLight
+      ? `rgba(48, 39, 42, ${0.07 + rnd() * 0.08})`
+      : `rgba(12, 9, 11, ${0.09 + rnd() * 0.09})`;
+    for (const ox of [-W, 0, W]) {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = bw;
+      ctx.beginPath();
+      ctx.moveTo(x + ox, 0);
+      ctx.bezierCurveTo(x + ox + sw, H * 0.33, x + ox - sw * 0.6, H * 0.67, x + ox + sw * 0.25, H);
+      ctx.stroke();
+    }
+  }
+
+  // เส้นผมละเอียด 1,500 เส้น ไล่ความหนาและน้ำหนักอ่อนนุ่ม
+  for (let i = 0; i < 1500; i++) {
+    const x = rnd() * W;
+    const w = 0.7 + rnd() * 1.45;
+    const sw1 = (rnd() - 0.5) * 14.0;
+    const sw2 = (rnd() - 0.5) * 10.0;
+    const rPick = rnd();
+    const shade = rPick > 0.62
+      ? `rgba(54, 44, 48, ${0.14 + rnd() * 0.16})`
+      : (rPick > 0.28
+        ? `rgba(34, 27, 30, ${0.16 + rnd() * 0.18})`
+        : `rgba(12, 10, 12, ${0.18 + rnd() * 0.20})`);
+    const bShade = rnd() > 0.5 ? 'rgba(162,162,162,0.22)' : 'rgba(92,92,92,0.22)';
     for (const ox of [-W, 0, W]) {
       ctx.strokeStyle = shade;
       ctx.lineWidth = w;
       ctx.beginPath();
       ctx.moveTo(x + ox, 0);
-      ctx.quadraticCurveTo(x + ox + sw, H * 0.5, x + ox + (rnd() - 0.5) * 4.5, H);
+      ctx.bezierCurveTo(x + ox + sw1, H * 0.35, x + ox + sw2, H * 0.70, x + ox + (rnd() - 0.5) * 4.0, H);
       ctx.stroke();
 
-      bCtx.strokeStyle = rnd() > 0.5 ? 'rgba(205,205,205,0.36)' : 'rgba(50,50,50,0.36)';
+      bCtx.strokeStyle = bShade;
       bCtx.lineWidth = w;
       bCtx.beginPath();
       bCtx.moveTo(x + ox, 0);
-      bCtx.quadraticCurveTo(x + ox + sw, H * 0.5, x + ox, H);
+      bCtx.quadraticCurveTo(x + ox + sw1 * 0.7, H * 0.5, x + ox, H);
       bCtx.stroke();
     }
   }
 
-  // เส้นผมหงอกสีเทาเงินและขาวนวลแซมบางๆ
-  for (let i = 0; i < 65; i++) {
+  // เส้นผมแซมสีเทาอ่อนละเอียดมากและกลมกลืน (ลดความแข็งแบบเส้นขาวบาร์โค้ด)
+  for (let i = 0; i < 42; i++) {
     const x = rnd() * W;
-    const yStart = rnd() * H * 0.22;
-    const yEnd = H * (0.68 + rnd() * 0.32);
-    const sw = (rnd() - 0.5) * 12.0;
-    const isSilverWhite = rnd() > 0.42;
-    const alpha = isSilverWhite ? (0.52 + rnd() * 0.30) : (0.40 + rnd() * 0.26);
-    const stroke = isSilverWhite
-      ? `rgba(218, 223, 230, ${alpha})`
-      : `rgba(156, 162, 172, ${alpha})`;
-    const lw = 1.3 + rnd() * 1.30;
+    const yStart = rnd() * H * 0.28;
+    const yEnd = H * (0.58 + rnd() * 0.36);
+    const sw1 = (rnd() - 0.5) * 16.0;
+    const sw2 = (rnd() - 0.5) * 12.0;
+    const peakAlpha = 0.14 + rnd() * 0.16;
+    const lw = 0.65 + rnd() * 0.65;
 
     for (const ox of [-W, 0, W]) {
-      ctx.strokeStyle = stroke;
+      const g = ctx.createLinearGradient(0, yStart, 0, yEnd);
+      g.addColorStop(0.0, 'rgba(168, 165, 174, 0.0)');
+      g.addColorStop(0.25, `rgba(168, 165, 174, ${peakAlpha.toFixed(3)})`);
+      g.addColorStop(0.75, `rgba(154, 150, 160, ${(peakAlpha * 0.85).toFixed(3)})`);
+      g.addColorStop(1.0, 'rgba(154, 150, 160, 0.0)');
+      ctx.strokeStyle = g;
       ctx.lineWidth = lw;
       ctx.beginPath();
       ctx.moveTo(x + ox, yStart);
-      ctx.quadraticCurveTo(x + ox + sw, (yStart + yEnd) * 0.5, x + ox + sw * 0.35, yEnd);
+      ctx.bezierCurveTo(x + ox + sw1, yStart + (yEnd - yStart) * 0.35, x + ox + sw2, yStart + (yEnd - yStart) * 0.70, x + ox + sw2 * 0.3, yEnd);
       ctx.stroke();
     }
   }
