@@ -612,27 +612,32 @@ export function updateTransformation(dt) {
         updateHUD(0, 'คืนร่าง');
       }
 
-      if (p < 0.48) {
-        const sp = p / 0.48;
+      if (p < 0.52) {
+        const sp = p / 0.52;
         state.shellVisible = true;
         mannequin.woodenMaskGroup.visible = false;
         state.shellPeelBackToFront = 1.0;
         state.shellSnapToFront = smoothstep01(sp);
-        state.shellWoodGrow = Math.max(0.0, 1.0 - smoothstep01(sp / 0.46));
-        state.shellRubberInfuse = 1.0 - smoothstep01(clamp((sp - 0.24) / 0.46, 0.0, 1.0));
 
-        if (sp < 0.36) {
+        // ช่วงแรก (sp: 0 -> 0.58): หดหน้ากากยางสีเขียวล้วนพ้นเปลือกตาและใบหน้าให้หมดก่อน (ห้ามเปลี่ยนเป็นสีไม้/สีเนื้อปนกัน)
+        if (sp < 0.58) {
+          const retractP = smoothstep01(sp / 0.58);
+          state.shellWoodGrow = Math.max(0.0, 1.0 - retractP);
+          state.shellRubberInfuse = 1.0;
           state.faceMorphCurrent = 1.0;
-          state.maskPeelPhi = 0.36;
-          state.browsHidden = true;
+          state.maskPeelPhi = THREE.MathUtils.lerp(0.36, 0.0, retractP);
+          state.browsHidden = retractP < 0.72;
         } else {
-          const revealP = smoothstep01((sp - 0.36) / 0.22);
-          state.faceMorphCurrent = 1.0 - revealP;
-          state.maskPeelPhi = THREE.MathUtils.lerp(0.36, 0.0, revealP);
-          state.browsHidden = sp < 0.48;
+          // หลังหดหลุดพ้นใบหน้าและเปลือกตาหมดแล้ว ค่อยเปลี่ยนเปลือกที่ลอยอยู่ด้านหน้ากลับเป็นหน้ากากไม้
+          const woodBackP = smoothstep01((sp - 0.58) / 0.42);
+          state.shellWoodGrow = 0.0;
+          state.shellRubberInfuse = 1.0 - woodBackP;
+          state.faceMorphCurrent = 0.0;
+          state.maskPeelPhi = 0.0;
+          state.browsHidden = false;
         }
       } else {
-        const hp = smoothstep01((p - 0.48) / 0.52);
+        const hp = smoothstep01((p - 0.52) / 0.48);
         state.shellVisible = false;
         mannequin.woodenMaskGroup.visible = true;
         mannequin.woodenMaskGroup.scale.setScalar(HEAD_SCALE_NORM);
@@ -645,7 +650,7 @@ export function updateTransformation(dt) {
 
       const eased = smoothstep01(p);
       state.morphCurrent = THREE.MathUtils.lerp(0.92, 0.0, eased);
-      state.glassesOpacity = p > 0.48 ? smoothstep01((p - 0.48) / 0.52) : 0;
+      state.glassesOpacity = p > 0.52 ? smoothstep01((p - 0.52) / 0.48) : 0;
       magicLight.intensity = (1 - p) * 1.6;
       updateSwirlEffects(dt, (1 - p) * 0.40);
 
