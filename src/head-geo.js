@@ -180,7 +180,7 @@ export function buildHeadSubdivisionData(opts = {}) {
   }
 
   applySelectiveTaubinSmoothing(baseVerts, zones, 10, false);
-  applySelectiveTaubinSmoothing(maskVerts, zones, 10, true);
+  applySelectiveTaubinSmoothing(maskVerts, zones, 14, true);
 
   const lockNeckRing = (verts, scale, radScale, isMask) => {
     const refY = 1.4285 + (0.018 + (1.0 - scale) * 0.120);
