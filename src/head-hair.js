@@ -633,13 +633,13 @@ export function buildCranialMaskShell() {
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-        // ตัดขอบช่องดวงตา ช่องปากรองรับริมฝีปากอวบอิ่ม และแนวสันกราม/ใต้คางคมกริบไม่ล้นลงลำคอ
+        // ตัดขอบช่องดวงตาตรงกับ HEAD_LANDMARKS.eyeX (0.0312) / eyeY (0.0142) พอดีไม่โชว์ขอบเปลือกตาคนละสี
         if (vBasePos.z > 0.045) {
-          vec2 eL = vec2((vBasePos.x + 0.0345) / 0.0182, (vBasePos.y - 0.014) / 0.0102);
-          vec2 eR = vec2((vBasePos.x - 0.0345) / 0.0182, (vBasePos.y - 0.014) / 0.0102);
-          float mRx = mix(0.0135, 0.0258, uRubberInfuse);
-          float mRy = mix(0.0065, 0.0132, uRubberInfuse);
-          float mCy = mix(-0.052, -0.049, uRubberInfuse) + 0.004 * pow(vBasePos.x / 0.025, 2.0) * uRubberInfuse;
+          vec2 eL = vec2((vBasePos.x + 0.0312) / 0.0148, (vBasePos.y - 0.0142) / 0.0066);
+          vec2 eR = vec2((vBasePos.x - 0.0312) / 0.0148, (vBasePos.y - 0.0142) / 0.0066);
+          float mRx = mix(0.0135, 0.0268, uRubberInfuse);
+          float mRy = mix(0.0065, 0.0124, uRubberInfuse);
+          float mCy = mix(-0.050, -0.0494, uRubberInfuse) + 0.003 * pow(vBasePos.x / 0.026, 2.0) * uRubberInfuse;
           vec2 mH = vec2(vBasePos.x / mRx, (vBasePos.y - mCy) / mRy);
           if (dot(eL, eL) < 1.0 || dot(eR, eR) < 1.0 || dot(mH, mH) < 1.0) discard;
         }
