@@ -51,6 +51,7 @@ import {
   createThickMyopiaLensGroup,
   createNormalPonytailCapGeometry,
   createHighPonytailGeometry,
+  createNormalFaceFramingStrandGeometry,
   createMaskFullCoverageCapGeometry,
   createMaskSideSweptBangsGeometry,
   createSculptedBunGeometry,
@@ -720,6 +721,13 @@ function buildCharacter(charId) {
   normalCapMesh.receiveShadow = true;
   normalHairGroup.add(normalCapMesh);
 
+  for (const s of [-1, 1]) {
+    const wispMesh = new THREE.Mesh(createNormalFaceFramingStrandGeometry(s), normalHairMat);
+    wispMesh.castShadow = true;
+    wispMesh.receiveShadow = true;
+    normalHairGroup.add(wispMesh);
+  }
+
   const ponytailGroup = new THREE.Group();
   const ponyData = createHighPonytailGeometry();
   const ponytailMesh = new THREE.SkinnedMesh(ponyData.geo, normalHairMat);
@@ -731,22 +739,22 @@ function buildCharacter(charId) {
   const ponytailBones = ponyData.bones;
 
   // แกนชั้นในโคนหางม้าทึบสนิท (Solid Root Core) ปิดช่องว่างบริเวณโคนรัดผมและยอดหางม้าทุกมุมมอง
-  const ponytailRootCore = new THREE.Mesh(new THREE.SphereGeometry(0.035, 22, 18), normalHairMat);
-  ponytailRootCore.scale.set(1.06, 0.96, 1.12);
-  ponytailRootCore.position.set(0.0, 0.098, -0.100);
+  const ponytailRootCore = new THREE.Mesh(new THREE.SphereGeometry(0.032, 22, 18), normalHairMat);
+  ponytailRootCore.scale.set(1.06, 0.94, 1.10);
+  ponytailRootCore.position.set(0.0, 0.080, -0.102);
   ponytailRootCore.castShadow = true;
   ponytailRootCore.receiveShadow = true;
 
-  const ponytailCrownPlug = new THREE.Mesh(new THREE.SphereGeometry(0.030, 18, 14), normalHairMat);
-  ponytailCrownPlug.scale.set(1.10, 0.88, 1.05);
-  ponytailCrownPlug.position.set(0.0, 0.110, -0.118);
+  const ponytailCrownPlug = new THREE.Mesh(new THREE.SphereGeometry(0.028, 18, 14), normalHairMat);
+  ponytailCrownPlug.scale.set(1.08, 0.86, 1.04);
+  ponytailCrownPlug.position.set(0.0, 0.086, -0.120);
   ponytailCrownPlug.castShadow = true;
   ponytailCrownPlug.receiveShadow = true;
 
   const bunTieMat = new THREE.MeshStandardMaterial({ color: 0x151216, roughness: 0.72 });
-  const ponytailTie = new THREE.Mesh(new THREE.TorusGeometry(0.030, 0.0072, 12, 28), bunTieMat);
-  ponytailTie.position.set(0.0, 0.096, -0.100);
-  ponytailTie.rotation.x = Math.PI * 0.28;
+  const ponytailTie = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.0068, 12, 28), bunTieMat);
+  ponytailTie.position.set(0.0, 0.078, -0.102);
+  ponytailTie.rotation.x = Math.PI * 0.32;
   ponytailTie.castShadow = true;
   ponytailGroup.add(ponytailMesh, ponytailRootCore, ponytailCrownPlug, ponytailTie);
   normalHairGroup.add(ponytailGroup);
@@ -809,10 +817,10 @@ function buildCharacter(charId) {
   maskSideHairGroup.add(maskSideHairL, maskSideHairR);
 
   const sideLockConfigs = [
-    // ปอยหน้าโอบโหนกแก้มและแนวกราม SubD อย่างกระชับ ไม่จมทะลุแก้มและไม่ลอย
-    { zFrontTop: 0.052, zFrontCheek: 0.080, zFrontTip: 0.074, zBackTop: -0.012, zBackBot: 0.002, yTop: 0.104, yTip: -0.092, puffMax: 0.013, inwardCurl: 0.019 },
+    // ปอยหน้าโอบโหนกแก้มและแนวกราม SubD อย่างกระชับ ไม่จมทะลุแก้มและไม่โผล่เป็นสันบนกระหม่อม
+    { zFrontTop: 0.052, zFrontCheek: 0.080, zFrontTip: 0.074, zBackTop: -0.012, zBackBot: 0.002, yTop: 0.088, yTip: -0.092, puffMax: 0.013, inwardCurl: 0.019 },
     // ปอยข้างปิดใบหูแนบกระชับ กลืนต่อเนื่องกับทรงผมบ๊อบด้านหลัง
-    { zFrontTop: 0.020, zFrontCheek: 0.050, zFrontTip: 0.058, zBackTop: -0.086, zBackBot: -0.080, yTop: 0.106, yTip: -0.110, puffMax: 0.015, inwardCurl: 0.020 }
+    { zFrontTop: 0.020, zFrontCheek: 0.050, zFrontTip: 0.058, zBackTop: -0.086, zBackBot: -0.080, yTop: 0.090, yTip: -0.110, puffMax: 0.015, inwardCurl: 0.020 }
   ];
   for (const s of [-1, 1]) {
     const grp = s < 0 ? maskSideHairL : maskSideHairR;

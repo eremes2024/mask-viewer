@@ -1016,49 +1016,50 @@ export function createClosedPoleHairCapGeometry(opts) {
   return geo;
 }
 
-// 1A. พื้นผมร่างปกติ: หน้าม้าโค้งนุ่มเหนือคิ้วธรรมชาติ + เว้าโค้งรับตำแหน่งใบหูใหม่ (az ≈ 1.48)
+// 1A. พื้นผมร่างปกติ: แนวไรผมหน้าผากโค้งมนละมุนตามภาพต้นแบบ + โค้งโอบเหนือใบหูอย่างเป็นธรรมชาติ
 export function createNormalPonytailCapGeometry() {
   return createClosedPoleHairCapGeometry({
-    crownRadius: 0.1330,
-    frontPuff: 0.0028,
-    backPuff: 0.0040,
+    crownRadius: 0.1328,
+    frontPuff: 0.0018,
+    backPuff: 0.0044,
     earCoverWeight: 0.0,
     minNyFn(az) {
       const a = Math.abs(az);
-      if (a <= 0.68) {
-        const t = a / 0.68;
-        return 0.420 - 0.022 * t * t;
+      // ไรผมหน้าผากโค้งอ่อนหวานรับหน้าผากมน ไม่เป็นขอบตัดตรงแข็ง
+      if (a <= 0.74) {
+        const t = a / 0.74;
+        return 0.485 - 0.145 * t * t;
       }
-      if (a <= 1.32) {
-        const t = (a - 0.68) / 0.64;
-        return THREE.MathUtils.lerp(0.398, 0.085, smoothstep01(t));
+      if (a <= 1.34) {
+        const t = (a - 0.74) / 0.60;
+        return THREE.MathUtils.lerp(0.340, 0.095, smoothstep01(t));
       }
-      // โค้งเว้าโอบเหนือใบหูตำแหน่งกายวิภาคใหม่ (earZ = -0.016 -> az ≈ 1.68)
-      if (a <= 1.98) {
-        const earArch = Math.sin(((a - 1.32) / 0.66) * Math.PI);
-        return 0.085 + 0.155 * earArch;
+      // โค้งเว้าโอบเหนือใบหูอย่างนุ่มนวล (earZ = -0.016 -> az ≈ 1.68)
+      if (a <= 1.96) {
+        const earArch = Math.sin(((a - 1.34) / 0.62) * Math.PI);
+        return 0.095 + 0.110 * earArch;
       }
-      if (a <= 2.22) {
-        const t = (a - 1.98) / 0.24;
-        return THREE.MathUtils.lerp(0.085, -0.90, smoothstep01(t));
+      if (a <= 2.24) {
+        const t = (a - 1.96) / 0.28;
+        return THREE.MathUtils.lerp(0.095, -0.88, smoothstep01(t));
       }
-      return -0.90;
+      return -0.88;
     }
   });
 }
 
-// 1B. ช่อผมหางม้าสูงทึบสนิท 3 มิติ (Watertight Capped High Ponytail Cascade — แก้ทิศ Normal ชี้ออกด้านนอกและปิดหัว-ท้ายทึบ 100%)
+// 1B. ช่อผมหางม้าทึบสนิท 3 มิติ (Natural Mid-High Ponytail Cascade ตามสัดส่วนภาพต้นแบบ comp1_00002)
 export function createHighPonytailGeometry() {
   const curve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.0, 0.076, -0.066),
-    new THREE.Vector3(0.0, 0.094, -0.092),
-    new THREE.Vector3(0.0, 0.114, -0.124),
-    new THREE.Vector3(0.0, 0.110, -0.162),
-    new THREE.Vector3(0.0, 0.042, -0.180),
-    new THREE.Vector3(0.0, -0.052, -0.174),
-    new THREE.Vector3(0.0, -0.142, -0.164),
-    new THREE.Vector3(0.0, -0.200, -0.172),
-    new THREE.Vector3(0.0, -0.228, -0.200)
+    new THREE.Vector3(0.0, 0.064, -0.072),
+    new THREE.Vector3(0.0, 0.078, -0.098),
+    new THREE.Vector3(0.0, 0.088, -0.128),
+    new THREE.Vector3(0.0, 0.074, -0.160),
+    new THREE.Vector3(0.0, 0.018, -0.176),
+    new THREE.Vector3(0.0, -0.060, -0.172),
+    new THREE.Vector3(0.0, -0.132, -0.162),
+    new THREE.Vector3(0.0, -0.184, -0.172),
+    new THREE.Vector3(0.0, -0.212, -0.194)
   ]);
 
   const rings = 48;
@@ -1190,6 +1191,66 @@ export function createHighPonytailGeometry() {
   b3.position.copy(p3).sub(p2);
 
   return { geo, bones: [b0, b1, b2, b3] };
+}
+
+// 1C. ปอยผมข้างแก้มบางๆ โค้งรับกรอบหน้าธรรมชาติ (Face-Framing Wisps ตามภาพต้นแบบ comp1_00000 / comp1_00002)
+export function createNormalFaceFramingStrandGeometry(side) {
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(side * 0.044, 0.072, 0.068),
+    new THREE.Vector3(side * 0.068, 0.044, 0.056),
+    new THREE.Vector3(side * 0.078, 0.004, 0.044),
+    new THREE.Vector3(side * 0.075, -0.044, 0.040),
+    new THREE.Vector3(side * 0.064, -0.088, 0.036),
+    new THREE.Vector3(side * 0.054, -0.114, 0.030)
+  ]);
+
+  const rings = 28, segs = 12;
+  const positions = [], uvs = [], indices = [];
+  const pt = new THREE.Vector3(), tang = new THREE.Vector3();
+  const sideRef = new THREE.Vector3(0, 0, 1);
+  const nrm = new THREE.Vector3(), binorm = new THREE.Vector3();
+
+  for (let ir = 0; ir <= rings; ir++) {
+    const u = ir / rings;
+    curve.getPointAt(u, pt);
+    curve.getTangentAt(u, tang).normalize();
+    nrm.crossVectors(tang, sideRef).normalize();
+    binorm.crossVectors(nrm, tang).normalize();
+
+    const rootFade = smoothstep01(u / 0.14);
+    const tipFade = Math.pow(Math.max(0.02, 1.0 - smoothstep01((u - 0.55) / 0.45)), 0.72);
+    const rx = (0.0030 + 0.0052 * Math.sin(u * Math.PI * 0.85)) * rootFade * tipFade; // แบนกว้างแนบแก้ม
+    const rz = (0.0016 + 0.0020 * Math.sin(u * Math.PI)) * rootFade * tipFade;        // บางละมุน
+
+    for (let is = 0; is <= segs; is++) {
+      const v = is / segs;
+      const a = v * Math.PI * 2;
+      const lx = Math.cos(a) * rz;
+      const lz = Math.sin(a) * rx;
+      positions.push(
+        pt.x + nrm.x * lx + binorm.x * lz,
+        pt.y + nrm.y * lx + binorm.y * lz,
+        pt.z + nrm.z * lx + binorm.z * lz
+      );
+      uvs.push(v, u * 1.4);
+    }
+  }
+
+  const st = segs + 1;
+  for (let ir = 0; ir < rings; ir++) {
+    const r0 = ir * st, r1 = r0 + st;
+    for (let is = 0; is < segs; is++) {
+      const a = r0 + is, b = a + 1, c = r1 + is, d = c + 1;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
 }
 
 // 2A. พื้นผมร่างหน้ากากแบบคลุมมิดชิด 360 องศาถึงท้ายทอย แนบกระชับศีรษะใหม่ (ปิดกระหม่อมสนิท 100% ไร้สีเขียวทะลุบนผม)

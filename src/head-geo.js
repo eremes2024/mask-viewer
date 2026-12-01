@@ -96,7 +96,8 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4) {
         const halfOpen = Math.max(0.0012, 0.5 * (rim.yUpper - rim.yLower));
         const inSpanX = ax > HEAD_LANDMARKS.eyeInnerX && ax < HEAD_LANDMARKS.eyeOuterX;
         const dNorm = Math.abs(newY - eyeOpenMid) / halfOpen;
-        if (!inSpanX || dNorm > 1.02) {
+        const overEyeball = Math.hypot((ax - HEAD_LANDMARKS.eyeX) / 1.02, (newY - HEAD_LANDMARKS.eyeY) / 0.98) < 0.0131;
+        if (overEyeball && (!inSpanX || dNorm > 1.02)) {
           const minZ = evalEyeballSurfaceZ(ax, newY) + 0.0013;
           if (newZ < minZ) newZ = minZ;
         }

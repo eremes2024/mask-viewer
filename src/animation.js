@@ -227,6 +227,7 @@ export function applyBodyAndAppearance(bodyM, faceM) {
     mannequin.normalHairGroup.visible = !isMaskForm;
     mannequin.normalHairUniforms.uMinPhi.value = 0.0;
     mannequin.ponytailGroup.scale.setScalar(1.0);
+    mannequin.ponytailGroup.position.set(0, 0, 0);
 
     mannequin.maskHairGroup.visible = isMaskForm;
     mannequin.maskHairGroup.scale.setScalar(1.0);
@@ -239,18 +240,23 @@ export function applyBodyAndAppearance(bodyM, faceM) {
       mannequin.normalHairGroup.visible = true;
       mannequin.normalHairUniforms.uMinPhi.value = 0.0;
       mannequin.ponytailGroup.scale.setScalar(1.0);
+      mannequin.ponytailGroup.position.set(0, 0, 0);
       mannequin.maskHairGroup.visible = false;
     } else if (tt < 3.9) {
-      mannequin.normalHairGroup.visible = state.shellWoodGrow < 0.96;
-      mannequin.normalHairUniforms.uMinPhi.value = 0.28 + state.shellWoodGrow * 0.82;
-      const ponyHide = 1.0 - smoothstep01((state.shellWoodGrow - 0.16) / 0.36);
+      // ช่วงเนื้อไม้งอกหุ้มศีรษะ: คงหางม้าไว้ตามปกติจนกว่าขอบไม้จะลามมาถึงท้ายทอย (shellWoodGrow >= 0.56) แล้วค่อยๆ ดูด/เก็บหางม้าเข้าโคนผมอย่างนุ่มนวล
+      mannequin.normalHairGroup.visible = state.shellWoodGrow < 0.97;
+      mannequin.normalHairUniforms.uMinPhi.value = 0.28 + state.shellWoodGrow * 0.74;
+      const ponyHide = 1.0 - smoothstep01(clamp((state.shellWoodGrow - 0.56) / 0.38, 0, 1));
       mannequin.ponytailGroup.scale.setScalar(Math.max(0.001, ponyHide));
+      mannequin.ponytailGroup.position.set(0, 0, 0.042 * (1.0 - ponyHide));
       mannequin.maskHairGroup.visible = false;
     } else if (tt < 5.8) {
       mannequin.normalHairGroup.visible = false;
+      mannequin.ponytailGroup.position.set(0, 0, 0);
       mannequin.maskHairGroup.visible = false;
     } else {
       mannequin.normalHairGroup.visible = false;
+      mannequin.ponytailGroup.position.set(0, 0, 0);
       const maskHairAppear = smoothstep01(clamp((bodyM - 0.15) / 0.50, 0, 1));
       mannequin.maskHairGroup.visible = maskHairAppear > 0.01;
       const hs = Math.max(0.001, maskHairAppear);
@@ -261,17 +267,25 @@ export function applyBodyAndAppearance(bodyM, faceM) {
     }
   } else {
     const tt = state.transformTimer;
+    mannequin.ponytailGroup.position.set(0, 0, 0);
     if (tt < 1.25) {
-      const maskRetract = 1.0 - smoothstep01(clamp((tt - 0.20) / 0.85, 0, 1));
+      // ช่วงยกมือขึ้นจับขอบหน้ากาก: คงผมร่างหน้ากากไว้ครบถ้วนยังไม่หายทันที
+      mannequin.maskHairGroup.visible = true;
+      mannequin.maskHairGroup.scale.setScalar(1.0);
+      mannequin.maskBangsMesh.scale.setScalar(1.0);
+      mannequin.lowBunGroup.scale.setScalar(1.0);
+      mannequin.maskSideHairGroup.scale.set(1, 1, 1);
+      mannequin.normalHairGroup.visible = false;
+    } else if (tt < 3.75) {
+      // พอเริ่มดึงลอกหน้ากากยางได้สักครู่ (tt: 1.45 -> 2.55) ค่อยๆ หดผมร่างหน้ากากจางหายอย่างนุ่มนวล พร้อมเผยผมหางม้าเดิมจากท้ายทอย
+      const maskRetract = 1.0 - smoothstep01(clamp((tt - 1.45) / 1.10, 0, 1));
       mannequin.maskHairGroup.visible = maskRetract > 0.01;
       const mr = Math.max(0.001, maskRetract);
       mannequin.maskHairGroup.scale.setScalar(mr);
       mannequin.maskBangsMesh.scale.setScalar(mr);
       mannequin.lowBunGroup.scale.setScalar(mr);
       mannequin.maskSideHairGroup.scale.setScalar(mr);
-      mannequin.normalHairGroup.visible = false;
-    } else if (tt < 3.75) {
-      mannequin.maskHairGroup.visible = false;
+
       mannequin.normalHairGroup.visible = true;
       mannequin.normalHairUniforms.uMinPhi.value = state.maskPeelPhi + 0.015;
       const ponyPop = smoothstep01((0.64 - state.maskPeelPhi) / 0.22);
