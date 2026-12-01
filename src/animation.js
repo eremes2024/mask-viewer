@@ -336,11 +336,23 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   cranialShell.shellMat.bumpScale = THREE.MathUtils.lerp(0.0065, 0.0, state.shellRubberInfuse);
   cranialShell.shellMat.envMapIntensity = THREE.MathUtils.lerp(0.28, 0.24, state.shellRubberInfuse);
 
-  // 6. อายไลเนอร์ร่างหน้ากาก
-  const linerT = smoothstep01(clamp((faceM - 0.10) / 0.55, 0, 1));
+  // 6. อายไลเนอร์: ปิดสนิท 100% ในร่างปกติ และแสดงเฉพาะร่างหน้ากากตามระดับ faceM
+  const linerT = smoothstep01(clamp((faceM - 0.15) / 0.55, 0, 1));
   const showLiner = linerT > 0.01;
-  mannequin.leftEye.eyeliner.visible = showLiner;
-  mannequin.rightEye.eyeliner.visible = showLiner;
+  mannequin.leftEye.eyeliner.visible = false;
+  mannequin.rightEye.eyeliner.visible = false;
+  if (mannequin.leftEye.lashStrip) {
+    mannequin.leftEye.lashStrip.visible = showLiner;
+    if (mannequin.leftEye.lashStrip.material) {
+      mannequin.leftEye.lashStrip.material.opacity = linerT;
+    }
+  }
+  if (mannequin.rightEye.lashStrip) {
+    mannequin.rightEye.lashStrip.visible = showLiner;
+    if (mannequin.rightEye.lashStrip.material) {
+      mannequin.rightEye.lashStrip.material.opacity = linerT;
+    }
+  }
 
   // 7. มือและเล็บทรงแอลมอนด์สีดำเงา (ปรับความกว้างข้อมือให้ตรงกับหน้าตัดปลายท่อนแขนจริงทั้งสองร่างอย่างไร้ขั้นขอบ)
   const handWidthScale = THREE.MathUtils.lerp(0.985, 1.065, bodyM);
