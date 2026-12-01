@@ -3,7 +3,8 @@ import { clamp, HEAD_SCALE_NORM, HEAD_SCALE_MASK } from './config.js';
 import {
   HEAD_MORPH_INDEX, HEAD_MORPH_ORDER, HEAD_LANDMARKS, hermite01,
   solveNeckRadiusAtAngle, measureBodyNeckCalibration, neckWorldBindToHeadLocal,
-  evalEyeballSurfaceZ, evalEyeRimContour, evalAnalyticalHeadPoint, applyAnalyticalExpressionDelta
+  evalEyeballSurfaceZ, evalEyeRimContour, evalBrowCenterY,
+  evalAnalyticalHeadPoint, applyAnalyticalExpressionDelta
 } from './head-sculpt.js';
 
 export { HEAD_MORPH_INDEX, HEAD_MORPH_ORDER, HEAD_LANDMARKS, evalEyeballSurfaceZ };
@@ -11,19 +12,21 @@ export { HEAD_MORPH_INDEX, HEAD_MORPH_ORDER, HEAD_LANDMARKS, evalEyeballSurfaceZ
 const NU = 180, NV = 144, STRIDE = NU + 1;
 
 // Selective volume-preserving Taubin smoothing (lambda > 0, mu < -lambda) strictly on cheek & jawline
-function applySelectiveTaubinSmoothing(verts, zones, passes = 8) {
+function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface = false) {
   const nV = verts.length / 3, tmp = new Float32Array(verts.length), wMask = new Float32Array(nV);
   for (let iv = 0; iv <= NV; iv++) {
     for (let iu = 0; iu <= NU; iu++) {
       const idx = iv * STRIDE + iu, i3 = idx * 3;
       if (iv <= 2 || iv >= NV - 10) { wMask[idx] = 0.0; continue; }
       const ax = Math.abs(verts[i3]), y = verts[i3 + 1], z = verts[i3 + 2];
-      const frontRegion = hermite01((z + 0.015) / 0.045) * (1.0 - hermite01((zones[i3 + 2] - 0.65) / 0.22));
-      const cheekBand = hermite01((ax - 0.0165) / 0.0075) * (1.0 - hermite01((y - 0.012) / 0.012)) * (1.0 - hermite01((-0.095 - y) / 0.014));
-      const eyeKeep = Math.exp(-Math.pow((ax - HEAD_LANDMARKS.eyeX) / 0.020, 2) - Math.pow((y - HEAD_LANDMARKS.eyeY) / 0.0072, 2));
-      const noseKeep = Math.exp(-Math.pow(ax / 0.0175, 2) - Math.pow((y + 0.004) / 0.030, 2));
-      const lipKeep = clamp(zones[i3 + 1] * 1.2 + 0.65 * Math.exp(-Math.pow(ax / 0.026, 2) - Math.pow((y - HEAD_LANDMARKS.mouthY) / 0.010, 2)), 0.0, 1.0);
-      wMask[idx] = clamp(frontRegion * (0.20 + 0.72 * cheekBand) * (1.0 - 0.92 * Math.max(eyeKeep, noseKeep, lipKeep)), 0.0, 0.88);
+      const frontRegion = hermite01((z + 0.025) / 0.045) * (1.0 - hermite01((zones[i3 + 2] - 0.68) / 0.22));
+      const cheekBand = hermite01((ax - 0.0155) / 0.0075) * (1.0 - hermite01((y - 0.014) / 0.014)) * (1.0 - hermite01((-0.098 - y) / 0.014));
+      const eyeKeep = Math.exp(-Math.pow((ax - HEAD_LANDMARKS.eyeX) / 0.021, 2) - Math.pow((y - HEAD_LANDMARKS.eyeY) / 0.0085, 2));
+      const noseKeep = Math.exp(-Math.pow(ax / 0.0170, 2) - Math.pow((y + 0.004) / 0.028, 2));
+      const lipKeep = clamp(zones[i3 + 1] * 0.72 + 0.45 * Math.exp(-Math.pow(ax / 0.028, 2) - Math.pow((y - HEAD_LANDMARKS.mouthY) / 0.011, 2)), 0.0, 0.72);
+      const baseSmooth = isMaskSurface ? 0.36 : 0.24;
+      const keepStrength = isMaskSurface ? 0.80 : 0.86;
+      wMask[idx] = clamp(frontRegion * (baseSmooth + 0.64 * cheekBand) * (1.0 - keepStrength * Math.max(eyeKeep, noseKeep, lipKeep)), 0.0, 0.90);
     }
   }
   const stepPass = (src, dst, factor) => {
@@ -102,6 +105,7 @@ function computeWeldedHeadNormals(verts, indices, neckCal, isMask) {
 
 function buildCraniumLookupGrid(verts) {
   const NAZ = 144, NEL = 96, cy = 0.010, gridR = new Float32Array(NAZ * NEL);
+  const sumR = new Float32Array(NAZ * NEL), cntR = new Float32Array(NAZ * NEL);
   for (let i = 0; i < verts.length; i += 3) {
     const x = verts[i], y = verts[i + 1], z = verts[i + 2];
     if (y < -0.104) continue;
@@ -109,28 +113,34 @@ function buildCraniumLookupGrid(verts) {
     if (r < 0.030) continue;
     const iu0 = Math.round(((Math.atan2(x, z) + Math.PI) / (Math.PI * 2.0)) * NAZ) % NAZ;
     const iv0 = Math.round(clamp((dy / r + 1.0) * 0.5, 0.0, 0.9999) * (NEL - 1));
-    for (let dv = -1; dv <= 1; dv++) {
-      for (let du = -1; du <= 1; du++) {
-        const idx = clamp(iv0 + dv, 0, NEL - 1) * NAZ + ((iu0 + du + NAZ) % NAZ);
-        if (r > gridR[idx]) gridR[idx] = r;
-      }
-    }
+    const idx = iv0 * NAZ + iu0;
+    sumR[idx] += r;
+    cntR[idx] += 1.0;
+    if (r > gridR[idx]) gridR[idx] = r;
   }
-  const filled = new Float32Array(gridR);
-  for (let pass = 0; pass < 6; pass++) {
+  const filled = new Float32Array(NAZ * NEL);
+  for (let i = 0; i < filled.length; i++) {
+    filled[i] = cntR[i] > 0 ? sumR[i] / cntR[i] : 0.0;
+  }
+  const tmp = new Float32Array(filled.length);
+  for (let pass = 0; pass < 16; pass++) {
     for (let iv = 0; iv < NEL; iv++) {
       for (let iu = 0; iu < NAZ; iu++) {
-        const idx = iv * NAZ + iu, pU = iv * NAZ + ((iu - 1 + NAZ) % NAZ), nU = iv * NAZ + ((iu + 1) % NAZ);
+        const idx = iv * NAZ + iu;
+        const pU = iv * NAZ + ((iu - 1 + NAZ) % NAZ), nU = iv * NAZ + ((iu + 1) % NAZ);
         const pV = Math.max(0, iv - 1) * NAZ + iu, nV = Math.min(NEL - 1, iv + 1) * NAZ + iu;
         if (filled[idx] < 0.025) {
           let s = 0, c = 0;
           for (const nb of [pU, nU, pV, nV]) if (filled[nb] > 0.025) { s += filled[nb]; c++; }
-          filled[idx] = c > 0 ? s / c : 0.105;
-        } else if (pass >= 2) {
-          filled[idx] = Math.max(gridR[idx] - 0.0003, 0.44 * filled[idx] + 0.14 * (filled[pU] + filled[nU] + filled[pV] + filled[nV]));
+          tmp[idx] = c > 0 ? s / c : (pass > 4 ? 0.104 : 0.0);
+        } else {
+          const avg = 0.25 * (filled[pU] + filled[nU] + filled[pV] + filled[nV]);
+          const blended = 0.52 * filled[idx] + 0.48 * avg;
+          tmp[idx] = pass < 10 ? Math.max(gridR[idx] - 0.0005, blended) : blended;
         }
       }
     }
+    filled.set(tmp);
   }
   return { grid: filled, NAZ, NEL, cy };
 }
@@ -169,8 +179,8 @@ export function buildHeadSubdivisionData(opts = {}) {
     }
   }
 
-  applySelectiveTaubinSmoothing(baseVerts, zones, 10);
-  applySelectiveTaubinSmoothing(maskVerts, zones, 10);
+  applySelectiveTaubinSmoothing(baseVerts, zones, 10, false);
+  applySelectiveTaubinSmoothing(maskVerts, zones, 10, true);
 
   const lockNeckRing = (verts, scale, radScale, isMask) => {
     const refY = 1.4285 + (0.018 + (1.0 - scale) * 0.120);
