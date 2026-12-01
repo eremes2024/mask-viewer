@@ -23,15 +23,15 @@ export const CHARACTERS = {
     glassesHex: 0xc92a3e,
     hairStyleNormal: 'ponytail',
     normalBody: {
-      // สรีระมนุษย์เพศหญิงธรรมชาติ สูง 155 ซม. สัดส่วน Soft Pear / Heart Glutes สมดุลมีน้ำมีนวล อกหยดน้ำเป็นธรรมชาติ
-      lowerHipX: 0.158, lowerHipZ: 0.098, pelvisBackZ: 0.112,
-      waistX: 0.124, waistZ: 0.091, waistBackZ: 0.088, chestBackZ: 0.086,
-      chestX: 0.126, chestZ: 0.092,
-      bellyDepth: 0.012, bellyWidth: 0.005, bellyY: 0.895,
-      bustSize: 0.026, bustY: 1.108, bustDroop: 0.24,
-      gluteDepth: 0.024, backArch: 0.012,
-      thighOuter: 0.092, thighInner: 0.076, thighFront: 0.085, thighBack: 0.094,
-      armScale: 1.00, legScale: 1.04
+      // สรีระสาวเอเชียผอมเพรียวตัวเล็ก สูง 155 ซม. ไม่ค่อยออกกำลังกาย (อกหยดน้ำธรรมชาติเล็ก-กลาง ท้องล่างนิ่มอ่อนๆ)
+      lowerHipX: 0.142, lowerHipZ: 0.088, pelvisBackZ: 0.098,
+      waistX: 0.106, waistZ: 0.080, waistBackZ: 0.078, chestBackZ: 0.078,
+      chestX: 0.112, chestZ: 0.082,
+      bellyDepth: 0.009, bellyWidth: 0.004, bellyY: 0.892,
+      bustSize: 0.022, bustY: 1.106, bustDroop: 0.26,
+      gluteDepth: 0.019, backArch: 0.010,
+      thighOuter: 0.080, thighInner: 0.066, thighFront: 0.074, thighBack: 0.080,
+      armScale: 0.89, legScale: 0.93
     },
     maskBody: {
       // สรีระนางแบบสะโพกทรงหัวใจคว่ำ (A-shaped Heart Glutes) สูง ~173.6 ซม. สัดส่วน Soft Firm Pear เฟิร์มสมส่วนสง่างาม

@@ -636,16 +636,16 @@ export function createPubicHairTextures() {
   // หมายเหตุ: ใน Canvas py=0 (cy=0) คือด้านบนเนินหัวหน่าว (UV.y=1) และ py=S (cy=1) คือปลายแหลมด้านล่าง (UV.y=0)
   // รูปทรงสามเหลี่ยมคว่ำโค้งละมุนแบบผู้หญิง: ด้านบนโค้งอ่อนโยน กว้างพอดีเนินหัวหน่าว แล้วค่อยๆ เรียวสอบลงสู่ขอบบนร่องรัก
   function evalEscutcheonDensity(u, cy) {
-    const du = (u - 0.50) / 0.32;
+    const du = (u - 0.50) / 0.38;
     const topArch = 0.19 + 0.042 * (1.0 - Math.min(1.0, du * du));
     const taperT = THREE.MathUtils.smoothstep(cy, 0.28, 0.86);
-    const wLimit = THREE.MathUtils.lerp(0.86, 0.16, Math.pow(taperT, 0.88));
+    const wLimit = THREE.MathUtils.lerp(0.94, 0.20, Math.pow(taperT, 0.88));
     const dv = (cy - 0.47) / 0.38;
     const dRad = Math.sqrt(Math.pow(du / Math.max(0.14, wLimit), 2) + Math.pow(dv, 2));
     if (dRad >= 1.0) return 0.0;
     const baseD = Math.pow(1.0 - dRad, 1.38);
     const topClip = THREE.MathUtils.smoothstep(cy, topArch - 0.03, topArch + 0.09);
-    const botFade = THREE.MathUtils.smoothstep(cy, 0.89, 0.72);
+    const botFade = 1.0 - THREE.MathUtils.smoothstep(cy, 0.72, 0.89);
     return baseD * topClip * botFade;
   }
 
