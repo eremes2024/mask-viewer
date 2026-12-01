@@ -186,12 +186,14 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         attribute vec3 aZone;
         varying vec3 vFaceWorldPos;
         varying vec3 vFaceLocalPos;
+        varying vec3 vBaseFacePos;
         varying vec3 vZone;`
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-        vZone = aZone;`
+        vZone = aZone;
+        vBaseFacePos = position;`
       )
       .replace(
         '#include <worldpos_vertex>',
@@ -218,10 +220,13 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         uniform vec3 uKeyDirWorld;
         varying vec3 vFaceWorldPos;
         varying vec3 vFaceLocalPos;
+        varying vec3 vBaseFacePos;
         varying vec3 vZone;
         float vLocalMaskFactor;
         float vMaskFrontKeep;
         float vLipMask;
+        float vLipPlumpBell;
+        float vLipPartDepth;
         float vNeckFactor;
         float vAcneRoughBoost;
         float vFaceRoughTarget;`
@@ -229,12 +234,33 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        // แยกเมชกะโหลกหลักออกจากใบหูที่แชร์ faceMat ร่วมกัน
-        float isMainHeadMesh = smoothstep(0.042, 0.062, length(vFaceLocalPos));
+        float isMainHeadMesh = smoothstep(0.042, 0.062, length(vBaseFacePos));
 
-        // ขอบริมฝีปาก (Vermilion Border) และขอบแนวกราม/ใต้คางหน้ากากยาง (Jawline Mask Cutoff) คมกริบระดับ Sub-pixel AA ไร้สีเลอะ
-        float aaLip = max(fwidth(vZone.y), 0.015);
-        vLipMask = smoothstep(0.15 - aaLip, 0.25 + aaLip, vZone.y) * isMainHeadMesh;
+        // คำนวณขอบริมฝีปาก Per-Pixel Analytical SDF (คมเนียนไร้ฟันปลา 100% และเคลื่อนตามเวลายิ้ม/อ้าปาก)
+        float axLip = abs(vBaseFacePos.x);
+        float lipMorphW = clamp(uFaceMorph, 0.0, 1.0);
+        float mouthHalfW = mix(0.0225, 0.0268, lipMorphW);
+        float uLip = clamp(axLip / mouthHalfW, 0.0, 1.35);
+        float cornerLift = mix(0.0014, 0.0026, lipMorphW) * smoothstep(0.35, 1.0, uLip) * exp(-pow((uLip - 0.95) / 0.38, 2.0));
+        float yPart = -0.0494 + cornerLift;
+        float upperShape = (1.0 - 0.24 * exp(-pow(axLip / 0.0038, 2.0)) + 0.22 * exp(-pow((axLip - 0.0068) / 0.0046, 2.0)))
+                         * max(0.0, 1.0 - pow(min(1.0, uLip), 1.80));
+        float lowerShape = (0.98 + 0.14 * exp(-pow((axLip - 0.0062) / 0.0072, 2.0)))
+                         * max(0.0, 1.0 - pow(min(1.0, uLip), 1.92));
+        float cupidH = mix(0.0060, 0.0096, lipMorphW) * upperShape;
+        float lowerH = mix(0.0076, 0.0118, lipMorphW) * lowerShape;
+        float yRelLip = vBaseFacePos.y - yPart;
+        float dUpper = yRelLip - cupidH;
+        float dLower = -lowerH - yRelLip;
+        float dSide = axLip - mouthHalfW;
+        float dLipSDF = max(max(dUpper, dLower), dSide);
+        float lipFrontGate = smoothstep(0.055, 0.085, vBaseFacePos.z) * isMainHeadMesh;
+        float aaLip = max(fwidth(dLipSDF), 0.00035);
+        vLipMask = (1.0 - smoothstep(-aaLip, aaLip * 1.4, dLipSDF)) * lipFrontGate;
+        vLipPartDepth = exp(-pow(yRelLip / 0.0014, 2.0)) * smoothstep(1.0, 0.18, uLip);
+        vLipPlumpBell = (yRelLip >= 0.0)
+          ? sin(clamp(yRelLip / max(0.0012, cupidH), 0.0, 1.0) * 3.14159265)
+          : sin(clamp(-yRelLip / max(0.0012, lowerH), 0.0, 1.0) * 3.14159265);
 
         vNeckFactor = clamp(vZone.z, 0.0, 1.0);
         float aaJaw = max(fwidth(vNeckFactor), 0.012);
@@ -246,12 +272,11 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float fwdLen = length(uHeadForwardW);
         vec3 fwdNorm = fwdLen > 1e-5 ? uHeadForwardW / fwdLen : vec3(0.0, 0.0, 1.0);
         float headPhi = acos(clamp(dot(relHeadDir, fwdNorm), -1.0, 1.0)) / 3.14159265;
-        vMaskFrontKeep = smoothstep(uMaskPeelPhi + 0.035, uMaskPeelPhi - 0.035, headPhi);
+        vMaskFrontKeep = smoothstep(uMaskPeelPhi + 0.025, uMaskPeelPhi - 0.025, headPhi);
 
-        // หน้ากากยางสีเขียวคลุมเต็มใบหน้า โหนกแก้ม แนวกราม และใต้คาง แต่ไม่ทับริมฝีปากและไม่ล้นลงลำคอ 100%
+        // หน้ากากยางสีเขียวคลุมเต็มใบหน้าและแนวกราม ไม่ทับริมฝีปากและไม่ล้นลงลำคอ 100%
         vLocalMaskFactor = clamp(uFaceMorph * vMaskFrontKeep * jawMaskGate * (1.0 - vLipMask), 0.0, 1.0);
 
-        // สุ่ม Procedural Facial Anatomy Map (AO ซอกเบ้าตา/ปีกจมูก/ร่องปาก + แก้มชมพูระเรื่อ + Roughness Variation)
         float faceFrontCov = smoothstep(-0.025, 0.055, vFaceLocalPos.z) * isMainHeadMesh * (1.0 - vNeckFactor);
         vec2 anatUV = vec2(
           (vFaceLocalPos.x + 0.105) / 0.210,
@@ -263,7 +288,6 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float anatBlush = anatSample.g * inAnat;
         float anatRough = mix(0.54, anatSample.b, inAnat);
 
-        // โซนลำคอ (vNeckFactor -> 1): ล็อกสีผิวและ Roughness ตรงกับลำคอบน bodySkinnedMesh 100% ไร้เส้นตัด
         float normAnatAO = mix(anatAO, 1.0, clamp(vNeckFactor * 1.25, 0.0, 1.0));
         vAcneRoughBoost = 0.0;
         vec3 normalFaceSkin = mix(uSkinCol * vec3(0.88, 0.78, 0.75), uSkinCol, mix(1.0, normAnatAO, 0.30 * (1.0 - vNeckFactor)));
@@ -279,9 +303,9 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
             (vFaceLocalPos.y + 0.106) / 0.192
           );
           if (acneUV.x > 0.01 && acneUV.x < 0.99 && acneUV.y > 0.01 && acneUV.y < 0.99) {
-            float eyeExclL = exp(-pow((vFaceLocalPos.x + 0.0312) / 0.022, 2.0) - pow((vFaceLocalPos.y - 0.0142) / 0.014, 2.0));
-            float eyeExclR = exp(-pow((vFaceLocalPos.x - 0.0312) / 0.022, 2.0) - pow((vFaceLocalPos.y - 0.0142) / 0.014, 2.0));
-            float mouthNoseExcl = exp(-pow(vFaceLocalPos.x / 0.026, 2.0) - pow((vFaceLocalPos.y + 0.049) / 0.016, 2.0))
+            float eyeExclL = exp(-pow((vFaceLocalPos.x + 0.0312) / 0.023, 2.0) - pow((vFaceLocalPos.y - 0.0142) / 0.015, 2.0));
+            float eyeExclR = exp(-pow((vFaceLocalPos.x - 0.0312) / 0.023, 2.0) - pow((vFaceLocalPos.y - 0.0142) / 0.015, 2.0));
+            float mouthNoseExcl = exp(-pow(vFaceLocalPos.x / 0.028, 2.0) - pow((vFaceLocalPos.y + 0.049) / 0.018, 2.0))
                                 + exp(-pow(vFaceLocalPos.x / 0.015, 2.0) - pow((vFaceLocalPos.y + 0.017) / 0.014, 2.0));
             float safeSkinZone = clamp(1.0 - (eyeExclL + eyeExclR + mouthNoseExcl), 0.0, 1.0);
             vec4 blemish = texture2D(uFacialAcneMap, acneUV);
@@ -293,42 +317,43 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         }
         vFaceRoughTarget = mix(clamp(anatRough + vAcneRoughBoost, 0.44, 0.76), mix(0.56, 0.52, uFaceMorph), vNeckFactor);
 
-        // ร่างหน้ากาก: หน้ากากยางสีเขียวด้านสนิท (Strict Ultra-Matte) + กลบลาย/เงาคิ้วและร่องแก้มเท็กซ์เจอร์ 100% ให้แก้มเรียบเนียนสไตล์ Clay Sculpt
+        // ร่างหน้ากาก: หน้ากากยางสีเขียวเรียบเนียนโค้งกลมกลืน (Smooth Satin-Rubber)
         float axF = abs(vFaceLocalPos.x);
         float yF = vFaceLocalPos.y;
-        float browZoneClean = exp(-pow((yF - 0.0345) / 0.0105, 2.0)) * smoothstep(0.008, 0.016, axF) * (1.0 - smoothstep(0.052, 0.064, axF));
-        float cheekAoSmooth = exp(-pow((axF - 0.048) / 0.024, 2.0) - pow((yF + 0.022) / 0.026, 2.0)) * 0.65;
+        float browZoneClean = exp(-pow((yF - 0.0320) / 0.0105, 2.0)) * smoothstep(0.008, 0.016, axF) * (1.0 - smoothstep(0.052, 0.064, axF));
+        float cheekAoSmooth = exp(-pow((axF - 0.046) / 0.026, 2.0) - pow((yF + 0.020) / 0.028, 2.0)) * 0.72;
         float maskCleanAO = mix(anatAO, 1.0, clamp(browZoneClean + cheekAoSmooth, 0.0, 1.0));
-        vec3 maskAoShade = mix(uMaskCol * vec3(0.68, 0.77, 0.62), uMaskCol, mix(1.0, maskCleanAO, 0.40));
-        float fFront = smoothstep(0.04, 0.10, vFaceLocalPos.z) * isMainHeadMesh;
-        float cheekSoftLift = exp(-pow((yF + 0.008) / 0.022, 2.0)) * exp(-pow((axF - 0.038) / 0.022, 2.0));
-        vec3 matteMaskCol = maskAoShade + vec3(0.016, 0.028, 0.008) * cheekSoftLift * fFront;
+        vec3 maskAoShade = mix(uMaskCol * vec3(0.74, 0.82, 0.68), uMaskCol, mix(1.0, maskCleanAO, 0.28));
+        float fFront = smoothstep(0.035, 0.095, vFaceLocalPos.z) * isMainHeadMesh;
+        float cheekSoftLift = exp(-pow((yF + 0.006) / 0.024, 2.0)) * exp(-pow((axF - 0.036) / 0.024, 2.0));
+        vec3 satinMaskCol = maskAoShade + vec3(0.018, 0.030, 0.010) * cheekSoftLift * fFront;
 
-        vec3 skinOrMask = mix(normalFaceSkin, matteMaskCol, vLocalMaskFactor);
-        // สีริมฝีปากและลิปสติกตรงตามแนว Vermilion Border พอดี 100%
-        vec3 lipShaded = uLipCol * mix(0.84, 1.02, smoothstep(0.50, 0.92, vZone.y));
+        vec3 skinOrMask = mix(normalFaceSkin, satinMaskCol, vLocalMaskFactor);
+
+        // สีและมิติริมฝีปากอวบอิ่ม (เงาลึกร่องกลางปาก + เนื้อปากอิ่มเด่น)
+        float lipShadeCurve = mix(0.76, 1.06, vLipPlumpBell) * mix(1.0, 0.56, vLipPartDepth * mix(0.45, 1.0, uFaceMorph));
+        vec3 lipShaded = uLipCol * lipShadeCurve;
         diffuseColor.rgb = mix(skinOrMask, lipShaded, vLipMask);`
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-        // ผิวปกติ/คอ ~0.54, หน้ากากยางสีเขียว Strict Ultra-Matte = 1.0, ลิปสติกเงาฉ่ำ = 0.12..0.44
         float normRoughFinal = clamp(mix(roughnessFactor, vFaceRoughTarget, 0.78), 0.44, 0.78);
-        float skinMaskRough = mix(normRoughFinal, 1.0, vLocalMaskFactor);
-        float lipRough = mix(0.44, 0.12, uFaceMorph * vMaskFrontKeep);
+        // หน้ากากยาง: เรียบเนียน Satin-Rubber (0.64) ไม่ด้านแบนและไม่มันเยิ้ม | ลิปสติก: ฉ่ำวาว 0.09 ในร่างหน้ากาก
+        float skinMaskRough = mix(normRoughFinal, 0.64, vLocalMaskFactor);
+        float lipRough = mix(0.42, 0.09, uFaceMorph * vMaskFrontKeep);
         roughnessFactor = mix(skinMaskRough, lipRough, vLipMask);`
       )
       .replace(
         '#include <lights_physical_fragment>',
         `#include <lights_physical_fragment>
-        // ป้องกัน GLSL Error เมื่อ faceMat.clearcoat = 0.0 (#ifdef USE_CLEARCOAT) และตัด Sheen บนหน้ากากสีเขียวเป็น 0 สนิท
         #ifdef USE_CLEARCOAT
-          material.clearcoat = mix(0.08, 0.96, uFaceMorph * vMaskFrontKeep) * vLipMask;
-          material.clearcoatRoughness = mix(0.22, 0.055, uFaceMorph * vMaskFrontKeep);
+          material.clearcoat = mix(0.10, 1.0, uFaceMorph * vMaskFrontKeep) * vLipMask;
+          material.clearcoatRoughness = mix(0.20, 0.045, uFaceMorph * vMaskFrontKeep);
         #endif
-        material.specularColor *= clamp(1.0 - vLocalMaskFactor, 0.0, 1.0);
+        material.specularColor *= mix(1.0, 0.28, vLocalMaskFactor);
         #ifdef USE_SHEEN
-          material.sheenColor *= clamp(1.0 - vLocalMaskFactor, 0.0, 1.0);
+          material.sheenColor *= mix(1.0, 0.25, vLocalMaskFactor);
         #endif`
       )
       .replace(
@@ -339,27 +364,27 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float sssNdl = dot(normal, sssLightDir);
         float sssWrap = clamp((sssNdl + 0.44) / 1.44, 0.0, 1.0) - max(sssNdl, 0.0);
         float sssTerm = exp(-(sssNdl + 0.06) * (sssNdl + 0.06) * 10.5);
-        // ใช้สมการ SSS เดียวกันเป๊ะกับลำคอบน bodySkinnedMesh เพื่อให้รอยต่อคอกลมกลืนไร้เส้นตัด 100%
         vec3 sssWarmTint = vec3(1.0, 0.37, 0.24) * diffuseColor.rgb;
         reflectedLight.directDiffuse += sssWarmTint * (0.34 * sssWrap + 0.24 * sssTerm) * localSss;
 
-        // หน้ากากยางสีเขียวด้านสนิท: Soft Diffuse + ตัด Direct/Indirect Specular เป็น 0.00 สนิท 100%
-        float maskSoftWrap = clamp((sssNdl + 0.34) / 1.34, 0.0, 1.0) - max(sssNdl, 0.0);
-        reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.18, 0.24, 0.12) * maskSoftWrap * vLocalMaskFactor;
-        float nonMaskSpecKeep = clamp(1.0 - vLocalMaskFactor, 0.0, 1.0);
-        reflectedLight.directSpecular *= nonMaskSpecKeep;
-        reflectedLight.indirectSpecular *= nonMaskSpecKeep;
+        // หน้ากากยางเรียบเนียน: Soft Rubber Wrap + นวลเงา Satin เบาๆ ตามส่วนโค้ง (ไม่มีเงาแข็ง)
+        float maskSoftWrap = clamp((sssNdl + 0.36) / 1.36, 0.0, 1.0) - max(sssNdl, 0.0);
+        reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.16, 0.22, 0.12) * maskSoftWrap * vLocalMaskFactor;
+        float specKeep = mix(1.0, 0.26, vLocalMaskFactor);
+        reflectedLight.directSpecular *= specKeep;
+        reflectedLight.indirectSpecular *= mix(1.0, 0.22, vLocalMaskFactor);
 
-        // แสงสะท้อนลิปสติกเคลือบเงาฉ่ำเฉพาะภายในขอบริมฝีปาก (vLipMask)
+        // เงาฉ่ำวาวของลิปสติกอวบอิ่ม (Dual-Lobe Glossy Lipstick Highlight)
         if (vLipMask > 0.01) {
           vec3 lipViewDir = normalize(vViewPosition);
           vec3 lipHalfKey = normalize(sssLightDir + lipViewDir);
           float lipNh = max(dot(normal, lipHalfKey), 0.0);
           float lipNdl = max(sssNdl, 0.0);
-          float glossAmt = mix(0.22, 1.0, uFaceMorph * vMaskFrontKeep) * vLipMask;
-          float sharpGloss = pow(lipNh, 64.0) * lipNdl;
-          float softSheen = pow(1.0 - clamp(dot(normal, lipViewDir), 0.0, 1.0), 2.8);
-          reflectedLight.directSpecular += (vec3(1.0, 0.98, 0.97) * 0.72 * sharpGloss + uLipSheenCol * 0.22 * softSheen) * glossAmt;
+          float glossAmt = mix(0.24, 1.0, uFaceMorph * vMaskFrontKeep) * vLipMask;
+          float sharpGloss = pow(lipNh, 78.0) * lipNdl;
+          float broadGloss = pow(lipNh, 18.0) * lipNdl * vLipPlumpBell;
+          float rimSheen = pow(1.0 - clamp(dot(normal, lipViewDir), 0.0, 1.0), 2.5);
+          reflectedLight.directSpecular += (vec3(1.0, 0.98, 0.97) * (0.85 * sharpGloss + 0.24 * broadGloss) + uLipSheenCol * 0.26 * rimSheen) * glossAmt;
         }`
       );
   };
