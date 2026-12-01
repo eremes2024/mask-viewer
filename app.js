@@ -933,7 +933,7 @@ const eyeShapeGroup = new THREE.Group();
   rig.joints.armR.hand.add(rightGrabSocket);
 
   const faceMaskSocket = new THREE.Group();
-  faceMaskSocket.position.set(0, 0.0, 0.1320);
+  faceMaskSocket.position.set(0, 0.002, 0.1215);
   headAnchor.add(faceMaskSocket);
 
   const chestHoldSocket = new THREE.Group();

@@ -449,14 +449,15 @@ export function updateTransformation(dt) {
       const p = t / 1.9;
       mannequin.woodenMaskGroup.visible = true;
       mannequin.woodenMaskGroup.scale.setScalar(HEAD_SCALE_NORM);
-      state.shellVisible = false;
+      // เปิดเปลือกหน้ากากไม้ด้านหลังรองรับล่วงหน้าช่วงท้ายที่หน้ากากแนบหน้า (p >= 0.88) เพื่อไม่ให้เกิดช่องว่าง/หน้ากากหายขณะสลับเป็นเปลือกคลุม
+      state.shellVisible = p >= 0.88;
       state.shellWoodGrow = 0;
       state.shellRubberInfuse = 0;
       state.shellPeelBackToFront = 0;
       state.shellSnapToFront = 0;
       state.maskPeelPhi = 1.25;
       state.maskBlendToFace = smoothstep01(p);
-      state.browsHidden = p >= 0.92;
+      state.browsHidden = p >= 0.90;
       mannequin.glowEyeMat.opacity = smoothstep01((p - 0.25) / 0.75) * 0.85;
       state.glassesOpacity = p < 0.55 ? 1 : Math.max(0, 1 - (p - 0.55) / 0.35);
       magicLight.intensity = p * 0.75;
@@ -489,9 +490,13 @@ export function updateTransformation(dt) {
       state.browsHidden = true;
       state.glassesOpacity = 0;
       state.maskBlendToFace = 1;
-      mannequin.woodenMaskGroup.visible = false;
+      // คงแผ่นหน้ากากไม้แนบหน้าต่อจนเปลือกไม้ขยายคลุมรอบขอบใบหน้าเรียบร้อย (p < 0.24) แล้วค่อยหลอมกลืนเป็นชิ้นเดียวแบบไร้รอยขาด
+      const mergeP = smoothstep01(clamp(p / 0.24, 0, 1));
+      mannequin.woodenMaskGroup.visible = p < 0.24;
+      mannequin.woodenMaskGroup.scale.setScalar(HEAD_SCALE_NORM * THREE.MathUtils.lerp(1.0, 0.985, mergeP));
+      mannequin.glowEyeMat.opacity = (1.0 - smoothstep01(clamp(p / 0.20, 0, 1))) * 0.85;
       state.shellVisible = true;
-      state.shellWoodGrow = smoothstep01(p);
+      state.shellWoodGrow = clamp(0.32 * p + 0.68 * smoothstep01(p), 0, 1);
       state.shellRubberInfuse = 0;
       state.shellPeelBackToFront = 0;
       state.shellSnapToFront = 0;

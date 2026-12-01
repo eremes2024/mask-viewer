@@ -23,9 +23,14 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
       const cheekBand = hermite01((ax - 0.0155) / 0.0075) * (1.0 - hermite01((y - 0.014) / 0.014)) * (1.0 - hermite01((-0.098 - y) / 0.014));
       const eyeKeep = Math.exp(-Math.pow((ax - HEAD_LANDMARKS.eyeX) / 0.021, 2) - Math.pow((y - HEAD_LANDMARKS.eyeY) / 0.0085, 2));
       const noseKeep = Math.exp(-Math.pow(ax / 0.0170, 2) - Math.pow((y + 0.004) / 0.028, 2));
-      const lipKeep = clamp(zones[i3 + 1] * 0.72 + 0.45 * Math.exp(-Math.pow(ax / 0.028, 2) - Math.pow((y - HEAD_LANDMARKS.mouthY) / 0.011, 2)), 0.0, 0.72);
+      const lipKeep = clamp(
+        zones[i3 + 1] * (isMaskSurface ? 0.90 : 0.72)
+          + (isMaskSurface ? 0.65 : 0.45) * Math.exp(-Math.pow(ax / 0.030, 2) - Math.pow((y - HEAD_LANDMARKS.mouthY) / 0.015, 2)),
+        0.0,
+        isMaskSurface ? 0.92 : 0.72
+      );
       const baseSmooth = isMaskSurface ? 0.36 : 0.24;
-      const keepStrength = isMaskSurface ? 0.80 : 0.86;
+      const keepStrength = isMaskSurface ? 0.84 : 0.86;
       wMask[idx] = clamp(frontRegion * (baseSmooth + 0.64 * cheekBand) * (1.0 - keepStrength * Math.max(eyeKeep, noseKeep, lipKeep)), 0.0, 0.90);
     }
   }

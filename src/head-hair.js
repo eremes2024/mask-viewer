@@ -34,12 +34,12 @@ export function buildAntiqueWoodenMask() {
   for (let i = 0; i <= segs; i++) {
     const a = (i / segs) * Math.PI * 2;
     const sy = Math.sin(a); // +1 = หน้าผากด้านบน, -1 = ปลายคางด้านล่าง
-    // ส่วนบนรับหน้าผากและโหนกแก้มรูปไข่อมหัวใจ ส่วนล่างเรียวโค้งมนรับคางมนใหม่
+    // ส่วนบนรับหน้าผากและโหนกแก้มรูปไข่อมหัวใจ ส่วนล่างโค้งมนรับคางมนและแนบต่อเนื่องกับเปลือกไม้หุ้มศีรษะ
     const widthScale = sy >= 0
-      ? 0.0715 + 0.0025 * Math.sin(sy * Math.PI * 0.5)
-      : 0.0715 - 0.0265 * Math.pow(-sy, 1.22);
+      ? 0.0725 + 0.0025 * Math.sin(sy * Math.PI * 0.5)
+      : 0.0725 - 0.0215 * Math.pow(-sy, 1.32);
     const x = Math.cos(a) * widthScale;
-    const y = sy * 0.104 - 0.003;
+    const y = sy * 0.102 - 0.003;
     if (i === 0) shape.moveTo(x, y);
     else shape.lineTo(x, y);
   }
@@ -84,7 +84,7 @@ export function buildAntiqueWoodenMask() {
     curveSegments: 48
   });
 
-  // ดัดความโค้ง 3 มิติให้โอบรับสันจมูกโด่ง ปลายจมูกมน และคางมนของหัวใหม่
+  // ดัดความโค้ง 3 มิติให้โอบรับสันจมูกละมุน คางมน และแนบกลืนกับพื้นผิว cranialShell ด้านหน้า
   const pos = geom.attributes.position;
   const uvs = geom.attributes.uv;
   for (let i = 0; i < pos.count; i++) {
@@ -92,9 +92,9 @@ export function buildAntiqueWoodenMask() {
     const y = pos.getY(i);
     const z = pos.getZ(i) - 0.005;
 
-    const noseBridge = Math.exp(-Math.pow(x / 0.0148, 2)) * Math.exp(-Math.pow((y + 0.012) / 0.033, 2)) * 0.0225;
-    const browRidge = Math.exp(-Math.pow((y - 0.035) / 0.014, 2)) * Math.exp(-Math.pow(x / 0.055, 2)) * 0.0036;
-    const dishCurve = -(x * x) * 4.25 - (y * y) * 0.82;
+    const noseBridge = Math.exp(-Math.pow(x / 0.0155, 2)) * Math.exp(-Math.pow((y + 0.012) / 0.032, 2)) * 0.0175;
+    const browRidge = Math.exp(-Math.pow((y - 0.035) / 0.014, 2)) * Math.exp(-Math.pow(x / 0.055, 2)) * 0.0032;
+    const dishCurve = -(x * x) * 4.45 - (y * y) * 0.96;
 
     pos.setXYZ(i, x, y, z + dishCurve + noseBridge + browRidge);
     uvs.setXY(i, x / 0.16 + 0.5, y / 0.23 + 0.5);
@@ -237,27 +237,32 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         `#include <color_fragment>
         float isMainHeadMesh = smoothstep(0.042, 0.062, length(vBaseFacePos));
 
-        // คำนวณขอบริมฝีปาก Per-Pixel Analytical SDF (มุมปากโค้งมนละมุนตามภาพต้นแบบ ซิงก์ตรงกับ evalLipContour)
+        // คำนวณขอบริมฝีปาก Per-Pixel Analytical SDF (มุมปากโค้งมนละมุน ร่างหน้ากากอวบอิ่มพองเต็ม 3D ซิงก์ตรงกับ evalLipContour)
         float axLip = abs(vBaseFacePos.x);
         float lipMorphW = clamp(uFaceMorph, 0.0, 1.0);
-        float mouthHalfW = mix(0.0205, 0.0242, lipMorphW);
+        float mouthHalfW = mix(0.0205, 0.0258, lipMorphW);
         float uLip = clamp(axLip / mouthHalfW, 0.0, 1.35);
-        float cornerLift = mix(0.0004, 0.0009, lipMorphW) * smoothstep(0.45, 1.0, uLip) * exp(-pow((uLip - 0.92) / 0.38, 2.0));
+        float cornerLift = mix(0.0004, 0.0010, lipMorphW) * smoothstep(0.45, 1.0, uLip) * exp(-pow((uLip - 0.92) / 0.38, 2.0));
         float yPart = -0.0488 + cornerLift;
-        float bowDip = mix(0.12, 0.14, lipMorphW);
-        float bowLobe = mix(0.11, 0.14, lipMorphW);
-        float upperArch = pow(max(0.0, 1.0 - pow(min(1.0, uLip), 1.95)), 0.58);
-        float lowerArch = pow(max(0.0, 1.0 - pow(min(1.0, uLip), 2.15)), 0.55);
-        float upperShape = (1.0 - bowDip * exp(-pow(axLip / 0.0042, 2.0)) + bowLobe * exp(-pow((axLip - 0.0064) / 0.0062, 2.0))) * upperArch;
-        float lowerShape = (1.0 + 0.06 * exp(-pow((axLip - 0.0052) / 0.0080, 2.0))) * lowerArch;
-        float cupidH = mix(0.0052, 0.0088, lipMorphW) * upperShape;
-        float lowerH = mix(0.0066, 0.0108, lipMorphW) * lowerShape;
+        float bowDip = mix(0.11, 0.16, lipMorphW);
+        float bowLobe = mix(0.10, 0.18, lipMorphW);
+        float lobeW = mix(0.0062, 0.0076, lipMorphW);
+        float upperExp = mix(2.00, 2.35, lipMorphW);
+        float lowerExp = mix(2.15, 2.55, lipMorphW);
+        float upperPow = mix(0.56, 0.44, lipMorphW);
+        float lowerPow = mix(0.54, 0.42, lipMorphW);
+        float upperArch = pow(max(0.0, 1.0 - pow(min(1.0, uLip), upperExp)), upperPow);
+        float lowerArch = pow(max(0.0, 1.0 - pow(min(1.0, uLip), lowerExp)), lowerPow);
+        float upperShape = (1.0 - bowDip * exp(-pow(axLip / 0.0044, 2.0)) + bowLobe * exp(-pow((axLip - 0.0070) / lobeW, 2.0))) * upperArch;
+        float lowerShape = (1.0 + mix(0.06, 0.10, lipMorphW) * exp(-pow((axLip - 0.0060) / 0.0090, 2.0))) * lowerArch;
+        float cupidH = mix(0.0052, 0.0112, lipMorphW) * upperShape;
+        float lowerH = mix(0.0066, 0.0136, lipMorphW) * lowerShape;
         float yRelLip = vBaseFacePos.y - yPart;
         float lipFrontGate = smoothstep(0.055, 0.085, vBaseFacePos.z) * isMainHeadMesh;
 
         // เจาะช่องเปิดปากคมเนียนเมื่ออ้าปากพูด/ยิ้ม เพื่อเผยฟันและลิ้น 3 มิติจริงโดยไม่เกิดเส้นยืดกลางปาก
         if (uMouthOpenCut > 0.04 && lipFrontGate > 0.5 && vBaseFacePos.z > 0.075) {
-          float openW = mix(0.0148, 0.0182, lipMorphW) * smoothstep(0.04, 0.24, uMouthOpenCut);
+          float openW = mix(0.0148, 0.0192, lipMorphW) * smoothstep(0.04, 0.24, uMouthOpenCut);
           if (axLip < openW) {
             float uOpen = axLip / max(0.001, openW);
             float openArch = pow(max(0.0, 1.0 - uOpen * uOpen), 0.65);
@@ -273,14 +278,14 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float dLipSDF = max(max(dUpper, dLower), dSide);
         float aaLip = max(fwidth(dLipSDF), 0.00035);
         vLipMask = (1.0 - smoothstep(-aaLip, aaLip * 1.4, dLipSDF)) * lipFrontGate;
-        vLipPartDepth = exp(-pow(yRelLip / 0.0016, 2.0)) * smoothstep(0.98, 0.22, uLip);
+        vLipPartDepth = exp(-pow(yRelLip / 0.0018, 2.0)) * smoothstep(0.98, 0.22, uLip);
         vLipPlumpBell = (yRelLip >= 0.0)
           ? sin(clamp(yRelLip / max(0.0012, cupidH), 0.0, 1.0) * 3.14159265)
           : sin(clamp(-yRelLip / max(0.0012, lowerH), 0.0, 1.0) * 3.14159265);
 
         vNeckFactor = clamp(vZone.z, 0.0, 1.0);
-        float aaJaw = max(fwidth(vNeckFactor), 0.012);
-        float jawMaskGate = 1.0 - smoothstep(0.92 - aaJaw, 0.96 + aaJaw, vNeckFactor);
+        float aaJaw = max(fwidth(vNeckFactor), 0.018);
+        float jawMaskGate = 1.0 - smoothstep(0.84 - aaJaw, 0.96 + aaJaw, vNeckFactor);
 
         vec3 headDiff = vFaceWorldPos - uHeadCenterW;
         float headDiffLen = length(headDiff);
@@ -557,7 +562,7 @@ export function buildCranialMaskShell() {
         }
 
         const sy = ny;
-        const frontRimPhi = sy >= 0 ? 0.295 : 0.295 - 0.045 * Math.pow(-sy, 1.15);
+        const frontRimPhi = sy >= 0 ? 0.335 : 0.335 - 0.040 * Math.pow(-sy, 1.15);
         const growCoord = uPhi <= frontRimPhi
           ? 0.0
           : clamp((uPhi - frontRimPhi) / (1.0 - frontRimPhi), 0.004, 1.0);
@@ -671,9 +676,9 @@ export function buildCranialMaskShell() {
         if (vBasePos.z > 0.045) {
           vec2 eL = vec2((vBasePos.x + 0.0300) / 0.0128, (vBasePos.y - 0.0142) / 0.0056);
           vec2 eR = vec2((vBasePos.x - 0.0300) / 0.0128, (vBasePos.y - 0.0142) / 0.0056);
-          float mRx = mix(0.0130, 0.0252, uRubberInfuse);
-          float mRy = mix(0.0062, 0.0114, uRubberInfuse);
-          float mCy = mix(-0.0492, -0.0488, uRubberInfuse) + 0.0020 * pow(vBasePos.x / 0.025, 2.0) * uRubberInfuse;
+          float mRx = mix(0.0130, 0.0268, uRubberInfuse);
+          float mRy = mix(0.0062, 0.0142, uRubberInfuse);
+          float mCy = mix(-0.0492, -0.0488, uRubberInfuse) + 0.0020 * pow(vBasePos.x / 0.026, 2.0) * uRubberInfuse;
           vec2 mH = vec2(vBasePos.x / mRx, (vBasePos.y - mCy) / mRy);
           if (dot(eL, eL) < 1.0 || dot(eR, eR) < 1.0 || dot(mH, mH) < 1.0) discard;
         }
