@@ -668,15 +668,15 @@ export function buildCranialMaskShell() {
         `#include <roughnessmap_fragment>
         float infFrontR = uRubberInfuse * 1.18 - 0.09;
         float rubR = smoothstep(infFrontR + 0.085, infFrontR - 0.085, vFrontBack);
-        roughnessFactor = mix(0.88, 1.0, rubR);`
+        roughnessFactor = mix(0.86, 0.64, rubR);`
       )
       .replace(
         '#include <lights_fragment_end>',
         `#include <lights_fragment_end>
         float infFrontS = uRubberInfuse * 1.18 - 0.09;
         float rubS = smoothstep(infFrontS + 0.085, infFrontS - 0.085, vFrontBack);
-        reflectedLight.directSpecular *= clamp(1.0 - rubS, 0.0, 1.0);
-        reflectedLight.indirectSpecular *= clamp(1.0 - rubS, 0.0, 1.0);`
+        reflectedLight.directSpecular *= mix(1.0, 0.26, rubS);
+        reflectedLight.indirectSpecular *= mix(1.0, 0.22, rubS);`
       );
   };
   shellMat.customProgramCacheKey = () => 'cranial-mask-shell-ultramatte-v6';
