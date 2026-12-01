@@ -406,26 +406,28 @@ export function createSculptedEarGeometry(side) {
       const sinT = Math.sin(theta);
       const cosT = Math.cos(theta);
 
-      // รูปทรงใบหูรูปตัว C โค้งกว้างด้านบนแล้วเรียวลงสู่ติ่งหูมนด้านล่าง (สัดส่วนยอดหูระดับคิ้ว-ตา ติ่งหูระดับปลายจมูก)
-      const upperSpread = 1.0 + 0.16 * Math.exp(-Math.pow((v - 0.30) / 0.24, 2));
-      const lobeNarrow = 1.0 - 0.30 * smoothstep01((v - 0.62) / 0.36);
-      const ry = 0.0238;
-      const rz = 0.0138 * upperSpread * lobeNarrow;
-      const rx = 0.0052;
+// รูปทรงใบหูมนุษย์สมจริง: ขอบใบหูม้วน (Helix), สันใน (Antihelix), แอ่งหูลึก (Concha), ติ่งหน้าหู (Tragus) และติ่งหูมน
+      const upperSpread = 1.0 + 0.22 * Math.exp(-Math.pow((v - 0.28) / 0.24, 2));
+      const lobeNarrow = 1.0 - 0.36 * smoothstep01((v - 0.66) / 0.34);
+      const ry = 0.0245;
+      const rz = 0.0145 * upperSpread * lobeNarrow;
+      const rx = 0.0044;
 
       let py = cosP * ry;
       let pz = sinP * cosT * rz;
-      pz -= py * 0.18;
+      pz -= py * 0.22;
 
       let px = sinP * sinT * rx;
       const isOuter = side * sinT > 0 ? 1.0 : 0.0;
-      const backRim = smoothstep01((-cosT - 0.10) / 0.78);
+      const backRim = smoothstep01((-cosT - 0.05) / 0.75);
       const midHeight = Math.sin(v * Math.PI);
-      const helixRoll = Math.exp(-Math.pow((Math.abs(cosT + 0.35) - 0.55) / 0.22, 2)) * midHeight;
-      const conchaBowl = Math.exp(-Math.pow((v - 0.52) / 0.24, 2)) * Math.exp(-Math.pow((cosT + 0.05) / 0.45, 2));
-      const tragusBump = Math.exp(-Math.pow((v - 0.56) / 0.14, 2)) * Math.exp(-Math.pow((cosT - 0.68) / 0.24, 2));
+      const helixRim = Math.exp(-Math.pow((cosT + 0.86) / 0.28, 2)) * smoothstep01((0.80 - v) / 0.22) * midHeight;
+      const antiHelix = Math.exp(-Math.pow((cosT + 0.36) / 0.22, 2)) * Math.exp(-Math.pow((v - 0.44) / 0.26, 2));
+      const conchaBowl = Math.exp(-Math.pow((v - 0.54) / 0.22, 2)) * Math.exp(-Math.pow((cosT - 0.12) / 0.38, 2));
+      const tragusBump = Math.exp(-Math.pow((v - 0.58) / 0.11, 2)) * Math.exp(-Math.pow((cosT - 0.72) / 0.22, 2));
+      const lobePlump = Math.exp(-Math.pow((v - 0.84) / 0.14, 2)) * Math.exp(-Math.pow((cosT + 0.10) / 0.55, 2));
 
-      px += side * (0.0042 * backRim * midHeight + isOuter * (0.0014 * helixRoll - 0.0024 * conchaBowl + 0.0012 * tragusBump));
+      px += side * (0.0052 * backRim * midHeight + isOuter * (0.0032 * helixRim + 0.0018 * antiHelix - 0.0042 * conchaBowl + 0.0022 * tragusBump + 0.0012 * lobePlump));
 
       positions.push(px, py, pz);
       uvs.push(u, 1.0 - v);
