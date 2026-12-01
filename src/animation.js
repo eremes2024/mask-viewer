@@ -332,9 +332,9 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   cranialShell.shellMesh.visible = state.shellVisible;
   cranialShell.shellUniforms.uWoodGrow.value = state.shellWoodGrow;
   cranialShell.shellUniforms.uRubberInfuse.value = state.shellRubberInfuse;
-  cranialShell.shellMat.roughness = THREE.MathUtils.lerp(0.88, 1.0, state.shellRubberInfuse);
+  cranialShell.shellMat.roughness = THREE.MathUtils.lerp(0.86, 0.64, state.shellRubberInfuse);
   cranialShell.shellMat.bumpScale = THREE.MathUtils.lerp(0.0065, 0.0, state.shellRubberInfuse);
-  cranialShell.shellMat.envMapIntensity = THREE.MathUtils.lerp(0.28, 0.0, state.shellRubberInfuse);
+  cranialShell.shellMat.envMapIntensity = THREE.MathUtils.lerp(0.28, 0.24, state.shellRubberInfuse);
 
   // 6. อายไลเนอร์ร่างหน้ากาก
   const linerT = smoothstep01(clamp((faceM - 0.10) / 0.55, 0, 1));

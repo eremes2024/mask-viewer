@@ -12,4 +12,4 @@
 - `src/animation.js`, `app.js`, `src/head-hair.js`, `src/head-sculpt.js`, `src/head-geo.js`
 
 ## Current Focus (แก้จบแล้วลบทิ้ง)
-- ซิงก์ค่าสีและ Sheen ของลิปสติกจาก mannequin.maskLipstickMat ไปยัง faceUniforms (uLipCol & uLipSheenCol) ทุกเฟรมเพื่อการเรนเดอร์ลิปสติกแบบ Per-Pixel SDF ที่แม่นยำ
+- ปรับค่า Lerp ของ Cranial Mask Shell ใน src/animation.js ให้ Roughness (0.86 -> 0.64) และ envMapIntensity (0.28 -> 0.24) เปลี่ยนผ่านสู่เนื้อยาง Satin-Rubber อย่างกลมกลืน
