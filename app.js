@@ -560,13 +560,13 @@ function buildCharacter(charId) {
   // ใบหู 3 มิติ (Helix / Concha / Tragus / Earlobe) ปรับตำแหน่งและมุมแนบข้างกะโหลก SubD ตามสัดส่วนแนวตา-ปลายจมูก
   const earL = new THREE.Mesh(createSculptedEarGeometry(-1), faceMat);
   earL.position.set(-HEAD_LANDMARKS.earX, HEAD_LANDMARKS.earY, HEAD_LANDMARKS.earZ);
-  earL.rotation.set(-0.06, 0.07, 0.02);
+  earL.rotation.set(-0.04, 0.10, 0.04);
   earL.castShadow = true;
   earL.receiveShadow = true;
   earL.frustumCulled = false;
   const earR = new THREE.Mesh(createSculptedEarGeometry(1), faceMat);
   earR.position.set(HEAD_LANDMARKS.earX, HEAD_LANDMARKS.earY, HEAD_LANDMARKS.earZ);
-  earR.rotation.set(-0.06, -0.07, -0.02);
+  earR.rotation.set(-0.04, -0.10, -0.04);
   earR.castShadow = true;
   earR.receiveShadow = true;
   earR.frustumCulled = false;
@@ -864,25 +864,25 @@ function buildCharacter(charId) {
     eyeGroup.rotation.y = side * 0.065;
 
 const eyeShapeGroup = new THREE.Group();
-    eyeShapeGroup.scale.set(1.02, 0.96, 0.90);
+    eyeShapeGroup.scale.set(1.02, 0.98, 0.94);
     eyeGroup.add(eyeShapeGroup);
 
     const pupil = new THREE.Group();
-    const white = new THREE.Mesh(new THREE.SphereGeometry(0.0122, 28, 22), eyeWhiteMat);
+    const white = new THREE.Mesh(new THREE.SphereGeometry(0.0132, 28, 22), eyeWhiteMat);
 
-    const irisCapGeo = new THREE.SphereGeometry(0.01238, 36, 18, 0, Math.PI * 2, 0, 0.52);
+    const irisCapGeo = new THREE.SphereGeometry(0.01336, 36, 18, 0, Math.PI * 2, 0, 0.48);
     irisCapGeo.rotateX(Math.PI / 2);
     const irisDisc = new THREE.Mesh(irisCapGeo, irisMat);
 
-    const darkCoreGeo = new THREE.SphereGeometry(0.01252, 26, 12, 0, Math.PI * 2, 0, 0.22);
+    const darkCoreGeo = new THREE.SphereGeometry(0.01348, 26, 12, 0, Math.PI * 2, 0, 0.19);
     darkCoreGeo.rotateX(Math.PI / 2);
     const darkCore = new THREE.Mesh(darkCoreGeo, pupilCoreMat);
     pupil.add(white, irisDisc, darkCore);
 
     const hiMain = new THREE.Mesh(new THREE.CircleGeometry(0.0017, 16), hiMat);
-    hiMain.position.set(0.0023, 0.0024, 0.01262);
+    hiMain.position.set(0.0024, 0.0025, 0.01358);
     const hiSub = new THREE.Mesh(new THREE.CircleGeometry(0.00085, 12), hiSoftMat);
-    hiSub.position.set(-0.0019, -0.0016, 0.01260);
+    hiSub.position.set(-0.0020, -0.0017, 0.01356);
 
 // คง dummy Group สำหรับ lid / lowerLid / eyeliner เพื่อความเข้ากันได้ 100% (เปลือกตาจริงถูกปั้นอยู่ใน headMesh SubD แล้ว)
     const lid = new THREE.Group();
