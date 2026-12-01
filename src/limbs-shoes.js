@@ -82,8 +82,8 @@ export function createSculptedPalmGeometry(side, wristProfile = null) {
 
   for (let ir = 0; ir <= rings; ir++) {
     const u = ir / rings;
-    // 0..0.18 = ฝาปิดด้านในฝังซ่อนในปลายแขน (y = +0.015 -> +0.003)
-    // 0.18..0.30 = วงคอข้อมือทรงกระบอกตรงเป๊ะ 0.00 มม. กับ measureWristProfile (y = +0.003 -> -0.006)
+    // 0..0.18 = โคนข้อมือทรงโดมโค้งมน (Rounded Carpal Wrist Dome สอดลึกขึ้นไปในปลายแขน +0.016 ม., y = +0.016 -> +0.004)
+    // 0.18..0.30 = วงคอข้อมือทรงกระบอกตรงเป๊ะ 0.00 มม. กับ normWristProfile / maskWristProfile (y = +0.004 -> -0.006)
     // 0.30..0.92 = ตัวฝ่ามือขยายสู่โคนนิ้ว (y = -0.006 -> -0.062)
     // 0.92..1.00 = ขอบปลายฝ่ามือโค้งมนปิดรับโคนนิ้วทั้ง 4 ไร้สันตัดเหลี่ยมแบน
     let yBase, palmT, wristHalfX, wristHalfZ, collarAlign, distalClose;
@@ -91,15 +91,15 @@ export function createSculptedPalmGeometry(side, wristProfile = null) {
       const capT = u / 0.18;
       const capLat = (1.0 - capT) * (Math.PI * 0.5);
       const capCos = Math.max(0.0006, Math.cos(capLat));
-      yBase = 0.003 + 0.012 * Math.sin(capLat);
+      yBase = 0.004 + 0.012 * Math.sin(capLat);
       palmT = 0.0;
-      wristHalfX = wrRX * (0.96 * capCos + 0.04 * capT);
-      wristHalfZ = wrRZ * (0.96 * capCos + 0.04 * capT);
+      wristHalfX = wrRX * capCos;
+      wristHalfZ = wrRZ * capCos;
       collarAlign = 1.0;
       distalClose = 1.0;
     } else if (u <= 0.30) {
       const colT = (u - 0.18) / 0.12;
-      yBase = THREE.MathUtils.lerp(0.003, -0.006, colT);
+      yBase = THREE.MathUtils.lerp(0.004, -0.006, colT);
       palmT = 0.0;
       wristHalfX = wrRX;
       wristHalfZ = wrRZ;
@@ -186,14 +186,14 @@ export function createSculptedPalmGeometry(side, wristProfile = null) {
   geo.setIndex(indices);
   weldPeriodicGridNormals(geo, segs, rings);
 
-  // เกลี่ย Normal วงคอข้อมือ (u <= 0.34) ให้ขนานแนวรัศมีท่อนแขน 100% เพื่อลบรอยขีดเงาตรงรอยต่อข้อมือ
+  // เกลี่ย Normal วงคอข้อมือ (u <= 0.30 ตั้งฉากแนวแกนท่อนแขน 100%, เฟดนุ่มนวลถึง u = 0.38) เพื่อลบรอยขีดเงาตรงรอยต่อข้อมือ
   const nAttr = geo.attributes.normal;
   const invRx2 = 1.0 / Math.max(1e-6, wrRX * wrRX);
   const invRz2 = 1.0 / Math.max(1e-6, wrRZ * wrRZ);
   for (let ir = 0; ir <= rings; ir++) {
     const u = ir / rings;
-    if (u > 0.36) break;
-    const alignW = u <= 0.28 ? 1.0 : (1.0 - smoothstep01((u - 0.28) / 0.08));
+    if (u > 0.38) break;
+    const alignW = u <= 0.30 ? 1.0 : (1.0 - smoothstep01((u - 0.30) / 0.08));
     for (let is = 0; is <= segs; is++) {
       const idx = ir * stride + is;
       const a = (is / segs) * Math.PI * 2;
@@ -635,31 +635,35 @@ export function createAnatomicalFootBodyGeometry(side, offset = 0, ankleProfile 
   const ankDZ = ankleProfile && isFinite(ankleProfile.dz) ? ankleProfile.dz : 0.0;
   const topTuck = 0.0;
 
-  // เส้นแกนกายวิภาค: v=0..0.22 คือโดมข้อเท้าทรงกลมมน (Rounded Talus Ankle Dome ศูนย์กลาง y=0 สอดลึก +2.05 ซม. ในปลายน่อง) -> ส้นเท้า/อุ้งเท้า -> หน้าเท้า
+  // เส้นแกนกายวิภาค:
+  // v = 0.00..0.14 = โดมข้อเท้าทรงกลมมน (Rounded Talus Ankle Dome สอดลึก +2.05 ซม. ในปลายน่อง)
+  // v = 0.14..0.24 = วงคอข้อเท้าทรงกระบอกตรงเป๊ะ 0.00 มม. กับ normAnkleProfile / maskAnkleProfile (y = +0.005 -> -0.004 ครอบระนาบตัด y = -0.002 ไร้ขอบหยัก)
+  // v = 0.24..1.00 = ส้นเท้า -> อุ้งเท้า -> หลังเท้า -> หน้าเท้าหุ้มโคนนิ้วทั้ง 5 มิดชิด
   const TALUS_DOME_H = 0.0205;
-  const knotsV = [0.00, 0.12, 0.22, 0.34, 0.48, 0.64, 0.80, 0.93, 1.00];
+  const COLLAR_TOP_Y = 0.005;
+  const knotsV = [0.00, 0.14, 0.24, 0.36, 0.50, 0.66, 0.80, 0.93, 1.00];
   const spY = createMonotoneSpline(knotsV, [
-    TALUS_DOME_H, 0.011, 0.000, -0.019, -0.030, -0.0355, -0.0385, -0.0405, -0.0415
+    TALUS_DOME_H, COLLAR_TOP_Y, -0.004, -0.021, -0.032, -0.0375, -0.0415, -0.0440, -0.0455
   ]);
   const spZ = createMonotoneSpline(knotsV, [
-    0.000,  0.000,  0.000,  0.002,  0.024,  0.056,   0.088,   0.108,   0.114
+    0.000,  0.000,  0.000,  0.004,  0.026,  0.058,   0.089,   0.110,   0.117
   ]);
   const spAlpha = createMonotoneSpline(knotsV, [
-    0.000,  0.000,  0.000,  0.540,  1.280,  1.5708,  1.5708,  1.5708,  1.5708
+    0.000,  0.000,  0.000,  0.560,  1.280,  1.5708,  1.5708,  1.5708,  1.5708
   ]);
   const spRX = createMonotoneSpline(knotsV, [
-    ankRX + topTuck, ankRX, ankRX, Math.max(ankRX * 0.98, 0.0242), 0.0248, 0.0276, 0.0348, 0.0360, 0.0315
+    ankRX + topTuck, ankRX, ankRX, Math.max(ankRX * 0.99, 0.0244), 0.0254, 0.0290, 0.0358, 0.0372, 0.0345
   ]);
   const spRFront = createMonotoneSpline(knotsV, [
-    ankRZ + topTuck, ankRZ, ankRZ, Math.max(ankRZ * 0.98, 0.0256), 0.0248, 0.0212, 0.0158, 0.0108, 0.0076
+    ankRZ + topTuck, ankRZ, ankRZ, Math.max(ankRZ * 0.99, 0.0256), 0.0248, 0.0214, 0.0168, 0.0124, 0.0094
   ]);
   const spRBack = createMonotoneSpline(knotsV, [
-    ankRZ + topTuck, ankRZ, ankRZ, 0.0405, 0.0260, 0.0155, 0.0110, 0.0085, 0.0062
+    ankRZ + topTuck, ankRZ, ankRZ, 0.0405, 0.0260, 0.0162, 0.0122, 0.0098, 0.0080
   ]);
 
-  const knotsD = [0.00, 0.12, 0.20, 0.28, 0.36, 0.46, 0.52, 0.60, 0.65, 0.70, 0.80, 0.93, 1.00];
-  const dorsumDz = createMonotoneSpline(knotsD, [0.0, 0.0, 0.0008, 0.0050, 0.0107, 0.0108, 0.0076, 0.0012, 0.0, 0.0, 0.0, 0.0, 0.0]);
-  const dorsumDy = createMonotoneSpline(knotsD, [0.0, 0.0, 0.0015, 0.0067, 0.0037, 0.0019, 0.0033, 0.0056, 0.0063, 0.0065, 0.0040, 0.0036, 0.0018]);
+  const knotsD = [0.00, 0.14, 0.24, 0.30, 0.38, 0.48, 0.54, 0.62, 0.68, 0.74, 0.82, 0.93, 1.00];
+  const dorsumDz = createMonotoneSpline(knotsD, [0.0, 0.0, 0.0, 0.0042, 0.0102, 0.0105, 0.0074, 0.0014, 0.0, 0.0, 0.0, 0.0, 0.0]);
+  const dorsumDy = createMonotoneSpline(knotsD, [0.0, 0.0, 0.0, 0.0048, 0.0036, 0.0020, 0.0034, 0.0054, 0.0062, 0.0064, 0.0046, 0.0038, 0.0022]);
 
   const pos = [];
   const reinf = [];
@@ -667,25 +671,28 @@ export function createAnatomicalFootBodyGeometry(side, offset = 0, ankleProfile 
 
   for (let iv = 0; iv <= vSegs; iv++) {
     const v = iv / vSegs;
-    const isDome = v <= 0.22;
-    const domeLat = isDome ? (1.0 - v / 0.22) * (Math.PI * 0.5) : 0.0;
-    const domeCos = isDome ? Math.max(0.0008, Math.cos(domeLat)) * 0.992 : 1.0;
-    const cy = isDome ? TALUS_DOME_H * Math.sin(domeLat) : spY(v);
-    const cz = isDome ? 0.0 : spZ(v);
-    const alpha = isDome ? 0.0 : spAlpha(v);
+    const isDome = v <= 0.14;
+    const isCollar = v > 0.14 && v <= 0.24;
+    const domeLat = isDome ? (1.0 - v / 0.14) * (Math.PI * 0.5) : 0.0;
+    const domeCos = isDome ? Math.max(0.0008, Math.cos(domeLat)) : 1.0;
+    const cy = isDome
+      ? COLLAR_TOP_Y + (TALUS_DOME_H - COLLAR_TOP_Y) * Math.sin(domeLat)
+      : (isCollar ? THREE.MathUtils.lerp(COLLAR_TOP_Y, -0.004, (v - 0.14) / 0.10) : spY(v));
+    const cz = (isDome || isCollar) ? 0.0 : spZ(v);
+    const alpha = (isDome || isCollar) ? 0.0 : spAlpha(v);
     const sa = Math.sin(alpha);
     const ca = Math.cos(alpha);
 
-    const endCapFront = v > 0.92 ? Math.sqrt(Math.max(0.06, 1.0 - Math.pow((v - 0.92) / 0.08, 2.0))) : 1.0;
-    const rx = (spRX(v) * domeCos + offset) * (0.36 + 0.64 * endCapFront);
-    const rF = (spRFront(v) * domeCos + offset) * (0.30 + 0.70 * endCapFront);
-    const rB = (spRBack(v) * domeCos + offset) * (0.30 + 0.70 * endCapFront);
+    const endCapFront = v > 0.94 ? Math.sqrt(Math.max(0.08, 1.0 - Math.pow((v - 0.94) / 0.06, 2.0))) : 1.0;
+    const rx = (spRX(v) * domeCos + offset) * (0.58 + 0.42 * endCapFront);
+    const rF = (spRFront(v) * domeCos + offset) * (0.42 + 0.58 * endCapFront);
+    const rB = (spRBack(v) * domeCos + offset) * (0.42 + 0.58 * endCapFront);
 
-    // จัดศูนย์กลางคอข้อเท้าให้ตรงกับแกนหน้าแข้งจริง 0.00 มม. แล้วค่อยๆ เกลี่ยสู่แนวกลางหน้าเท้า
-    const collarAlign = 1.0 - smoothstep01((v - 0.16) / 0.20);
-    const centerX = ankDX * collarAlign + medialSign * (0.0022 * smoothstep01((v - 0.48) / 0.42));
+    // จัดศูนย์กลางคอข้อเท้าให้ตรงกับแกนหน้าแข้งจริง 0.00 มม. แล้วค่อยๆ เกลี่ยสู่แนวกลางหน้าเท้า (หุ้มโคนนิ้วโป้ง-นิ้วก้อยครบทั้ง 5 นิ้ว)
+    const collarAlign = 1.0 - smoothstep01((v - 0.22) / 0.20);
+    const centerX = ankDX * collarAlign + medialSign * (0.0028 * smoothstep01((v - 0.46) / 0.42));
     const centerZOff = ankDZ * collarAlign;
-    const soleBlend = smoothstep01((v - 0.22) / 0.14);
+    const soleBlend = smoothstep01((v - 0.25) / 0.14);
 
     // เสริมโทนทึบอ่อนๆ ช่วงส้นเท้าและหน้าเท้า/ปลายนิ้วสำหรับถุงน่องไนลอน
     const heelReinf = Math.exp(-Math.pow((v - 0.36) / 0.10, 2)) * 0.80;
@@ -710,8 +717,8 @@ export function createAnatomicalFootBodyGeometry(side, offset = 0, ankleProfile 
       let py = cy + sa * uDist + archLift;
       let pz = cz + centerZOff + ca * uDist;
 
-      // ปั้นแนวหลังเท้า (Dorsum) ให้โค้งมนต่อเนื่องจากหน้าแข้งแบบมุมโค้งรัศมีใหญ่ ไม่มีมุมหักที่ข้อพับเท้า และหลังเท้าหนาอวบเป็นธรรมชาติ
-      if (su > 0) {
+      // ปั้นแนวหลังเท้า (Dorsum) ให้โค้งมนต่อเนื่องจากหน้าแข้งแบบมุมโค้งรัศมีใหญ่ ไม่มีมุมหักที่ข้อพับเท้า
+      if (su > 0 && v > 0.24) {
         const wF = smoothstep01(su * 1.15);
         py += dorsumDy(v) * wF;
         pz += dorsumDz(v) * wF;
@@ -723,14 +730,14 @@ export function createAnatomicalFootBodyGeometry(side, offset = 0, ankleProfile 
         py = THREE.MathUtils.lerp(py, floorLimit, soleBlend);
       }
 
-      // ฝ่าเท้าส่วนหน้า (ใต้โคนนิ้ว) ต้องแบนแนบพื้นเสมอ แม้ปลายเท้าจะหุบมน -> นิ้วเท้าไม่ดูเหมือนห้อยต่ำกว่าฝ่าเท้า
-      if (su < 0 && v > 0.70) {
-        const fwdSole = smoothstep01((v - 0.70) / 0.18);
-        py = THREE.MathUtils.lerp(py, soleY - offset, fwdSole * 0.9);
+      // เกลี่ยผนังด้านข้างหน้าเท้าลงสู่ฝ่าเท้าส่วนหน้าอย่างนุ่มนวล (คูณด้วย smoothstep(-su) เพื่อขจัดรอยแยกสามเหลี่ยมข้างนิ้วก้อยและนิ้วโป้ง!)
+      if (su < 0 && v > 0.68) {
+        const fwdSole = smoothstep01((v - 0.68) / 0.18) * smoothstep01((-su) / 0.38);
+        py = THREE.MathUtils.lerp(py, soleY - offset, fwdSole * 0.92);
       }
 
-      // แนวหน้าเท้าเฉียงโค้งรับโคนนิ้วทั้ง 5 (นิ้วโป้งยื่นไป +11.8 ซม. นิ้วก้อยลู่กลับที่ +9.4 ซม. หุ้มโคนทุกนิ้วมิดชิดไม่ลอยขอบ)
-      const obliqueZ = smoothstep01((v - 0.68) / 0.30) * (cx * medialSign) * 0.0115;
+      // แนวหน้าเท้าเฉียงโค้งรับโคนนิ้วทั้ง 5 มิดชิด (นิ้วโป้ง +11.8 ซม. นิ้วก้อย +10.2 ซม. ไร้ช่องโหว่ด้านข้าง)
+      const obliqueZ = smoothstep01((v - 0.68) / 0.30) * (cx * medialSign) * 0.0082;
       pz += obliqueZ;
 
       pos.push(px, py, pz);
@@ -746,8 +753,8 @@ export function createAnatomicalFootBodyGeometry(side, offset = 0, ankleProfile 
     }
   }
 
-  // ลบรอยพับหน้าข้อเท้าแบบนุ่มนวลโดยเริ่มต่ำกว่าคอข้อเท้า (v >= 0.24) เพื่อคงรูปข้อเท้ากลมกลืนเป็นเนื้อเดียวกับหน้าแข้ง
-  smoothGridCreaseRegion(pos, uSegs, vSegs, 0.24, 0.50, 12, 0.36);
+  // ลบรอยพับหน้าข้อเท้าแบบนุ่มนวลโดยเริ่มต่ำกว่าคอข้อเท้า (v >= 0.26) เพื่อคงรูปคอข้อเท้าตรงเป๊ะกับหน้าแข้ง
+  smoothGridCreaseRegion(pos, uSegs, vSegs, 0.26, 0.52, 12, 0.36);
   for (let i = 1; i < pos.length; i += 3) {
     if (pos[i] < soleY - offset) pos[i] = soleY - offset;
   }
@@ -757,6 +764,20 @@ export function createAnatomicalFootBodyGeometry(side, offset = 0, ankleProfile 
   geo.setAttribute('aReinforce', new THREE.Float32BufferAttribute(reinf, 1));
   geo.setIndex(idx);
   weldPeriodicGridNormals(geo, uSegs, vSegs);
+
+  // ปรับ Normal แถวบนสุดของคอข้อเท้า (v <= 0.24, เฟดนุ่มนวลถึง 0.28) ให้ตั้งฉากแนวราบตรงกับทรงกระบอกหน้าแข้ง 100% ลบรอยเงาตัดบริเวณข้อต่อ
+  const nArr = geo.attributes.normal.array;
+  for (let iv = 0; iv <= Math.round(vSegs * 0.28); iv++) {
+    const vf = iv / vSegs;
+    const blend = vf <= 0.22 ? 1.0 : (1.0 - smoothstep01((vf - 0.22) / 0.06));
+    for (let iu = 0; iu <= uSegs; iu++) {
+      const o = (iv * stride + iu) * 3;
+      const nx = nArr[o], ny = nArr[o + 1] * (1.0 - blend), nz = nArr[o + 2];
+      const inv = 1.0 / (Math.hypot(nx, ny, nz) || 1.0);
+      nArr[o] = nx * inv; nArr[o + 1] = ny * inv; nArr[o + 2] = nz * inv;
+    }
+  }
+  geo.attributes.normal.needsUpdate = true;
   return geo;
 }
 
