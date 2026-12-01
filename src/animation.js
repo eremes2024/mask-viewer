@@ -373,9 +373,10 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   if (mannequin.browR.userData?.browMesh) mannequin.browR.userData.browMesh.visible = showBrows;
   if (mannequin.browMat) {
     mannequin.browMat.color.copy(_browColNorm);
-    mannequin.browMat.transparent = browOpacity < 0.999;
+    const hasBrowTex = !!mannequin.browMat.map;
+    mannequin.browMat.transparent = hasBrowTex || browOpacity < 0.999;
     mannequin.browMat.opacity = browOpacity;
-    mannequin.browMat.depthWrite = browOpacity > 0.85;
+    mannequin.browMat.depthWrite = !hasBrowTex && browOpacity > 0.85;
   }
 
   // 9. แว่นสายตาสั้นเลนส์หนาสำหรับร่างปกติ (ถอด/ใส่แยกชิ้นได้จากเมนูชุด)
