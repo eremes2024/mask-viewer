@@ -26,107 +26,299 @@ export {
   createMorphingEyebrowGroup
 };
 
-// === 1. เปลือกหน้ากากไม้โบราณ ===
+// ฟังก์ชันผิวหน้ากากร่วมกันระหว่าง buildAntiqueWoodenMask และ buildCranialMaskShell (ตรงกัน 0.000 มม.)
+function evalCranialShellSurface(nx, ny, nz, target) {
+  evalSubdivCraniumMaxSurface(nx, ny, nz, 0.1342, target, true);
+  if (nz > 0.25) {
+    target.z += 0.0028 * nz;
+  }
+  return target;
+}
+
+function evalMaskFrontRimPhi(ny) {
+  return ny >= 0 ? 0.335 : 0.335 - 0.040 * Math.pow(-ny, 1.15);
+}
+
+function evalShellNeckFactor(p) {
+  const thAz = Math.atan2(Math.abs(p.x), p.z - (-0.008));
+  const yJawShell = jawLineCurveFn(thAz, 1.0);
+  const neckFoldSpanShell = evalNeckFoldSpan(thAz);
+  const neckBlendShell = hermite01((yJawShell - p.y) / neckFoldSpanShell);
+  const frontChinTightShell = 1.0 - hermite01((thAz - 0.22) / 0.56);
+  const nStartShell = THREE.MathUtils.lerp(0.52, 0.24, frontChinTightShell);
+  const nSpanShell = THREE.MathUtils.lerp(0.22, 0.14, frontChinTightShell);
+  return clamp(hermite01((neckBlendShell - nStartShell) / nSpanShell), 0.0, 1.0);
+}
+
+// === 1. เปลือกหน้ากากไม้โบราณ (ใช้สมการผิว UV และช่องตา/ปากเดียวกับ buildCranialMaskShell 100% + ผนังด้านในเว้าหนา 6 มม.) ===
 export function buildAntiqueWoodenMask() {
   const group = new THREE.Group();
 
-  const shape = new THREE.Shape();
-  const segs = 64;
-  for (let i = 0; i <= segs; i++) {
-    const a = (i / segs) * Math.PI * 2;
-    const sy = Math.sin(a); // +1 = หน้าผากด้านบน, -1 = ปลายคางด้านล่าง
-    // ส่วนบนรับหน้าผากและโหนกแก้มรูปไข่อมหัวใจ ส่วนล่างโค้งมนรับคางมนและแนบต่อเนื่องกับเปลือกไม้หุ้มศีรษะ
-    const widthScale = sy >= 0
-      ? 0.0725 + 0.0025 * Math.sin(sy * Math.PI * 0.5)
-      : 0.0725 - 0.0215 * Math.pow(-sy, 1.32);
-    const x = Math.cos(a) * widthScale;
-    const y = sy * 0.102 - 0.003;
-    if (i === 0) shape.moveTo(x, y);
-    else shape.lineTo(x, y);
-  }
+  const phiSegs = 28;
+  const halfThetaSegs = 32;
+  const wallThickness = 0.0060;
 
-  // เจาะช่องตาซ้าย-ขวาตรงกับ HEAD_LANDMARKS.eyeX / eyeY ของใบหน้าใหม่
-  for (const side of [-1, 1]) {
-    const eyeHole = new THREE.Path();
-    const cx = side * HEAD_LANDMARKS.eyeX;
-    const cy = HEAD_LANDMARKS.eyeY;
-    const rx = 0.0166;
-    const ry = 0.0092;
-    const tilt = side * 0.068;
-    for (let i = 0; i <= 28; i++) {
-      const a = (i / 28) * Math.PI * 2;
-      const lx = Math.cos(a) * rx;
-      const ly = Math.sin(a) * ry;
-      const px = cx + lx * Math.cos(tilt) - ly * Math.sin(tilt);
-      const py = cy + lx * Math.sin(tilt) + ly * Math.cos(tilt);
-      if (i === 0) eyeHole.moveTo(px, py);
-      else eyeHole.lineTo(px, py);
+  const positions = [];
+  const basePositions = [];
+  const uvs = [];
+  const neckFactors = [];
+  const wallTypes = []; // 0 = ผิวหน้าด้านนอก, 1 = ผนังเว้าด้านใน, 2 = ขอบด้านข้าง
+  const indices = [];
+
+  const tmpOuter = new THREE.Vector3();
+  const outerGrids = [];
+  const innerGrids = [];
+
+  const pushVertex = (px, py, pz, bx, by, bz, u, v, nf, wallType) => {
+    const idx = positions.length / 3;
+    positions.push(px, py, pz);
+    basePositions.push(bx, by, bz);
+    uvs.push(u, v);
+    neckFactors.push(nf);
+    wallTypes.push(wallType);
+    return idx;
+  };
+
+  for (let hIdx = 0; hIdx < 2; hIdx++) {
+    const side = hIdx === 0 ? -1 : 1;
+    const oGrid = [];
+    const iGrid = [];
+
+    // คำนวณขอบ frontRimPhi ต่อมุม theta ให้ตรงกับสมการของ buildCranialMaskShell เป๊ะ
+    const rimPhiByTheta = [];
+    for (let it = 0; it <= halfThetaSegs; it++) {
+      const vT = it / halfThetaSegs;
+      const theta = vT * Math.PI;
+      const cuy = Math.cos(theta);
+      let rPhi = 0.335;
+      for (let iter = 0; iter < 4; iter++) {
+        rPhi = evalMaskFrontRimPhi(Math.sin(rPhi * Math.PI) * cuy);
+      }
+      rimPhiByTheta.push(rPhi);
     }
-    shape.holes.push(eyeHole);
+
+    for (let ip = 0; ip <= phiSegs; ip++) {
+      const sPhi = ip / phiSegs;
+      const oRow = [];
+      const iRow = [];
+
+      for (let it = 0; it <= halfThetaSegs; it++) {
+        const vT = it / halfThetaSegs;
+        const theta = vT * Math.PI;
+        const cux = side * Math.sin(theta);
+        const cuy = Math.cos(theta);
+        const uPhi = sPhi * rimPhiByTheta[it];
+        const phi = uPhi * Math.PI;
+        const sinP = Math.sin(phi);
+        const cosP = Math.cos(phi);
+        const nx = sinP * cux;
+        const ny = sinP * cuy;
+        const nz = cosP;
+
+        evalCranialShellSurface(nx, ny, nz, tmpOuter);
+        const nf = evalShellNeckFactor(tmpOuter);
+        const u = 0.5 + side * (0.18 + 0.32 * uPhi) * Math.sin(theta);
+        const v = 0.5 + 0.46 * ny;
+
+        // ผิวด้านนอกตรงกับ buildCranialMaskShell 0.000 มม.
+        const oIdx = pushVertex(
+          tmpOuter.x, tmpOuter.y, tmpOuter.z,
+          tmpOuter.x, tmpOuter.y, tmpOuter.z,
+          u, v, nf, 0.0
+        );
+
+        // ผนังเว้าด้านในหดเข้าด้านใน 6 มม. ตามแนวรัศมีผิว
+        const iIdx = pushVertex(
+          tmpOuter.x - nx * wallThickness,
+          tmpOuter.y - ny * wallThickness,
+          tmpOuter.z - nz * wallThickness,
+          tmpOuter.x, tmpOuter.y, tmpOuter.z,
+          u, v, nf, 1.0
+        );
+
+        oRow.push(oIdx);
+        iRow.push(iIdx);
+      }
+      oGrid.push(oRow);
+      iGrid.push(iRow);
+    }
+    outerGrids.push({ side, grid: oGrid });
+    innerGrids.push({ side, grid: iGrid });
   }
 
-  // เจาะช่องปากกลวงตรงระดับริมฝีปากใหม่
-  const mouthHole = new THREE.Path();
-  for (let i = 0; i <= 24; i++) {
-    const a = (i / 24) * Math.PI * 2;
-    const px = Math.cos(a) * 0.0132;
-    const py = HEAD_LANDMARKS.mouthY + Math.sin(a) * 0.0060;
-    if (i === 0) mouthHole.moveTo(px, py);
-    else mouthHole.lineTo(px, py);
+  // สามเหลี่ยมผิวด้านนอก (หัน normal ออกด้านหน้า +Z)
+  for (const { side, grid } of outerGrids) {
+    for (let ip = 0; ip < phiSegs; ip++) {
+      for (let it = 0; it < halfThetaSegs; it++) {
+        const a = grid[ip][it];
+        const b = grid[ip][it + 1];
+        const c = grid[ip + 1][it];
+        const d = grid[ip + 1][it + 1];
+        if (side > 0) {
+          indices.push(a, c, b, b, c, d);
+        } else {
+          indices.push(a, b, c, b, d, c);
+        }
+      }
+    }
   }
-  shape.holes.push(mouthHole);
 
-  const geom = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.010,
-    bevelEnabled: true,
-    bevelThickness: 0.0026,
-    bevelSize: 0.0022,
-    bevelSegments: 2,
-    curveSegments: 48
-  });
-
-  // ดัดความโค้ง 3 มิติให้โอบรับสันจมูกละมุน คางมน และแนบกลืนกับพื้นผิว cranialShell ด้านหน้า
-  const pos = geom.attributes.position;
-  const uvs = geom.attributes.uv;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const z = pos.getZ(i) - 0.005;
-
-    const noseBridge = Math.exp(-Math.pow(x / 0.0155, 2)) * Math.exp(-Math.pow((y + 0.012) / 0.032, 2)) * 0.0175;
-    const browRidge = Math.exp(-Math.pow((y - 0.035) / 0.014, 2)) * Math.exp(-Math.pow(x / 0.055, 2)) * 0.0032;
-    const dishCurve = -(x * x) * 4.45 - (y * y) * 0.96;
-
-    pos.setXYZ(i, x, y, z + dishCurve + noseBridge + browRidge);
-    uvs.setXY(i, x / 0.16 + 0.5, y / 0.23 + 0.5);
+  // สามเหลี่ยมผนังเว้าด้านใน (กลับด้าน winding ให้ normal หันเข้าด้านใน -Z)
+  for (const { side, grid } of innerGrids) {
+    for (let ip = 0; ip < phiSegs; ip++) {
+      for (let it = 0; it < halfThetaSegs; it++) {
+        const a = grid[ip][it];
+        const b = grid[ip][it + 1];
+        const c = grid[ip + 1][it];
+        const d = grid[ip + 1][it + 1];
+        if (side > 0) {
+          indices.push(a, b, c, b, d, c);
+        } else {
+          indices.push(a, c, b, b, c, d);
+        }
+      }
+    }
   }
+
+  // ปิดขอบด้านข้างรอบวง (เชื่อมขอบนอก ip = phiSegs กับขอบใน ip = phiSegs)
+  for (let hIdx = 0; hIdx < 2; hIdx++) {
+    const side = outerGrids[hIdx].side;
+    const oRim = outerGrids[hIdx].grid[phiSegs];
+    const iRim = innerGrids[hIdx].grid[phiSegs];
+    const rimOuterVerts = [];
+    const rimInnerVerts = [];
+
+    for (let it = 0; it <= halfThetaSegs; it++) {
+      const oi = oRim[it];
+      const ii = iRim[it];
+      rimOuterVerts.push(pushVertex(
+        positions[oi * 3], positions[oi * 3 + 1], positions[oi * 3 + 2],
+        basePositions[oi * 3], basePositions[oi * 3 + 1], basePositions[oi * 3 + 2],
+        uvs[oi * 2], uvs[oi * 2 + 1], neckFactors[oi], 2.0
+      ));
+      rimInnerVerts.push(pushVertex(
+        positions[ii * 3], positions[ii * 3 + 1], positions[ii * 3 + 2],
+        basePositions[ii * 3], basePositions[ii * 3 + 1], basePositions[ii * 3 + 2],
+        uvs[ii * 2], uvs[ii * 2 + 1], neckFactors[ii], 2.0
+      ));
+    }
+
+    for (let it = 0; it < halfThetaSegs; it++) {
+      const a = rimOuterVerts[it];
+      const b = rimOuterVerts[it + 1];
+      const c = rimInnerVerts[it];
+      const d = rimInnerVerts[it + 1];
+      if (side > 0) {
+        indices.push(a, c, b, b, c, d);
+      } else {
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+  }
+
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geom.setAttribute('aBasePos', new THREE.Float32BufferAttribute(basePositions, 3));
+  geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geom.setAttribute('aNeckFactor', new THREE.Float32BufferAttribute(neckFactors, 1));
+  geom.setAttribute('aWallType', new THREE.Float32BufferAttribute(wallTypes, 1));
+  geom.setIndex(indices);
   geom.computeVertexNormals();
 
-  const woodMat = new THREE.MeshStandardMaterial({
+  // พารามิเตอร์วัสดุไม้ตรงกับ shellMat ใน buildCranialMaskShell 100% เพื่อจังหวะส่งต่อไร้รอยต่อ
+  const woodMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
     map: antiqueWoodTex.colorMap,
     bumpMap: antiqueWoodTex.bumpMap,
-    bumpScale: 0.007,
+    bumpScale: 0.0065,
     roughness: 0.86,
-    metalness: 0.04
+    metalness: 0.0,
+    clearcoat: 0.0,
+    reflectivity: 0.0,
+    specularIntensity: 0.0,
+    envMapIntensity: 0.24,
+    side: THREE.DoubleSide
   });
+
+  woodMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        attribute vec3 aBasePos;
+        attribute float aNeckFactor;
+        attribute float aWallType;
+        varying vec3 vBasePos;
+        varying float vNeckFactor;
+        varying float vWallType;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vBasePos = aBasePos;
+        vNeckFactor = aNeckFactor;
+        vWallType = aWallType;`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vBasePos;
+        varying float vNeckFactor;
+        varying float vWallType;`
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        // ช่องตาและช่องปากตรงกับ buildCranialMaskShell เป๊ะ 100%
+        if (vBasePos.z > 0.045) {
+          vec2 eL = vec2((vBasePos.x + 0.0300) / 0.0128, (vBasePos.y - 0.0142) / 0.0056);
+          vec2 eR = vec2((vBasePos.x - 0.0300) / 0.0128, (vBasePos.y - 0.0142) / 0.0056);
+          if (dot(eL, eL) < 1.0 || dot(eR, eR) < 1.0) discard;
+          vec2 mH = vec2(vBasePos.x / 0.0130, (vBasePos.y + 0.0492) / 0.0054);
+          if (dot(mH, mH) < 1.0) discard;
+        }
+        float aaJaw = max(fwidth(vNeckFactor), 0.018);
+        float jawMaskGate = 1.0 - smoothstep(0.84 - aaJaw, 0.96 + aaJaw, vNeckFactor);
+        if (jawMaskGate < 0.5) discard;
+
+        // ผนังด้านในเว้าแกะสลักเข้มกว่าด้านนอกเล็กน้อย และขอบข้างสีไม้เข้มแบบงานแกะสลักจริง
+        if (vWallType > 1.5) {
+          diffuseColor.rgb *= 0.72;
+        } else if (vWallType > 0.5) {
+          diffuseColor.rgb *= 0.60;
+        }`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        if (vWallType > 0.5) {
+          roughnessFactor = 0.92;
+        }`
+      );
+  };
+  woodMat.customProgramCacheKey = () => 'antique-wooden-mask-hollow-v2';
 
   const maskMesh = new THREE.Mesh(geom, woodMat);
   maskMesh.castShadow = true;
   maskMesh.receiveShadow = true;
   group.add(maskMesh);
 
-  // แสงเรืองสีเขียวลึกลับด้านในช่องตา (สว่างขึ้นเฉพาะตอนยกสวมและตอนหลอมรวม)
+  // แสงเรืองสีเขียวลึกลับด้านในช่องตา (วางตรงพิกัดช่องตาของหน้ากากโค้งที่ศูนย์กลางศีรษะ)
   const glowEyeMat = new THREE.MeshBasicMaterial({
     color: 0x7dff38,
     transparent: true,
     opacity: 0,
     side: THREE.DoubleSide
   });
-  const glowEyeGeo = new THREE.PlaneGeometry(0.030, 0.016);
+  const glowEyeGeo = new THREE.PlaneGeometry(0.028, 0.013);
   const glowL = new THREE.Mesh(glowEyeGeo, glowEyeMat);
-  glowL.position.set(-HEAD_LANDMARKS.eyeX, HEAD_LANDMARKS.eyeY, -0.006);
+  glowL.position.set(-0.0300, 0.0142, 0.1115);
+  glowL.rotation.y = -0.22;
   const glowR = new THREE.Mesh(glowEyeGeo, glowEyeMat);
-  glowR.position.set(HEAD_LANDMARKS.eyeX, HEAD_LANDMARKS.eyeY, -0.006);
+  glowR.position.set(0.0300, 0.0142, 0.1115);
+  glowR.rotation.y = 0.22;
   group.add(glowL, glowR);
 
   return { group, glowEyeMat };
@@ -603,24 +795,10 @@ export function buildCranialMaskShell() {
         const ny = sinP * cuy;
         const nz = cosP;
 
-        // หุ้มขอบนอกสุดของทั้งร่างปกติและร่างหน้ากาก พร้อมระยะคลุมปลอดภัยเหนือหน้าผาก ขมับ ปลายจมูก และท้ายทอย
-        evalSubdivCraniumMaxSurface(nx, ny, nz, 0.1342, tmpP, true);
-        if (nz > 0.25) {
-          tmpP.z += 0.0028 * nz;
-        }
-
-        // คำนวณ aNeckFactor ด้วยสมการแนวกรามลาดและพื้นใต้คางเดียวกับ evalAnalyticalHeadPoint / faceMat 100% เพื่อไม่ให้เปลือกไม้หรือยางสีเขียวล้นลงลำคอ
-        const thAz = Math.atan2(Math.abs(tmpP.x), tmpP.z - (-0.008));
-        const yJawShell = jawLineCurveFn(thAz, 1.0);
-        const neckFoldSpanShell = evalNeckFoldSpan(thAz);
-        const neckBlendShell = hermite01((yJawShell - tmpP.y) / neckFoldSpanShell);
-        const frontChinTightShell = 1.0 - hermite01((thAz - 0.22) / 0.56);
-        const nStartShell = THREE.MathUtils.lerp(0.52, 0.24, frontChinTightShell);
-        const nSpanShell = THREE.MathUtils.lerp(0.22, 0.14, frontChinTightShell);
-        const neckFactorVal = clamp(hermite01((neckBlendShell - nStartShell) / nSpanShell), 0.0, 1.0);
-
-        const sy = ny;
-        const frontRimPhi = sy >= 0 ? 0.335 : 0.335 - 0.040 * Math.pow(-sy, 1.15);
+        // หุ้มขอบนอกสุดของทั้งร่างปกติและร่างหน้ากากด้วยสมการเดียวกับ buildAntiqueWoodenMask 100%
+        evalCranialShellSurface(nx, ny, nz, tmpP);
+        const neckFactorVal = evalShellNeckFactor(tmpP);
+        const frontRimPhi = evalMaskFrontRimPhi(ny);
         const growCoord = uPhi <= frontRimPhi
           ? 0.0
           : clamp((uPhi - frontRimPhi) / (1.0 - frontRimPhi), 0.004, 1.0);
@@ -794,7 +972,7 @@ export function buildCranialMaskShell() {
         reflectedLight.indirectSpecular *= mix(1.0, 0.22, rubS);`
       );
   };
-  shellMat.customProgramCacheKey = () => 'cranial-mask-shell-jawcut-v9';
+  shellMat.customProgramCacheKey = () => 'cranial-mask-shell-jawcut-v10';
 
   const shellMesh = new THREE.Mesh(geom, shellMat);
   shellMesh.castShadow = true;
@@ -818,7 +996,7 @@ export function buildCranialMaskShell() {
     wasDeformed = needDeform;
 
     const arr = posAttr.array;
-    const radialScale = THREE.MathUtils.lerp(1.028, 1.004, rubberInfuse);
+    const radialScale = THREE.MathUtils.lerp(1.000, 1.004, rubberInfuse);
 
     // ขอบการลอกไล่จากท้ายทอย (1.02) ยืดรั้งมาถึงขมับหน้า/เหนือคิ้ว (0.36) โดยใบหน้าด้านหน้ายังคงแนบเขียวเต็มใบหน้า
     const snapCollapse = smoothstep01(Math.min(1.0, snapToFrontP / 0.44));

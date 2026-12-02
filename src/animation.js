@@ -233,7 +233,19 @@ export function applyBodyAndAppearance(bodyM, faceM) {
     mannequin.rightPumpGroup.scale.set(1.0, pyPump, 1.0);
   }
 
-  // 3. จัดการทรงผมทั้ง 2 ร่าง (ปิดกระหม่อมและโคนผมสนิท 100% + Back-to-Front Magic Dissolve ตอนถอดหน้ากาก)
+  // 3. จัดการทรงผมทั้ง 2 ร่าง (ปิดกระหม่อมและโคนผมสนิท 100% + Back-to-Front Translucent Fade ตามแรงดึงลอกยางตอนถอดหน้ากาก)
+  const setMaskHairFade = (maxPhi) => {
+    if (mannequin.maskHairUniforms) mannequin.maskHairUniforms.uMaxPhi.value = maxPhi;
+    if (mannequin.maskHairMat) {
+      const fading = maxPhi < 1.18;
+      if (mannequin.maskHairMat.transparent !== fading) {
+        mannequin.maskHairMat.transparent = fading;
+        mannequin.maskHairMat.depthWrite = !fading;
+        mannequin.maskHairMat.needsUpdate = true;
+      }
+    }
+  };
+
   if (!state.isTransforming) {
     const isMaskForm = state.form === 'mask';
     mannequin.normalHairGroup.visible = !isMaskForm;
@@ -241,7 +253,7 @@ export function applyBodyAndAppearance(bodyM, faceM) {
     mannequin.ponytailGroup.scale.setScalar(1.0);
     mannequin.ponytailGroup.position.set(0, 0, 0);
 
-    if (mannequin.maskHairUniforms) mannequin.maskHairUniforms.uMaxPhi.value = 1.25;
+    setMaskHairFade(1.25);
     mannequin.maskHairGroup.visible = isMaskForm;
     mannequin.maskHairGroup.scale.setScalar(1.0);
     mannequin.maskBangsMesh.scale.setScalar(1.0);
@@ -249,7 +261,7 @@ export function applyBodyAndAppearance(bodyM, faceM) {
     mannequin.maskSideHairGroup.scale.set(1, 1, 1);
   } else if (state.transformDir === 1) {
     const tt = state.transformTimer;
-    if (mannequin.maskHairUniforms) mannequin.maskHairUniforms.uMaxPhi.value = 1.25;
+    setMaskHairFade(1.25);
     if (tt < 1.9) {
       mannequin.normalHairGroup.visible = true;
       mannequin.normalHairUniforms.uMinPhi.value = 0.0;
@@ -282,31 +294,33 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   } else {
     const tt = state.transformTimer;
     mannequin.ponytailGroup.position.set(0, 0, 0);
-    // คงขนาดผมร่างหน้ากากไว้เต็มทรง 1.0 ตลอดการถอดหน้ากาก และใช้ Back-to-Front Magic Dissolve (uMaxPhi) แทนการย่อ scale
+    // คงขนาดผมร่างหน้ากากไว้เต็มทรง 1.0 ตลอดการถอดหน้ากาก และใช้ Back-to-Front Translucent Fade ตามแรงดึงลอกยาง
     mannequin.maskHairGroup.scale.setScalar(1.0);
     mannequin.maskBangsMesh.scale.setScalar(1.0);
     mannequin.lowBunGroup.scale.setScalar(1.0);
     mannequin.maskSideHairGroup.scale.set(1, 1, 1);
 
     if (tt < 1.25) {
-      // ช่วงเริ่มยกมือจับหลังหัว (tt: 0.00..0.28) คงผมเต็มทรง แล้วช่วง tt: 0.28..1.22 ค่อยๆ สลายผมจากด้านหลังศีรษะมาด้านหน้าเหมือนเวทมนตร์
-      const dissolveT = smoothstep01(clamp((tt - 0.28) / (1.22 - 0.28), 0, 1));
-      const maxPhi = tt < 0.28 ? 1.25 : THREE.MathUtils.lerp(1.06, -0.05, dissolveT);
-      if (mannequin.maskHairUniforms) mannequin.maskHairUniforms.uMaxPhi.value = maxPhi;
-      mannequin.maskHairGroup.visible = maxPhi > -0.04;
+      // ช่วงยกมือเอื้อมจับขอบยางด้านหลังศีรษะ: คงผมร่างหน้ากากทึบเต็มทรง 100% ยังไม่จางหายก่อนเริ่มออกแรงดึง
+      setMaskHairFade(1.25);
+      mannequin.maskHairGroup.visible = true;
       mannequin.normalHairGroup.visible = false;
     } else if (tt < 3.75) {
-      if (mannequin.maskHairUniforms) mannequin.maskHairUniforms.uMaxPhi.value = -0.05;
-      mannequin.maskHairGroup.visible = false;
+      // ช่วงออกแรงดึงลอกยางจากท้ายทอยมาด้านหน้า: ผมร่างหน้ากากค่อยๆ จางโปร่งแสงจากด้านหลังไปด้านหน้าตามแรงดึง
+      const peelP = clamp((tt - 1.25) / 2.50, 0, 1);
+      const fadeT = smoothstep01(clamp((peelP - 0.02) / 0.84, 0, 1));
+      const maxPhi = THREE.MathUtils.lerp(1.10, -0.12, fadeT);
+      setMaskHairFade(maxPhi);
+      mannequin.maskHairGroup.visible = maxPhi > -0.11;
       mannequin.normalHairGroup.visible = true;
-      mannequin.normalHairUniforms.uMinPhi.value = state.maskPeelPhi + 0.015;
+      mannequin.normalHairUniforms.uMinPhi.value = state.maskPeelPhi + 0.02;
       const ponyPop = smoothstep01((0.64 - state.maskPeelPhi) / 0.22);
       mannequin.ponytailGroup.scale.setScalar(Math.max(0.001, ponyPop));
     } else {
-      if (mannequin.maskHairUniforms) mannequin.maskHairUniforms.uMaxPhi.value = -0.05;
+      setMaskHairFade(1.25);
       mannequin.maskHairGroup.visible = false;
       mannequin.normalHairGroup.visible = true;
-      const fullHair = state.faceMorphCurrent < 0.5 ? 0.0 : (state.maskPeelPhi + 0.015);
+      const fullHair = state.faceMorphCurrent < 0.5 ? 0.0 : (state.maskPeelPhi + 0.02);
       mannequin.normalHairUniforms.uMinPhi.value = fullHair;
       mannequin.ponytailGroup.scale.setScalar(1.0);
     }
@@ -473,8 +487,8 @@ export function updateTransformation(dt) {
       const p = t / 1.9;
       mannequin.woodenMaskGroup.visible = true;
       mannequin.woodenMaskGroup.scale.setScalar(HEAD_SCALE_NORM);
-      // เปิดเปลือกหน้ากากไม้ด้านหลังรองรับล่วงหน้าช่วงท้ายที่หน้ากากแนบหน้า (p >= 0.88) เพื่อไม่ให้เกิดช่องว่าง/หน้ากากหายขณะสลับเป็นเปลือกคลุม
-      state.shellVisible = p >= 0.88;
+      // ผิวและพิกัดของ woodenMaskGroup ตรงกับ cranialShell 0.000 มม. จึงส่งต่อที่ t = 1.9 แบบไร้รอยต่อโดยไม่ซ้อน Z-fighting
+      state.shellVisible = false;
       state.shellWoodGrow = 0;
       state.shellRubberInfuse = 0;
       state.shellPeelBackToFront = 0;
@@ -516,11 +530,9 @@ export function updateTransformation(dt) {
       state.browsHidden = true;
       state.glassesOpacity = 0;
       state.maskBlendToFace = 1;
-      // คงแผ่นหน้ากากไม้แนบหน้าต่อจนเปลือกไม้ขยายคลุมรอบขอบใบหน้าเรียบร้อย (p < 0.24) แล้วค่อยหลอมกลืนเป็นชิ้นเดียวแบบไร้รอยขาด
-      const mergeP = smoothstep01(clamp(p / 0.24, 0, 1));
-      mannequin.woodenMaskGroup.visible = p < 0.24;
-      mannequin.woodenMaskGroup.scale.setScalar(HEAD_SCALE_NORM * THREE.MathUtils.lerp(1.0, 0.985, mergeP));
-      mannequin.glowEyeMat.opacity = (1.0 - smoothstep01(clamp(p / 0.20, 0, 1))) * 0.85;
+      // ส่งต่อจาก woodenMaskGroup -> cranialShell ที่ t = 1.9 แบบ 0.000 มม. แล้วเนื้อไม้งอกจากขอบหน้ากากอ้อมขมับและหลังหัวทันที
+      mannequin.woodenMaskGroup.visible = false;
+      mannequin.glowEyeMat.opacity = 0;
       state.shellVisible = true;
       state.shellWoodGrow = clamp(0.32 * p + 0.68 * smoothstep01(p), 0, 1);
       state.shellRubberInfuse = 0;
@@ -1825,6 +1837,15 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
       fRig.thumb[2].rotation.x = 0;
     }
   };
+
+  // เมื่อถือหน้ากากไม้ในมือขวา (ร่างปกติที่ไม่ได้นั่งยอง/ท่าหมา) ให้งอนิ้วมือขวาและนิ้วโป้งประคองขอบหน้ากากอย่างเป็นธรรมชาติ
+  const holdingWoodenMask = !state.isTransforming && state.form === 'normal'
+    && state.currentAnim !== 'pose_sit' && state.currentAnim !== 'pose_puppy';
+  if (holdingWoodenMask) {
+    rGrip = Math.max(rGrip, 0.50);
+    rThumbFlex = Math.max(rThumbFlex, 0.55);
+    rSplay = 0.0;
+  }
 
   applyFingerRig(leftFingerRig, lGrip, lSplay, lThumbFlex, -1);
   applyFingerRig(rightFingerRig, rGrip, rSplay, rThumbFlex, 1);

@@ -1027,21 +1027,23 @@ function buildCharacter(charId) {
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-        if (uMaxPhi < 1.20) {
+        if (uMaxPhi < 1.18) {
           vec3 hDiff = vMaskHairWPos - uHeadCenterW;
           float hDiffLen = length(hDiff);
           vec3 hDir = hDiffLen > 1e-5 ? hDiff / hDiffLen : vec3(0.0, 0.0, 1.0);
           float fwdLen = length(uHeadForwardW);
           vec3 fwdNorm = fwdLen > 1e-5 ? uHeadForwardW / fwdLen : vec3(0.0, 0.0, 1.0);
           float hPhi = acos(clamp(dot(hDir, fwdNorm), -1.0, 1.0)) / 3.14159265;
-          if (hPhi > uMaxPhi) discard;
-          float rimDist = uMaxPhi - hPhi;
-          float dissolveRim = exp(-pow(rimDist / 0.065, 2.0)) * smoothstep(1.20, 1.04, uMaxPhi);
-          diffuseColor.rgb += vec3(0.28, 0.92, 0.42) * dissolveRim * 0.85;
+          float dissolveAlpha = smoothstep(uMaxPhi + 0.09, uMaxPhi - 0.09, hPhi);
+          if (dissolveAlpha < 0.015) discard;
+          diffuseColor.a *= dissolveAlpha;
+          float rimDist = abs(hPhi - uMaxPhi);
+          float dissolveRim = exp(-pow(rimDist / 0.065, 2.0)) * smoothstep(1.18, 1.04, uMaxPhi);
+          diffuseColor.rgb += vec3(0.28, 0.92, 0.42) * dissolveRim * 0.65;
         }`
       );
   };
-  maskHairMat.customProgramCacheKey = () => 'mask-hair-magic-dissolve-v1';
+  maskHairMat.customProgramCacheKey = () => 'mask-hair-magic-dissolve-v2';
 
   const maskHairGroup = new THREE.Group();
   const maskCapMesh = new THREE.Mesh(createMaskFullCoverageCapGeometry(), maskHairMat);
@@ -1185,10 +1187,10 @@ const eyeShapeGroup = new THREE.Group();
   maskMouthRig.updateMouthState(0.0, 0.08, 0.0, 0.0);
   headAnchor.add(maskGrinGroup);
 
-  // 3. จุดยึดหน้ากากในมือขวา จุดจับหลังใบหู/หลังศีรษะซ้าย-ขวา และเปลือกหน้ากากหุ้มศีรษะชิ้นเดียว
+  // 3. จุดยึดหน้ากากในมือขวา (จับขอบด้านข้างโดยหันด้านในเว้าเข้าหาลำตัว ไร้การทิ่มต้นขา), จุดจับหลังศีรษะซ้าย-ขวา และจุดสวมหน้ากากตรงกับศูนย์กลางศีรษะ 100%
   const handMaskSocket = new THREE.Group();
-  handMaskSocket.position.set(-0.026, -0.088, 0.030);
-  handMaskSocket.rotation.set(0.35, -1.15, 1.45);
+  handMaskSocket.position.set(-0.039, -0.094, 0.077);
+  handMaskSocket.rotation.set(-0.08, 1.48, -0.12);
   rig.joints.armR.hand.add(handMaskSocket);
 
   const leftGrabSocket = new THREE.Group();
@@ -1200,11 +1202,13 @@ const eyeShapeGroup = new THREE.Group();
   rig.joints.armR.hand.add(rightGrabSocket);
 
   const faceMaskSocket = new THREE.Group();
-  faceMaskSocket.position.set(0, 0.002, 0.1215);
+  faceMaskSocket.position.set(0, 0, 0);
+  faceMaskSocket.rotation.set(0, 0, 0);
   headAnchor.add(faceMaskSocket);
 
   const chestHoldSocket = new THREE.Group();
-  chestHoldSocket.position.set(0, 0.015, 0.30);
+  chestHoldSocket.position.set(0, -0.02, 0.16);
+  chestHoldSocket.rotation.set(0.08, 0.12, 0.0);
   headAnchor.add(chestHoldSocket);
 
   const { group: woodenMaskGroup, glowEyeMat } = buildAntiqueWoodenMask();
@@ -1289,6 +1293,7 @@ const eyeShapeGroup = new THREE.Group();
     ponytailBones,
     maskHairGroup,
     maskHairUniforms,
+    maskHairMat,
     maskBangsMesh,
     lowBunGroup,
     maskSideHairGroup,

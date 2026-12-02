@@ -17,12 +17,16 @@
     - `pantiesOverlayGeo` (Skinned Layered Overlay สกัดโซนเชิงกราน-สะโพก-ก้นจาก `bodyGeo`, offset `+1.4..2.0 มม.`, ใช้ Hybrid DQS เดียวกับ `bodyMat` 100%) + `createSheerPantiesMaterial` (กางเกงในลูกไม้ตาข่ายสีดำสโมกกี้โปร่งใส `alpha = 0.28..0.36`, ขอบเอว/ขา `0.80..0.82`, เป้า `0.50`, `renderOrder = 4` เหนือขนลับและถุงน่อง).
 - **Turnaround Head, Lips, Eyes, Brows, Green Ears & Hair (`src/head-sculpt.js`, `src/head-geo.js`, `src/head-hair.js`, `src/animation.js`, `app.js`)**:
   - Per-Pixel Lip SDF จำกัดขอบข้าง `dSide`/`xLipBound` (`cheekLeaks = 0`), ปิดโพรงปากตอนพัก (`uMouthOpenCut > 0.14`), ปากเรียวอิ่มอยู่หลังปลายจมูก; ขอบหน้ากากสีเขียวจบคมใต้ปลายคาง (`frontNeckSpillVerts = 0`), ใบหูสีเขียวชัดทุกมุม, ซ่อนคิ้ว 100% ในร่างหน้ากาก.
-  - ตาอัลมอนด์เปิดสดใส (`eyeOpenH = 14.67 มม.`), คิ้วร่างปกติคมชัด `#2c1e18`, หน้ารูปไข่ละมุน; ผมร่างปกติมีวอลุ่ม (`sidePuff = 0.0046`) + ปอยกรอบหน้า + ไรผมหลังหูโค้งนุ่ม; ผมร่างหน้ากากหน้าม้าปัดข้างเรียบเนียน ทัดเปิดหูสีเขียว มวยผมต่ำ และ Magic Hair Dissolve.
+  - ตาอัลมอนด์เปิดสดใส (`eyeOpenH = 14.67 มม.`), คิ้วร่างปกติคมชัด `#2c1e18`, หน้ารูปไข่ละมุน; ผมร่างปกติมีวอลุ่ม (`sidePuff = 0.0046`) + ปอยกรอบหน้า + ไรผมหลังหูโค้งนุ่ม; ผมร่างหน้ากากหน้าม้าปัดข้างเรียบเนียน ทัดเปิดหูสีเขียว มวยผมต่ำ.
+- **Unified Wooden Mask Prop, Natural Side-Edge Hold & Smooth Take-Off Hair Fade (`src/head-hair.js`, `src/animation.js`, `app.js`)**:
+  - `buildAntiqueWoodenMask()` และ `buildCranialMaskShell()` ใช้สมการผิวร่วมกัน (`evalCranialShellSurface`, `evalMaskFrontRimPhi`, `evalShellNeckFactor`), UV และช่องตา/ปากตรงกัน **0.000 มม.**, มีผนังด้านในเว้าลึก 6 มม. + ขอบข้างแกะสลักสีเข้ม, `faceMaskSocket` อยู่ที่ `(0, 0, 0)`, `cranialShell` ใช้ `radialScale = lerp(1.000, 1.004, rubberInfuse)` ทำให้ส่งต่อที่ `t = 1.9` ต่อเนื่องเป็นชิ้นเดียวไร้การกระตุก/หายวับ.
+  - ท่าถือหน้ากากในมือขวา (`handMaskSocket` = `(-0.039, -0.094, 0.077)`, rot `(-0.08, 1.48, -0.12)` + `rGrip >= 0.50`, `rThumbFlex >= 0.55`): จับขอบด้านข้างหันด้านในเว้าเข้าหาลำตัว (`dotInward = 0.973`), เว้นระยะห่างต้นขา `~2.3 ซม.` (ไร้การทิ่มขา) และยกหมุนเข้าหาใบหน้าอย่างนุ่มนวลผ่าน `chestHoldSocket`.
+  - ลำดับถอดหน้ากากยาง: ช่วงเอื้อมจับหลังหัว (`tt < 1.25`) คงผมร่างหน้ากากทึบเต็มทรง (`uMaxPhi = 1.25`, `transparent = false`), ช่วงดึงลอกยาง (`tt: 1.25..3.75`) จางโปร่งแสงจากด้านหลังไปด้านหน้าแบบ smoothstep (`uMaxPhi: 1.10 -> -0.12`, `transparent = true, depthWrite = false`, แสงขอบเขียวนุ่ม) แล้วคืนค่าทึบเมื่อจบ.
 - **ระบบเดิมที่ผ่านการอนุมัติและคงไว้ 100%**:
   - ลายเสือดาว `vSuitPos`, ขนลับ/ขนร่างกายร่างปกติ, ลิปสติก Real-time, เท้าเปล่า 5 นิ้ว, เฟส 3 (Ultra/Standard, Textures 1024px, PMREM, Shadow 4096), กล้อง 360°, Eye Tracking, ท่าโพส 4 ท่า, Mood 1-100, เมนูชุด, ฉากละคร และ Multi-Character Switcher.
 
 ## Active Files
-- `src/config.js`, `src/body-sdf.js`, `src/animation.js`, `app.js`
+- `src/head-hair.js`, `src/animation.js`, `app.js`
 
 ## Current Focus (แก้จบแล้วลบทิ้ง)
-- ว่าง (เพิ่มแผ่นแปะจุก 3 มิติ `pasties` และกางเกงในลูกไม้โปร่งใส `panties` แบบ Skinned Layered Overlay ทั้ง 2 ร่าง พร้อมปุ่มควบคุมในเมนูชุด ตรวจสอบครบใน Node และ push ขึ้น `main` แล้ว)
+- ว่าง (อัปเกรดหน้ากากไม้โค้งเว้าเชื่อมเปลือกครอบหัว 0.000 มม., ท่าถือหน้ากากจากขอบด้านข้างหันด้านในเข้าหาตัว และลำดับจางโปร่งแสงผมร่างหน้ากากตอนดึงลอกยาง ตรวจสอบครบใน Node และ push ขึ้น `main` แล้ว)
