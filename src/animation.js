@@ -462,7 +462,7 @@ export function applyBodyAndAppearance(bodyM, faceM) {
     mannequin.glassesGroup.position.set(
       0,
       HEAD_LANDMARKS.eyeY - 0.0012,
-      HEAD_LANDMARKS.noseBridgeZ + THREE.MathUtils.lerp(0.0075, 0.0098, faceM)
+      HEAD_LANDMARKS.noseBridgeZ + THREE.MathUtils.lerp(0.0085, 0.0102, faceM)
     );
   } else if (mannequin.glassesGroup) {
     mannequin.glassesGroup.visible = false;
