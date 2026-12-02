@@ -672,40 +672,42 @@ function getNaturalBrowTexture() {
   const ctx = cvs.getContext('2d');
   ctx.clearRect(0, 0, w, h);
 
-  // พื้นเงาขนคิ้วจางๆ ฟุ้งละมุน (Soft Powder Base)
+  // พื้นเงาขนคิ้วนุ่มละมุน (Soft Powder Base)
   const baseGrad = ctx.createLinearGradient(0, 0, w, 0);
-  baseGrad.addColorStop(0.00, 'rgba(255,255,255,0.00)');
-  baseGrad.addColorStop(0.14, 'rgba(255,255,255,0.22)');
-  baseGrad.addColorStop(0.48, 'rgba(255,255,255,0.34)');
-  baseGrad.addColorStop(0.76, 'rgba(255,255,255,0.28)');
-  baseGrad.addColorStop(1.00, 'rgba(255,255,255,0.00)');
+  baseGrad.addColorStop(0.00, 'rgba(185,152,132,0.00)');
+  baseGrad.addColorStop(0.14, 'rgba(185,152,132,0.38)');
+  baseGrad.addColorStop(0.48, 'rgba(178,145,126,0.54)');
+  baseGrad.addColorStop(0.76, 'rgba(182,149,130,0.46)');
+  baseGrad.addColorStop(1.00, 'rgba(185,152,132,0.00)');
   ctx.fillStyle = baseGrad;
   ctx.beginPath();
-  ctx.ellipse(w * 0.50, h * 0.52, w * 0.46, h * 0.24, 0, 0, Math.PI * 2);
+  ctx.ellipse(w * 0.50, h * 0.52, w * 0.46, h * 0.25, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // วาดเส้นขนคิ้วละเอียด ~320 เส้น เรียงทิศทางตามธรรมชาติ (หัวคิ้วตั้งฟุ้ง -> กลางคิ้วเอน -> หางคิ้วเรียว)
+  // วาดเส้นขนคิ้วละเอียด ~420 เส้น เรียงทิศทางตามธรรมชาติ (หัวคิ้วตั้งฟุ้ง -> กลางคิ้วคมเรียว -> หางคิ้วเรียวสวย)
   let seed = 1337;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
   ctx.lineCap = 'round';
-  for (let i = 0; i < 340; i++) {
+  for (let i = 0; i < 420; i++) {
     const u = Math.pow(rand(), 0.92);
     const px = (0.04 + u * 0.92) * w;
-    // ความหนาแถวคิ้ว: หัวคิ้วฟุ้งพอดี กลางคิ้วเต็ม หางคิ้วเรียวบาง
-    const halfBand = h * (u < 0.58 ? (0.28 - 0.05 * u) : Math.max(0.05, 0.25 * (1.0 - (u - 0.58) / 0.44)));
-    const py = h * 0.52 + (rand() * 2.0 - 1.0) * halfBand * 0.85;
-    const ang = THREE.MathUtils.lerp(-1.05, -0.18, Math.pow(u, 0.65)) + (rand() - 0.5) * 0.24;
-    const len = (24 + rand() * 26) * (1.0 - 0.35 * u);
+    // ความหนาแถวคิ้ว: หัวคิ้วฟุ้งพอดี กลางคิ้วเต็มคม หางคิ้วเรียวบาง
+    const halfBand = h * (u < 0.58 ? (0.29 - 0.05 * u) : Math.max(0.06, 0.26 * (1.0 - (u - 0.58) / 0.44)));
+    const py = h * 0.52 + (rand() * 2.0 - 1.0) * halfBand * 0.84;
+    const ang = THREE.MathUtils.lerp(-1.05, -0.18, Math.pow(u, 0.65)) + (rand() - 0.5) * 0.22;
+    const len = (26 + rand() * 26) * (1.0 - 0.34 * u);
     const edgeFade = Math.sin(clamp(u, 0.02, 0.98) * Math.PI);
-    const headSoft = u < 0.18 ? (0.30 + 0.70 * (u / 0.18)) : 1.0;
-    const alpha = clamp((0.28 + rand() * 0.46) * Math.pow(edgeFade, 0.55) * headSoft, 0.05, 0.82);
-    const lum = Math.round(205 + rand() * 50);
+    const headSoft = u < 0.16 ? (0.42 + 0.58 * (u / 0.16)) : 1.0;
+    const alpha = clamp((0.52 + rand() * 0.44) * Math.pow(edgeFade, 0.48) * headSoft, 0.10, 0.96);
+    const rC = Math.round(168 + rand() * 44);
+    const gC = Math.round(138 + rand() * 38);
+    const bC = Math.round(122 + rand() * 34);
 
-    ctx.strokeStyle = `rgba(${lum},${lum},${lum},${alpha.toFixed(3)})`;
-    ctx.lineWidth = 1.2 + rand() * 1.9;
+    ctx.strokeStyle = `rgba(${rC},${gC},${bC},${alpha.toFixed(3)})`;
+    ctx.lineWidth = 1.5 + rand() * 2.1;
     ctx.beginPath();
     ctx.moveTo(px - Math.cos(ang) * len * 0.45, py - Math.sin(ang) * len * 0.45);
     ctx.quadraticCurveTo(px, py - 2.5 * (1.0 - u), px + Math.cos(ang) * len * 0.55, py + Math.sin(ang) * len * 0.55);
@@ -742,10 +744,10 @@ export function createMorphingEyebrowGroup(side, browMat) {
   const pos = [], uvs = [], indices = [];
   for (let iu = 0; iu <= uSegs; iu++) {
     const u = iu / uSegs;
-    const ax = THREE.MathUtils.lerp(0.0138, 0.0482, u);
+    const ax = THREE.MathUtils.lerp(0.0136, 0.0484, u);
     const xW = side * ax;
     const yMid = evalBrowCenterY(ax);
-    const halfH = 0.0036 * (u < 0.58 ? (0.94 + 0.08 * Math.sin(u * Math.PI)) : Math.max(0.32, 0.96 * (1.0 - 0.65 * (u - 0.58) / 0.42)));
+    const halfH = 0.0040 * (u < 0.58 ? (0.95 + 0.08 * Math.sin(u * Math.PI)) : Math.max(0.32, 0.96 * (1.0 - 0.65 * (u - 0.58) / 0.42)));
     for (let iv = 0; iv <= vSegs; iv++) {
       const v = iv / vSegs; // 0 = ล่าง, 1 = บน
       const yW = yMid + (v * 2.0 - 1.0) * halfH;

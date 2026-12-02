@@ -714,7 +714,7 @@ function buildCharacter(charId) {
   const faceUniforms = {
     uFaceMorph: { value: 0.0 },
     uMaskPeelPhi: { value: 1.25 },
-    uMouthOpenCut: { value: 1.0 },
+    uMouthOpenCut: { value: 0.0 },
     uLipReveal: { value: 1.0 },
     uSkinCol: { value: skinColorNormal.clone() },
     uMaskCol: { value: maskColorGreen.clone() },
@@ -741,7 +741,7 @@ function buildCharacter(charId) {
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb494)
   });
-  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v15');
+  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v16');
 
   const headAnchor = new THREE.Group();
   headAnchor.position.set(0, 0.018 + (1.0 - HEAD_SCALE_NORM) * 0.120, 0.0);
@@ -920,6 +920,14 @@ function buildCharacter(charId) {
   normalCapMesh.receiveShadow = true;
   normalHairGroup.add(normalCapMesh);
 
+  // ปอยผมอ่อนบางข้างกรอบหน้า/ขมับ (Soft Wispy Framing Strands) ให้ใบหน้าร่างปกติละมุนเป็นธรรมชาติ
+  for (const s of [-1, 1]) {
+    const wispMesh = new THREE.Mesh(createNormalFaceFramingStrandGeometry(s), normalHairMat);
+    wispMesh.castShadow = true;
+    wispMesh.receiveShadow = true;
+    normalHairGroup.add(wispMesh);
+  }
+
   const ponytailGroup = new THREE.Group();
   const ponyData = createHighPonytailGeometry();
   const ponytailMesh = new THREE.SkinnedMesh(ponyData.geo, normalHairMat);
@@ -930,16 +938,16 @@ function buildCharacter(charId) {
   ponytailMesh.receiveShadow = true;
   const ponytailBones = ponyData.bones;
 
-  // แกนปิดโคนรัดผมฝังแนบเนียนด้านในยางรัดผม (กระชับไม่ปูดเป็นก้อนซ้อน)
-  const ponytailRootCore = new THREE.Mesh(new THREE.SphereGeometry(0.0175, 18, 14), normalHairMat);
-  ponytailRootCore.scale.set(0.94, 0.88, 0.88);
-  ponytailRootCore.position.set(0.0, 0.071, -0.098);
+  // แกนปิดโคนรัดผมฝังลึกแนบเนียนด้านในยางรัดผม (เก็บก้อนปูดเหนือยางรัดผมด้านหลังให้เรียบเนียน)
+  const ponytailRootCore = new THREE.Mesh(new THREE.SphereGeometry(0.0145, 18, 14), normalHairMat);
+  ponytailRootCore.scale.set(0.92, 0.84, 0.84);
+  ponytailRootCore.position.set(0.0, 0.070, -0.094);
   ponytailRootCore.castShadow = true;
   ponytailRootCore.receiveShadow = true;
 
   const bunTieMat = new THREE.MeshStandardMaterial({ color: 0x151216, roughness: 0.72 });
-  const ponytailTie = new THREE.Mesh(new THREE.TorusGeometry(0.0205, 0.0048, 12, 28), bunTieMat);
-  ponytailTie.position.set(0.0, 0.072, -0.102);
+  const ponytailTie = new THREE.Mesh(new THREE.TorusGeometry(0.0200, 0.0046, 12, 28), bunTieMat);
+  ponytailTie.position.set(0.0, 0.071, -0.102);
   ponytailTie.rotation.x = Math.PI * 0.36;
   ponytailTie.castShadow = true;
   ponytailGroup.add(ponytailMesh, ponytailRootCore, ponytailTie);
@@ -1096,7 +1104,7 @@ function buildCharacter(charId) {
   const hiSoftMat = new THREE.MeshBasicMaterial({ color: 0xfff5f7, transparent: true, opacity: 0.68 });
   const caruncleMat = new THREE.MeshPhysicalMaterial({ color: 0xd97d82, roughness: 0.28, clearcoat: 0.65 });
   const lashStripMat = createEyelashMaterial();
-  const browMat = new THREE.MeshStandardMaterial({ color: 0x3a2a24, roughness: 0.60 });
+  const browMat = new THREE.MeshStandardMaterial({ color: 0x2c1e18, roughness: 0.60 });
 
   function makeEye(side) {
     const eyeGroup = new THREE.Group();
@@ -1111,11 +1119,11 @@ const eyeShapeGroup = new THREE.Group();
     const pupil = new THREE.Group();
     const white = new THREE.Mesh(new THREE.SphereGeometry(0.0132, 28, 22), eyeWhiteMat);
 
-    const irisCapGeo = new THREE.SphereGeometry(0.01336, 36, 18, 0, Math.PI * 2, 0, 0.48);
+    const irisCapGeo = new THREE.SphereGeometry(0.01336, 36, 18, 0, Math.PI * 2, 0, 0.53);
     irisCapGeo.rotateX(Math.PI / 2);
     const irisDisc = new THREE.Mesh(irisCapGeo, irisMat);
 
-    const darkCoreGeo = new THREE.SphereGeometry(0.01348, 26, 12, 0, Math.PI * 2, 0, 0.19);
+    const darkCoreGeo = new THREE.SphereGeometry(0.01348, 26, 12, 0, Math.PI * 2, 0, 0.21);
     darkCoreGeo.rotateX(Math.PI / 2);
     const darkCore = new THREE.Mesh(darkCoreGeo, pupilCoreMat);
     pupil.add(white, irisDisc, darkCore);
