@@ -1129,8 +1129,8 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
   let rFoX = -0.18, rFoZ = 0.0;
   let rHandX = 0.0, rHandY = -0.05, rHandZ = 0.08;
 
-  // หุบขาจาก A-Pose Bind Pose (BIND_LEG_Z) สู่ท่ายืนตรงธรรมชาติ: ร่างปกติผอมมีช่องว่างขาเล็กน้อย (~4–9 มม.), ร่างหน้ากากอวบต้นขาด้านในเบียดชิดกันพอดี
-  const idleLegZ = THREE.MathUtils.lerp(-0.048, -0.004, m);
+  // หุบขาจาก A-Pose Bind Pose (BIND_LEG_Z) สู่ท่ายืนตรงธรรมชาติ: ร่างปกติผอมมีช่องว่างขาธรรมชาติ, ร่างหน้ากากอวบต้นขาด้านในเบียดชิดกันพอดี
+  const idleLegZ = THREE.MathUtils.lerp(-0.062, -0.022, m);
   let lThZ = -idleLegZ, rThZ = idleLegZ;
   let lThX = 0, rThX = 0, lCfX = 0, rCfX = 0;
   let lFootX = 0, rFootX = 0;
@@ -1620,13 +1620,13 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
       headRoll = swayPulse * 0.05;
       lGrip = 0.15; rGrip = 0.10;
     } else if (state.form === 'mask') {
-      // ท่าพักร่างหน้ากาก: กางแขนออกรับสัดส่วนสะโพกผายทรงลูกแพร์ให้ฝ่ามือและเล็บดำห่างพ้นผิวสะโพกอย่างสง่างาม
+      // ท่าพักร่างหน้ากาก: แขนปล่อยลงอย่างผ่อนคลายรับแนวไหล่ลาดและสะโพกทรงลูกแพร์ ให้ฝ่ามือและเล็บดำห่างพ้นผิวสะโพก 100%
       hipsX = 0.008;
       spineRoll = -0.015;
-      lUpX = -0.04; lUpY = 0.08; lUpZ = -0.295; lFoZ = 0.0; lFoX = -0.18;
-      lHandY = 0.16; lHandZ = -0.06;
-      rUpX = -0.05; rUpY = -0.08; rUpZ = 0.295; rFoZ = 0.0; rFoX = -0.18;
-      rHandY = -0.16; rHandZ = 0.06;
+      lUpX = -0.04; lUpY = 0.08; lUpZ = -0.255; lFoZ = 0.0; lFoX = -0.18;
+      lHandY = 0.16; lHandZ = -0.05;
+      rUpX = -0.05; rUpY = -0.08; rUpZ = 0.255; rFoZ = 0.0; rFoX = -0.18;
+      rHandY = -0.16; rHandZ = 0.05;
     }
   }
 
@@ -1693,7 +1693,7 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
   // ระบบกันชนผิวหนังแบบ Real-time สำหรับฝ่ามือ นิ้วทั้ง 5 และเล็บยาว (ยกเว้นท่าคุกเข่าวางมือบนพื้น)
   if (!state.isTransforming && state.currentAnim !== 'pose_puppy') {
     rig.joints.hips.updateMatrixWorld(true);
-    const hipHalfW = THREE.MathUtils.lerp(0.156, 0.232, m);
+    const hipHalfW = THREE.MathUtils.lerp(0.156, 0.204, m);
     const waistHalfW = 0.118;
     const yOffBody = LEG_HEIGHT_GROWTH * m;
     const hipsPosX = rig.joints.hips.position.x;

@@ -196,13 +196,13 @@ export function createBodyRigHierarchy(morphAmount = 0) {
     const shoulder = new THREE.Bone();
     shoulder.name = `shoulder${tag}`;
     shoulder.rotation.order = 'YXZ';
-    shoulder.position.set(side * 0.052, 0.146, -0.005);
+    shoulder.position.set(side * 0.048, 0.148, -0.005);
     chest.add(shoulder);
 
     const upperArm = new THREE.Bone();
     upperArm.name = `upperArm${tag}`;
     upperArm.rotation.order = 'XZY';
-    upperArm.position.set(side * 0.081, -0.022, 0);
+    upperArm.position.set(side * 0.077, -0.030, 0);
     upperArm.rotation.z = side * REST_ARM_Z;
     shoulder.add(upperArm);
 
@@ -302,19 +302,19 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
   ];
   const hipWaistSpan = lowHipX - p.waistX;
   const rxs = [
-    pelvCoreX * (isMask ? 0.78 : 0.82), // ฐานเชิงกรานจบสะอาดที่พื้นเชิงกราน Y_MIN = 0.668
-    pelvCoreX * (isMask ? 0.94 : 0.96), // ช่วงเชื่อมต่อต้นขาด้านบน-ก้นล่าง ลาดต่อเนื่องเข้าเชิงกรานไร้สันขอบล่าง
+    pelvCoreX * (isMask ? 0.80 : 0.82), // ฐานเชิงกรานจบสะอาดที่พื้นเชิงกราน Y_MIN = 0.668
+    pelvCoreX * (isMask ? 0.95 : 0.96), // ช่วงเชื่อมต่อต้นขาด้านบน-ก้นล่าง ลาดต่อเนื่องเข้าเชิงกรานไร้สันขอบล่าง
     pelvCoreX,        // จุดที่กว้างที่สุดอยู่ที่สะโพกล่าง/ก้น (Inverted Heart)
-    p.waistX + hipWaistSpan * (isMask ? 0.76 : 0.80),
-    p.waistX + hipWaistSpan * (isMask ? 0.40 : 0.44), // ลดความบานที่สะโพกบนเพื่อขจัด Hip Shelf
+    p.waistX + hipWaistSpan * (isMask ? 0.76 : 0.78),
+    p.waistX + hipWaistSpan * (isMask ? 0.38 : 0.42), // ลดความบานที่สะโพกบนเพื่อขจัด Hip Shelf
     p.waistX,
-    THREE.MathUtils.lerp(p.waistX, p.chestX, 0.16),
-    THREE.MathUtils.lerp(p.waistX, p.chestX, 0.54),
+    THREE.MathUtils.lerp(p.waistX, p.chestX, 0.18),
+    THREE.MathUtils.lerp(p.waistX, p.chestX, 0.56),
     p.chestX,
-    p.chestX * 1.01,
-    0.098,
-    0.058,
-    0.048
+    p.chestX * 0.99,
+    isMask ? 0.098 : 0.090,
+    0.056,
+    0.047
   ];
   const zFronts = [
     pelvCoreZf * 0.78,
@@ -406,34 +406,34 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
   const armSKnots = [
     ARM_S_MIN,
     0.000,
-    upperArmLen * 0.34,
-    upperArmLen * 0.70,
+    upperArmLen * 0.36,
+    upperArmLen * 0.78,
     upperArmLen,
-    upperArmLen + foreArmPlanarLen * 0.32,
-    upperArmLen + foreArmPlanarLen * 0.68,
+    upperArmLen + foreArmPlanarLen * 0.24,
+    upperArmLen + foreArmPlanarLen * 0.64,
     armTotalLen,
     ARM_S_MAX
   ];
-  // เส้นโค้งรัศมีทรงแขนผู้หญิงเรียวเฟิร์มสมส่วน: หัวไหล่มนนุ่ม ต้นแขนเพรียวกระชับไม่ห้อยไม่ปูด ท่อนแขนเรียวสู่ข้อมือทรงกระบอกเรียบไร้ตุ่มปลาย
+  // เส้นโค้งรัศมีทรงแขนผู้หญิงมีมิติกล้ามเนื้อธรรมชาติ: หัวไหล่มนเรียว -> โค้งต้นแขนอ่อนๆ -> คอดรับข้อศอก -> นูนกล้ามเนื้อท่อนแขนบน -> เรียวสู่ข้อมือ 0.00 มม.
   const spArmRPerp = createMonotoneSpline(armSKnots, [
-    0.0436 * armS,
-    0.0418 * armS,
-    0.0378 * armS,
-    0.0346 * armS,
-    0.0315 * armS,
-    0.0290 * armS,
-    0.0230 * armS,
+    0.0402 * armS,
+    0.0386 * armS,
+    0.0366 * armS,
+    0.0318 * armS,
+    0.0292 * armS,
+    0.0304 * armS,
+    0.0226 * armS,
     0.0156 * rWristScale,
     0.0156 * rWristScale
   ]);
   const spArmRZ = createMonotoneSpline(armSKnots, [
-    0.0442 * armS,
-    0.0424 * armS,
-    0.0386 * armS,
-    0.0354 * armS,
-    0.0324 * armS,
-    0.0300 * armS,
-    0.0246 * armS,
+    0.0410 * armS,
+    0.0394 * armS,
+    0.0382 * armS,
+    0.0332 * armS,
+    0.0306 * armS,
+    0.0318 * armS,
+    0.0242 * armS,
     0.0190 * rWristScale,
     0.0190 * rWristScale
   ]);
@@ -504,25 +504,25 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
     0.0234 * ankleS,
     0.0236 * ankleS,
     0.0246 * ankleS,
-    0.0278 * ankleS,
-    0.0405 * legS,
-    0.0545 * legS, // กล้ามเนื้อน่องนอก (Lateral Gastrocnemius)
-    0.0560 * legS, // คงมวลเนื้อรอบหัวเข่า
-    THREE.MathUtils.lerp(0.0560 * legS, isMask ? thOut : thOut * 0.80, 0.52),
-    isMask ? thOut * 0.94 : thOut * 0.75,
-    isMask ? thOut * 0.95 : thOut * 0.70,
-    isMask ? thOut * 0.80 : thOut * 0.56,
+    0.0282 * ankleS,
+    0.0425 * legS,
+    0.0565 * legS, // กล้ามเนื้อน่องนอกโค้งรับต้นขาสมส่วน (Lateral Gastrocnemius)
+    0.0570 * legS, // มวลรอบหัวเข่าสมดุลไม่คอดเป็นขาตะเกียบ
+    THREE.MathUtils.lerp(0.0570 * legS, isMask ? thOut : thOut * 0.82, 0.56),
+    isMask ? thOut * 0.95 : thOut * 0.78,
+    isMask ? thOut * 0.96 : thOut * 0.72,
+    isMask ? thOut * 0.82 : thOut * 0.58,
     isMask ? thOut * 0.40 : thOut * 0.36
   ]);
   const spRIn = createMonotoneSpline(sKnots, [
     0.0230 * ankleS,
     0.0232 * ankleS,
     0.0242 * ankleS,
-    0.0270 * ankleS,
-    0.0385 * legS, // กล้ามเนื้อน่องใน (Medial Gastrocnemius อยู่ต่ำกว่าน่องนอกเล็กน้อย)
-    0.0505 * legS,
-    0.0520 * legS,
-    THREE.MathUtils.lerp(0.0520 * legS, thIn, 0.56),
+    0.0274 * ankleS,
+    0.0405 * legS, // กล้ามเนื้อน่องในโค้งละมุน (Medial Gastrocnemius)
+    0.0525 * legS,
+    0.0532 * legS,
+    THREE.MathUtils.lerp(0.0532 * legS, thIn, 0.58),
     thIn * 0.96,
     thIn * 0.98,
     thIn * 0.76,
@@ -532,12 +532,12 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
     0.0250 * ankleS,
     0.0252 * ankleS,
     0.0260 * ankleS,
-    0.0285 * ankleS,
-    0.0390 * legS,
-    0.0495 * legS,
-    0.0535 * legS,
-    THREE.MathUtils.lerp(0.0535 * legS, thFr, 0.54),
-    thFr * 0.96,
+    0.0288 * ankleS,
+    0.0405 * legS,
+    0.0510 * legS,
+    0.0548 * legS,
+    THREE.MathUtils.lerp(0.0548 * legS, thFr, 0.56),
+    thFr * 0.97,
     thFr * 0.99,
     isMask ? thFr * 0.80 : thFr * 0.72,
     thFr * 0.38
@@ -546,14 +546,14 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
     0.0246 * ankleS,
     0.0248 * ankleS,
     0.0256 * ankleS,
-    0.0280 * ankleS,
-    0.0410 * legS,
-    0.0545 * legS,
-    0.0530 * legS,
-    THREE.MathUtils.lerp(0.0530 * legS, thBk, 0.54),
-    thBk * 0.96,
-    thBk * 1.00,
-    isMask ? thBk * 0.88 : thBk * 0.74,
+    0.0286 * ankleS,
+    0.0440 * legS,
+    0.0585 * legS, // ส่วนโค้งกล้ามเนื้อน่องด้านหลังชัดเจนในมุมข้าง 90°
+    0.0540 * legS,
+    THREE.MathUtils.lerp(0.0540 * legS, thBk, 0.56),
+    thBk * 0.97,
+    thBk * 0.99,
+    isMask ? thBk * 0.84 : thBk * 0.72,
     thBk * 0.38
   ]);
 
@@ -667,25 +667,26 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
     }
 
     // 3. หน้าอกทรงลูกแพร์ / หยดน้ำธรรมชาติ (Natural Pear / Teardrop Bust):
-    // - ร่างปกติ (bustSize = 0.022): คัพ A-B เล็ก-กลางธรรมชาติ ทรงหยดน้ำไม่ตึงแข็ง สโลปนุ่มนวลจากไหปลาร้า
-    // - ร่างหน้ากาก (bustSize = 0.054): อวบอึ๋มทรงลูกแพร์/หยดน้ำ ช่วงบนลาดนุ่มต่อเนื่องจากไหปลาร้า 60–65% อิ่มเต็มครึ่งล่างพร้อมร่องใต้ฐานอกโค้งละมุน
+    // - ร่างปกติ (bustSize = 0.023): คัพ A-B พอดีธรรมชาติ ครึ่งบนลาดเนียนเชื่อมซี่โครงกว้างนุ่มไม่เป็นลูกบอลแปะ
+    // - ร่างหน้ากาก (bustSize = 0.058): อวบอึ๋มเต็มขึ้นตามภาพต้นแบบ ช่วงบนลาดสโลปจากไหปลาร้า 60–65% อิ่มถ่วงครึ่งล่างพร้อมร่องใต้ราวนมและร่องอกธรรมชาติ
     if (yt > 0.92 && yt < 1.30 && z > -0.08) {
-      const bT = smoothstep01((p.bustSize - 0.021) / 0.033);
-      const bCx = THREE.MathUtils.lerp(0.049, 0.052 + 0.056 * 0.12, bT);
-      const bCy = p.bustY - p.bustSize * THREE.MathUtils.lerp(p.bustDroop || 0.26, 0.28, bT);
-      const bCzBase = THREE.MathUtils.lerp(p.chestZ * 0.62 + 0.011, p.chestZ * 0.44 + 0.056 * 0.78, bT);
+      const bT = smoothstep01((p.bustSize - 0.021) / 0.035);
+      const bustMag = Math.max(0.054, p.bustSize);
+      const bCx = THREE.MathUtils.lerp(0.049, 0.053 + bustMag * 0.11, bT);
+      const bCy = p.bustY - p.bustSize * THREE.MathUtils.lerp(p.bustDroop || 0.28, 0.30, bT);
+      const bCzBase = THREE.MathUtils.lerp(p.chestZ * 0.62 + 0.012, p.chestZ * 0.44 + bustMag * 0.80, bT);
 
-      const bRxIn = THREE.MathUtils.lerp(0.038, 0.045 + 0.056 * 0.35, bT);
-      const bRxOut = THREE.MathUtils.lerp(0.041, 0.046 + 0.056 * 0.42, bT);
-      const bRyUp = THREE.MathUtils.lerp(0.052, 0.058 + 0.056 * 0.50, bT); // เคิร์ฟบนลาดเอียงนุ่มนวลต่อเนื่องจากไหปลาร้า
-      const bRyDown = THREE.MathUtils.lerp(0.037, 0.048 + 0.056 * 0.46, bT); // 60–65% อิ่มเต็มที่ครึ่งล่าง (ทรงลูกแพร์แท้)
-      const bRz = THREE.MathUtils.lerp(0.0325, 0.036 + 0.056 * 0.70, bT);
+      const bRxIn = THREE.MathUtils.lerp(0.039, 0.046 + bustMag * 0.36, bT);
+      const bRxOut = THREE.MathUtils.lerp(0.042, 0.048 + bustMag * 0.42, bT);
+      const bRyUp = THREE.MathUtils.lerp(0.054, 0.060 + bustMag * 0.50, bT); // เคิร์ฟบนลาดสโลปต่อเนื่องจากไหปลาร้า
+      const bRyDown = THREE.MathUtils.lerp(0.037, 0.050 + bustMag * 0.48, bT); // 60–65% อิ่มถ่วงโค้งมนครึ่งล่าง (ทรงลูกแพร์แท้)
+      const bRz = THREE.MathUtils.lerp(0.0335, 0.037 + bustMag * 0.72, bT);
 
       const bdy = yt - bCy;
-      const normTeardropShiftZ = 0.0052 * Math.exp(-Math.pow((bdy + 0.015) / 0.024, 2))
-        - 0.0068 * Math.pow(clamp(bdy / bRyUp, 0.0, 1.0), 1.45);
-      const maskTeardropShiftZ = p.bustSize * 0.240 * Math.exp(-Math.pow((bdy + 0.022) / 0.036, 2))
-        - p.bustSize * 0.440 * Math.pow(clamp(bdy / bRyUp, 0.0, 1.0), 1.15);
+      const normTeardropShiftZ = 0.0056 * Math.exp(-Math.pow((bdy + 0.016) / 0.024, 2))
+        - 0.0076 * Math.pow(clamp(bdy / bRyUp, 0.0, 1.0), 1.35);
+      const maskTeardropShiftZ = p.bustSize * 0.275 * Math.exp(-Math.pow((bdy + 0.024) / 0.036, 2))
+        - p.bustSize * 0.485 * Math.pow(clamp(bdy / bRyUp, 0.0, 1.0), 1.10);
       const lowerFullShiftZ = THREE.MathUtils.lerp(normTeardropShiftZ, maskTeardropShiftZ, bT);
       const bdx = ax - bCx;
       const bdz = z - (bCzBase + lowerFullShiftZ);
@@ -699,28 +700,32 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
         ? -Math.min(bRx, Math.min(bRy, bRz))
         : (bk0 * (bk0 - 1.0)) / Math.sqrt(br1x * br1x + br1y * br1y + br1z * br1z);
 
-      // เนินอกส่วนบนลาดนุ่มต่อเนื่องจากไหปลาร้าลงสู่ครึ่งล่างอวบอิ่ม (ไร้ขอบกลมแข็งด้านบน)
+      // เนินอกส่วนบนลาดนุ่มต่อเนื่องจากไหปลาร้าลงสู่ครึ่งล่างอวบอิ่ม (ลดความป่องแข็งด้านบนให้มุมข้าง 90° สโลปเนียน)
       if (bT > 0.08) {
         const dUpperPole = sdRoundCone(
           ax, yt, z,
-          0.044, 1.228, p.chestZ * 0.18,
-          bCx * 0.94, bCy + 0.004, bCzBase * 0.50,
-          THREE.MathUtils.lerp(0.010, 0.015, bT),
-          bRxIn * 0.54
+          0.044, 1.230, p.chestZ * 0.14,
+          bCx * 0.94, bCy + 0.002, bCzBase * 0.44,
+          THREE.MathUtils.lerp(0.009, 0.012, bT),
+          bRxIn * 0.48
         );
-        dBust = smin(dBust, dUpperPole, THREE.MathUtils.lerp(0.024, 0.032, bT));
+        dBust = smin(dBust, dUpperPole, THREE.MathUtils.lerp(0.026, 0.034, bT));
       }
 
-      // ร่องอกกึ่งกลาง (Natural Cleavage Valley)
+      // ร่องอกกึ่งกลางเชื่อมธรรมชาติ (Soft Natural Cleavage Valley ไม่แยกเป็นลูกบอลแข็ง 2 ลูก)
       if (bT > 0.12) {
-        const cleavGap = 0.0018 + 0.0056 * smoothstep01((z - (p.chestZ + 0.016)) / 0.056);
-        dBust = smax(dBust, cleavGap - ax, THREE.MathUtils.lerp(0.014, 0.0085, bT));
+        const cleavGap = 0.0014 + 0.0050 * smoothstep01((z - (p.chestZ + 0.018)) / 0.058);
+        dBust = smax(dBust, cleavGap - ax, THREE.MathUtils.lerp(0.016, 0.011, bT));
       }
 
-      const medialCleavMask = bT * (1.0 - smoothstep01((ax - 0.008) / 0.026))
-        * smoothstep01((z - (p.chestZ - 0.005)) / 0.030);
-      const upperBlendExtra = smoothstep01(bdy / 0.055) * 0.018 * bT;
-      const kRibBlend = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.036, 0.044, bT) + upperBlendExtra, 0.0085, medialCleavMask);
+      const medialCleavMask = bT * (1.0 - smoothstep01((ax - 0.008) / 0.028))
+        * smoothstep01((z - (p.chestZ - 0.004)) / 0.032);
+      const upperBlendExtra = smoothstep01(bdy / 0.052) * THREE.MathUtils.lerp(0.014, 0.022, bT);
+      // ร่องใต้ราวนม (Inframammary Fold) โค้งรับฐานอกนุ่มสมจริงใต้ครึ่งล่างของเต้านม
+      const infraFoldT = smoothstep01((-bdy - 0.014) / 0.034) * smoothstep01((z - (p.chestZ - 0.012)) / 0.032);
+      const baseRibBlend = THREE.MathUtils.lerp(0.044, 0.046, bT) + upperBlendExtra;
+      const foldedRibBlend = THREE.MathUtils.lerp(baseRibBlend, THREE.MathUtils.lerp(0.028, 0.021, bT), infraFoldT);
+      const kRibBlend = THREE.MathUtils.lerp(foldedRibBlend, 0.012, medialCleavMask);
       d = smin(d, dBust, kRibBlend);
     }
 
@@ -789,22 +794,22 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
 
     // 5. หัวไหล่โค้งมนแบบผู้หญิงไร้สันเหลี่ยม (Seamless Feminine Deltoid & Trapezius) + แนวแขนเรียบเนียนไร้คลื่น
     if (yt > 0.70 && yt < 1.44) {
-      // แนวบ่า-ไหปลาร้า-กล้ามเนื้อคอลาดเฉียงนุ่มนวลลงสู่หัวไหล่มนแบบผู้หญิง (ลดความแบนตรงคล้ายไม้แขวนเสื้อ)
+      // แนวบ่า-ไหปลาร้า-กล้ามเนื้อคอลาดเฉียงอ่อนช้อยจากโคนคอลงสู่หัวไหล่มนเรียวแบบผู้หญิง (ยกเลิกทรงบ่าตัดตรงคล้ายไม้แขวนเสื้อ)
       const dTrap = sdRoundCone(
         ax, y, z,
-        0.024, shPos.y + 0.052, -0.008,
-        shPos.x - 0.012, shPos.y - 0.006, shPos.z,
-        0.033, 0.032 * armS
+        0.022, shPos.y + 0.058, -0.008,
+        shPos.x - 0.010, shPos.y - 0.008, shPos.z,
+        0.031, 0.030 * armS
       );
-      d = smin(d, dTrap, 0.038);
+      d = smin(d, dTrap, 0.036);
 
-      // โดมหัวไหล่ผู้หญิงโค้งมนนุ่มนวล (Soft Feminine Deltoid Dome) เชื่อมโคนแขนกับลำตัวเป็นเนื้อเดียวกันไร้ขอบตัด
+      // โดมหัวไหล่ผู้หญิงโค้งมนเรียวละมุน (Soft Feminine Deltoid Dome) เชื่อมโคนแขนกับลำตัวเป็นเนื้อเดียวกันไร้สันเหลี่ยม
       const dDeltoid = sdEllipsoid(
         ax, y, z,
-        shPos.x - 0.008, shPos.y - 0.010, shPos.z,
-        0.037 * armS, 0.038 * armS, 0.037 * armS
+        shPos.x - 0.006, shPos.y - 0.008, shPos.z,
+        0.0355 * armS, 0.0365 * armS, 0.0355 * armS
       );
-      d = smin(d, dDeltoid, 0.034);
+      d = smin(d, dDeltoid, 0.032);
 
       // เชื่อมรอยพับรักแร้แนบลำตัวเป็นธรรมชาติ ไม่สร้างพังผืดส่วนเกินใต้รักแร้
       const dAxillaWeb = sdRoundCone(
@@ -889,18 +894,35 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
       d = smin(d, dLeg, kHipThigh);
     }
 
-    // 6B. แก้มก้นทรงหัวใจคว่ำด้วยปริมาตร 3D Ellipsoid แท้ เบลนด์ด้วย smin รัศมีกว้างครอบคลุมข้างต้นขา (ไร้แนวบวมคาดกลางก้นวนมาข้างต้นขา 100%)
+    // 6B. แก้มก้นทรงหัวใจคว่ำอวบเด้งยื่นด้านหลัง + แนวโค้งใต้ก้น (Subgluteal / Gluteal Fold) ที่ชัดเจนและนุ่มนวลตรงรอยต่อก้นล่างกับหลังต้นขา
     if (yt > 0.44 && yt < 1.06 && z < 0.12) {
-      const gCx = isMask ? 0.076 : 0.058;
-      const gCy = isMask ? 0.750 : 0.742;
-      const gCz = isMask ? -0.058 : -0.044;
-      const gRx = isMask ? 0.104 : 0.072;
-      const gRy = isMask ? 0.122 : 0.106;
-      const gRz = isMask ? 0.112 : 0.078;
+      const gCx = isMask ? 0.068 : 0.056;
+      const gCy = isMask ? 0.752 : 0.746;
+      const gCz = isMask ? -0.064 : -0.048;
+      const gRx = isMask ? 0.092 : 0.070;
+      const gRy = isMask ? 0.114 : 0.100;
+      const gRz = isMask ? 0.116 : 0.082;
       const dGlute = sdEllipsoid(ax, yt, z, gCx, gCy, gCz, gRx, gRy, gRz);
       const gluteMedDrop = (1.0 - smoothstep01(ax / 0.038)) * (1.0 - smoothstep01((yt - 0.625) / 0.045));
-      const kGlute = (isMask ? 0.096 : 0.072) * (1.0 - 0.75 * gluteMedDrop);
+      // ลดรัศมี smin เฉพาะใต้ก้นด้านหลัง (yt < 0.70, z < -0.030) ให้ฐานแก้มก้นโค้งช้อนลงรับแนวใต้ก้นไม่ไหลแบนหายไปในหลังต้นขา
+      const subGluteTighten = (1.0 - smoothstep01((yt - 0.648) / 0.058))
+        * smoothstep01((-z - 0.028) / 0.045)
+        * smoothstep01((ax - 0.016) / 0.030)
+        * (1.0 - smoothstep01((ax - (isMask ? 0.115 : 0.090)) / 0.045));
+      const baseKGlute = THREE.MathUtils.lerp(isMask ? 0.084 : 0.064, isMask ? 0.030 : 0.028, subGluteTighten);
+      const kGlute = baseKGlute * (1.0 - 0.75 * gluteMedDrop);
       d = smin(d, dGlute, kGlute);
+
+      // ร่องโค้งใต้ก้นแบบกายวิภาค (Soft Curved Subgluteal Fold): โค้งเชิดเล็กน้อยออกด้านข้าง คงขอบด้านข้างลำตัวเรียบเนียน 100%
+      if (z < -0.026 && yt > 0.600 && yt < 0.720 && ax > 0.014 && ax < (isMask ? 0.148 : 0.116)) {
+        const foldLatSpan = isMask ? 0.112 : 0.088;
+        const foldU = clamp((ax - 0.022) / foldLatSpan, 0.0, 1.0);
+        const yFoldCenter = (isMask ? 0.654 : 0.658) + 0.020 * foldU * foldU;
+        const foldYEnv = Math.exp(-Math.pow((yt - yFoldCenter) / 0.017, 2));
+        const foldXEnv = smoothstep01((ax - 0.016) / 0.022) * (1.0 - smoothstep01((ax - (isMask ? 0.104 : 0.082)) / 0.042));
+        const foldZEnv = smoothstep01((-z - 0.028) / 0.042);
+        d += (isMask ? 0.0056 : 0.0038) * foldYEnv * foldXEnv * foldZEnv;
+      }
     }
 
     // 7. ร่องก้นตามจริงของมนุษย์ (Closed Anatomical Gluteal Cleft — ร่องแนบชิดแนวตั้งเรียบเนียน ไม่ขุดลึกจนเจาะทะลุกริด)
@@ -2942,9 +2964,9 @@ export function createSeamlessBodyMaterial(def, bodyData) {
           baseCol = mix(baseCol, leoCol, suitMask);
         }
 
-        // 5) ชุด Full Catsuit ขึ้นรูปรัดอวัยวะทุกสัดส่วนเหมือนผิวชั้นที่สอง (Second-Skin Vacuum-Molded Obsidian Latex)
+        // 5) ชุด Full Catsuit ขึ้นรูปรัดอวัยวะทุกสัดส่วนสีดำชาร์โคลซาตินหรู (Deep Charcoal-Obsidian Satin Second-Skin)
         if (catMask > 0.001) {
-          vec3 catCol = vec3(0.032, 0.035, 0.044);
+          vec3 catCol = vec3(0.024, 0.026, 0.032);
 
           // ผิวเดียวต่อเนื่องทั้งชุด: ไม่มีตะเข็บ ซิป ขอบคอเย็บ หรือลวดลายใดๆ (คอเต่าสูงถึงกลางลำคอ จบด้วยขอบเนียนเรียบ)
           vCatsuitTrim = 0.0;
@@ -2987,23 +3009,27 @@ export function createSeamlessBodyMaterial(def, bodyData) {
         float skinRough = clamp(mix(0.56, 0.52, uSuitMorph) + grainR * 0.34 * grainRoughFade + vExtraSkinRough, 0.48, 0.84);
         float suitRough = mix(0.46, 0.175, uSuitMorph);
         float baseRough = mix(skinRough, suitRough, vSuitFlag);
-        float catRough = mix(0.130, 0.320, vCatsuitTrim);
-        catRough = mix(catRough, 0.240, vCatsuitZip);
+        float catRough = mix(0.240, 0.340, vCatsuitTrim);
+        catRough = mix(catRough, 0.250, vCatsuitZip);
         roughnessFactor = mix(baseRough, catRough, vCatsuitFlag);`
       )
       .replace(
         '#include <metalnessmap_fragment>',
         `#include <metalnessmap_fragment>
-        float catMetal = mix(0.14, 0.62, vCatsuitZip) * (1.0 - vCatsuitTrim * 0.6);
+        float catMetal = mix(0.06, 0.50, vCatsuitZip) * (1.0 - vCatsuitTrim * 0.6);
         metalnessFactor = mix(metalnessFactor, catMetal, vCatsuitFlag);`
       )
       .replace(
         '#include <lights_physical_fragment>',
         `#include <lights_physical_fragment>
         float suitCoat = 0.72 * uSuitMorph * vSuitFlag;
-        float catCoat = (1.0 - vCatsuitTrim * 0.65) * vCatsuitFlag;
+        float catCoat = 0.60 * (1.0 - vCatsuitTrim * 0.65) * vCatsuitFlag;
         material.clearcoat = max(suitCoat, catCoat);
-        material.clearcoatRoughness = mix(0.10, 0.065, vCatsuitFlag);`
+        material.clearcoatRoughness = mix(0.10, 0.22, vCatsuitFlag);
+        #ifdef USE_SHEEN
+        material.sheenColor = mix(material.sheenColor, vec3(0.26, 0.29, 0.36), vCatsuitFlag);
+        material.sheenRoughness = mix(material.sheenRoughness, 0.42, vCatsuitFlag);
+        #endif`
       )
       .replace(
         '#include <lights_fragment_end>',
@@ -3015,22 +3041,22 @@ export function createSeamlessBodyMaterial(def, bodyData) {
         vec3 bodyWarmTint = vec3(1.0, 0.37, 0.24) * diffuseColor.rgb;
         reflectedLight.directDiffuse += bodyWarmTint * (0.34 * bodyWrap + 0.24 * bodyTerm) * vSssSkinFactor;
 
-        // แสงสะท้อนเงา Latex/Spandex + ขอบ Fresnel Contour Rim บนชุด Catsuit เพื่อขับเน้นทุกส่วนโค้งสรีระให้คมชัดเหมือนผิวชั้นที่สอง
+        // แสงสะท้อนซาตินดำชาร์โคลเนียนละเอียด + ขอบ Fresnel Contour Rim บนชุด Catsuit (ขับเส้นโค้งสรีระคมหรูไร้เงาพลาสติกแข็ง)
         if (vCatsuitFlag > 0.01) {
           vec3 catViewDir = normalize(vViewPosition);
           vec3 catHalfKey = normalize(bodyKeyDir + catViewDir);
           float catNdl = max(bodyNdl, 0.0);
           float catNh = max(dot(normal, catHalfKey), 0.0);
-          float catSharpSpec = pow(catNh, 52.0) * catNdl;
-          float catBroadSpec = pow(catNh, 12.0) * catNdl;
+          float catSatinSpec = pow(catNh, 22.0) * catNdl;
+          float catBroadSpec = pow(catNh, 8.0) * catNdl;
           vec3 catFillDir = normalize(vec3(-0.42, 0.36, 0.83));
           float catFillNh = max(dot(normal, normalize(catFillDir + catViewDir)), 0.0);
-          float catFillSpec = pow(catFillNh, 24.0) * max(dot(normal, catFillDir), 0.0);
-          float catRim = pow(1.0 - clamp(dot(normal, catViewDir), 0.0, 1.0), 2.65);
-          vec3 catSheenTint = vec3(0.78, 0.82, 0.92);
+          float catFillSpec = pow(catFillNh, 14.0) * max(dot(normal, catFillDir), 0.0);
+          float catRim = pow(1.0 - clamp(dot(normal, catViewDir), 0.0, 1.0), 2.40);
+          vec3 catSatinTint = vec3(0.84, 0.88, 0.96);
           reflectedLight.directSpecular += (
-            vec3(1.0, 0.99, 0.98) * (0.58 * catSharpSpec + 0.14 * catBroadSpec)
-            + catSheenTint * (0.24 * catFillSpec + 0.32 * catRim * (0.38 + 0.62 * catNdl))
+            catSatinTint * (0.22 * catSatinSpec + 0.11 * catBroadSpec + 0.15 * catFillSpec)
+            + vec3(0.76, 0.81, 0.90) * (0.26 * catRim * (0.35 + 0.65 * catNdl))
           ) * vCatsuitFlag * (1.0 - vCatsuitTrim * 0.72);
         }
 
@@ -3042,7 +3068,7 @@ export function createSeamlessBodyMaterial(def, bodyData) {
       );
   };
 
-  mat.customProgramCacheKey = () => 'seamless-skin-bodysuit-v21';
+  mat.customProgramCacheKey = () => 'seamless-skin-bodysuit-v22';
   return { mat, uniforms };
 }
 
@@ -3437,7 +3463,7 @@ export function createBodyMatchedFootMaterial(def, suitMorphUniform, catsuitOnUn
         float mGrain = 0.5 * (texture2D(uMicroGrainMap, gUV1).r + texture2D(uMicroGrainMap, gUV2).r) - 0.92;
         float gFade = 1.0 - 0.90 * uSuitMorph;
         vec3 skinCol = uSkinColor * (1.0 + mGrain * 0.042 * gFade);
-        vec3 catCol = vec3(0.032, 0.035, 0.044);
+        vec3 catCol = vec3(0.024, 0.026, 0.032);
         diffuseColor.rgb = mix(skinCol, catCol, uCatsuitOn);`
       )
       .replace(
@@ -3446,18 +3472,22 @@ export function createBodyMatchedFootMaterial(def, suitMorphUniform, catsuitOnUn
         float gR = 0.5 * (texture2D(uMicroGrainMap, vLimbLocalPos.xy * 13.5).r + texture2D(uMicroGrainMap, vLimbLocalPos.zy * 13.5).r) - 0.92;
         float gRFade = 1.0 - 0.90 * uSuitMorph;
         float sRough = clamp(mix(0.56, 0.52, uSuitMorph) + gR * 0.34 * gRFade, 0.48, 0.84);
-        roughnessFactor = mix(sRough, 0.130, uCatsuitOn);`
+        roughnessFactor = mix(sRough, 0.240, uCatsuitOn);`
       )
       .replace(
         '#include <metalnessmap_fragment>',
         `#include <metalnessmap_fragment>
-        metalnessFactor = mix(metalnessFactor, 0.14, uCatsuitOn);`
+        metalnessFactor = mix(metalnessFactor, 0.06, uCatsuitOn);`
       )
       .replace(
         '#include <lights_physical_fragment>',
         `#include <lights_physical_fragment>
-        material.clearcoat = uCatsuitOn;
-        material.clearcoatRoughness = 0.065;`
+        material.clearcoat = 0.60 * uCatsuitOn;
+        material.clearcoatRoughness = 0.22;
+        #ifdef USE_SHEEN
+        material.sheenColor = mix(material.sheenColor, vec3(0.26, 0.29, 0.36), uCatsuitOn);
+        material.sheenRoughness = mix(material.sheenRoughness, 0.42, uCatsuitOn);
+        #endif`
       )
       .replace(
         '#include <lights_fragment_end>',
@@ -3474,33 +3504,33 @@ export function createBodyMatchedFootMaterial(def, suitMorphUniform, catsuitOnUn
           vec3 lcHalfKey = normalize(fKeyDir + lcViewDir);
           float lcNdl = max(fNdl, 0.0);
           float lcNh = max(dot(normal, lcHalfKey), 0.0);
-          float lcSharpSpec = pow(lcNh, 52.0) * lcNdl;
-          float lcBroadSpec = pow(lcNh, 12.0) * lcNdl;
+          float lcSatinSpec = pow(lcNh, 22.0) * lcNdl;
+          float lcBroadSpec = pow(lcNh, 8.0) * lcNdl;
           vec3 lcFillDir = normalize(vec3(-0.42, 0.36, 0.83));
           float lcFillNh = max(dot(normal, normalize(lcFillDir + lcViewDir)), 0.0);
-          float lcFillSpec = pow(lcFillNh, 24.0) * max(dot(normal, lcFillDir), 0.0);
-          float lcRim = pow(1.0 - clamp(dot(normal, lcViewDir), 0.0, 1.0), 2.65);
-          vec3 lcSheenTint = vec3(0.78, 0.82, 0.92);
+          float lcFillSpec = pow(lcFillNh, 14.0) * max(dot(normal, lcFillDir), 0.0);
+          float lcRim = pow(1.0 - clamp(dot(normal, lcViewDir), 0.0, 1.0), 2.40);
+          vec3 lcSatinTint = vec3(0.84, 0.88, 0.96);
           reflectedLight.directSpecular += (
-            vec3(1.0, 0.99, 0.98) * (0.58 * lcSharpSpec + 0.14 * lcBroadSpec)
-            + lcSheenTint * (0.24 * lcFillSpec + 0.32 * lcRim * (0.38 + 0.62 * lcNdl))
+            lcSatinTint * (0.22 * lcSatinSpec + 0.11 * lcBroadSpec + 0.15 * lcFillSpec)
+            + vec3(0.76, 0.81, 0.90) * (0.26 * lcRim * (0.35 + 0.65 * lcNdl))
           ) * uCatsuitOn;
         }`
       );
   };
 
-  mat.customProgramCacheKey = () => 'body-matched-limb-skin-v2';
+  mat.customProgramCacheKey = () => 'body-matched-limb-skin-v3';
   return mat;
 }
 
-// วัสดุเรขาคณิตหัวนม 3 มิติ: Morph สีต่อเนื่อง (ปกติ -> หน้ากาก) และเปลี่ยนเป็นผิว Latex เงารัดแนบเหมือนผิวชั้นที่สองทันทีเมื่อสวม Full Catsuit
+// วัสดุเรขาคณิตหัวนม 3 มิติ: Morph สีต่อเนื่อง (ปกติ -> หน้ากาก) และเปลี่ยนเป็นผิวซาตินดำชาร์โคลรัดแนบเหมือนผิวชั้นที่สองเมื่อสวม Full Catsuit
 export function createMorphingNippleMaterial(def, suitMorphUniform, catsuitOnUniform) {
   const mat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
     roughness: 0.48,
     metalness: 0.0,
     clearcoat: 0.06,
-    clearcoatRoughness: 0.065,
+    clearcoatRoughness: 0.22,
     sheen: 0.30,
     sheenRoughness: 0.65,
     sheenColor: new THREE.Color(0xff9c9c),
@@ -3547,7 +3577,7 @@ export function createMorphingNippleMaterial(def, suitMorphUniform, catsuitOnUni
           tipFocus
         );
         vec3 nipSkinCol = mix(normNipCol, maskNipCol, uSuitMorph);
-        vec3 nipCatCol = vec3(0.032, 0.035, 0.044);
+        vec3 nipCatCol = vec3(0.024, 0.026, 0.032);
         diffuseColor.rgb = mix(nipSkinCol, nipCatCol, uCatsuitOn);
         diffuseColor.a = 1.0 - smoothstep(0.72, 0.99, vNippleRadFrac);`
       )
@@ -3555,18 +3585,22 @@ export function createMorphingNippleMaterial(def, suitMorphUniform, catsuitOnUni
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
         float nSkinRough = mix(0.52, 0.40, uSuitMorph);
-        roughnessFactor = mix(nSkinRough, 0.130, uCatsuitOn);`
+        roughnessFactor = mix(nSkinRough, 0.240, uCatsuitOn);`
       )
       .replace(
         '#include <metalnessmap_fragment>',
         `#include <metalnessmap_fragment>
-        metalnessFactor = mix(metalnessFactor, 0.14, uCatsuitOn);`
+        metalnessFactor = mix(metalnessFactor, 0.06, uCatsuitOn);`
       )
       .replace(
         '#include <lights_physical_fragment>',
         `#include <lights_physical_fragment>
-        material.clearcoat = mix(0.06, 1.0, uCatsuitOn);
-        material.clearcoatRoughness = mix(0.28, 0.065, uCatsuitOn);`
+        material.clearcoat = mix(0.06, 0.60, uCatsuitOn);
+        material.clearcoatRoughness = mix(0.28, 0.22, uCatsuitOn);
+        #ifdef USE_SHEEN
+        material.sheenColor = mix(material.sheenColor, vec3(0.26, 0.29, 0.36), uCatsuitOn);
+        material.sheenRoughness = mix(material.sheenRoughness, 0.42, uCatsuitOn);
+        #endif`
       )
       .replace(
         '#include <lights_fragment_end>',
@@ -3581,22 +3615,22 @@ export function createMorphingNippleMaterial(def, suitMorphUniform, catsuitOnUni
           vec3 ncHalfKey = normalize(nipKeyDir + ncViewDir);
           float ncNdl = max(nipNdl, 0.0);
           float ncNh = max(dot(normal, ncHalfKey), 0.0);
-          float ncSharpSpec = pow(ncNh, 52.0) * ncNdl;
-          float ncBroadSpec = pow(ncNh, 12.0) * ncNdl;
+          float ncSatinSpec = pow(ncNh, 22.0) * ncNdl;
+          float ncBroadSpec = pow(ncNh, 8.0) * ncNdl;
           vec3 ncFillDir = normalize(vec3(-0.42, 0.36, 0.83));
           float ncFillNh = max(dot(normal, normalize(ncFillDir + ncViewDir)), 0.0);
-          float ncFillSpec = pow(ncFillNh, 24.0) * max(dot(normal, ncFillDir), 0.0);
-          float ncRim = pow(1.0 - clamp(dot(normal, ncViewDir), 0.0, 1.0), 2.65);
-          vec3 ncSheenTint = vec3(0.78, 0.82, 0.92);
+          float ncFillSpec = pow(ncFillNh, 14.0) * max(dot(normal, ncFillDir), 0.0);
+          float ncRim = pow(1.0 - clamp(dot(normal, ncViewDir), 0.0, 1.0), 2.40);
+          vec3 ncSatinTint = vec3(0.84, 0.88, 0.96);
           reflectedLight.directSpecular += (
-            vec3(1.0, 0.99, 0.98) * (0.58 * ncSharpSpec + 0.14 * ncBroadSpec)
-            + ncSheenTint * (0.24 * ncFillSpec + 0.32 * ncRim * (0.38 + 0.62 * ncNdl))
+            ncSatinTint * (0.22 * ncSatinSpec + 0.11 * ncBroadSpec + 0.15 * ncFillSpec)
+            + vec3(0.76, 0.81, 0.90) * (0.26 * ncRim * (0.35 + 0.65 * ncNdl))
           ) * uCatsuitOn;
         }`
       );
   };
 
-  mat.customProgramCacheKey = () => 'morphing-nipple-sss-v3';
+  mat.customProgramCacheKey = () => 'morphing-nipple-sss-v4';
   return mat;
 }
 

@@ -23,26 +23,26 @@ export const CHARACTERS = {
     glassesHex: 0xc92a3e,
     hairStyleNormal: 'ponytail',
     normalBody: {
-      // สรีระสาวเอเชียผอมเพรียวตัวเล็ก สูง 155 ซม. ไม่ค่อยออกกำลังกาย (อกหยดน้ำธรรมชาติเล็ก-กลาง ท้องล่างนิ่มอ่อนๆ)
-      lowerHipX: 0.142, lowerHipZ: 0.088, pelvisBackZ: 0.098,
-      waistX: 0.106, waistZ: 0.080, waistBackZ: 0.078, chestBackZ: 0.078,
-      chestX: 0.112, chestZ: 0.082,
-      bellyDepth: 0.009, bellyWidth: 0.004, bellyY: 0.892,
-      bustSize: 0.022, bustY: 1.106, bustDroop: 0.26,
-      gluteDepth: 0.019, backArch: 0.010,
-      thighOuter: 0.080, thighInner: 0.076, thighFront: 0.074, thighBack: 0.080,
-      armScale: 0.89, legScale: 0.93
+      // สรีระสาวเอเชียผอมเพรียวตัวเล็ก สูง 155 ซม. ตรงภาพต้นแบบ (อกหยดน้ำธรรมชาติ ท้องล่างนิ่มอ่อนๆ สะโพก-ต้นขา-น่องเรียวสมส่วน)
+      lowerHipX: 0.144, lowerHipZ: 0.088, pelvisBackZ: 0.100,
+      waistX: 0.104, waistZ: 0.079, waistBackZ: 0.076, chestBackZ: 0.078,
+      chestX: 0.111, chestZ: 0.081,
+      bellyDepth: 0.008, bellyWidth: 0.003, bellyY: 0.892,
+      bustSize: 0.023, bustY: 1.104, bustDroop: 0.28,
+      gluteDepth: 0.022, backArch: 0.012,
+      thighOuter: 0.080, thighInner: 0.074, thighFront: 0.074, thighBack: 0.081,
+      armScale: 0.88, legScale: 0.94
     },
     maskBody: {
-      // สรีระนางแบบสะโพกทรงหัวใจคว่ำ (A-shaped Heart Glutes) สูง ~173.6 ซม. สัดส่วน Soft Firm Pear เฟิร์มสมส่วนสง่างาม
-      lowerHipX: 0.208, lowerHipZ: 0.108, pelvisBackZ: 0.138,
-      waistX: 0.122, waistZ: 0.092, waistBackZ: 0.064, chestBackZ: 0.088,
-      chestX: 0.124, chestZ: 0.084,
-      bellyDepth: 0.006, bellyWidth: 0.003, bellyY: 0.885,
-      bustSize: 0.054, bustY: 1.108, bustDroop: 0.14,
-      gluteDepth: 0.056, backArch: 0.034,
-      thighOuter: 0.132, thighInner: 0.104, thighFront: 0.120, thighBack: 0.134,
-      armScale: 1.06, legScale: 1.16
+      // สรีระนางแบบทรงลูกแพร์อวบอึ๋มสมส่วน สูง ~173.6 ซม. ตรงภาพต้นแบบ (อกลูกแพร์เต็มอิ่ม เอวคอด สะโพก-ก้น-ต้นขา-น่องโค้งรับกันไร้สะโพกลูกโป่ง)
+      lowerHipX: 0.182, lowerHipZ: 0.106, pelvisBackZ: 0.142,
+      waistX: 0.114, waistZ: 0.089, waistBackZ: 0.064, chestBackZ: 0.086,
+      chestX: 0.122, chestZ: 0.084,
+      bellyDepth: 0.006, bellyWidth: 0.002, bellyY: 0.886,
+      bustSize: 0.058, bustY: 1.104, bustDroop: 0.22,
+      gluteDepth: 0.060, backArch: 0.036,
+      thighOuter: 0.108, thighInner: 0.098, thighFront: 0.108, thighBack: 0.122,
+      armScale: 1.03, legScale: 1.15
     },
     transformBeats: {
       liftResist: 'เดี๋ยวสิ... ทำไมมือเกดขยับเองแบบนี้!',
@@ -203,8 +203,8 @@ export const FOOT_SOLE_DROP = 0.0485;   // ระยะดิ่งจากข�
 export const SNEAKER_SOLE_H = 0.020;
 export const PUMP_INSTEP_DROP = 0.096;
 export const ANKLE_STUB_DROP = 0.022;
-export const HEAD_SCALE_NORM = 0.935;   // สัดส่วนศีรษะสมดุลกับร่างปกติ 155 ซม. (~7.2 ช่วงศีรษะ)
-export const HEAD_SCALE_MASK = 0.985;   // สัดส่วนศีรษะสมดุลกับร่างหน้ากาก ~173.6 ซม. (~7.4 ช่วงศีรษะ)
+export const HEAD_SCALE_NORM = 0.955;   // สัดส่วนศีรษะสมดุลกับร่างปกติ 155 ซม. (~1:7.0 ตรงภาพต้นแบบ)
+export const HEAD_SCALE_MASK = 1.02;    // สัดส่วนศีรษะสมดุลกับร่างหน้ากาก ~173.6 ซม. (~1:7.4 ตรงภาพต้นแบบ)
 
 export const TRANSFORM_SLOWDOWN = 1.75;
 
