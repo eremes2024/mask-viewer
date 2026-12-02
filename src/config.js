@@ -182,7 +182,7 @@ export function createMonotoneSpline(xs, ys) {
 
 // ค่าคงที่สรีระ กระดูก และขนาดความสูง
 export const REST_ARM_Z = 0.62;
-export const BIND_LEG_Z = 0.125;        // มุมกางขา A-Pose Bind Pose (~7.16° ต่อข้าง) เพื่อแยกต้นขาอวบซ้าย-ขวาขาดกัน 100% ขณะสกัดเมช
+export const BIND_LEG_Z = 0.074;        // มุมกางขา A-Pose Bind Pose (~4.24° ต่อข้าง) แยกต้นขาอวบซ้าย-ขวาขาด 100% พร้อมลดแรงบีบเนื้อข้างสะโพกตอนหุบขา
 export const REST_LEG_Z = 0.022;
 export const HIPS_BASE_Y = 0.8065;
 export const BASE_SPINE_Y = 0.134;
@@ -203,8 +203,8 @@ export const FOOT_SOLE_DROP = 0.0485;   // ระยะดิ่งจากข�
 export const SNEAKER_SOLE_H = 0.020;
 export const PUMP_INSTEP_DROP = 0.096;
 export const ANKLE_STUB_DROP = 0.022;
-export const HEAD_SCALE_NORM = 0.89;    // สัดส่วนศีรษะสมดุลกับร่างปกติ 155 ซม. (~7.0 ช่วงศีรษะ)
-export const HEAD_SCALE_MASK = 0.92;    // สัดส่วนศีรษะสมดุลกับร่างหน้ากาก ~173.6 ซม. (~7.5 ช่วงศีรษะ)
+export const HEAD_SCALE_NORM = 0.935;   // สัดส่วนศีรษะสมดุลกับร่างปกติ 155 ซม. (~7.2 ช่วงศีรษะ)
+export const HEAD_SCALE_MASK = 0.985;   // สัดส่วนศีรษะสมดุลกับร่างหน้ากาก ~173.6 ซม. (~7.4 ช่วงศีรษะ)
 
 export const TRANSFORM_SLOWDOWN = 1.75;
 

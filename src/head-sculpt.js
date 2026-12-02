@@ -273,20 +273,20 @@ export function neckWorldBindToHeadLocal(wx, yBind, wz, isMask, outVec) {
   outVec[2] = wz / scale;
 }
 
-// แนวสันกรามผู้หญิง: ขอบกรามล่าง (Mandibular Border) ลาดเอียงต่อเนื่อง ~24–28° จากมุมกรามมนใต้หู (Soft Gonial Angle ระดับมุมปาก) สู่ปลายคางมนเรียวละมุน
+// แนวสันกรามผู้หญิง: ขอบกรามล่าง (Mandibular Border) ลาดเอียงต่อเนื่อง ~26–30° จากมุมกรามมนใต้หู (Soft Gonial Angle) สู่ปลายคางมนเรียวละมุน ไร้รอยตัดแบนด้านข้าง
 export function jawLineCurveFn(th, m = 0.0) {
   const yChinTip = THREE.MathUtils.lerp(HEAD_LANDMARKS.chinY, HEAD_LANDMARKS.chinY + 0.0010, m);
-  const uFront = clamp(th / 1.24, 0.0, 1.0);
-  const curveFront = Math.pow(Math.sin(uFront * Math.PI * 0.5), 1.48);
-  const curveRamus = hermite01((th - 1.14) / 0.62);
+  const uFront = clamp(th / 1.42, 0.0, 1.0);
+  const curveFront = Math.pow(Math.sin(uFront * Math.PI * 0.5), 1.28);
+  const curveRamus = hermite01((th - 1.26) / 0.56);
   return yChinTip
-    + THREE.MathUtils.lerp(0.0355, 0.0370, m) * curveFront
-    + THREE.MathUtils.lerp(0.0275, 0.0285, m) * curveRamus;
+    + THREE.MathUtils.lerp(0.0410, 0.0405, m) * curveFront
+    + THREE.MathUtils.lerp(0.0255, 0.0265, m) * curveRamus;
 }
 
-// ความกว้างโซนเกลี่ยผิวใต้คาง-ใต้กรามเข้าสู่ลำคอ (~22.5–31.0 มม.) ให้มุมคอ-คาง (Cervicomental Angle) ลาดธรรมชาติ ~110–120° ไร้ขอบกล่องแนวนอน
+// ความกว้างโซนเกลี่ยผิวใต้คาง-ใต้กรามด้านข้างเข้าสู่ลำคอ (~24.0–34.5 มม.) ให้มุมคอ-คางและแนวใต้กรามด้านข้างลาดธรรมชาติไร้รอยตัดแนวนอน
 export function evalNeckFoldSpan(th) {
-  return THREE.MathUtils.lerp(0.0225, 0.0310, hermite01((th - 0.65) / 0.95));
+  return THREE.MathUtils.lerp(0.0240, 0.0345, hermite01((th - 0.42) / 1.08));
 }
 
 // พิกัดผิวลูกตาจริง (ตรงกับ radius = 0.0132, scale = [1.02, 0.98, 0.94] ใน app.js)

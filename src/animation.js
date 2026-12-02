@@ -1620,13 +1620,13 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
       headRoll = swayPulse * 0.05;
       lGrip = 0.15; rGrip = 0.10;
     } else if (state.form === 'mask') {
-      // ท่าพักร่างหน้ากาก: แขนทิ้งตัวแนบข้างลำตัวเป็นธรรมชาติรับแนวเอวและสะโพกโดยไม่กางออกเกินจริง
+      // ท่าพักร่างหน้ากาก: กางแขนออกรับสัดส่วนสะโพกผายทรงลูกแพร์ให้ฝ่ามือและเล็บดำห่างพ้นผิวสะโพกอย่างสง่างาม
       hipsX = 0.008;
       spineRoll = -0.015;
-      lUpX = -0.04; lUpY = 0.08; lUpZ = -0.185; lFoZ = 0.0; lFoX = -0.18;
-      lHandY = 0.18; lHandZ = -0.03;
-      rUpX = -0.05; rUpY = -0.08; rUpZ = 0.185; rFoZ = 0.0; rFoX = -0.18;
-      rHandY = -0.18; rHandZ = 0.03;
+      lUpX = -0.04; lUpY = 0.08; lUpZ = -0.295; lFoZ = 0.0; lFoX = -0.18;
+      lHandY = 0.16; lHandZ = -0.06;
+      rUpX = -0.05; rUpY = -0.08; rUpZ = 0.295; rFoZ = 0.0; rFoX = -0.18;
+      rHandY = -0.16; rHandZ = 0.06;
     }
   }
 
@@ -1693,9 +1693,10 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
   // ระบบกันชนผิวหนังแบบ Real-time สำหรับฝ่ามือ นิ้วทั้ง 5 และเล็บยาว (ยกเว้นท่าคุกเข่าวางมือบนพื้น)
   if (!state.isTransforming && state.currentAnim !== 'pose_puppy') {
     rig.joints.hips.updateMatrixWorld(true);
-    const hipHalfW = THREE.MathUtils.lerp(0.156, 0.228, m);
+    const hipHalfW = THREE.MathUtils.lerp(0.156, 0.232, m);
     const waistHalfW = 0.118;
     const yOffBody = LEG_HEIGHT_GROWTH * m;
+    const hipsPosX = rig.joints.hips.position.x;
     const probePt = new THREE.Vector3();
     for (const [side, arm] of [[-1, armL], [1, armR]]) {
       let maxPen = 0.0;
@@ -1704,7 +1705,10 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
         [-side * 0.036, -0.095, -0.022],
         [-side * 0.048, -0.118, -0.020],
         [-side * 0.048, -0.126,  0.002],
-        [-side * 0.040, -0.116,  0.020]
+        [-side * 0.040, -0.116,  0.020],
+        [-side * 0.052, -0.138, -0.016],
+        [-side * 0.054, -0.146,  0.002],
+        [-side * 0.048, -0.136,  0.018]
       ];
       for (const [lx, ly, lz] of samples) {
         probePt.set(lx, ly, lz).applyMatrix4(arm.hand.matrixWorld);
@@ -1714,17 +1718,17 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
         const thighEnv = ytP < 0.72 ? smoothstep01((ytP - 0.44) / 0.26) * 0.86 : 0.0;
         const bodyR = Math.max(waistHalfW, hipHalfW * Math.max(hipEnv, thighEnv));
         const zFactor = Math.sqrt(Math.max(0.15, 1.0 - Math.pow(probePt.z / 0.165, 2)));
-        const surfaceX = bodyR * zFactor + 0.016;
-        const curSideX = side * probePt.x;
+        const surfaceX = bodyR * zFactor + 0.026;
+        const curSideX = side * (probePt.x - hipsPosX);
         if (curSideX > 0.02 && curSideX < surfaceX) {
           const pen = surfaceX - curSideX;
           if (pen > maxPen) maxPen = pen;
         }
       }
       if (maxPen > 0.0005) {
-        const pushAng = Math.min(0.35, Math.asin(Math.min(0.95, maxPen / 0.42)));
+        const pushAng = Math.min(0.38, Math.asin(Math.min(0.95, maxPen / 0.42)));
         arm.upperArm.rotation.z += side * pushAng;
-        arm.hand.rotation.z += side * Math.min(0.14, pushAng * 0.45);
+        arm.hand.rotation.z += side * Math.min(0.16, pushAng * 0.45);
       }
     }
   }
