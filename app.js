@@ -50,6 +50,7 @@ import {
   createSculptedEarGeometry,
   buildCranialMaskShell,
   createWingedEyelinerOnLid,
+  createThickNerdFrameGeometry,
   createThickMyopiaLensGroup,
   createNormalPonytailCapGeometry,
   createHighPonytailGeometry,
@@ -798,84 +799,94 @@ function buildCharacter(charId) {
   earR.frustumCulled = false;
   headAnchor.add(earL, earR);
 
-  // 2B. แว่นตากลมสีแดงเลนส์สายตาสั้นหนา: แป้นจมูกพาดสันจมูก SubD พอดี ขาแว่นโค้งรับขมับและเกี่ยวยอดใบหู 3 มิติใหม่
+  // 2B. แว่นตาเด็กเนิร์ดกรอบหนาเลนส์สายตาสั้นหนา (เฉพาะร่างปกติเท่านั้น ซ่อน 100% ในร่างหน้ากาก)
+  // กรอบทรงกลมมนอมเหลี่ยมขอบหนา 3.5 มม. สะพานจมูกและแป้นรองแนบสันจมูกจริง ขาแว่นโค้งรับขมับและเกี่ยวบนใบหู 3 มิติพอดี
   const glassFrameMat = new THREE.MeshStandardMaterial({
     color: def.glassesHex,
-    roughness: 0.24,
-    metalness: 0.22,
+    roughness: 0.42,
+    metalness: 0.08,
     transparent: true,
     opacity: 1
   });
   const glassLensMat = new THREE.MeshPhysicalMaterial({
-    color: 0xe6f8ff,
-    roughness: 0.04,
+    color: 0xeef9ff,
+    roughness: 0.03,
     metalness: 0.0,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.03,
-    ior: 1.52,
-    reflectivity: 0.95,
+    clearcoatRoughness: 0.025,
+    ior: 1.54,
+    reflectivity: 0.96,
     transparent: true,
-    opacity: 0.30,
+    opacity: 0.22,
     depthWrite: false
   });
   const glassEdgeMat = new THREE.MeshPhysicalMaterial({
-    color: 0xdaf6ff,
-    emissive: new THREE.Color(0x16343e),
-    emissiveIntensity: 0.28,
-    roughness: 0.12,
-    metalness: 0.06,
+    color: 0xd8f5ff,
+    emissive: new THREE.Color(0x1a3d4a),
+    emissiveIntensity: 0.34,
+    roughness: 0.10,
+    metalness: 0.05,
     clearcoat: 1.0,
     transparent: true,
-    opacity: 0.68,
+    opacity: 0.74,
     side: THREE.DoubleSide,
     depthWrite: false
   });
 
   const glassesGroup = new THREE.Group();
-  glassesGroup.position.set(0, HEAD_LANDMARKS.eyeY, 0.1235);
-  const frameGeo = new THREE.TorusGeometry(0.0228, 0.0029, 14, 36);
+  glassesGroup.position.set(0, HEAD_LANDMARKS.eyeY - 0.0012, HEAD_LANDMARKS.noseBridgeZ + 0.0075);
+
+  const frameGeo = createThickNerdFrameGeometry(0.0218, 0.0182, 0.0035, 48);
   const frameL = new THREE.Mesh(frameGeo, glassFrameMat);
   frameL.position.x = -HEAD_LANDMARKS.eyeX;
   const frameR = new THREE.Mesh(frameGeo, glassFrameMat);
   frameR.position.x = HEAD_LANDMARKS.eyeX;
 
-  const lensL = createThickMyopiaLensGroup(glassLensMat, glassEdgeMat);
-  lensL.scale.setScalar(0.94);
+  const lensL = createThickMyopiaLensGroup(glassLensMat, glassEdgeMat, 0.0214, 0.0178);
   lensL.position.x = -HEAD_LANDMARKS.eyeX;
-  const lensR = createThickMyopiaLensGroup(glassLensMat, glassEdgeMat);
-  lensR.scale.setScalar(0.94);
+  const lensR = createThickMyopiaLensGroup(glassLensMat, glassEdgeMat, 0.0214, 0.0178);
   lensR.position.x = HEAD_LANDMARKS.eyeX;
 
+  // สะพานจมูกโค้งหนาเชื่อมขอบในกรอบแว่นซ้าย-ขวา
   const bridgeCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.0086, 0.0022, 0.0002),
-    new THREE.Vector3(0.0, 0.0048, 0.0026),
-    new THREE.Vector3(0.0086, 0.0022, 0.0002)
+    new THREE.Vector3(-0.0096, 0.0042, -0.0005),
+    new THREE.Vector3(0.0, 0.0064, 0.0018),
+    new THREE.Vector3(0.0096, 0.0042, -0.0005)
   ]);
-  const bridge = new THREE.Mesh(new THREE.TubeGeometry(bridgeCurve, 10, 0.0021, 8, false), glassFrameMat);
+  const bridge = new THREE.Mesh(new THREE.TubeGeometry(bridgeCurve, 12, 0.0028, 10, false), glassFrameMat);
 
-  // แป้นรองจมูกซ้าย-ขวาพาดแนบข้างสันจมูกโด่งใหม่พอดี
-  const padGeo = new THREE.SphereGeometry(0.0027, 10, 8);
+  // แป้นรองจมูกซ้าย-ขวาพาดแนบสันจมูกจริงพอดี (z_world ≈ 0.1058 ตรง HEAD_LANDMARKS.noseBridgeZ = 0.1055)
+  const padGeo = new THREE.SphereGeometry(0.0028, 10, 8);
   const nosePadL = new THREE.Mesh(padGeo, glassFrameMat);
-  nosePadL.scale.set(0.55, 1.35, 0.72);
-  nosePadL.position.set(-0.0076, -0.0008, -0.0086);
-  nosePadL.rotation.z = 0.28;
+  nosePadL.scale.set(0.60, 1.45, 0.85);
+  nosePadL.position.set(-0.0068, -0.0015, -0.0072);
+  nosePadL.rotation.z = 0.26;
   const nosePadR = nosePadL.clone();
-  nosePadR.position.x = 0.0076;
-  nosePadR.rotation.z = -0.28;
+  nosePadR.position.x = 0.0068;
+  nosePadR.rotation.z = -0.26;
 
+  // หมุดข้อพับมุมบนกรอบแว่น (Classic Nerd Frame Detail)
+  const hingePinGeo = new THREE.BoxGeometry(0.0042, 0.0020, 0.0018);
+  const hingePinL = new THREE.Mesh(hingePinGeo, glassEdgeMat);
+  hingePinL.position.set(-0.0512, 0.0062, 0.0028);
+  const hingePinR = hingePinL.clone();
+  hingePinR.position.x = 0.0512;
+
+  // ขาแว่นทรงหนาโค้งรับขมับพ้นแก้มและเส้นผม ไปเกี่ยวบนโคนใบหู 3 มิติพอดี
   function buildTempleMesh(side) {
     const tCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(side * 0.0542, 0.0028, -0.0008),
-      new THREE.Vector3(side * 0.0748, 0.0038, -0.044),
-      new THREE.Vector3(side * 0.0785, 0.0046, -0.096),
-      new THREE.Vector3(side * 0.0792, 0.0036, -0.133),
-      new THREE.Vector3(side * 0.0778, -0.0108, -0.147)
+      new THREE.Vector3(side * 0.0522, 0.0056, -0.0012),
+      new THREE.Vector3(side * 0.0755, 0.0065, -0.046),
+      new THREE.Vector3(side * 0.0792, 0.0074, -0.095),
+      new THREE.Vector3(side * 0.0768, 0.0078, -0.122),
+      new THREE.Vector3(side * 0.0755, 0.0012, -0.136),
+      new THREE.Vector3(side * 0.0742, -0.0125, -0.145)
     ]);
-    return new THREE.Mesh(new THREE.TubeGeometry(tCurve, 22, 0.0019, 8, false), glassFrameMat);
+    return new THREE.Mesh(new THREE.TubeGeometry(tCurve, 26, 0.0024, 10, false), glassFrameMat);
   }
   const templeL = buildTempleMesh(-1);
   const templeR = buildTempleMesh(1);
-  glassesGroup.add(frameL, lensL, frameR, lensR, bridge, nosePadL, nosePadR, templeL, templeR);
+  glassesGroup.add(frameL, lensL, frameR, lensR, bridge, nosePadL, nosePadR, hingePinL, hingePinR, templeL, templeR);
   glassesGroup.visible = def.hasGlasses;
   headAnchor.add(glassesGroup);
 
@@ -1351,6 +1362,7 @@ const eyeShapeGroup = new THREE.Group();
 const ui = {
   sfxLayer: document.getElementById('sfx-layer'),
   speechLayer: document.getElementById('speech-layer'),
+  topRightTools: document.getElementById('top-right-tools'),
   leftMoodHud: document.getElementById('left-mood-hud'),
   bottomHud: document.getElementById('bottom-hud'),
   charSwitcher: document.getElementById('char-switcher'),
@@ -1408,8 +1420,8 @@ function projectRootPointToScreen(ox, oy, oz, vw, vh) {
   };
 }
 
-// แสดงคำพูดลอยเหนือหัว/ข้างศีรษะแบบสลับฝั่งซ้าย <-> ขวา ทุกครั้งที่มีประโยคใหม่
-// ประโยคเก่าจะค่อยๆ ลอยขึ้นและจางหายอย่างนุ่มนวล ขณะที่ประโยคใหม่ปรากฏฝั่งตรงข้าม โดยไม่บังหน้า ผม ลำตัว หรือหลอดอารมณ์ซ้าย
+// แสดงคำพูดลอยเหนือศีรษะสลับฝั่งซ้าย <-> ขวา ทุกครั้งที่มีประโยคใหม่
+// วางในพื้นที่ว่างเหนือศีรษะขึ้นไปและใต้แถบเครื่องมือบนขวาอย่างชัดเจน ไม่พาดทับหน้าผาก/ผม และไม่มีตัวเลข +N/-N
 function dismissSpeechBubble(el) {
   if (!el || el.dataset.exiting === '1') return;
   el.dataset.exiting = '1';
@@ -1424,7 +1436,7 @@ function dismissSpeechBubble(el) {
   }, 2300);
 }
 
-function showFloatingSpeech(speaker, text, delta = 0, formOverride = null) {
+function showFloatingSpeech(speaker, text, _delta = 0, formOverride = null) {
   if (!text || !ui.speechLayer) return;
 
   // ให้ข้อความเดิมที่ค้างอยู่ค่อยๆ ลอยขึ้นและจางหายอย่างนุ่มนวล
@@ -1448,73 +1460,64 @@ function showFloatingSpeech(speaker, text, delta = 0, formOverride = null) {
   const el = document.createElement('div');
   el.className = `speech-bubble ${isRight ? 'side-right' : 'side-left'}${isMaskStyle ? ' is-mask' : ''}`;
 
-  // ไม่แสดงชื่อตัวละคร และไม่มีกรอบ: แสดงเฉพาะข้อความ (ตัวเลขอารมณ์เป็นตัวเล็กจางต่อท้าย)
+  // แสดงเฉพาะข้อความพูดล้วน ไม่มีกรอบและห้ามต่อท้ายตัวเลขค่าอารมณ์ (+N / -N)
   const textEl = document.createElement('div');
   textEl.className = 'speech-bubble-text';
   textEl.textContent = text;
-  if (delta !== 0) {
-    const deltaEl = document.createElement('span');
-    deltaEl.className = `speech-bubble-delta ${delta > 0 ? 'plus' : 'minus'}`;
-    deltaEl.textContent = delta > 0 ? ` +${delta}` : ` ${delta}`;
-    textEl.appendChild(deltaEl);
-  }
   el.appendChild(textEl);
   state.lastSpeechAt = performance.now();
   ui.speechLayer.appendChild(el);
 
-  // วัดขนาดจริงของบับเบิลหลังใส่ข้อความเพื่อคำนวณตำแหน่งไม่ให้ทับใบหน้า ทรงผม และ HUD
+  // วัดขนาดจริงของบับเบิลหลังใส่ข้อความเพื่อคำนวณตำแหน่งให้อยู่ในพื้นที่ว่างเหนือศีรษะชัดเจน
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const bw = el.offsetWidth || 180;
-  const bh = el.offsetHeight || 64;
+  const bw = el.offsetWidth || 168;
+  const bh = el.offsetHeight || 42;
+
+  const topToolsRect = ui.topRightTools ? ui.topRightTools.getBoundingClientRect() : null;
+  let topSafe = topToolsRect && topToolsRect.height > 0 ? Math.ceil(topToolsRect.bottom) + 10 : 50;
+  if (ui.charSwitcher && ui.charSwitcher.style.display !== 'none') {
+    const swRect = ui.charSwitcher.getBoundingClientRect();
+    topSafe = Math.max(topSafe, Math.ceil(swRect.bottom) + 10);
+  }
 
   const moodRect = ui.leftMoodHud
     ? ui.leftMoodHud.getBoundingClientRect()
-    : { top: vh * 0.30, bottom: vh * 0.65, right: 54 };
-  const topSafe = (ui.charSwitcher && ui.charSwitcher.style.display !== 'none') ? 54 : 12;
-  const rightSafe = getRightHudSafeX(vw);
+    : { top: vh * 0.30, bottom: vh * 0.65, right: 64 };
+  const hudRect = ui.bottomHud && !ui.bottomHud.classList.contains('is-hidden-for-story')
+    ? ui.bottomHud.getBoundingClientRect()
+    : null;
 
-  const yGrowth = 0.10 * state.morphCurrent;
-  const pTop = projectRootPointToScreen(0, 1.72 + yGrowth, 0, vw, vh);
-  const pCenter = projectRootPointToScreen(0, 1.50 + yGrowth, 0, vw, vh);
-  const pLeft = projectRootPointToScreen(-0.16, 1.52 + yGrowth, 0, vw, vh);
-  const pRight = projectRootPointToScreen(0.16, 1.52 + yGrowth, 0, vw, vh);
+  const yGrowth = 0.14 * state.morphCurrent;
+  const pTop = projectRootPointToScreen(0, 1.75 + yGrowth, 0, vw, vh);
+  const pLeft = projectRootPointToScreen(-0.15, 1.56 + yGrowth, 0, vw, vh);
+  const pRight = projectRootPointToScreen(0.15, 1.56 + yGrowth, 0, vw, vh);
 
-  const headTopY = pTop ? clamp(pTop.y, topSafe + 8, vh * 0.42) : vh * 0.14;
-  const headCenterY = pCenter ? clamp(pCenter.y, headTopY + 34, vh * 0.56) : vh * 0.24;
-  const headLeftX = pLeft ? clamp(pLeft.x, vw * 0.22, vw * 0.48) : vw * 0.40;
-  const headRightX = pRight ? clamp(pRight.x, vw * 0.52, vw * 0.78) : vw * 0.60;
+  const headTopY = pTop ? pTop.y : vh * 0.18;
+  const headLeftX = pLeft ? clamp(pLeft.x, vw * 0.24, vw * 0.48) : vw * 0.42;
+  const headRightX = pRight ? clamp(pRight.x, vw * 0.52, vw * 0.76) : vw * 0.58;
 
-  // วางด้านข้างเหนือศีรษะเมื่อมีพื้นที่ว่างพอ หรือวางชิดซ้าย/ขวาเหนือทรงผมบนจอแคบ (มือถือ)
-  const besideTopY = clamp(headTopY - bh * 0.22, topSafe, Math.max(topSafe, headCenterY - bh * 0.48));
-  const overlapsMoodBarY = (besideTopY + bh) > (moodRect.top - 10);
-  const leftSafeBeside = overlapsMoodBarY ? Math.max(12, moodRect.right + 10) : 12;
+  // บังคับวางเหนือจุดยอดศีรษะ (headTopY - bh - 14) และอยู่ต่ำกว่าแถบปุ่มบนขวาอย่างน้อย 10px เสมอ
+  // หากซูมใกล้มากจน headTopY - bh - 14 < topSafe ให้ตรึงไว้โซนบนสุดใต้แถบเครื่องมือโดยไม่เลื่อนลงมาทับใบหน้า
+  const idealOverheadY = headTopY - bh - 14;
+  const posY = idealOverheadY < topSafe
+    ? topSafe
+    : clamp(idealOverheadY, topSafe, Math.max(topSafe, vh * 0.38 - bh));
 
-  const leftSlotWidth = (headLeftX - 18) - leftSafeBeside;
-  const rightSlotWidth = rightSafe - (headRightX + 18);
+  const overlapsMoodY = (posY + bh) > (moodRect.top - 8);
+  const leftSafe = overlapsMoodY ? Math.max(12, moodRect.right + 10) : 12;
+  const overlapsRightHudY = hudRect && hudRect.width > 0 && (posY + bh) > (hudRect.top - 8);
+  const rightSafe = overlapsRightHudY ? Math.min(vw - 12, hudRect.left - 10) : (vw - 12);
 
   let posX;
-  let posY;
-
-  if (!isRight && leftSlotWidth >= bw) {
-    posX = clamp(headLeftX - 20 - bw, leftSafeBeside, headLeftX - 16 - bw);
-    posY = besideTopY;
-  } else if (isRight && rightSlotWidth >= bw) {
-    posX = clamp(headRightX + 20, headRightX + 16, rightSafe - bw);
-    posY = besideTopY;
+  if (!isRight) {
+    posX = clamp(Math.min(headLeftX - bw * 0.55, vw * 0.50 - bw - 6), leftSafe, Math.max(leftSafe, rightSafe - bw));
   } else {
-    // จอแคบหรือซูมใกล้: ยกบับเบิลลอยเหนือศีรษะและสลับชิดฝั่งซ้าย / ขวาชัดเจน ไม่บังหน้าและผม
-    posY = clamp(headTopY - bh - 12, topSafe, Math.max(topSafe, Math.min(headTopY - bh - 6, moodRect.top - bh - 10)));
-    const safeLeftTop = (posY + bh > moodRect.top - 8) ? Math.max(12, moodRect.right + 10) : 12;
-    if (!isRight) {
-      posX = clamp(Math.min(headLeftX - bw * 0.65, vw * 0.48 - bw), safeLeftTop, rightSafe - bw);
-    } else {
-      posX = clamp(Math.max(headRightX - bw * 0.35, vw * 0.52), safeLeftTop, rightSafe - bw);
-    }
+    posX = clamp(Math.max(headRightX - bw * 0.45, vw * 0.50 + 6), leftSafe, Math.max(leftSafe, rightSafe - bw));
   }
 
-  el.style.left = `${Math.round(clamp(posX, 10, Math.max(10, rightSafe - bw)))}px`;
-  el.style.top = `${Math.round(clamp(posY, topSafe, Math.max(topSafe, vh - bh - 110)))}px`;
+  el.style.left = `${Math.round(clamp(posX, leftSafe, Math.max(leftSafe, rightSafe - bw)))}px`;
+  el.style.top = `${Math.round(posY)}px`;
 
   requestAnimationFrame(() => {
     if (el.dataset.exiting !== '1') {
@@ -1950,15 +1953,8 @@ function updateHUD(delta = 0, customBadge = null) {
   }
 
   if (ui.moodDelta) {
-    if (delta > 0) {
-      ui.moodDelta.textContent = `+${delta}`;
-      ui.moodDelta.className = 'mood-delta plus';
-    } else if (delta < 0) {
-      ui.moodDelta.textContent = `${delta}`;
-      ui.moodDelta.className = 'mood-delta minus';
-    } else {
-      ui.moodDelta.textContent = '';
-    }
+    ui.moodDelta.textContent = '';
+    ui.moodDelta.className = 'mood-delta';
   }
 }
 

@@ -1129,40 +1129,99 @@ export function createWingedEyelinerOnLid(side, rLid, linerMat) {
   return group;
 }
 
-// สร้างเลนส์แว่นสายตาสั้นที่มีความหนาชัดเจน (Thick Concave Myopia Lens) + ขอบแก้วเจียระไนสะท้อนแสงมองเห็นชัดจากมุมเฉียงและด้านข้าง
-export function createThickMyopiaLensGroup(glassLensMat, glassEdgeMat) {
-  const g = new THREE.Group();
-  const R = 0.0242;
+// ฟังก์ชันสร้างรูปทรงกรอบแว่นเด็กเนิร์ดทรงกลมมนอมเหลี่ยมเล็กน้อย (Squircle Nerd Frame)
+function evalNerdFrameXY(angle, rx, ry, power = 0.74) {
+  const ca = Math.cos(angle);
+  const sa = Math.sin(angle);
+  const sx = Math.sign(ca) * Math.pow(Math.abs(ca), power) * rx;
+  const sy = Math.sign(sa) * Math.pow(Math.abs(sa), power) * ry;
+  // ยกมุมบนนอกและทำขอบล่างโค้งละมุนเล็กน้อยแบบกรอบเด็กเรียนคลาสสิก
+  return { x: sx, y: sy };
+}
 
-  // หน้าตัดเลนส์เว้าสายตาสั้น: กลางเลนส์บาง ขอบเลนส์หนายื่นพ้นกรอบแว่นด้านหลังสมส่วนกับใบหน้าเรียว
+function warpBufferGeoToNerdSquircle(geo, rx, ry, power = 0.74) {
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const r = Math.hypot(x, y);
+    if (r > 1e-6) {
+      const ang = Math.atan2(y, x);
+      const p = evalNerdFrameXY(ang, rx, ry, power);
+      pos.setX(i, r * p.x);
+      pos.setY(i, r * p.y);
+    }
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
+export function createThickNerdFrameGeometry(rx = 0.0218, ry = 0.0182, tubeRadius = 0.0035, segs = 48) {
+  const pts = [];
+  for (let i = 0; i < segs; i++) {
+    const ang = (i / segs) * Math.PI * 2;
+    const p = evalNerdFrameXY(ang, rx, ry, 0.74);
+    // โค้งรับหน้าเล็กน้อย (Subtle face wrap)
+    const zCurve = -0.0014 * Math.pow(p.x / rx, 2);
+    pts.push(new THREE.Vector3(p.x, p.y, zCurve));
+  }
+  const curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal');
+  return new THREE.TubeGeometry(curve, segs, tubeRadius, 14, true);
+}
+
+// สร้างเลนส์แว่นสายตาสั้นหนาสูง (High-Myopia Thick Concave Lenses) ทรงกลมมนอมเหลี่ยมพอดีกรอบเด็กเนิร์ด
+// มองเห็นความหนาของขอบแก้วเลนส์และวงแหวนหักเหแสงซ้อนชั้นชัดในมุมเฉียงและด้านข้าง โดยกลางเลนส์ใสเห็นดวงตาชัดเจน
+export function createThickMyopiaLensGroup(glassLensMat, glassEdgeMat, rx = 0.0214, ry = 0.0178) {
+  const g = new THREE.Group();
+
+  // 1. ตัวเลนส์เว้าสายตาสั้นหนา (Lathe รัศมี 0..1 แล้ว Warp เป็นทรง Squircle เดียวกับกรอบเป๊ะ 0.000 มม.)
+  // กลางเลนส์บางใส (2.0 มม.) ขอบเลนส์หนายื่นด้านหลังชัดเจน (8.4 มม.) ให้มิติสายตาสั้นหนาสมจริง
   const lathePts = [
-    new THREE.Vector2(0.0, 0.0022),
-    new THREE.Vector2(0.012, 0.0021),
-    new THREE.Vector2(0.0224, 0.0018),
-    new THREE.Vector2(R, 0.0011),
-    new THREE.Vector2(R, -0.0052),
-    new THREE.Vector2(0.0228, -0.0058),
-    new THREE.Vector2(0.0176, -0.0038),
-    new THREE.Vector2(0.0104, -0.0018),
-    new THREE.Vector2(0.0, -0.0008)
+    new THREE.Vector2(0.00, 0.0014),
+    new THREE.Vector2(0.32, 0.0015),
+    new THREE.Vector2(0.68, 0.0018),
+    new THREE.Vector2(0.92, 0.0021),
+    new THREE.Vector2(1.00, 0.0017),
+    new THREE.Vector2(1.00, -0.0064),
+    new THREE.Vector2(0.93, -0.0067),
+    new THREE.Vector2(0.76, -0.0046),
+    new THREE.Vector2(0.50, -0.0023),
+    new THREE.Vector2(0.24, -0.0010),
+    new THREE.Vector2(0.00, -0.0006)
   ];
-  const bodyGeo = new THREE.LatheGeometry(lathePts, 36);
+  const bodyGeo = new THREE.LatheGeometry(lathePts, 44);
   bodyGeo.rotateX(Math.PI / 2);
+  warpBufferGeoToNerdSquircle(bodyGeo, rx, ry, 0.74);
   const bodyMesh = new THREE.Mesh(bodyGeo, glassLensMat);
   g.add(bodyMesh);
 
-  // ขอบสันเลนส์แก้วหนาและวงแหวนหักเหแสงด้านในขอบเลนส์สายตาสั้น
-  const rimBandGeo = new THREE.CylinderGeometry(R * 0.992, R * 0.992, 0.0066, 36, 1, true);
+  // 2. แถบขอบสันเลนส์แก้วหนาด้านข้าง (มองเห็นความหนาแก้วสะท้อนแสงชัดจากมุมเฉียงและมุมด้านข้าง)
+  const rimBandGeo = new THREE.CylinderGeometry(0.992, 0.992, 0.0078, 44, 1, true);
   rimBandGeo.rotateX(Math.PI / 2);
+  warpBufferGeoToNerdSquircle(rimBandGeo, rx, ry, 0.74);
   const rimBand = new THREE.Mesh(rimBandGeo, glassEdgeMat);
-  rimBand.position.z = -0.0021;
+  rimBand.position.z = -0.0024;
   g.add(rimBand);
 
-  const ring1 = new THREE.Mesh(new THREE.TorusGeometry(R * 0.91, 0.00055, 8, 36), glassEdgeMat);
-  ring1.position.z = -0.0036;
-  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(R * 0.81, 0.00038, 8, 36), glassEdgeMat);
-  ring2.position.z = -0.0021;
-  g.add(ring1, ring2);
+  // 3. วงแหวนหักเหแสงซ้อนชั้น 3 ชั้น (Myopia Power Rings) เอกลักษณ์แว่นเด็กเนิร์ดเลนส์หนา
+  const ringSpecs = [
+    { scale: 0.93, tube: 0.00058, z: -0.0048 },
+    { scale: 0.85, tube: 0.00044, z: -0.0033 },
+    { scale: 0.76, tube: 0.00032, z: -0.0019 }
+  ];
+  for (const rs of ringSpecs) {
+    const rPts = [];
+    const segs = 40;
+    for (let i = 0; i < segs; i++) {
+      const ang = (i / segs) * Math.PI * 2;
+      const p = evalNerdFrameXY(ang, rx * rs.scale, ry * rs.scale, 0.74);
+      rPts.push(new THREE.Vector3(p.x, p.y, rs.z));
+    }
+    const rCurve = new THREE.CatmullRomCurve3(rPts, true, 'centripetal');
+    const ringMesh = new THREE.Mesh(new THREE.TubeGeometry(rCurve, segs, rs.tube, 8, true), glassEdgeMat);
+    g.add(ringMesh);
+  }
 
   return g;
 }

@@ -14,13 +14,13 @@ export const CHARACTERS = {
   nerd: {
     id: 'nerd',
     label: 'เกด',
-    hasGlasses: false, // โดยปกติเกดไม่สวมแว่นตา
+    hasGlasses: true, // ร่างปกติสวมแว่นตาเด็กเนิร์ดเลนส์หนา (ซ่อน 100% ในร่างหน้ากาก)
     skinHex: '#f2cfae', // ผิวขาวเหลือง นวลโทนอุ่น
     stockingHex: '#bf8860',
     hairHex: 0x24170f, // น้ำตาลเข้มเกือบดำ
     maskHairHex: 0x0a090c, // ดำเข้ม หนา เงางาม
     suitBaseHex: '#d39a52',
-    glassesHex: 0xc92a3e,
+    glassesHex: 0x1a171c, // กรอบแว่นหนาเด็กเนิร์ดสีดำด้าน-กระเข้มคลาสสิก
     hairStyleNormal: 'ponytail',
     normalBody: {
       // สรีระสาวเอเชียผอมเพรียวตัวเล็ก สูง 155 ซม. ตรงภาพต้นแบบ (อกหยดน้ำธรรมชาติ ท้องล่างนิ่มอ่อนๆ สะโพก-ต้นขา-น่องเรียวสมส่วน)
@@ -67,7 +67,7 @@ export const CHARACTERS = {
 };
 
 export function createDefaultOutfitPieces() {
-  return { suit: true, catsuit: false, pasties: false, panties: false, stockings: true, shoes: true, glasses: false };
+  return { suit: true, catsuit: false, pasties: false, panties: false, stockings: true, shoes: true, glasses: true };
 }
 
 // เก็บสถานะแยกตามตัวละครอัตโนมัติจาก CHARACTERS

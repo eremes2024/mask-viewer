@@ -5,28 +5,26 @@
 - ห้ามเปิดพรีวิว/แคปภาพ (ยกเว้นเมื่อผู้ใช้สั่งอนุญาตเฉพาะงาน), ห้ามเพิ่ม Paid API, คงระบบเดิมทั้งหมด.
 
 ## Approved Specs & Preferences (ห้ามแก้ย้อนหลัง)
+- **Compact Non-Obstructing UI & Silent Mood Bar (`index.html`, `style.css`, `app.js`)**:
+  - **Floating Speech (`showFloatingSpeech`)**: ไม่มีกรอบ, ไม่มี `.speech-bubble-delta` (`+N`/`-N`), บังคับวางเหนือศีรษะ (`headTopY - bh - 14`) และต่ำกว่า `#top-right-tools` อย่างน้อย 10px เสมอ (หากซูมใกล้มากตรึงไว้โซนบนสุดใต้แถบเครื่องมือ ไม่ทับหน้าผาก/ผม), `text-shadow` นุ่มลึก.
+  - **Left Mood HUD (`#left-mood-hud`)**: แคปซูลกว้างพอดี (`min-width: 58px`, มือถือ `54px`), แสดง `ปกติ` / `หน้ากาก` / `อารมณ์` ครบทุกตัวอักษรไม่ตัดขอบไม่เกิด `...`, ซ่อน `#mood-delta` 100% ให้แถบหลอดอารมณ์ขยับขึ้นลงแบบเนียนๆ เอง.
+  - **Bottom Compact Dock & Harmonized Drawers**: `#outfit-drawer` เป็น Bottom Compact Dock ทรงเตี้ยโปร่งแสง (`backdrop-filter: blur(12px)`), ปุ่ม `ใส่หมด`/`ถอดหมด` 2 คอลัมน์แถวบน, ชิ้นส่วนชุดกริด 3 คอลัมน์กะทัดรัด; บนจอแคบ (`<= 600px`) ย้าย `#outfit-drawer`, `#actions-drawer`, `#scene-drawer` ลง Bottom Dock ทั้งหมด + รองรับ `viewport-fit=cover` และ `env(safe-area-inset-*)`.
+- **3D Thick-Lens Nerd Glasses (`src/config.js`, `src/head-hair.js`, `app.js`, `src/animation.js`)**:
+  - `CHARACTERS.nerd.hasGlasses = true`, `glassesHex = 0x1a171c`, `createDefaultOutfitPieces().glasses = true`.
+  - `createThickNerdFrameGeometry` (ทรง Squircle ขอบหนา `tube = 3.5 มม.`) + `createThickMyopiaLensGroup` (เลนส์เว้าสายตาสั้นหนา 8.4 มม. + ขอบสันแก้ว + วงแหวนหักเหแสง 3 ชั้น, กลางเลนส์ใสเห็นดวงตาชัด), สะพานจมูกและแป้นรองแนบ `HEAD_LANDMARKS.noseBridgeZ`, ขาแว่นโค้งรับขมับเกี่ยวโคนใบหู 3 มิติพอดี.
+  - แสดง **เฉพาะร่างปกติเท่านั้น** (`!isMaskFormNow && faceM < 0.85`), ซ่อน 100% ในร่างหน้ากาก และไม่แสดงปุ่ม `แว่น` ในเมนูชุดร่างหน้ากาก.
 - **Camera Inspection Presets & Clean Capture Mode (`index.html`, `style.css`, `app.js`)**:
-  - `camera.near = 0.03`, `controls.minDistance = 0.22`, `controls.maxPolarAngle = Math.PI * 0.72`, คลัมป์ `camera.position.y >= 0.04`, เคลื่อนกล้องนุ่มนวล (`camPresetAnim`) และยกเลิกเมื่อผู้ใช้ลากหมุนเอง.
-  - ระบบ 2 แกน (**7 องศา** × **12 จุดซูม**) คำนวณ target จาก World Position จริงของ Skeleton พร้อมปุ่มมุมบนขวา `.top-right-tools` (`✨ Ultra`, `📷 มุม`, `👁️` Clean Capture Mode).
+  - `camera.near = 0.03`, `controls.minDistance = 0.22`, `controls.maxPolarAngle = Math.PI * 0.72`, คลัมป์ `camera.position.y >= 0.04`, ระบบ 2 แกน (**7 องศา** × **12 จุดซูม**) + `.top-right-tools` (`✨ Ultra`, `📷 มุม`, `👁️` Clean Capture Mode).
 - **Turnaround Reference Body, Seamless Neck/Wrist & Outfit Overlays (`src/config.js`, `src/body-sdf.js`, `src/limbs-shoes.js`, `src/head-geo.js`, `src/animation.js`, `app.js`)**:
-  - **รอยต่อลำคอและข้อมือไร้เส้นดำ 100%**: `bodySkinnedMesh` หดท่อคอใน `0.8 มม.` เหนือ `neckBindSeamY = 1.334` ขึ้นไป `5 มม.` (discard `> 1.339`), ล็อก Normal ตรง `headMesh` (`minNrmDot = 0.99903`), เฟด `microGrain` รอยต่อคอ; ปลายแขน `ARM_S_MAX = armTotalLen + 0.020` + `aWristH` ตรง `wrPos` (`0.000 มม.`), `measureWristProfile` ตรง `0.00–0.01 มม.`, ล็อก `handL/handR = 1.0`, และโคนข้อมือฝ่ามือหด `0.75 มม.` เหนือ `y = -0.002`.
-  - **แนวบ่า-หัวไหล่ หน้าอก สะโพก-ขา และ Full Catsuit**: `dTrap`/`dDeltoid`/`dArm` (`rTop = 0.68`) ลาดโค้งผู้หญิง, หน้าอกทรงลูกแพร์/หยดน้ำ, สะโพก-ก้นพร้อม Subgluteal Fold + `dSolidCore`, และ Full Catsuit สีดำชาร์โคลซาติน `vec3(0.024, 0.026, 0.032)`.
-  - **ชิ้นส่วนชุดใหม่ — แผ่นแปะจุก 3 มิติ (`pasties`) & กางเกงในโปร่งใส (`panties`)**:
-    - เพิ่ม `pasties: false`, `panties: false` ใน `createDefaultOutfitPieces()` และปุ่ม `แปะจุก` / `กกน.ใส` ในเมนูชุดทั้ง 2 ร่าง พร้อมระบบสลับอัตโนมัติ (เปิด `pasties`/`panties` -> ปิด `suit`/`catsuit` และใส่คู่กับถุงน่อง/รองเท้า/แว่นได้อิสระ; เปิด `suit`/`catsuit` -> ซ่อน `pasties`/`panties` 100%).
-    - `pastiesGeo` (Skinned+Morphing ดูดแนบผิวหน้าอกทั้ง 2 ร่าง, `r = 21.5 / 25.5 มม.`, ขอบดอกไม้ 8 กลีบ, หนา `1.4 -> 0.15 มม.`) + `createPastiesMaterial` (ซิลิโคน-ซาตินดำด้าน `renderOrder = 2`), บังคับซ่อน `nippleSkinnedMesh` 100% เมื่อติดแปะจุก.
-    - `pantiesOverlayGeo` (Skinned Layered Overlay สกัดโซนเชิงกราน-สะโพก-ก้นจาก `bodyGeo`, offset `+1.4..2.0 มม.`, ใช้ Hybrid DQS เดียวกับ `bodyMat` 100%) + `createSheerPantiesMaterial` (กางเกงในลูกไม้ตาข่ายสีดำสโมกกี้โปร่งใส `alpha = 0.28..0.36`, ขอบเอว/ขา `0.80..0.82`, เป้า `0.50`, `renderOrder = 4` เหนือขนลับและถุงน่อง).
-- **Turnaround Head, Lips, Eyes, Brows, Green Ears & Hair (`src/head-sculpt.js`, `src/head-geo.js`, `src/head-hair.js`, `src/animation.js`, `app.js`)**:
-  - Per-Pixel Lip SDF จำกัดขอบข้าง `dSide`/`xLipBound` (`cheekLeaks = 0`), ปิดโพรงปากตอนพัก (`uMouthOpenCut > 0.14`), ปากเรียวอิ่มอยู่หลังปลายจมูก; ขอบหน้ากากสีเขียวจบคมใต้ปลายคาง (`frontNeckSpillVerts = 0`), ใบหูสีเขียวชัดทุกมุม, ซ่อนคิ้ว 100% ในร่างหน้ากาก.
-  - ตาอัลมอนด์เปิดสดใส (`eyeOpenH = 14.67 มม.`), คิ้วร่างปกติคมชัด `#2c1e18`, หน้ารูปไข่ละมุน; ผมร่างปกติมีวอลุ่ม (`sidePuff = 0.0046`) + ปอยกรอบหน้า + ไรผมหลังหูโค้งนุ่ม; ผมร่างหน้ากากหน้าม้าปัดข้างเรียบเนียน ทัดเปิดหูสีเขียว มวยผมต่ำ.
-- **Unified Wooden Mask Prop, Natural Side-Edge Hold & Smooth Take-Off Hair Fade (`src/head-hair.js`, `src/animation.js`, `app.js`)**:
-  - `buildAntiqueWoodenMask()` และ `buildCranialMaskShell()` ใช้สมการผิวร่วมกัน (`evalCranialShellSurface`, `evalMaskFrontRimPhi`, `evalShellNeckFactor`), UV และช่องตา/ปากตรงกัน **0.000 มม.**, มีผนังด้านในเว้าลึก 6 มม. + ขอบข้างแกะสลักสีเข้ม, `faceMaskSocket` อยู่ที่ `(0, 0, 0)`, `cranialShell` ใช้ `radialScale = lerp(1.000, 1.004, rubberInfuse)` ทำให้ส่งต่อที่ `t = 1.9` ต่อเนื่องเป็นชิ้นเดียวไร้การกระตุก/หายวับ.
-  - ท่าถือหน้ากากในมือขวา (`handMaskSocket` = `(-0.039, -0.094, 0.077)`, rot `(-0.08, 1.48, -0.12)` + `rGrip >= 0.50`, `rThumbFlex >= 0.55`): จับขอบด้านข้างหันด้านในเว้าเข้าหาลำตัว (`dotInward = 0.973`), เว้นระยะห่างต้นขา `~2.3 ซม.` (ไร้การทิ่มขา) และยกหมุนเข้าหาใบหน้าอย่างนุ่มนวลผ่าน `chestHoldSocket`.
-  - ลำดับถอดหน้ากากยาง: ช่วงเอื้อมจับหลังหัว (`tt < 1.25`) คงผมร่างหน้ากากทึบเต็มทรง (`uMaxPhi = 1.25`, `transparent = false`), ช่วงดึงลอกยาง (`tt: 1.25..3.75`) จางโปร่งแสงจากด้านหลังไปด้านหน้าแบบ smoothstep (`uMaxPhi: 1.10 -> -0.12`, `transparent = true, depthWrite = false`, แสงขอบเขียวนุ่ม) แล้วคืนค่าทึบเมื่อจบ.
-- **ระบบเดิมที่ผ่านการอนุมัติและคงไว้ 100%**:
+  - รอยต่อลำคอและข้อมือไร้เส้นดำ 100%, สัดส่วน 2 ร่าง (ปกติ 155 ซม. / หน้ากาก ~173.6 ซม.), Full Catsuit สีดำชาร์โคลซาติน, แผ่นแปะจุก 3 มิติ (`pasties`, ซ่อนหัวนม 3D สนิท), กางเกงในลูกไม้ตาข่ายโปร่งใส (`panties`, `renderOrder = 4`).
+- **Turnaround Head, Lips, Eyes, Brows, Green Ears, Hair & Unified Wooden Mask (`src/head-sculpt.js`, `src/head-geo.js`, `src/head-hair.js`, `src/animation.js`, `app.js`)**:
+  - Per-Pixel Lip SDF ไร้สีรั่วแก้ม, ปิดโพรงปากตอนพัก, ขอบหน้ากากสีเขียวจบคมใต้คาง + ใบหูสีเขียวชัด + ซ่อนคิ้ว 100% ในร่างหน้ากาก.
+  - `buildAntiqueWoodenMask()` และ `buildCranialMaskShell()` เชื่อมต่อกัน 0.000 มม., ท่าถือหน้ากากจับขอบด้านข้างหันด้านในเว้าเข้าหาตัว, และถอดหน้ากากผมจางโปร่งแสงจากหลังไปหน้า.
+- **ระบบเดิมที่คงไว้ 100%**:
   - ลายเสือดาว `vSuitPos`, ขนลับ/ขนร่างกายร่างปกติ, ลิปสติก Real-time, เท้าเปล่า 5 นิ้ว, เฟส 3 (Ultra/Standard, Textures 1024px, PMREM, Shadow 4096), กล้อง 360°, Eye Tracking, ท่าโพส 4 ท่า, Mood 1-100, เมนูชุด, ฉากละคร และ Multi-Character Switcher.
 
 ## Active Files
-- `src/head-hair.js`, `src/animation.js`, `app.js`
+- `index.html`, `style.css`, `app.js`, `src/config.js`, `src/head-hair.js`, `src/animation.js`
 
 ## Current Focus (แก้จบแล้วลบทิ้ง)
-- ว่าง (อัปเกรดหน้ากากไม้โค้งเว้าเชื่อมเปลือกครอบหัว 0.000 มม., ท่าถือหน้ากากจากขอบด้านข้างหันด้านในเข้าหาตัว และลำดับจางโปร่งแสงผมร่างหน้ากากตอนดึงลอกยาง ตรวจสอบครบใน Node และ push ขึ้น `main` แล้ว)
+- ว่าง

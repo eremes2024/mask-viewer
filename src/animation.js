@@ -441,14 +441,15 @@ export function applyBodyAndAppearance(bodyM, faceM) {
     mannequin.browMat.depthWrite = !hasBrowTex && browOpacity > 0.85;
   }
 
-  // 9. แว่นสายตาสั้นเลนส์หนาสำหรับร่างปกติ (ถอด/ใส่แยกชิ้นได้จากเมนูชุด)
-  if (def.hasGlasses) {
-    const gOp = state.glassesOpacity;
+  // 9. แว่นตาเด็กเนิร์ดเลนส์หนาสำหรับร่างปกติเท่านั้น (ซ่อน 100% ในร่างหน้ากาก และถอด/ใส่แยกชิ้นได้จากเมนูชุด)
+  const isMaskFormNow = state.form === 'mask' && !state.isTransforming;
+  if (def.hasGlasses && !isMaskFormNow && faceM < 0.85) {
+    const gOp = clamp(state.glassesOpacity, 0, 1);
     mannequin.glassesGroup.visible = glassesOn && gOp > 0.03;
     mannequin.glassFrameMat.opacity = gOp;
-    mannequin.glassLensMat.opacity = gOp * 0.30;
-    mannequin.glassEdgeMat.opacity = gOp * 0.68;
-    mannequin.glassesGroup.scale.setScalar(0.88 + gOp * 0.12);
+    mannequin.glassLensMat.opacity = gOp * 0.22;
+    mannequin.glassEdgeMat.opacity = gOp * 0.74;
+    mannequin.glassesGroup.scale.setScalar(0.90 + gOp * 0.10);
   } else {
     mannequin.glassesGroup.visible = false;
   }
@@ -463,6 +464,7 @@ export function updateTransformation(dt) {
     mannequin.woodenMaskGroup.scale.setScalar(HEAD_SCALE_NORM);
     mannequin.glowEyeMat.opacity = 0;
     state.browsHidden = isMask;
+    state.glassesOpacity = isMask ? 0 : 1;
     state.shellVisible = false;
     state.shellWoodGrow = 0;
     state.shellRubberInfuse = isMask ? 1 : 0;
