@@ -396,7 +396,7 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
   const foreArmPlanarLen = Math.hypot(wrPos.x - elPos.x, wrPos.y - elPos.y);
   const armTotalLen = upperArmLen + foreArmPlanarLen;
   const ARM_S_MIN = -0.028;
-  const ARM_S_MAX = armTotalLen + 0.014;
+  const ARM_S_MAX = armTotalLen + 0.020;
   const ARM_TAB_N = 600;
   const ARM_INV_DS = ARM_TAB_N / (ARM_S_MAX - ARM_S_MIN);
   const ARM_S_MID = 0.5 * (ARM_S_MIN + ARM_S_MAX);
@@ -794,22 +794,22 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
 
     // 5. หัวไหล่โค้งมนแบบผู้หญิงไร้สันเหลี่ยม (Seamless Feminine Deltoid & Trapezius) + แนวแขนเรียบเนียนไร้คลื่น
     if (yt > 0.70 && yt < 1.44) {
-      // แนวบ่า-ไหปลาร้า-กล้ามเนื้อคอลาดเฉียงอ่อนช้อยจากโคนคอลงสู่หัวไหล่มนเรียวแบบผู้หญิง (ยกเลิกทรงบ่าตัดตรงคล้ายไม้แขวนเสื้อ)
+      // แนวบ่า-ไหปลาร้า-กล้ามเนื้อคอลาดเฉียงอ่อนช้อย (~20–24°) จากฐานคอลงสู่หัวไหล่มนเรียวแบบผู้หญิงตามภาพต้นแบบ
       const dTrap = sdRoundCone(
         ax, y, z,
-        0.022, shPos.y + 0.058, -0.008,
-        shPos.x - 0.010, shPos.y - 0.008, shPos.z,
-        0.031, 0.030 * armS
+        0.024, shPos.y + 0.062, -0.008,
+        shPos.x - 0.014, shPos.y - 0.018, shPos.z,
+        0.030, 0.0255 * armS
       );
-      d = smin(d, dTrap, 0.036);
+      d = smin(d, dTrap, 0.038);
 
-      // โดมหัวไหล่ผู้หญิงโค้งมนเรียวละมุน (Soft Feminine Deltoid Dome) เชื่อมโคนแขนกับลำตัวเป็นเนื้อเดียวกันไร้สันเหลี่ยม
+      // โดมหัวไหล่ผู้หญิงโค้งมนเรียวละมุน (Soft Feminine Deltoid Dome) ลดความเหลี่ยมตั้งฉากของมุมหัวไหล่ด้านนอก
       const dDeltoid = sdEllipsoid(
         ax, y, z,
-        shPos.x - 0.006, shPos.y - 0.008, shPos.z,
-        0.0355 * armS, 0.0365 * armS, 0.0355 * armS
+        shPos.x - 0.008, shPos.y - 0.016, shPos.z,
+        0.0320 * armS, 0.0325 * armS, 0.0335 * armS
       );
-      d = smin(d, dDeltoid, 0.032);
+      d = smin(d, dDeltoid, 0.034);
 
       // เชื่อมรอยพับรักแร้แนบลำตัวเป็นธรรมชาติ ไม่สร้างพังผืดส่วนเกินใต้รักแร้
       const dAxillaWeb = sdRoundCone(
@@ -820,7 +820,7 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
       );
       d = smin(d, dAxillaWeb, 0.010);
 
-      // แขนทั้งท่อนจากตาราง C2 Monotonic Spline พร้อมปิดปลายบนด้วยโดมทรงรีโค้งมน (ลบฝาตัดแบนที่เป็นต้นเหตุเส้นเหลี่ยมหัวไหล่!)
+      // แขนทั้งท่อนจากตาราง C2 Monotonic Spline พร้อมปิดปลายบนด้วยโดมทรงรีโค้งมนลาดรับแนวบ่า (ไม่ป่องสูงเป็นมุมเหลี่ยมที่หัวไหล่)
       const relAx = ax - shPos.x;
       const relDy = shPos.y - y;
       const sArm = relAx * sinArm + relDy * cosArm;
@@ -839,8 +839,8 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
 
       let dArm;
       if (sArm < 0.0) {
-        // โดมหัวไหล่ครึ่งทรงรีเรียบเนียน C1 ต่อเนื่องจากท่อนต้นแขน ไร้สันตัดขอบบน
-        const rTop = 0.5 * (rP + rZ);
+        // โดมหัวไหล่ครึ่งทรงรีเรียบเนียน C1 ต่อเนื่องจากท่อนต้นแขนและลาดรับแนวบ่า ไร้สันตัดหรือมุมเหลี่ยมด้านบน
+        const rTop = 0.68 * 0.5 * (rP + rZ);
         const aqx = qPerp / rP, aqz = dzArm / rZ, aqs = sArm / rTop;
         const ak0 = Math.sqrt(aqx * aqx + aqz * aqz + aqs * aqs);
         const ar1x = qPerp / (rP * rP), ar1z = dzArm / (rZ * rZ), ar1s = sArm / (rTop * rTop);
@@ -1033,33 +1033,49 @@ export function getOrBuildSeamlessBodyData(def) {
   const normFootMinY = akY0 - ANKLE_STUB_DROP;
   const maskFootMinY = akY1 - ANKLE_STUB_DROP;
 
-  function mapMaskYToNormY(y1) {
+  function mapMaskYToNormY(y1, absX = 0) {
+    let yTorso;
     if (y1 >= hpY1) {
       const tShift = LEG_HEIGHT_GROWTH + TORSO_HEIGHT_GROWTH * smoothstep01((y1 - hipsMaskY) / maskTorsoSpan);
-      return y1 - tShift;
+      yTorso = y1 - tShift;
+    } else if (y1 >= knY1) {
+      yTorso = knY0 + ((y1 - knY1) / (hpY1 - knY1)) * (hpY0 - knY0);
+    } else if (y1 >= akY1) {
+      yTorso = akY0 + ((y1 - akY1) / (knY1 - akY1)) * (knY0 - akY0);
+    } else if (y1 > maskFootMinY) {
+      yTorso = normFootMinY + ((y1 - maskFootMinY) / Math.max(0.01, akY1 - maskFootMinY)) * (akY0 - normFootMinY);
+    } else {
+      yTorso = normFootMinY;
     }
-    if (y1 >= knY1) return knY0 + ((y1 - knY1) / (hpY1 - knY1)) * (hpY0 - knY0);
-    if (y1 >= akY1) return akY0 + ((y1 - akY1) / (knY1 - akY1)) * (knY0 - akY0);
-    if (y1 > maskFootMinY) {
-      return normFootMinY + ((y1 - maskFootMinY) / Math.max(0.01, akY1 - maskFootMinY)) * (akY0 - normFootMinY);
+    if (absX > 0.145 && y1 > 0.85) {
+      const armW = smoothstep01((absX - 0.145) / 0.045) * smoothstep01((y1 - 0.85) / 0.10);
+      return THREE.MathUtils.lerp(yTorso, y1 - TOTAL_HEIGHT_GROWTH, armW);
     }
-    return normFootMinY;
+    return yTorso;
   }
 
-  function mapNormYToMaskY(y0) {
+  function mapNormYToMaskY(y0, absX = 0) {
+    let yTorso;
     if (y0 >= hpY0) {
       let y1 = y0 + LEG_HEIGHT_GROWTH + TORSO_HEIGHT_GROWTH * smoothstep01((y0 - HIPS_BASE_Y) / normTorsoSpan);
       for (let it = 0; it < 3; it++) {
         y1 = y0 + LEG_HEIGHT_GROWTH + TORSO_HEIGHT_GROWTH * smoothstep01((y1 - hipsMaskY) / maskTorsoSpan);
       }
-      return y1;
+      yTorso = y1;
+    } else if (y0 >= knY0) {
+      yTorso = knY1 + ((y0 - knY0) / (hpY0 - knY0)) * (hpY1 - knY1);
+    } else if (y0 >= akY0) {
+      yTorso = akY1 + ((y0 - akY0) / (knY0 - akY0)) * (knY1 - akY1);
+    } else if (y0 > normFootMinY) {
+      yTorso = maskFootMinY + ((y0 - normFootMinY) / Math.max(0.01, akY0 - normFootMinY)) * (akY1 - maskFootMinY);
+    } else {
+      yTorso = maskFootMinY;
     }
-    if (y0 >= knY0) return knY1 + ((y0 - knY0) / (hpY0 - knY0)) * (hpY1 - knY1);
-    if (y0 >= akY0) return akY1 + ((y0 - akY0) / (knY0 - akY0)) * (knY1 - akY1);
-    if (y0 > normFootMinY) {
-      return maskFootMinY + ((y0 - normFootMinY) / Math.max(0.01, akY0 - normFootMinY)) * (akY1 - maskFootMinY);
+    if (absX > 0.145 && y0 > 0.68) {
+      const armW = smoothstep01((absX - 0.145) / 0.045) * smoothstep01((y0 - 0.68) / 0.10);
+      return THREE.MathUtils.lerp(yTorso, y0 + TOTAL_HEIGHT_GROWTH, armW);
     }
-    return maskFootMinY;
+    return yTorso;
   }
 
   // 1. สกัดพื้นผิวไร้รอยต่อด้วย Surface Nets ความละเอียดสูง (h = 0.0072, yMax = 1.80 รองรับความสูง ~174 ซม.)
@@ -1428,10 +1444,11 @@ export function getOrBuildSeamlessBodyData(def) {
   for (let i = 0; i < nV; i++) {
     const i3 = i * 3;
     const x = posMaskWorld[i3];
-    const yNormSeed = mapMaskYToNormY(posMaskWorld[i3 + 1]);
+    const yRestSeed = mapMaskYToNormY(posMaskWorld[i3 + 1]);
+    const yNormSeed = mapMaskYToNormY(posMaskWorld[i3 + 1], Math.abs(x));
     const z = posMaskWorld[i3 + 2];
     restPosAttr[i3] = x;
-    restPosAttr[i3 + 1] = yNormSeed;
+    restPosAttr[i3 + 1] = yRestSeed;
     restPosAttr[i3 + 2] = z;
     posNorm[i3] = x;
     posNorm[i3 + 1] = yNormSeed;
@@ -1439,7 +1456,7 @@ export function getOrBuildSeamlessBodyData(def) {
   }
 
   // 3. Level-Set Homotopy Advection จากร่างหน้ากาก -> ร่างปกติ พร้อมเกลี่ยกระจายจุดในแนวสัมผัสผิวให้สม่ำเสมอ
-  const evalMaskWarpedToNorm = (x, y, z) => evalMask(x, mapNormYToMaskY(y), z);
+  const evalMaskWarpedToNorm = (x, y, z) => evalMask(x, mapNormYToMaskY(y, Math.abs(x)), z);
   for (const alpha of [0.68, 0.34, 0.0]) {
     const blendFn = alpha === 0
       ? evalNorm
@@ -1500,8 +1517,8 @@ export function getOrBuildSeamlessBodyData(def) {
   const normAnkleProfile = measureAnkleProfile(posNorm, rigNorm.restPts.akPos);
   const maskAnkleProfile = measureAnkleProfile(posMaskWorld, rigMask.restPts.akPos);
 
-  // วัดขนาดหน้าตัดปลายท่อนแขนจริงใน Local Space ของกระดูก hand (hand.matrixWorld.clone().invert()) ณ ระยะ yLocal ≈ +0.004 ม.
-  // เพื่อให้ได้ rx, rz, dx, dz ที่แม่นยำ 100% ตามแนวเอียงจริงของแขน (REST_ARM_Z) ทั้งร่างปกติและร่างหน้ากาก
+  // วัดขนาดหน้าตัดปลายท่อนแขนจริงใน Local Space ของกระดูก hand (hand.matrixWorld.clone().invert()) ณ ระนาบตัดข้อมือ yLocal ≈ -0.001 ม.
+  // เพื่อให้ได้ rx, rz, dx, dz ที่แม่นยำ 0.00 มม. ตามแนวเอียงจริงของแขน (REST_ARM_Z) ทั้งร่างปกติและร่างหน้ากาก
   function measureWristProfile(posArr, handBone) {
     handBone.updateWorldMatrix(true, false);
     const invHandMat = handBone.matrixWorld.clone().invert();
@@ -1512,7 +1529,7 @@ export function getOrBuildSeamlessBodyData(def) {
       const x = posArr[i], y = posArr[i + 1], z = posArr[i + 2];
       if (x <= 0.16) continue;
       vLoc.set(x, y, z).applyMatrix4(invHandMat);
-      if (Math.abs(vLoc.y - 0.004) < 0.0055 && Math.hypot(vLoc.x, vLoc.z) < 0.045) {
+      if (Math.abs(vLoc.y + 0.001) < 0.0048 && Math.hypot(vLoc.x, vLoc.z) < 0.045) {
         if (vLoc.x < minLX) minLX = vLoc.x;
         if (vLoc.x > maxLX) maxLX = vLoc.x;
         if (vLoc.z < minLZ) minLZ = vLoc.z;
@@ -1540,7 +1557,7 @@ export function getOrBuildSeamlessBodyData(def) {
     ankleHAttr[i * 2 + 1] = posMaskWorld[i * 3 + 1] - akY1;
   }
 
-  // เก็บระยะตามแกนท่อนแขนเหนือจุดหมุนข้อมือใน Local Space ของกระดูก hand (aWristH.x = ร่างปกติ, aWristH.y = ร่างหน้ากาก, ส่วนอื่น = +1.0)
+  // เก็บระยะตามแกนท่อนแขนเหนือจุดหมุนข้อมือจริง (wrPos) ใน Local Space ของกระดูก hand (aWristH.x = ร่างปกติ, aWristH.y = ร่างหน้ากาก, ส่วนอื่น = +1.0)
   // เพื่อตัดปลายท่อนแขน SDF ใน Shader อย่างคมสะอาดที่ wristH < -0.002 (หลักการเดียวกับ ankleH)
   rigNorm.joints.armL.hand.updateWorldMatrix(true, false);
   rigNorm.joints.armR.hand.updateWorldMatrix(true, false);
@@ -1560,8 +1577,8 @@ export function getOrBuildSeamlessBodyData(def) {
     if (Math.abs(x0) > 0.16 || Math.abs(x1) > 0.16) {
       vW0.set(x0, y0, z0).applyMatrix4(x0 < 0 ? invHandNormL : invHandNormR);
       vW1.set(x1, y1, z1).applyMatrix4(x1 < 0 ? invHandMaskL : invHandMaskR);
-      const nearNorm = Math.hypot(vW0.x, vW0.z) < 0.060 && vW0.y < 0.10;
-      const nearMask = Math.hypot(vW1.x, vW1.z) < 0.060 && vW1.y < 0.10;
+      const nearNorm = Math.hypot(vW0.x, vW0.z) < 0.065 && vW0.y < 0.12;
+      const nearMask = Math.hypot(vW1.x, vW1.z) < 0.065 && vW1.y < 0.12;
       if (nearNorm || nearMask) {
         wristHAttr[i * 2] = vW0.y;
         wristHAttr[i * 2 + 1] = vW1.y;
@@ -1656,14 +1673,12 @@ export function getOrBuildSeamlessBodyData(def) {
           const relX = absX - wrPtRef.x;
           const relY = y - wrPtRef.y;
           const localY = -relX * sinA + relY * cosA;
-          if (localY < 0.018 && localY > -0.014 && Math.hypot(relX * cosA + relY * sinA, z - wrPtRef.z) < 0.042) {
-            const wrTipW = 1.0 - smoothstep01((localY + 0.002) / 0.018);
+          if (localY < 0.020 && localY > -0.022 && Math.hypot(relX * cosA + relY * sinA, z - wrPtRef.z) < 0.044) {
+            const wrTipW = 1.0 - smoothstep01((localY - 0.001) / 0.019);
             const axX = sxSign * sinA, axY = -cosA;
             const axialDot = bx * axX + by * axY;
-            if (axialDot > 0) {
-              bx -= axialDot * axX * wrTipW * 0.92;
-              by -= axialDot * axY * wrTipW * 0.92;
-            }
+            bx -= axialDot * axX * wrTipW;
+            by -= axialDot * axY * wrTipW;
           }
         }
         const len = Math.hypot(bx, by, bz) || 1;
@@ -1927,7 +1942,7 @@ export function getOrBuildSeamlessBodyData(def) {
     weights[base + footB] += lockT * tot;
   }
 
-  // เกลี่ย Skin Weights ปลายท่อนแขน (~2.2 ซม. สุดท้ายก่อนข้อมือ) ให้รับน้ำหนักผสมกับ handL / handR อย่างนุ่มนวลไร้รอยร่องเมื่อหักข้อมือ
+  // เกลี่ย Skin Weights ปลายท่อนแขน (~2.6 ซม. สุดท้ายก่อนข้อมือ) สู่ handL / handR = 100% ณ ระนาบตัดข้อมือ (distToWrist <= 0) เพื่อล็อกตรงกับฝ่ามือทุกท่าโพสไร้ช่องว่าง
   const HAND_BONE_L = 8, HAND_BONE_R = 12;
   const totalArmLenW = upperArmLenW + foreArmLenW;
   for (let i = 0; i < nV; i++) {
@@ -1936,10 +1951,10 @@ export function getOrBuildSeamlessBodyData(def) {
     if (absX < shPos.x + 0.05) continue;
     const sArmV = (absX - shPos.x) * sinArmW + (shPos.y - py) * cosArmW;
     const distToWrist = totalArmLenW - sArmV;
-    if (distToWrist > 0.022 || distToWrist < -0.015) continue;
+    if (distToWrist > 0.026 || distToWrist < -0.024) continue;
     const qPerpV = (absX - shPos.x) * cosArmW - (shPos.y - py) * sinArmW;
-    if (Math.hypot(qPerpV, pz - wrPos.z) > 0.045) continue;
-    const wrLockT = 0.54 * (1.0 - smoothstep01((distToWrist + 0.002) / 0.024));
+    if (Math.hypot(qPerpV, pz - wrPos.z) > 0.048) continue;
+    const wrLockT = 1.0 - smoothstep01(distToWrist / 0.026);
     if (wrLockT <= 0.0001) continue;
     const base = i * B;
     let tot = 0;
@@ -2005,6 +2020,42 @@ export function getOrBuildSeamlessBodyData(def) {
     posMaskBind[i3c] = posMaskWorld[i3c] - dx;
     posMaskBind[i3c + 1] = posMaskWorld[i3c + 1] - dy;
     posMaskBind[i3c + 2] = posMaskWorld[i3c + 2] - dz;
+  }
+
+  // หดรัศมีท่อคอด้านในของ bodySkinnedMesh เข้าด้านใน 0.8 มม. เหนือเส้นรอยต่อคอ (neckBindSeamY = 1.334) ขึ้นไปอีก 5 มม. ก่อน discard ที่ 1.339
+  // เพื่อซ้อนอยู่ด้านในท่อคอของ headMesh ปิดช่องว่างแสงทะลุ 100% ทุกองศาการหมุนหัว โดยคง Normal เดิมไว้และไม่เกิด Z-fighting หรือเงาดำ Self-Shadow
+  {
+    let sumZN = 0.0, cntZN = 0;
+    for (let i = 0; i < nV; i++) {
+      const i3 = i * 3;
+      if (Math.abs(posNorm[i3 + 1] - 1.334) < 0.009 && Math.hypot(posNorm[i3], posNorm[i3 + 2] + 0.005) < 0.060) {
+        sumZN += posNorm[i3 + 2];
+        cntZN++;
+      }
+    }
+    const zNeckC = cntZN >= 6 ? sumZN / cntZN : -0.00486;
+    for (let i = 0; i < nV; i++) {
+      const i3 = i * 3;
+      const yN = posNorm[i3 + 1];
+      if (yN <= 1.334) continue;
+      const dx0 = posNorm[i3];
+      const dz0 = posNorm[i3 + 2] - zNeckC;
+      const r0 = Math.hypot(dx0, dz0);
+      if (r0 > 0.065 || r0 < 1e-4) continue;
+      const tuck = 0.0008 * smoothstep01((yN - 1.334) / 0.0035);
+      if (tuck <= 1e-6) continue;
+      const invR0 = 1.0 / r0;
+      posNorm[i3] -= dx0 * invR0 * tuck;
+      posNorm[i3 + 2] -= dz0 * invR0 * tuck;
+      const dx1 = posMaskBind[i3];
+      const dz1 = posMaskBind[i3 + 2] - zNeckC;
+      const r1 = Math.hypot(dx1, dz1);
+      if (r1 > 1e-4) {
+        const invR1 = 1.0 / r1;
+        posMaskBind[i3] -= dx1 * invR1 * tuck;
+        posMaskBind[i3 + 2] -= dz1 * invR1 * tuck;
+      }
+    }
   }
 
   // สัดส่วน Hybrid DQS (aDqsWeight) แยกตามข้อต่อ:
@@ -2747,12 +2798,12 @@ export function createSeamlessBodyMaterial(def, bodyData) {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        // ตัดปลายขาเมช SDF ณ ระดับจุดหมุนข้อเท้า (-2 มม.), ปลายแขน ณ ระดับข้อมือ (-2 มม.) และท่อคอส่วนบนเหนือเส้นรอยต่อคอ (neckBindSeamY + 0.001 = 1.335)
+        // ตัดปลายขาเมช SDF ณ ระดับจุดหมุนข้อเท้า (-2 มม.), ปลายแขน ณ ระดับข้อมือ (-2 มม.) และท่อคอส่วนบนเหนือเส้นรอยต่อคอ (neckBindSeamY + 0.005 = 1.339)
         float ankleH = mix(vAnkleH.x, vAnkleH.y, uSuitMorph);
         if (ankleH < -0.002) discard;
         float wristH = mix(vWristH.x, vWristH.y, uSuitMorph);
         if (wristH < -0.002) discard;
-        if (vNormPos.y > 1.335) discard;
+        if (vNormPos.y > 1.339) discard;
 
         float armNeckExcl = 1.0 - smoothstep(0.28, 0.52, vPartMask.x);
         float ang = atan(vSuitPos.x, vSuitPos.z);
@@ -2761,7 +2812,8 @@ export function createSeamlessBodyMaterial(def, bodyData) {
         vec2 grainUV1 = vRestPos.xy * 13.5;
         vec2 grainUV2 = vRestPos.zy * 13.5;
         float microGrain = 0.5 * (texture2D(uMicroGrainMap, grainUV1).r + texture2D(uMicroGrainMap, grainUV2).r) - 0.92;
-        float grainMaskFade = 1.0 - 0.90 * uSuitMorph;
+        float neckGrainFade = 1.0 - smoothstep(1.304, 1.333, vNormPos.y);
+        float grainMaskFade = (1.0 - 0.90 * uSuitMorph) * neckGrainFade;
         vec3 baseCol = uSkinColor * (1.0 + microGrain * 0.042 * grainMaskFade);
         vExtraSkinRough = 0.0;
         vBackAcneRelief = 0.0;
@@ -3005,7 +3057,8 @@ export function createSeamlessBodyMaterial(def, bodyData) {
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
         float grainR = 0.5 * (texture2D(uMicroGrainMap, vRestPos.xy * 13.5).r + texture2D(uMicroGrainMap, vRestPos.zy * 13.5).r) - 0.92;
-        float grainRoughFade = 1.0 - 0.90 * uSuitMorph;
+        float neckGrainRoughFade = 1.0 - smoothstep(1.304, 1.333, vNormPos.y);
+        float grainRoughFade = (1.0 - 0.90 * uSuitMorph) * neckGrainRoughFade;
         float skinRough = clamp(mix(0.56, 0.52, uSuitMorph) + grainR * 0.34 * grainRoughFade + vExtraSkinRough, 0.48, 0.84);
         float suitRough = mix(0.46, 0.175, uSuitMorph);
         float baseRough = mix(skinRough, suitRough, vSuitFlag);
@@ -3068,7 +3121,7 @@ export function createSeamlessBodyMaterial(def, bodyData) {
       );
   };
 
-  mat.customProgramCacheKey = () => 'seamless-skin-bodysuit-v22';
+  mat.customProgramCacheKey = () => 'seamless-skin-bodysuit-v23';
   return { mat, uniforms };
 }
 

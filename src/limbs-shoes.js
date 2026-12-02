@@ -82,24 +82,26 @@ export function createSculptedPalmGeometry(side, wristProfile = null) {
 
   for (let ir = 0; ir <= rings; ir++) {
     const u = ir / rings;
-    // 0..0.18 = โคนข้อมือทรงโดมโค้งมน (Rounded Carpal Wrist Dome สอดลึกขึ้นไปในปลายแขน +0.016 ม., y = +0.016 -> +0.004)
-    // 0.18..0.30 = วงคอข้อมือทรงกระบอกตรงเป๊ะ 0.00 มม. กับ normWristProfile / maskWristProfile (y = +0.004 -> -0.006)
-    // 0.30..0.92 = ตัวฝ่ามือขยายสู่โคนนิ้ว (y = -0.006 -> -0.062)
+    // 0..0.18 = โคนข้อมือทรงโดมโค้งมน (Rounded Carpal Wrist Dome สอดลึกขึ้นไปด้านในปลายแขน +1.4 ซม., y = +0.014 -> -0.002 โดยหดรัศมีเข้าด้านใน ~0.75 มม. เหนือระนาบตัด y = -0.002 ป้องกัน Z-fighting และเงาดำ 100%)
+    // 0.18..0.30 = วงคอข้อมือตรงเป๊ะ 0.00 มม. กับ normWristProfile / maskWristProfile ณ ระนาบตัด (y = -0.002 -> -0.007)
+    // 0.30..0.92 = ตัวฝ่ามือขยายสู่โคนนิ้ว (y = -0.007 -> -0.062)
     // 0.92..1.00 = ขอบปลายฝ่ามือโค้งมนปิดรับโคนนิ้วทั้ง 4 ไร้สันตัดเหลี่ยมแบน
     let yBase, palmT, wristHalfX, wristHalfZ, collarAlign, distalClose;
     if (u <= 0.18) {
       const capT = u / 0.18;
       const capLat = (1.0 - capT) * (Math.PI * 0.5);
       const capCos = Math.max(0.0006, Math.cos(capLat));
-      yBase = 0.004 + 0.012 * Math.sin(capLat);
+      yBase = -0.002 + 0.016 * Math.sin(capLat);
+      // หดรัศมีเข้าด้านในอย่างนุ่มนวลทันทีเหนือระนาบตัด y = -0.002 (~0.75 มม.) เพื่อให้โคนโดมซ้อนอยู่ด้านในท่อนแขนโดยไม่เกิด Z-fighting หรือขอบเงาดำ
+      const innerTuck = 0.00075 * smoothstep01((yBase + 0.002) / 0.0032);
       palmT = 0.0;
-      wristHalfX = wrRX * capCos;
-      wristHalfZ = wrRZ * capCos;
+      wristHalfX = Math.max(0.0004, (wrRX - innerTuck) * capCos);
+      wristHalfZ = Math.max(0.0004, (wrRZ - innerTuck) * capCos);
       collarAlign = 1.0;
       distalClose = 1.0;
     } else if (u <= 0.30) {
       const colT = (u - 0.18) / 0.12;
-      yBase = THREE.MathUtils.lerp(0.004, -0.006, colT);
+      yBase = THREE.MathUtils.lerp(-0.002, -0.007, colT);
       palmT = 0.0;
       wristHalfX = wrRX;
       wristHalfZ = wrRZ;
@@ -107,7 +109,7 @@ export function createSculptedPalmGeometry(side, wristProfile = null) {
       distalClose = 1.0;
     } else {
       const palmU = (u - 0.30) / 0.70;
-      yBase = -0.006 - 0.0605 * palmU;
+      yBase = -0.007 - 0.0595 * palmU;
       palmT = smoothstep01(Math.min(1.0, palmU / 0.88));
       wristHalfX = wrRX;
       wristHalfZ = wrRZ;
@@ -186,14 +188,14 @@ export function createSculptedPalmGeometry(side, wristProfile = null) {
   geo.setIndex(indices);
   weldPeriodicGridNormals(geo, segs, rings);
 
-  // เกลี่ย Normal วงคอข้อมือ (u <= 0.30 ตั้งฉากแนวแกนท่อนแขน 100%, เฟดนุ่มนวลถึง u = 0.38) เพื่อลบรอยขีดเงาตรงรอยต่อข้อมือ
+  // เกลี่ย Normal วงคอข้อมือ (u <= 0.30 ตั้งฉากแนวแกนท่อนแขน 100%, เฟดนุ่มนวลถึง u = 0.40) เพื่อลบรอยขีดเงาตรงรอยต่อข้อมือ
   const nAttr = geo.attributes.normal;
   const invRx2 = 1.0 / Math.max(1e-6, wrRX * wrRX);
   const invRz2 = 1.0 / Math.max(1e-6, wrRZ * wrRZ);
   for (let ir = 0; ir <= rings; ir++) {
     const u = ir / rings;
-    if (u > 0.38) break;
-    const alignW = u <= 0.30 ? 1.0 : (1.0 - smoothstep01((u - 0.30) / 0.08));
+    if (u > 0.40) break;
+    const alignW = u <= 0.30 ? 1.0 : (1.0 - smoothstep01((u - 0.30) / 0.10));
     for (let is = 0; is <= segs; is++) {
       const idx = ir * stride + is;
       const a = (is / segs) * Math.PI * 2;

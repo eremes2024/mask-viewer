@@ -114,8 +114,76 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4) {
   }
 }
 
+// สกัด Normal จริงของ bodyGeo ณ ระนาบ neckBindSeamY ตามมุมรอบคอ 360° เพื่อให้ Vertex Normal ของ headMesh ตรงกับ bodySkinnedMesh เป๊ะ
+function buildBodyNeckNormalSampler(bodyGeo, zCenter) {
+  if (!bodyGeo?.attributes?.position || !bodyGeo?.attributes?.normal || !bodyGeo?.index) return null;
+  const posN = bodyGeo.attributes.position.array;
+  const nrmN = bodyGeo.attributes.normal.array;
+  const nrmM = bodyGeo.morphAttributes?.normal?.[0]?.array || nrmN;
+  const idxArr = bodyGeo.index.array;
+  const targetY = HEAD_LANDMARKS.neckBindSeamY;
+  const pts = [];
+  const seen = new Set();
+  for (let t = 0; t < idxArr.length; t += 3) {
+    const tri0 = idxArr[t], tri1 = idxArr[t + 1], tri2 = idxArr[t + 2];
+    const edges = [[tri0, tri1], [tri1, tri2], [tri2, tri0]];
+    for (let e = 0; e < 3; e++) {
+      const a = edges[e][0], b = edges[e][1];
+      const key = a < b ? a * 1000003 + b : b * 1000003 + a;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const ya = posN[a * 3 + 1], yb = posN[b * 3 + 1];
+      if ((ya <= targetY && yb >= targetY) || (yb <= targetY && ya >= targetY)) {
+        const dy = yb - ya;
+        if (Math.abs(dy) < 1e-7) continue;
+        const f = (targetY - ya) / dy;
+        const x0 = posN[a * 3] + f * (posN[b * 3] - posN[a * 3]);
+        const z0 = posN[a * 3 + 2] + f * (posN[b * 3 + 2] - posN[a * 3 + 2]);
+        const r0 = Math.hypot(x0, z0 - zCenter);
+        if (r0 > 0.058 || r0 < 0.015) continue;
+        const nx0 = nrmN[a * 3] + f * (nrmN[b * 3] - nrmN[a * 3]);
+        const ny0 = nrmN[a * 3 + 1] + f * (nrmN[b * 3 + 1] - nrmN[a * 3 + 1]);
+        const nz0 = nrmN[a * 3 + 2] + f * (nrmN[b * 3 + 2] - nrmN[a * 3 + 2]);
+        const l0 = Math.hypot(nx0, ny0, nz0) || 1.0;
+        const nx1 = nrmM[a * 3] + f * (nrmM[b * 3] - nrmM[a * 3]);
+        const ny1 = nrmM[a * 3 + 1] + f * (nrmM[b * 3 + 1] - nrmM[a * 3 + 1]);
+        const nz1 = nrmM[a * 3 + 2] + f * (nrmM[b * 3 + 2] - nrmM[a * 3 + 2]);
+        const l1 = Math.hypot(nx1, ny1, nz1) || 1.0;
+        pts.push({
+          az: Math.atan2(x0, z0 - zCenter),
+          nx0: nx0 / l0, ny0: ny0 / l0, nz0: nz0 / l0,
+          nx1: nx1 / l1, ny1: ny1 / l1, nz1: nz1 / l1
+        });
+      }
+    }
+  }
+  if (pts.length < 16) return null;
+  pts.sort((p, q) => p.az - q.az);
+  const M = pts.length;
+  return (azRaw, isMask) => {
+    let az = azRaw;
+    while (az > Math.PI) az -= Math.PI * 2.0;
+    while (az < -Math.PI) az += Math.PI * 2.0;
+    let hi = 0;
+    while (hi < M && pts[hi].az < az) hi++;
+    const i1 = hi % M;
+    const i0 = (i1 - 1 + M) % M;
+    const p0 = pts[i0], p1 = pts[i1];
+    let span = p1.az - p0.az;
+    if (span <= 0) span += Math.PI * 2.0;
+    let da = az - p0.az;
+    if (da < 0) da += Math.PI * 2.0;
+    const t = span > 1e-6 ? clamp(da / span, 0.0, 1.0) : 0.0;
+    const nx = isMask ? THREE.MathUtils.lerp(p0.nx1, p1.nx1, t) : THREE.MathUtils.lerp(p0.nx0, p1.nx0, t);
+    const ny = isMask ? THREE.MathUtils.lerp(p0.ny1, p1.ny1, t) : THREE.MathUtils.lerp(p0.ny0, p1.ny0, t);
+    const nz = isMask ? THREE.MathUtils.lerp(p0.nz1, p1.nz1, t) : THREE.MathUtils.lerp(p0.nz0, p1.nz0, t);
+    const l = Math.hypot(nx, ny, nz) || 1.0;
+    return [nx / l, ny / l, nz / l];
+  };
+}
+
 // Compute welded outward vertex normals + verify 100% outward face normals
-function computeWeldedHeadNormals(verts, indices, neckCal, isMask) {
+function computeWeldedHeadNormals(verts, indices, neckCal, isMask, sampleBodyNrm = null) {
   const nrm = new Float32Array(verts.length);
   let outwardTris = 0, totalTris = indices.length / 3, signedVol6 = 0.0;
   for (let t = 0; t < indices.length; t += 3) {
@@ -149,9 +217,21 @@ function computeWeldedHeadNormals(verts, indices, neckCal, isMask) {
       let len = Math.hypot(nrm[i3], nrm[i3 + 1], nrm[i3 + 2]) || 1.0;
       let vx = nrm[i3] / len, vy = nrm[i3 + 1] / len, vz = nrm[i3 + 2] / len;
       if (seamBlend > 0.001) {
-        const wx = verts[i3] * scale, wz = verts[i3 + 2] * scale - neckCal.zCenter, rl = Math.hypot(wx, wz) || 1.0;
-        const tx = (iu === 0 || iu === NU || iu === NU / 2) ? 0.0 : wx / rl, tz = wz / rl, ty = 0.0327, tl = Math.hypot(tx, ty, tz) || 1.0;
-        vx = THREE.MathUtils.lerp(vx, tx / tl, seamBlend); vy = THREE.MathUtils.lerp(vy, ty / tl, seamBlend); vz = THREE.MathUtils.lerp(vz, tz / tl, seamBlend);
+        const isMid = iu === 0 || iu === NU || iu === NU / 2;
+        const wx = verts[i3] * scale, wz = verts[i3 + 2] * scale - neckCal.zCenter;
+        let tnx, tny, tnz;
+        if (sampleBodyNrm) {
+          const az = Math.atan2(wx, wz);
+          const bn = sampleBodyNrm(az, isMask);
+          tnx = isMid ? 0.0 : bn[0]; tny = bn[1]; tnz = bn[2];
+          const tl = Math.hypot(tnx, tny, tnz) || 1.0;
+          tnx /= tl; tny /= tl; tnz /= tl;
+        } else {
+          const rl = Math.hypot(wx, wz) || 1.0;
+          const tx = isMid ? 0.0 : wx / rl, tz = wz / rl, ty = 0.0327, tl = Math.hypot(tx, ty, tz) || 1.0;
+          tnx = tx / tl; tny = ty / tl; tnz = tz / tl;
+        }
+        vx = THREE.MathUtils.lerp(vx, tnx, seamBlend); vy = THREE.MathUtils.lerp(vy, tny, seamBlend); vz = THREE.MathUtils.lerp(vz, tnz, seamBlend);
         len = Math.hypot(vx, vy, vz) || 1.0; vx /= len; vy /= len; vz /= len;
       }
       nrm[i3] = vx; nrm[i3 + 1] = vy; nrm[i3 + 2] = vz;
@@ -298,8 +378,9 @@ export function buildHeadSubdivisionData(opts = {}) {
       else { indices[ptr++] = a; indices[ptr++] = c; indices[ptr++] = b; indices[ptr++] = b; indices[ptr++] = c; indices[ptr++] = d; }
     }
   }
-  const baseNrmInfo = computeWeldedHeadNormals(baseVerts, indices, neckCal, false);
-  const maskNrmInfo = computeWeldedHeadNormals(maskVerts, indices, neckCal, true);
+  const sampleBodyNrm = buildBodyNeckNormalSampler(opts.bodyGeo, neckCal.zCenter);
+  const baseNrmInfo = computeWeldedHeadNormals(baseVerts, indices, neckCal, false, sampleBodyNrm);
+  const maskNrmInfo = computeWeldedHeadNormals(maskVerts, indices, neckCal, true, sampleBodyNrm);
   const morphTargets = { maskForm: maskVerts }, morphNormals = { maskForm: maskNrmInfo.normals }, dTmp = [0, 0, 0], zTmp = [0, 0, 0];
   for (const mKey of HEAD_MORPH_ORDER) {
     if (mKey === 'maskForm') continue;
@@ -310,7 +391,7 @@ export function buildHeadSubdivisionData(opts = {}) {
       mArr[i3] += dTmp[0]; mArr[i3 + 1] += dTmp[1]; mArr[i3 + 2] += dTmp[2];
     }
     morphTargets[mKey] = mArr;
-    morphNormals[mKey] = computeWeldedHeadNormals(mArr, indices, neckCal, false).normals;
+    morphNormals[mKey] = computeWeldedHeadNormals(mArr, indices, neckCal, false, sampleBodyNrm).normals;
   }
   const built = {
     vertices: baseVerts, normals: baseNrmInfo.normals, uvs, indices, attributes: { aZone: { array: zones, itemSize: 3 } },
