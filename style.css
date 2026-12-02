@@ -360,6 +360,7 @@ body {
 body.ui-clean-mode .top-hud,
 body.ui-clean-mode .left-mood-hud,
 body.ui-clean-mode .bottom-hud,
+body.ui-clean-mode .outfit-callout-overlay,
 body.ui-clean-mode .speech-layer,
 body.ui-clean-mode .sfx-layer,
 body.ui-clean-mode .story-overlay,
@@ -381,69 +382,67 @@ body.ui-clean-mode .btn-hide-ui:hover {
   opacity: 0.85;
 }
 
-/* หลอดอารมณ์แนวตั้งด้านซ้าย (กว้างพอดีสำหรับ ปกติ / หน้ากาก / อารมณ์ ครบทุกตัวอักษรไม่ตัดขอบ) */
+/* หลอดอารมณ์แนวตั้งไร้พื้นหลัง (เฉพาะแท่งหลอด + อิโมชันร่างด้านบน + อิโมชันอารมณ์ด้านล่าง) */
 .left-mood-hud {
   position: fixed;
-  left: max(8px, env(safe-area-inset-left));
+  left: max(12px, env(safe-area-inset-left));
   top: 46%;
   transform: translateY(-50%);
   width: auto;
-  min-width: 58px;
-  padding: 9px 7px;
-  border-radius: 26px;
-  background: rgba(13, 18, 28, 0.56);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.24);
+  min-width: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: none;
+  box-shadow: none;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   z-index: 10;
   pointer-events: none;
 }
 
 .badge {
-  font-size: 10.5px;
-  font-weight: 700;
-  line-height: 1.2;
-  padding: 3px 6px;
-  border-radius: 999px;
+  font-size: 20px;
+  line-height: 1;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
   text-align: center;
-  max-width: none;
-  overflow: visible;
-  text-overflow: clip;
-  white-space: nowrap;
-  transition: all 0.25s ease;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.78));
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), filter 0.25s ease;
 }
 
 .badge-normal {
-  background: rgba(148, 163, 184, 0.22);
-  color: #e2e8f0;
-  border: 1px solid rgba(148, 163, 184, 0.38);
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.78));
 }
 
 .badge-mask {
-  background: rgba(122, 214, 59, 0.24);
-  color: #b7ff78;
-  border: 1px solid rgba(122, 214, 59, 0.62);
-  box-shadow: 0 0 10px rgba(122, 214, 59, 0.28);
+  filter: drop-shadow(0 2px 8px rgba(74, 222, 128, 0.55));
 }
 
 .badge-transform {
-  background: rgba(250, 204, 21, 0.24);
-  color: #fde047;
-  border: 1px solid rgba(250, 204, 21, 0.58);
+  animation: moodEmojiPulse 0.9s ease-in-out infinite;
+  filter: drop-shadow(0 0 10px rgba(250, 204, 21, 0.65));
+}
+
+@keyframes moodEmojiPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.22); }
 }
 
 .mood-bar-vertical-bg {
   position: relative;
-  width: 8px;
-  height: clamp(112px, 22dvh, 168px);
-  background: rgba(255, 255, 255, 0.13);
+  width: 9px;
+  height: clamp(120px, 24dvh, 180px);
+  background: rgba(255, 255, 255, 0.16);
   border-radius: 999px;
   overflow: hidden;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.30);
 }
 
 .mood-bar-vertical-fill {
@@ -457,23 +456,220 @@ body.ui-clean-mode .btn-hide-ui:hover {
   transition: height 0.45s cubic-bezier(0.22, 1, 0.36, 1), background 0.45s ease;
 }
 
-.mood-value-text {
-  font-size: 12px;
-  font-weight: 700;
-  color: #f8fafc;
+.mood-emoji {
+  font-size: 20px;
   line-height: 1;
+  text-align: center;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.78));
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.mood-delta {
-  display: none !important;
+/* เลเยอร์ปุ่มเสื้อผ้าลอยรอบตัวละครแบบ Interactive 3D-Anchored Callout Pins พร้อมเส้นโยงหัวกลม */
+.outfit-callout-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 18;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.20s ease, visibility 0.20s ease;
 }
 
-.mood-label-mini {
-  font-size: 10px;
-  font-weight: 600;
-  color: #cbd5e1;
-  line-height: 1.1;
+.outfit-callout-overlay.open {
+  opacity: 1;
+  visibility: visible;
+}
+
+.outfit-lines-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.callout-line {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.68);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.60));
+  transition: stroke 0.18s ease, stroke-width 0.18s ease;
+}
+
+.callout-line.is-active {
+  stroke: rgba(125, 211, 252, 0.96);
+  stroke-width: 2;
+}
+
+.callout-dot-ring {
+  fill: rgba(255, 255, 255, 0.16);
+  stroke: rgba(255, 255, 255, 0.52);
+  stroke-width: 1.2;
+}
+
+.callout-dot-ring.is-active {
+  fill: rgba(56, 189, 248, 0.26);
+  stroke: rgba(125, 211, 252, 0.92);
+}
+
+.callout-dot-core {
+  fill: #ffffff;
+  filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.85));
+}
+
+.callout-dot-core.is-active {
+  fill: #7dd3fc;
+}
+
+.outfit-pins-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.outfit-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  line-height: 1;
+  background: rgba(13, 18, 28, 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.36);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 0.16s ease, border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+}
+
+.outfit-pin:hover {
+  transform: translate(-50%, -50%) scale(1.08);
+  border-color: rgba(255, 255, 255, 0.65);
+  background: rgba(30, 41, 59, 0.86);
+}
+
+.outfit-pin.has-equipped {
+  border-color: rgba(125, 211, 252, 0.74);
+  background: rgba(22, 40, 68, 0.80);
+}
+
+.outfit-pin.is-active {
+  border-color: #7dd3fc;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.86), rgba(79, 70, 229, 0.86));
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.30), 0 6px 18px rgba(0, 0, 0, 0.44);
+  transform: translate(-50%, -50%) scale(1.10);
+}
+
+/* มินิการ์ดตัวเลือกไอเทมของแต่ละจุด (clamp ให้อยู่ในกรอบหน้าจอเสมอ 100%) */
+.outfit-slot-popover {
+  position: absolute;
+  width: 168px;
+  padding: 6px;
+  border-radius: 13px;
+  background: rgba(13, 18, 28, 0.86);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.46);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 22;
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.95);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.outfit-slot-popover.open {
+  opacity: 1;
+  pointer-events: auto;
+  transform: scale(1);
+}
+
+.outfit-slot-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #94a3b8;
+  padding: 1px 4px 3px;
+  letter-spacing: 0.02em;
+}
+
+/* แถบปุ่มจิ๋วกลางด้านล่างเมื่อเปิดโหมดชุด */
+.outfit-quick-bar {
+  position: absolute;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  border-radius: 999px;
+  background: rgba(13, 18, 28, 0.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+  pointer-events: auto;
+  z-index: 21;
+}
+
+.outfit-quick-chip {
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  padding: 5px 11px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #ffffff;
+  cursor: pointer;
   white-space: nowrap;
+  transition: background 0.16s ease, transform 0.12s ease;
+}
+
+.outfit-quick-chip:active {
+  transform: scale(0.95);
+}
+
+.outfit-quick-on {
+  background: rgba(30, 58, 138, 0.72);
+  border-color: rgba(147, 197, 253, 0.45);
+}
+
+.outfit-quick-on:hover {
+  background: rgba(37, 99, 235, 0.88);
+}
+
+.outfit-quick-off {
+  background: rgba(136, 19, 55, 0.72);
+  border-color: rgba(253, 164, 175, 0.45);
+}
+
+.outfit-quick-off:hover {
+  background: rgba(190, 24, 93, 0.88);
+}
+
+.outfit-quick-close {
+  background: rgba(51, 65, 85, 0.74);
+  padding: 5px 9px;
+}
+
+.outfit-quick-close:hover {
+  background: rgba(71, 85, 105, 0.92);
 }
 
 /* แผงปุ่มหลักแนวตั้งชิดขอบขวาแบบกะทัดรัด (เห็นตัวละครเต็มตัวถึงปลายเท้า) */
@@ -518,24 +714,6 @@ body.ui-clean-mode .btn-hide-ui:hover {
   pointer-events: auto;
 }
 
-/* แผงเมนูชุดแบบ Bottom Compact Dock ทรงเตี้ยโปร่งแสง ไม่บังลำตัวช่วงบน-สะโพก-ต้นขา */
-.outfit-drawer {
-  top: auto;
-  bottom: max(12px, env(safe-area-inset-bottom));
-  right: max(12px, env(safe-area-inset-right));
-  left: auto;
-  width: min(306px, calc(100vw - 24px));
-  max-height: 36dvh;
-  transform: translateY(12px);
-  z-index: 20;
-}
-
-.outfit-drawer.open {
-  opacity: 1;
-  transform: translateY(0);
-  pointer-events: auto;
-}
-
 .drawer-inner {
   overflow-x: hidden;
   overflow-y: visible;
@@ -546,74 +724,19 @@ body.ui-clean-mode .btn-hide-ui:hover {
   width: 100%;
 }
 
-/* แผงควบคุมการถอด/ใส่ชุดแบบ Bottom Compact Dock */
-.outfit-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  background: rgba(13, 18, 28, 0.72);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 14px;
-  padding: 7px 8px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
-}
-
-.outfit-quick-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px;
-}
-
-.btn-outfit-quick {
-  width: 100%;
-  padding: 5px 8px;
-  font-size: 11.5px;
-  font-weight: 700;
-  line-height: 1.2;
-  border-radius: 8px;
-  white-space: nowrap;
-  text-align: center;
-}
-
-.btn-outfit-on {
-  background: rgba(30, 58, 138, 0.62);
-  border-color: rgba(147, 197, 253, 0.42);
-}
-
-.btn-outfit-on:hover:not(:disabled) {
-  background: rgba(37, 99, 235, 0.78);
-}
-
-.btn-outfit-off {
-  background: rgba(136, 19, 55, 0.64);
-  border-color: rgba(253, 164, 175, 0.44);
-}
-
-.btn-outfit-off:hover:not(:disabled) {
-  background: rgba(190, 24, 93, 0.80);
-}
-
-.outfit-pieces-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
-}
-
 .piece-btn {
   width: 100%;
   min-width: 0;
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
-  gap: 3px;
-  padding: 5px 6px;
+  gap: 4px;
+  padding: 6px 7px;
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.15);
-  background: rgba(30, 41, 59, 0.68);
+  background: rgba(30, 41, 59, 0.72);
   color: #f1f5f9;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
   line-height: 1.15;
   cursor: pointer;
@@ -627,17 +750,17 @@ body.ui-clean-mode .btn-hide-ui:hover {
 }
 
 .piece-btn:hover {
-  background: rgba(51, 65, 85, 0.86);
+  background: rgba(51, 65, 85, 0.88);
 }
 
 .piece-btn.is-on {
-  background: rgba(56, 189, 248, 0.22);
-  border-color: rgba(125, 211, 252, 0.56);
+  background: rgba(56, 189, 248, 0.24);
+  border-color: rgba(125, 211, 252, 0.58);
   color: #ffffff;
 }
 
 .piece-btn.is-off {
-  background: rgba(15, 23, 42, 0.56);
+  background: rgba(15, 23, 42, 0.58);
   border-color: rgba(253, 164, 175, 0.34);
   color: #94a3b8;
 }
@@ -645,19 +768,19 @@ body.ui-clean-mode .btn-hide-ui:hover {
 .piece-state-pill {
   font-size: 9.5px;
   font-weight: 700;
-  padding: 1px 4px;
+  padding: 1.5px 5px;
   border-radius: 999px;
   background: rgba(15, 23, 42, 0.55);
   flex-shrink: 0;
 }
 
 .piece-btn.is-on .piece-state-pill {
-  background: rgba(34, 197, 94, 0.26);
+  background: rgba(34, 197, 94, 0.28);
   color: #bbf7d0;
 }
 
 .piece-btn.is-off .piece-state-pill {
-  background: rgba(244, 63, 94, 0.24);
+  background: rgba(244, 63, 94, 0.26);
   color: #fecdd3;
 }
 
@@ -1338,22 +1461,6 @@ body.ui-clean-mode .btn-hide-ui:hover {
     transform: translateY(-50%) translateX(0);
   }
 
-  /* แผงชุดคงเป็น Bottom Compact Dock ทรงเตี้ยเสมอ ไม่ทับลำตัวกลางจอ */
-  .outfit-drawer {
-    top: auto;
-    bottom: max(10px, env(safe-area-inset-bottom));
-    left: 50%;
-    right: auto;
-    width: min(332px, calc(100vw - 16px));
-    max-height: 36dvh;
-    transform: translateX(-50%) translateY(12px);
-    z-index: 26;
-  }
-
-  .outfit-drawer.open {
-    transform: translateX(-50%) translateY(0);
-  }
-
   .drawer-inner {
     max-height: 70dvh;
     gap: 5px;
@@ -1362,9 +1469,8 @@ body.ui-clean-mode .btn-hide-ui:hover {
 }
 
 @media (max-width: 600px) {
-  /* บนหน้าจอแคบ ย้าย Popover ทั้งหมด (ชุด/โพส/ฉาก) ลง Bottom Compact Dock ทรงเตี้ย ไม่บังกลางลำตัว */
+  /* บนหน้าจอแคบ ย้าย Popover โพส/ฉาก ลง Bottom Compact Dock ทรงเตี้ย ไม่บังกลางลำตัว */
   .collapsible-drawer,
-  .outfit-drawer,
   .actions-drawer,
   .scene-drawer {
     top: auto;
@@ -1378,7 +1484,6 @@ body.ui-clean-mode .btn-hide-ui:hover {
   }
 
   .collapsible-drawer.open,
-  .outfit-drawer.open,
   .actions-drawer.open,
   .scene-drawer.open {
     transform: translateX(-50%) translateY(0);
@@ -1387,26 +1492,18 @@ body.ui-clean-mode .btn-hide-ui:hover {
 
 @media (max-width: 480px) {
   .left-mood-hud {
-    left: max(6px, env(safe-area-inset-left));
-    top: 44%;
+    left: max(10px, env(safe-area-inset-left));
+    top: 45%;
     width: auto;
-    min-width: 54px;
-    padding: 7px 6px;
-    border-radius: 24px;
-    gap: 5px;
+    min-width: 0;
+    padding: 0;
+    border-radius: 0;
+    gap: 6px;
   }
 
-  .badge {
-    font-size: 10px;
-    padding: 2px 5px;
-  }
-
-  .mood-value-text {
-    font-size: 11px;
-  }
-
-  .mood-label-mini {
-    font-size: 9.5px;
+  .badge,
+  .mood-emoji {
+    font-size: 18px;
   }
 
   .top-right-tools {
@@ -1436,8 +1533,24 @@ body.ui-clean-mode .btn-hide-ui:hover {
   }
 
   .mood-bar-vertical-bg {
-    width: 7px;
-    height: clamp(92px, 18dvh, 136px);
+    width: 8px;
+    height: clamp(104px, 20dvh, 148px);
+  }
+
+  .outfit-pin {
+    width: 34px;
+    height: 34px;
+    font-size: 15px;
+  }
+
+  .outfit-slot-popover {
+    width: 154px;
+    padding: 5px;
+  }
+
+  .outfit-quick-chip {
+    padding: 4px 9px;
+    font-size: 11px;
   }
 
   .speech-bubble {
@@ -1463,16 +1576,6 @@ body.ui-clean-mode .btn-hide-ui:hover {
     padding: 6px 3px;
     font-size: 10.5px;
     gap: 2px;
-  }
-
-  .outfit-panel {
-    padding: 6px 7px;
-    gap: 5px;
-  }
-
-  .outfit-pieces-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 4px;
   }
 
   .piece-btn {

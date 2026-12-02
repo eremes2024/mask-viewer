@@ -1383,14 +1383,16 @@ const ui = {
   bottomHud: document.getElementById('bottom-hud'),
   charSwitcher: document.getElementById('char-switcher'),
   formBadge: document.getElementById('form-badge'),
-  moodText: document.getElementById('mood-text'),
+  moodEmoji: document.getElementById('mood-emoji'),
   moodFill: document.getElementById('mood-bar-fill'),
-  moodDelta: document.getElementById('mood-delta'),
-  outfitDrawer: document.getElementById('outfit-drawer'),
+  outfitCalloutOverlay: document.getElementById('outfit-callout-overlay'),
+  outfitLinesLayer: document.getElementById('outfit-lines-layer'),
+  outfitPinsLayer: document.getElementById('outfit-pins-layer'),
+  outfitSlotPopover: document.getElementById('outfit-slot-popover'),
   outfitBtnLabel: document.getElementById('outfit-btn-label'),
-  outfitPiecesGrid: document.getElementById('outfit-pieces-grid'),
   btnOutfitAllOn: document.getElementById('btn-outfit-all-on'),
   btnOutfitAllOff: document.getElementById('btn-outfit-all-off'),
+  btnOutfitClose: document.getElementById('btn-outfit-close'),
   actionsDrawer: document.getElementById('actions-drawer'),
   sceneDrawer: document.getElementById('scene-drawer'),
   sceneList: document.getElementById('scene-list'),
@@ -1688,16 +1690,173 @@ function setCleanCaptureMode(clean) {
   }
 }
 
+let activeOutfitSlotId = null;
+const _calloutAnchorV = new THREE.Vector3();
+const _calloutAnchorB = new THREE.Vector3();
+const _calloutSampleV = new THREE.Vector3();
+const _calloutPinNodes = new Map();
+const _calloutLastPinPos = new Map();
+
+const OUTFIT_CALLOUT_SLOTS = [
+  {
+    id: 'face',
+    side: 'left',
+    title: 'ใบหน้า / ศีรษะ',
+    getIcon: () => (state.outfitPieces.eveningMask ? '🎭' : '👓'),
+    getAnchorWorld: (j, out) => {
+      if (!j.head) return null;
+      return out.set(0, 0.02, 0.08).applyMatrix4(j.head.matrixWorld);
+    },
+    getItems: (formKey, charDef) => {
+      const items = [];
+      if (charDef && charDef.hasGlasses) items.push({ key: 'glasses', label: '👓 แว่นตา' });
+      items.push({ key: 'eveningMask', label: '🎭 หน้ากากราตรี' });
+      return items;
+    }
+  },
+  {
+    id: 'hand',
+    side: 'left',
+    title: 'นิ้วมือซ้าย',
+    getIcon: () => '💍',
+    getAnchorWorld: (j, out) => {
+      if (!j.armL?.hand) return null;
+      return out.set(0, -0.04, 0).applyMatrix4(j.armL.hand.matrixWorld);
+    },
+    getItems: () => [{ key: 'weddingRing', label: '💍 แหวนแต่งงาน' }]
+  },
+  {
+    id: 'legs',
+    side: 'left',
+    title: 'เรียวขา',
+    getIcon: () => '🧦',
+    getAnchorWorld: (j, out) => {
+      if (!j.legL?.thigh || !j.legL?.calf) return null;
+      j.legL.thigh.getWorldPosition(out);
+      j.legL.calf.getWorldPosition(_calloutAnchorB);
+      return out.lerp(_calloutAnchorB, 0.5);
+    },
+    getItems: () => [{ key: 'stockings', label: '🧦 ถุงน่อง' }]
+  },
+  {
+    id: 'upper',
+    side: 'right',
+    title: 'ชุดช่วงบน',
+    getIcon: () => (state.outfitPieces.catsuit ? '🖤' : '👗'),
+    getAnchorWorld: (j, out) => {
+      if (!j.chest) return null;
+      return out.set(0, 0.05, 0.08).applyMatrix4(j.chest.matrixWorld);
+    },
+    getItems: (formKey) => [
+      { key: 'suit', label: formKey === 'mask' ? '🐆 บอดี้สูท' : '🐆 วันพีซ' },
+      { key: 'catsuit', label: '🖤 Catsuit' },
+      { key: 'pasties', label: '🌸 แปะจุก' }
+    ]
+  },
+  {
+    id: 'lower',
+    side: 'right',
+    title: 'ช่วงล่าง',
+    getIcon: () => '🩲',
+    getAnchorWorld: (j, out) => {
+      if (!j.hips) return null;
+      return out.set(0, -0.02, 0.08).applyMatrix4(j.hips.matrixWorld);
+    },
+    getItems: () => [{ key: 'panties', label: '🩲 กกน.ใส' }]
+  },
+  {
+    id: 'feet',
+    side: 'right',
+    title: 'รองเท้า',
+    getIcon: (formKey) => (formKey === 'mask' ? '👠' : '👟'),
+    getAnchorWorld: (j, out) => {
+      if (!j.legR?.foot) return null;
+      return out.set(0, 0, 0.04).applyMatrix4(j.legR.foot.matrixWorld);
+    },
+    getItems: (formKey) => [
+      { key: 'shoes', label: formKey === 'mask' ? '👠 ส้นสูงสีทอง' : '👟 รองเท้าผ้าใบ' }
+    ]
+  }
+];
+
+function ensureOutfitCalloutElements() {
+  if (!ui.outfitLinesLayer || !ui.outfitPinsLayer) return;
+  if (_calloutPinNodes.size === OUTFIT_CALLOUT_SLOTS.length) return;
+
+  const svgNS = 'http://www.w3.org/2000/svg';
+  ui.outfitLinesLayer.textContent = '';
+  ui.outfitPinsLayer.textContent = '';
+  _calloutPinNodes.clear();
+
+  for (const slot of OUTFIT_CALLOUT_SLOTS) {
+    const path = document.createElementNS(svgNS, 'path');
+    path.setAttribute('class', 'callout-line');
+
+    const ring = document.createElementNS(svgNS, 'circle');
+    ring.setAttribute('class', 'callout-dot-ring');
+    ring.setAttribute('r', '7');
+
+    const core = document.createElementNS(svgNS, 'circle');
+    core.setAttribute('class', 'callout-dot-core');
+    core.setAttribute('r', '4.5');
+
+    ui.outfitLinesLayer.appendChild(path);
+    ui.outfitLinesLayer.appendChild(ring);
+    ui.outfitLinesLayer.appendChild(core);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'outfit-pin';
+    btn.dataset.slot = slot.id;
+    btn.setAttribute('aria-label', slot.title);
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleOutfitSlotPopover(slot.id);
+    });
+    ui.outfitPinsLayer.appendChild(btn);
+
+    _calloutPinNodes.set(slot.id, { btn, path, ring, core });
+  }
+}
+
+function closeOutfitSlotPopover() {
+  activeOutfitSlotId = null;
+  if (ui.outfitSlotPopover) {
+    ui.outfitSlotPopover.classList.remove('open');
+    ui.outfitSlotPopover.setAttribute('aria-hidden', 'true');
+  }
+  renderOutfitPiecesUI();
+}
+
+function toggleOutfitSlotPopover(slotId) {
+  if (activeOutfitSlotId === slotId) {
+    closeOutfitSlotPopover();
+    return;
+  }
+  activeOutfitSlotId = slotId;
+  renderOutfitPiecesUI();
+  updateOutfitCalloutPositions();
+}
+
 function setOutfitDrawerOpen(open) {
   state.outfitDrawerOpen = !!open;
   if (state.outfitDrawerOpen) {
     if (state.actionsOpen) setActionsDrawerOpen(false);
     if (state.sceneDrawerOpen) setSceneDrawerOpen(false);
     if (camPresetState.drawerOpen) setCameraDrawerOpen(false);
+    ensureOutfitCalloutElements();
+    renderOutfitPiecesUI();
+    updateOutfitCalloutPositions();
+  } else {
+    activeOutfitSlotId = null;
+    if (ui.outfitSlotPopover) {
+      ui.outfitSlotPopover.classList.remove('open');
+      ui.outfitSlotPopover.setAttribute('aria-hidden', 'true');
+    }
   }
-  if (ui.outfitDrawer) {
-    ui.outfitDrawer.classList.toggle('open', state.outfitDrawerOpen);
-    ui.outfitDrawer.setAttribute('aria-hidden', state.outfitDrawerOpen ? 'false' : 'true');
+  if (ui.outfitCalloutOverlay) {
+    ui.outfitCalloutOverlay.classList.toggle('open', state.outfitDrawerOpen);
+    ui.outfitCalloutOverlay.setAttribute('aria-hidden', state.outfitDrawerOpen ? 'false' : 'true');
   }
   if (ui.btnOutfit) {
     ui.btnOutfit.classList.toggle('open', state.outfitDrawerOpen);
@@ -1759,11 +1918,48 @@ function getActiveOutfitPieceDefs(formKey = state.form) {
 }
 
 function renderOutfitPiecesUI() {
-  if (!ui.outfitPiecesGrid) return;
-  const pieceDefs = getActiveOutfitPieceDefs(state.form);
-  ui.outfitPiecesGrid.textContent = '';
+  ensureOutfitCalloutElements();
+  const charDef = CHARACTERS[state.activeChar];
 
-  for (const item of pieceDefs) {
+  for (const slot of OUTFIT_CALLOUT_SLOTS) {
+    const nodes = _calloutPinNodes.get(slot.id);
+    if (!nodes) continue;
+    const items = slot.getItems(state.form, charDef);
+    const hasEquipped = items.some((it) => !!state.outfitPieces[it.key]);
+    const isActive = activeOutfitSlotId === slot.id;
+
+    nodes.btn.textContent = slot.getIcon(state.form);
+    nodes.btn.classList.toggle('has-equipped', hasEquipped);
+    nodes.btn.classList.toggle('is-active', isActive);
+    nodes.btn.setAttribute('aria-expanded', isActive ? 'true' : 'false');
+    nodes.path.classList.toggle('is-active', isActive);
+    nodes.ring.classList.toggle('is-active', isActive);
+    nodes.core.classList.toggle('is-active', isActive);
+  }
+
+  if (!ui.outfitSlotPopover) return;
+  if (!state.outfitDrawerOpen || !activeOutfitSlotId) {
+    ui.outfitSlotPopover.classList.remove('open');
+    ui.outfitSlotPopover.setAttribute('aria-hidden', 'true');
+    return;
+  }
+
+  const slot = OUTFIT_CALLOUT_SLOTS.find((s) => s.id === activeOutfitSlotId);
+  if (!slot) {
+    ui.outfitSlotPopover.classList.remove('open');
+    ui.outfitSlotPopover.setAttribute('aria-hidden', 'true');
+    return;
+  }
+
+  const items = slot.getItems(state.form, charDef);
+  ui.outfitSlotPopover.textContent = '';
+
+  const titleEl = document.createElement('div');
+  titleEl.className = 'outfit-slot-title';
+  titleEl.textContent = slot.title;
+  ui.outfitSlotPopover.appendChild(titleEl);
+
+  for (const item of items) {
     const isOn = !!state.outfitPieces[item.key];
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -1780,11 +1976,174 @@ function renderOutfitPiecesUI() {
 
     btn.appendChild(labelSpan);
     btn.appendChild(pillSpan);
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
       setOutfitPiece(item.key, !state.outfitPieces[item.key], true);
     });
-    ui.outfitPiecesGrid.appendChild(btn);
+    ui.outfitSlotPopover.appendChild(btn);
   }
+
+  ui.outfitSlotPopover.classList.add('open');
+  ui.outfitSlotPopover.setAttribute('aria-hidden', 'false');
+}
+
+function positionOutfitSlotPopover(vw, vh) {
+  if (!ui.outfitSlotPopover || !activeOutfitSlotId || !state.outfitDrawerOpen) return;
+  const pinPos = _calloutLastPinPos.get(activeOutfitSlotId);
+  if (!pinPos) return;
+
+  const popW = ui.outfitSlotPopover.offsetWidth || 168;
+  const popH = ui.outfitSlotPopover.offsetHeight || 110;
+  const isLeft = pinPos.side === 'left';
+
+  let left = isLeft ? (pinPos.x + 26) : (pinPos.x - popW - 26);
+  if (isLeft && left + popW > vw - 10) left = pinPos.x - popW - 26;
+  if (!isLeft && left < 10) left = pinPos.x + 26;
+
+  const clampedLeft = clamp(left, 10, Math.max(10, vw - popW - 10));
+  const clampedTop = clamp(pinPos.y - popH * 0.5, 54, Math.max(54, vh - popH - 64));
+
+  ui.outfitSlotPopover.style.left = `${Math.round(clampedLeft)}px`;
+  ui.outfitSlotPopover.style.top = `${Math.round(clampedTop)}px`;
+}
+
+function updateOutfitCalloutPositions() {
+  if (!state.outfitDrawerOpen || !ui.outfitLinesLayer || !ui.outfitPinsLayer) return;
+  const curM = getMannequin();
+  if (!curM || !curM.root || !curM.rig || !curM.rig.joints) return;
+
+  ensureOutfitCalloutElements();
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const j = curM.rig.joints;
+
+  // คำนวณขอบซ้าย-ขวาจริงของตัวละครบนหน้าจอเพื่อกันปุ่มไม่ให้ทับตัวละคร
+  let charMinX = vw * 0.36;
+  let charMaxX = vw * 0.64;
+  let minPx = Infinity;
+  let maxPx = -Infinity;
+  const sampleOffsets = [
+    [-0.22, 1.55, 0], [0.22, 1.55, 0],
+    [-0.26, 1.18, 0], [0.26, 1.18, 0],
+    [-0.24, 0.85, 0], [0.24, 0.85, 0],
+    [-0.18, 0.20, 0], [0.18, 0.20, 0]
+  ];
+  for (const [ox, oy, oz] of sampleOffsets) {
+    _calloutSampleV.set(ox, oy, oz).applyMatrix4(curM.root.matrixWorld).project(camera);
+    if (_calloutSampleV.z < 1.0) {
+      const sx = (_calloutSampleV.x * 0.5 + 0.5) * vw;
+      if (sx < minPx) minPx = sx;
+      if (sx > maxPx) maxPx = sx;
+    }
+  }
+  if (Number.isFinite(minPx) && Number.isFinite(maxPx)) {
+    charMinX = clamp(minPx, vw * 0.16, vw * 0.48);
+    charMaxX = clamp(maxPx, vw * 0.52, vw * 0.84);
+  }
+
+  const moodRect = ui.leftMoodHud ? ui.leftMoodHud.getBoundingClientRect() : { right: 34 };
+  const rightSafeEdge = getRightHudSafeX(vw);
+  const pinHalf = vw <= 480 ? 18 : 20;
+
+  const leftMinX = Math.max(pinHalf + 8, (moodRect.right || 34) + pinHalf + 10);
+  const leftMaxX = Math.max(leftMinX, Math.min(vw * 0.42, charMinX - pinHalf - 12));
+  const leftColX = clamp(charMinX - pinHalf - 22, leftMinX, leftMaxX);
+
+  const rightMaxX = Math.max(pinHalf + 8, rightSafeEdge - pinHalf - 6);
+  const rightMinX = Math.min(rightMaxX, Math.max(vw * 0.58, charMaxX + pinHalf + 12));
+  const rightColX = clamp(charMaxX + pinHalf + 22, rightMinX, rightMaxX);
+
+  const topSafe = 60;
+  const bottomSafe = Math.max(topSafe + 120, vh - 76);
+
+  const leftItems = [];
+  const rightItems = [];
+
+  for (const slot of OUTFIT_CALLOUT_SLOTS) {
+    const worldPt = slot.getAnchorWorld(j, _calloutAnchorV);
+    let ax = vw * 0.5;
+    let ay = vh * 0.5;
+    let visible = true;
+    if (worldPt) {
+      worldPt.project(camera);
+      if (worldPt.z >= 1.0) {
+        visible = false;
+      } else {
+        ax = clamp((worldPt.x * 0.5 + 0.5) * vw, 12, vw - 12);
+        ay = clamp((-worldPt.y * 0.5 + 0.5) * vh, 24, vh - 24);
+      }
+    }
+    const entry = {
+      slot,
+      ax,
+      ay,
+      pinY: clamp(ay, topSafe, bottomSafe),
+      pinX: slot.side === 'left' ? leftColX : rightColX,
+      visible
+    };
+    if (slot.side === 'left') leftItems.push(entry);
+    else rightItems.push(entry);
+  }
+
+  // ดันระยะห่างแนวตั้ง (Vertical De-overlap >= 46px) ให้ปุ่มฝั่งเดียวกันไม่ซ้อนกัน
+  const resolveVerticalOverlap = (list) => {
+    const minGap = vw <= 480 ? 44 : 48;
+    list.sort((a, b) => a.pinY - b.pinY);
+    for (let i = 1; i < list.length; i++) {
+      if (list[i].pinY - list[i - 1].pinY < minGap) {
+        list[i].pinY = list[i - 1].pinY + minGap;
+      }
+    }
+    if (list.length > 0 && list[list.length - 1].pinY > bottomSafe) {
+      list[list.length - 1].pinY = bottomSafe;
+      for (let i = list.length - 2; i >= 0; i--) {
+        if (list[i + 1].pinY - list[i].pinY < minGap) {
+          list[i].pinY = list[i + 1].pinY - minGap;
+        }
+      }
+    }
+    for (const item of list) {
+      item.pinY = clamp(item.pinY, topSafe, bottomSafe);
+    }
+  };
+
+  resolveVerticalOverlap(leftItems);
+  resolveVerticalOverlap(rightItems);
+
+  for (const item of [...leftItems, ...rightItems]) {
+    const nodes = _calloutPinNodes.get(item.slot.id);
+    if (!nodes) continue;
+    if (!item.visible) {
+      nodes.btn.style.display = 'none';
+      nodes.path.style.display = 'none';
+      nodes.ring.style.display = 'none';
+      nodes.core.style.display = 'none';
+      continue;
+    }
+    nodes.btn.style.display = '';
+    nodes.path.style.display = '';
+    nodes.ring.style.display = '';
+    nodes.core.style.display = '';
+
+    nodes.btn.style.left = `${Math.round(item.pinX)}px`;
+    nodes.btn.style.top = `${Math.round(item.pinY)}px`;
+    _calloutLastPinPos.set(item.slot.id, { x: item.pinX, y: item.pinY, side: item.slot.side });
+
+    const isLeft = item.slot.side === 'left';
+    const startX = isLeft ? (item.pinX + pinHalf) : (item.pinX - pinHalf);
+    const elbowX = isLeft
+      ? Math.min(item.ax - 8, startX + Math.max(12, (item.ax - startX) * 0.42))
+      : Math.max(item.ax + 8, startX - Math.max(12, (startX - item.ax) * 0.42));
+
+    const dStr = `M ${startX.toFixed(1)} ${item.pinY.toFixed(1)} L ${elbowX.toFixed(1)} ${item.pinY.toFixed(1)} L ${item.ax.toFixed(1)} ${item.ay.toFixed(1)}`;
+    nodes.path.setAttribute('d', dStr);
+    nodes.ring.setAttribute('cx', item.ax.toFixed(1));
+    nodes.ring.setAttribute('cy', item.ay.toFixed(1));
+    nodes.core.setAttribute('cx', item.ax.toFixed(1));
+    nodes.core.setAttribute('cy', item.ay.toFixed(1));
+  }
+
+  positionOutfitSlotPopover(vw, vh);
 }
 
 function setOutfitPiece(pieceKey, isOn, emitReaction = true) {
@@ -1895,22 +2254,38 @@ function applyLipstickShade(lipKey, emitSfx = false) {
 
 function setCustomSpeech(speaker, text, formOverride = null) {
   showFloatingSpeech(speaker, text, 0, formOverride);
-  if (ui.moodDelta) ui.moodDelta.textContent = '';
 }
 
 const TRANSFORM_SLOWDOWN = 1.75;
 
 // (HELD_POSES imported from src/animation.js)
 
+function getMoodEmoji(mood, isMask) {
+  if (isMask) {
+    if (mood <= 25) return '😒';
+    if (mood <= 45) return '🙄';
+    if (mood <= 68) return '😏';
+    if (mood <= 85) return '😈';
+    return '🥵';
+  }
+  if (mood <= 25) return '😣';
+  if (mood <= 45) return '😟';
+  if (mood <= 68) return '🙂';
+  if (mood <= 85) return '😊';
+  return '🥰';
+}
+
 function updateHUD(delta = 0, customBadge = null) {
   const isMask = state.form === 'mask';
 
-  if (customBadge) {
-    ui.formBadge.textContent = customBadge;
-    ui.formBadge.className = 'badge badge-transform';
-  } else {
-    ui.formBadge.textContent = isMask ? 'หน้ากาก' : 'ปกติ';
-    ui.formBadge.className = isMask ? 'badge badge-mask' : 'badge badge-normal';
+  if (ui.formBadge) {
+    if (customBadge) {
+      ui.formBadge.textContent = customBadge;
+      ui.formBadge.className = 'badge badge-transform';
+    } else {
+      ui.formBadge.textContent = isMask ? '🎭' : '👓';
+      ui.formBadge.className = isMask ? 'badge badge-mask' : 'badge badge-normal';
+    }
   }
 
   ui.btnMask.textContent = isMask ? '✨ ถอดหน้ากาก' : '🎭 สวมหน้ากาก';
@@ -1957,8 +2332,10 @@ function updateHUD(delta = 0, customBadge = null) {
     btn.classList.toggle('active', btn.dataset.lip === state.lipstick);
   });
 
-  // หลอดอารมณ์แนวตั้งด้านซ้าย (0–100 เติมจากล่างขึ้นบน)
-  ui.moodText.textContent = `${state.mood}`;
+  // หลอดอารมณ์แนวตั้งไร้พื้นหลัง + อิโมชันอารมณ์ล้วน (0–100 เติมจากล่างขึ้นบน)
+  if (ui.moodEmoji) {
+    ui.moodEmoji.textContent = getMoodEmoji(state.mood, isMask);
+  }
   ui.moodFill.style.height = `${state.mood}%`;
 
   if (state.mood <= 45) {
@@ -1969,11 +2346,6 @@ function updateHUD(delta = 0, customBadge = null) {
     ui.moodFill.style.background = isMask
       ? 'linear-gradient(0deg, #22c55e, #a3e635)'
       : 'linear-gradient(0deg, #ec4899, #c084fc)';
-  }
-
-  if (ui.moodDelta) {
-    ui.moodDelta.textContent = '';
-    ui.moodDelta.className = 'mood-delta';
   }
 }
 
@@ -2165,6 +2537,12 @@ if (ui.btnOutfitAllOff) {
   });
 }
 
+if (ui.btnOutfitClose) {
+  ui.btnOutfitClose.addEventListener('click', () => {
+    setOutfitDrawerOpen(false);
+  });
+}
+
 if (ui.btnToggleActions) {
   ui.btnToggleActions.addEventListener('click', () => {
     setActionsDrawerOpen(!state.actionsOpen);
@@ -2341,6 +2719,11 @@ function animate() {
     if (contactShadowMesh) {
       contactShadowMesh.position.x = curMannequin.root.position.x;
       contactShadowMesh.position.z = curMannequin.root.position.z;
+    }
+
+    if (state.outfitDrawerOpen) {
+      curMannequin.root.updateMatrixWorld(true);
+      updateOutfitCalloutPositions();
     }
   }
 

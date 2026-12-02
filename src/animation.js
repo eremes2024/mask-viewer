@@ -102,12 +102,12 @@ export function startMaskTransformation(dir, opts = {}) {
       : charDef.transformBeats.liftWilling);
     setCustomSpeech(normalName, liftLine, 'normal');
     spawnFloatingSFX(startSfx || charDef.transformSfx.lift, 'sfx-accent');
-    updateHUD(0, 'สวม');
+    updateHUD(0, '🪵');
   } else {
     const maskName = state.responses?.[state.activeChar]?.mask?.name || `${charDef.label} (ร่างหน้ากาก)`;
     setCustomSpeech(maskName, startLine || charDef.transformBeats.peelStart, 'mask');
     spawnFloatingSFX(startSfx || charDef.transformSfx.peelStart, 'sfx-accent');
-    updateHUD(0, 'ถอด');
+    updateHUD(0, '✋');
   }
   return true;
 }
@@ -540,7 +540,7 @@ export function updateTransformation(dt) {
             'normal'
           );
         }
-        updateHUD(0, 'สวม');
+        updateHUD(0, '🪵');
       }
       if (p > 0.45 && state.beatStep < 2) {
         state.beatStep = 2;
@@ -579,7 +579,7 @@ export function updateTransformation(dt) {
           : charDef.transformBeats.pain;
         setCustomSpeech(normalName, painLine, 'normal');
         spawnFloatingSFX(charDef.transformSfx.pain, 'sfx-mask');
-        updateHUD(0, 'หลอม');
+        updateHUD(0, '🌀');
       }
       state.browsHidden = true;
       state.glassesOpacity = 0;
@@ -606,7 +606,7 @@ export function updateTransformation(dt) {
           : charDef.transformBeats.moan;
         setCustomSpeech(maskName, shiftLine, 'mask');
         spawnFloatingSFX(state.transformStoryMode ? 'หึ... 💚' : charDef.transformSfx.moan, 'sfx-mask');
-        updateHUD(0, 'แปลง');
+        updateHUD(0, '✨');
       }
       state.browsHidden = true;
       state.glassesOpacity = 0;
@@ -695,7 +695,7 @@ export function updateTransformation(dt) {
           : charDef.transformBeats.peelPull;
         setCustomSpeech(maskName, peelLine, 'mask');
         spawnFloatingSFX(charDef.transformSfx.peelPull, 'sfx-accent');
-        updateHUD(0, 'ลอก');
+        updateHUD(0, '🤏');
       }
       const peelP = smoothstep01(p);
       mannequin.woodenMaskGroup.visible = false;
@@ -722,7 +722,7 @@ export function updateTransformation(dt) {
         state.form = 'normal';
         charStates[state.activeChar].form = 'normal';
         spawnFloatingSFX(charDef.transformSfx.snapOff, 'sfx-accent');
-        updateHUD(0, 'คืนร่าง');
+        updateHUD(0, '💫');
       }
 
       if (p < 0.52) {

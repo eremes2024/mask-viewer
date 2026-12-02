@@ -78,32 +78,29 @@
     <button id="btn-camera-reset" type="button" class="cam-reset-btn">🔄 รีเซ็ตมุมเริ่มต้น</button>
   </section>
 
-  <!-- หลอดอารมณ์แนวตั้งโปร่งแสงขนาดกะทัดรัดชิดขอบด้านซ้าย (0–100 เติมขึ้นด้านบน) -->
+  <!-- หลอดอารมณ์แนวตั้งไร้พื้นหลัง แสดงร่างและอารมณ์ด้วยอิโมชันล้วน -->
   <aside class="left-mood-hud" id="left-mood-hud" aria-label="สถานะและระดับอารมณ์">
-    <span id="form-badge" class="badge badge-normal">ปกติ</span>
+    <span id="form-badge" class="badge badge-normal" aria-label="สถานะร่าง">👓</span>
     <div class="mood-bar-vertical-bg">
       <div id="mood-bar-fill" class="mood-bar-vertical-fill" style="height: 50%;"></div>
     </div>
-    <span id="mood-text" class="mood-value-text">50</span>
-    <span id="mood-delta" class="mood-delta" aria-hidden="true" hidden></span>
-    <span class="mood-label-mini">อารมณ์</span>
+    <span id="mood-emoji" class="mood-emoji" aria-label="ระดับอารมณ์">🙂</span>
   </aside>
 
-  <!-- แผงควบคุมแนวตั้งชิดขอบขวาแบบโปร่งโล่งและพับเก็บได้ (ย้ายบทพูดไปลอยเหนือหัวเพื่อให้เห็นตัวละครเต็มตัว) -->
-  <footer class="bottom-hud" id="bottom-hud">
-    <!-- เมนูถอด/ใส่ชุดแบบเลือกได้ทั้งทั้งหมดและแยกชิ้น (Collapsible Outfit Popover) -->
-    <div id="outfit-drawer" class="collapsible-drawer outfit-drawer" aria-hidden="true">
-      <div class="drawer-inner">
-        <div class="outfit-panel">
-          <div class="outfit-quick-row">
-            <button id="btn-outfit-all-on" type="button" class="btn btn-outfit-quick btn-outfit-on">ใส่หมด</button>
-            <button id="btn-outfit-all-off" type="button" class="btn btn-outfit-quick btn-outfit-off">ถอดหมด</button>
-          </div>
-          <div id="outfit-pieces-grid" class="outfit-pieces-grid" role="group" aria-label="สลับชิ้นส่วนชุด"></div>
-        </div>
-      </div>
+  <!-- ระบบปุ่มเสื้อผ้าลอยรอบตัวละครแบบ Interactive Callout Pins พร้อมเส้นโยงหัวกลม -->
+  <div id="outfit-callout-overlay" class="outfit-callout-overlay" aria-hidden="true">
+    <svg id="outfit-lines-layer" class="outfit-lines-layer" aria-hidden="true"></svg>
+    <div id="outfit-pins-layer" class="outfit-pins-layer" role="group" aria-label="จุดสวมใส่เสื้อผ้า"></div>
+    <div id="outfit-slot-popover" class="outfit-slot-popover" aria-hidden="true"></div>
+    <div id="outfit-quick-bar" class="outfit-quick-bar" role="group" aria-label="คำสั่งชุดด่วน">
+      <button id="btn-outfit-all-on" type="button" class="outfit-quick-chip outfit-quick-on">✨ ใส่หมด</button>
+      <button id="btn-outfit-all-off" type="button" class="outfit-quick-chip outfit-quick-off">🔓 ถอดหมด</button>
+      <button id="btn-outfit-close" type="button" class="outfit-quick-chip outfit-quick-close" aria-label="ปิดโหมดชุด">✕</button>
     </div>
+  </div>
 
+  <!-- แผงควบคุมแนวตั้งชิดขอบขวาแบบโปร่งโล่งและพับเก็บได้ -->
+  <footer class="bottom-hud" id="bottom-hud">
     <!-- เมนูเลือกฉากละครแบบโต้ตอบ (Collapsible Story Scene Selector) -->
     <div id="scene-drawer" class="collapsible-drawer scene-drawer" aria-hidden="true">
       <div class="drawer-inner">
@@ -144,7 +141,7 @@
     <!-- แถวปุ่มหลักแสดงตลอดเวลา: สวม/ถอดหน้ากาก + เมนูชุด + เมนูโพส + เมนูฉากละคร -->
     <div class="primary-controls-row">
       <button id="btn-mask" class="btn btn-mask">🎭 สวมหน้ากาก</button>
-      <button id="btn-outfit" type="button" class="btn btn-outfit" aria-expanded="false" aria-controls="outfit-drawer">
+      <button id="btn-outfit" type="button" class="btn btn-outfit" aria-expanded="false" aria-controls="outfit-callout-overlay">
         <span id="outfit-btn-label">👗 ชุด</span>
         <span class="toggle-chevron">◂</span>
       </button>
