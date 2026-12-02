@@ -928,19 +928,19 @@ export function createSlickedDarkGrayStreakHairTexture() {
     }
   }
 
-  // เส้นผมละเอียด 1,500 เส้น ไล่ความหนาและน้ำหนักอ่อนนุ่ม
-  for (let i = 0; i < 1500; i++) {
+  // เส้นผมละเอียด 2,100 เส้น ไล่ความหนาและร่องนูนลึกชัดขึ้นเพื่อลดความเรียบเงาเหมือนหมวกว่ายน้ำ
+  for (let i = 0; i < 2100; i++) {
     const x = rnd() * W;
-    const w = 0.7 + rnd() * 1.45;
+    const w = 0.75 + rnd() * 1.55;
     const sw1 = (rnd() - 0.5) * 14.0;
     const sw2 = (rnd() - 0.5) * 10.0;
     const rPick = rnd();
-    const shade = rPick > 0.62
-      ? `rgba(54, 44, 48, ${0.14 + rnd() * 0.16})`
-      : (rPick > 0.28
-        ? `rgba(34, 27, 30, ${0.16 + rnd() * 0.18})`
-        : `rgba(12, 10, 12, ${0.18 + rnd() * 0.20})`);
-    const bShade = rnd() > 0.5 ? 'rgba(162,162,162,0.22)' : 'rgba(92,92,92,0.22)';
+    const shade = rPick > 0.60
+      ? `rgba(58, 48, 52, ${0.18 + rnd() * 0.18})`
+      : (rPick > 0.26
+        ? `rgba(34, 27, 30, ${0.18 + rnd() * 0.20})`
+        : `rgba(10, 8, 10, ${0.22 + rnd() * 0.22})`);
+    const bShade = rnd() > 0.5 ? 'rgba(202,202,202,0.34)' : 'rgba(58,58,58,0.34)';
     for (const ox of [-W, 0, W]) {
       ctx.strokeStyle = shade;
       ctx.lineWidth = w;
@@ -1026,14 +1026,14 @@ export function createRichDarkBrownHairTexture() {
     return (s - 1) / 2147483646;
   };
 
-  for (let i = 0; i < 960; i++) {
+  for (let i = 0; i < 1650; i++) {
     const x = rnd() * W;
-    const w = 1.3 + rnd() * 2.8;
-    const sw = (rnd() - 0.5) * 8.5;
-    const hi = rnd() > 0.52;
+    const w = 0.85 + rnd() * 2.1;
+    const sw = (rnd() - 0.5) * 9.5;
+    const hi = rnd() > 0.50;
     const col = hi
-      ? `rgba(108, 66, 42, ${0.24 + rnd() * 0.28})`
-      : `rgba(34, 17, 9, ${0.30 + rnd() * 0.34})`;
+      ? `rgba(102, 62, 39, ${0.20 + rnd() * 0.22})`
+      : `rgba(30, 15, 8, ${0.26 + rnd() * 0.30})`;
     for (const ox of [-W, 0, W]) {
       ctx.strokeStyle = col;
       ctx.lineWidth = w;
@@ -1042,7 +1042,7 @@ export function createRichDarkBrownHairTexture() {
       ctx.quadraticCurveTo(x + ox + sw, H * 0.5, x + ox, H);
       ctx.stroke();
 
-      bCtx.strokeStyle = hi ? 'rgba(212,212,212,0.35)' : 'rgba(46,46,46,0.35)';
+      bCtx.strokeStyle = hi ? 'rgba(222,222,222,0.40)' : 'rgba(38,38,38,0.40)';
       bCtx.lineWidth = w;
       bCtx.beginPath();
       bCtx.moveTo(x + ox, 0);

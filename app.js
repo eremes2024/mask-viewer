@@ -917,14 +917,14 @@ function buildCharacter(charId) {
     color: 0xffffff,
     map: normalHairTex.colorMap,
     bumpMap: normalHairTex.bumpMap,
-    bumpScale: 0.0018,
-    roughness: 0.42,
+    bumpScale: 0.0034,
+    roughness: 0.54,
     metalness: 0.0,
-    clearcoat: 0.22,
-    clearcoatRoughness: 0.24,
-    sheen: 0.45,
-    sheenRoughness: 0.50,
-    sheenColor: new THREE.Color(0xb0a8b4)
+    clearcoat: 0.08,
+    clearcoatRoughness: 0.42,
+    sheen: 0.34,
+    sheenRoughness: 0.62,
+    sheenColor: new THREE.Color(0x9a929e)
   });
   normalHairMat.onBeforeCompile = (shader) => {
     shader.uniforms.uMinPhi = normalHairUniforms.uMinPhi;
@@ -964,25 +964,68 @@ function buildCharacter(charId) {
         }`
       );
   };
-  normalHairMat.customProgramCacheKey = () => 'normal-slicked-hair-peel-v1';
+  normalHairMat.customProgramCacheKey = () => 'normal-slicked-hair-peel-v2';
+
+  // แยกวัสดุหางม้า (ponytailMat) โคลนจาก normalHairMat พร้อม uPonyFade สำหรับจางหายโปร่งแสงลื่นไหลหลังเนื้อไม้งอกปิดท้ายทอย
+  const ponytailUniforms = {
+    uPonyFade: { value: 1.0 }
+  };
+  const ponytailMat = normalHairMat.clone();
+  ponytailMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uPonyFade = ponytailUniforms.uPonyFade;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying float vPonyV;`
+      )
+      .replace(
+        '#include <uv_vertex>',
+        `#include <uv_vertex>
+        vPonyV = clamp(uv.y * 0.45, 0.0, 1.0);`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uPonyFade;
+        varying float vPonyV;`
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        if (uPonyFade < 0.995) {
+          float fadeEdge = uPonyFade * 1.24 - 0.12;
+          float fadeAlpha = smoothstep(vPonyV - 0.16, vPonyV + 0.16, fadeEdge) * smoothstep(0.0, 0.14, uPonyFade);
+          if (fadeAlpha < 0.015) discard;
+          diffuseColor.a *= fadeAlpha;
+          float rimDist = abs(vPonyV - fadeEdge);
+          float magicRim = exp(-pow(rimDist / 0.09, 2.0)) * smoothstep(0.995, 0.86, uPonyFade) * smoothstep(0.0, 0.18, uPonyFade);
+          diffuseColor.rgb += vec3(0.24, 0.92, 0.42) * magicRim * 0.58;
+        }`
+      );
+  };
+  ponytailMat.customProgramCacheKey = () => 'normal-ponytail-fade-v1';
 
   const normalHairGroup = new THREE.Group();
+  const normalCapGroup = new THREE.Group();
   const normalCapMesh = new THREE.Mesh(createNormalPonytailCapGeometry(), normalHairMat);
   normalCapMesh.castShadow = true;
   normalCapMesh.receiveShadow = true;
-  normalHairGroup.add(normalCapMesh);
+  normalCapGroup.add(normalCapMesh);
 
-  // ปอยผมอ่อนบางข้างกรอบหน้า/ขมับ (Soft Wispy Framing Strands) ให้ใบหน้าร่างปกติละมุนเป็นธรรมชาติ
+  // ปอยผมข้างขมับอ่อนนุ่มแนบผิวกะโหลกโค้งทัดหลังใบหู (ลบติ่งดำแข็งที่ห้อยทิ่มหน้าหูออก 100%)
   for (const s of [-1, 1]) {
     const wispMesh = new THREE.Mesh(createNormalFaceFramingStrandGeometry(s), normalHairMat);
     wispMesh.castShadow = true;
     wispMesh.receiveShadow = true;
-    normalHairGroup.add(wispMesh);
+    normalCapGroup.add(wispMesh);
   }
+  normalHairGroup.add(normalCapGroup);
 
   const ponytailGroup = new THREE.Group();
   const ponyData = createHighPonytailGeometry();
-  const ponytailMesh = new THREE.SkinnedMesh(ponyData.geo, normalHairMat);
+  const ponytailMesh = new THREE.SkinnedMesh(ponyData.geo, ponytailMat);
   const ponySkeleton = new THREE.Skeleton(ponyData.bones);
   ponytailMesh.add(ponyData.bones[0]);
   ponytailMesh.bind(ponySkeleton);
@@ -990,23 +1033,23 @@ function buildCharacter(charId) {
   ponytailMesh.receiveShadow = true;
   const ponytailBones = ponyData.bones;
 
-  // แกนปิดโคนรัดผมฝังลึกแนบเนียนด้านในยางรัดผม (ซิงก์กับท้ายทอยที่กระชับขึ้น)
-  const ponytailRootCore = new THREE.Mesh(new THREE.SphereGeometry(0.0155, 18, 14), normalHairMat);
+  // แกนปิดโคนรัดผมฝังลึกแนบเนียนด้านในยางรัดผม (ซิงก์กับท้ายทอยกระชับใหม่)
+  const ponytailRootCore = new THREE.Mesh(new THREE.SphereGeometry(0.0155, 18, 14), ponytailMat);
   ponytailRootCore.scale.set(0.92, 0.84, 0.84);
-  ponytailRootCore.position.set(0.0, 0.068, -0.086);
+  ponytailRootCore.position.set(0.0, 0.066, -0.071);
   ponytailRootCore.castShadow = true;
   ponytailRootCore.receiveShadow = true;
 
-  const bunTieMat = new THREE.MeshStandardMaterial({ color: 0x151216, roughness: 0.72 });
+  const bunTieMat = new THREE.MeshStandardMaterial({ color: 0x151216, roughness: 0.72, transparent: false, opacity: 1.0 });
   const ponytailTie = new THREE.Mesh(new THREE.TorusGeometry(0.0205, 0.0046, 12, 28), bunTieMat);
-  ponytailTie.position.set(0.0, 0.069, -0.092);
+  ponytailTie.position.set(0.0, 0.067, -0.077);
   ponytailTie.rotation.x = Math.PI * 0.36;
   ponytailTie.castShadow = true;
   ponytailGroup.add(ponytailMesh, ponytailRootCore, ponytailTie);
   normalHairGroup.add(ponytailGroup);
   headAnchor.add(normalHairGroup);
 
-  // - ร่างหน้ากาก: ผมบ๊อบน้ำตาลเงางามรวบมวยบันต่ำ แนบกระชับศีรษะใหม่ ปิดคลุมกระหม่อมและโคนมวยทึบสนิท 100% + Back-to-Front Magic Dissolve ตอนถอดหน้ากาก
+  // - ร่างหน้ากาก: ผมน้ำตาลเข้มนุ่มสวยรวบมวยบันต่ำ แนบกระชับกะโหลกใหม่ ปิดคลุมกระหม่อมและท้ายทอยทึบ 100% + Back-to-Front Magic Dissolve ตอนถอดหน้ากาก
   const maskHairTex = createRichDarkBrownHairTexture();
   const maskHairUniforms = {
     uMaxPhi: { value: 1.25 },
@@ -1017,14 +1060,14 @@ function buildCharacter(charId) {
     color: 0xffffff,
     map: maskHairTex.colorMap,
     bumpMap: maskHairTex.bumpMap,
-    bumpScale: 0.0020,
-    roughness: 0.32,
+    bumpScale: 0.0032,
+    roughness: 0.46,
     metalness: 0.0,
-    clearcoat: 0.28,
-    clearcoatRoughness: 0.18,
-    sheen: 0.55,
-    sheenRoughness: 0.42,
-    sheenColor: new THREE.Color(0xa6643c)
+    clearcoat: 0.10,
+    clearcoatRoughness: 0.36,
+    sheen: 0.38,
+    sheenRoughness: 0.58,
+    sheenColor: new THREE.Color(0x9a6240)
   });
   maskHairMat.onBeforeCompile = (shader) => {
     shader.uniforms.uMaxPhi = maskHairUniforms.uMaxPhi;
@@ -1069,7 +1112,7 @@ function buildCharacter(charId) {
         }`
       );
   };
-  maskHairMat.customProgramCacheKey = () => 'mask-hair-magic-dissolve-v2';
+  maskHairMat.customProgramCacheKey = () => 'mask-hair-magic-dissolve-v3';
 
   const maskHairGroup = new THREE.Group();
   const maskCapMesh = new THREE.Mesh(createMaskFullCoverageCapGeometry(), maskHairMat);
@@ -1083,22 +1126,22 @@ function buildCharacter(charId) {
   maskHairGroup.add(maskBangsMesh);
 
   const lowBunGroup = new THREE.Group();
-  lowBunGroup.position.set(0, -0.036, -0.084);
-  const lowBunMesh = new THREE.Mesh(createSculptedBunGeometry(0.043, 5, 0.024), maskHairMat);
-  lowBunMesh.scale.set(1.06, 0.94, 0.96);
+  lowBunGroup.position.set(0, -0.034, -0.072);
+  const lowBunMesh = new THREE.Mesh(createSculptedBunGeometry(0.041, 5, 0.024), maskHairMat);
+  lowBunMesh.scale.set(1.06, 0.94, 0.94);
   lowBunMesh.castShadow = true;
   lowBunMesh.receiveShadow = true;
 
-  // แกนโคนมวยผมทึบสนิทเชื่อมเข้ากับท้ายทอยและปิดร่องด้านบนของวงผมรัดมวยไม่ให้เห็นช่องกลวงในทุกมุมกล้อง
-  const lowBunRootCore = new THREE.Mesh(new THREE.SphereGeometry(0.035, 24, 18), maskHairMat);
+  // แกนโคนมวยผมทึบสนิทเชื่อมเข้ากับท้ายทอยกระชับใหม่และปิดร่องด้านบนของวงผมรัดมวยไม่ให้เห็นช่องว่างในทุกมุมกล้อง
+  const lowBunRootCore = new THREE.Mesh(new THREE.SphereGeometry(0.034, 24, 18), maskHairMat);
   lowBunRootCore.scale.set(1.08, 0.92, 0.94);
-  lowBunRootCore.position.set(0, 0.008, 0.022);
+  lowBunRootCore.position.set(0, 0.008, 0.020);
   lowBunRootCore.castShadow = true;
   lowBunRootCore.receiveShadow = true;
 
-  const lowBunWrap = new THREE.Mesh(new THREE.TorusGeometry(0.030, 0.0095, 12, 28), maskHairMat);
+  const lowBunWrap = new THREE.Mesh(new THREE.TorusGeometry(0.029, 0.0090, 12, 28), maskHairMat);
   lowBunWrap.scale.set(1.08, 0.88, 0.78);
-  lowBunWrap.position.set(0, 0.005, 0.014);
+  lowBunWrap.position.set(0, 0.005, 0.012);
   lowBunWrap.rotation.x = 0.28;
   lowBunGroup.add(lowBunMesh, lowBunRootCore, lowBunWrap);
   maskHairGroup.add(lowBunGroup);
@@ -1106,23 +1149,17 @@ function buildCharacter(charId) {
   const maskSideHairGroup = new THREE.Group();
   const maskSideHairL = new THREE.Group();
   const maskSideHairR = new THREE.Group();
-  // Pivot points for swinging side hair locks from near the ear/temple
-  maskSideHairL.position.set(-0.08, 0.04, 0.0);
-  maskSideHairR.position.set(0.08, 0.04, 0.0);
   maskSideHairGroup.add(maskSideHairL, maskSideHairR);
 
+  // ผมทัดข้างขมับและช่อโอบหลังใบหูแนบกระชับผิวโดมผมใหม่ (ไร้สันเหลี่ยม 90° ไร้ช่องว่าง และเผยใบหูสีเขียวเต็มใบตาม 13145_3.jpg)
   const sideLockConfigs = [
-    // ปอยขมับหนานุ่มทัดโค้งเหนือใบหู (y >= 0.020) ไม่พาดทับกลางใบหูสีเขียว
-    { zFrontTop: 0.048, zFrontCheek: 0.022, zFrontTip: -0.036, zBackTop: -0.028, zBackBot: -0.072, yTop: 0.086, yTip: 0.020, puffMax: 0.0088, inwardCurl: 0.010 },
-    // ช่อโอบหลังใบหู (z <= -0.036) รวบกระชับเชื่อมเข้ามวยผมต่ำท้ายทอย เปิดเผยใบหูเคลือบยางสีเขียว 100%
-    { zFrontTop: -0.036, zFrontCheek: -0.042, zFrontTip: -0.052, zBackTop: -0.088, zBackBot: -0.098, yTop: 0.060, yTip: -0.078, puffMax: 0.0102, inwardCurl: 0.014 }
+    { azStart: 0.84, azEnd: 1.88, nyTopStart: 0.56, nyTopEnd: 0.42, nyBotStart: 0.22, nyBotEnd: 0.24, earArchAmp: 0.09, thickMax: 0.0038 },
+    { azStart: 1.94, azEnd: 2.66, nyTopStart: 0.36, nyTopEnd: 0.14, nyBotStart: -0.06, nyBotEnd: -0.66, earArchAmp: 0.02, thickMax: 0.0044 }
   ];
   for (const s of [-1, 1]) {
     const grp = s < 0 ? maskSideHairL : maskSideHairR;
     for (const cfg of sideLockConfigs) {
       const geo = createMaskCurvedSideLockGeometry(s, cfg);
-      // Offset geometry to account for the pivot
-      geo.translate(-s * 0.08, -0.04, 0.0);
       const lockMesh = new THREE.Mesh(geo, maskHairMat);
       lockMesh.castShadow = true;
       lockMesh.receiveShadow = true;
@@ -1313,8 +1350,12 @@ function buildCharacter(charId) {
     earL,
     earR,
     normalHairGroup,
+    normalCapGroup,
     normalHairUniforms,
     ponytailGroup,
+    ponytailMat,
+    ponytailUniforms,
+    bunTieMat,
     ponytailBones,
     maskHairGroup,
     maskHairUniforms,
