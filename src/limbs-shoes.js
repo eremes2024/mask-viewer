@@ -544,6 +544,73 @@ export function buildHandFingersAndNails(side, fingerSkinMat, nailMat, normWrist
   return { handGroup, nails, fingerRig, palmMesh };
 }
 
+// สร้างแหวนแต่งงานสีเงิน/แพลทินัมประดับเพชรเม็ดพอดี (Solitaire Brilliant-Cut Diamond) สำหรับสวมโคนนิ้วนางซ้าย (Dorsal = แกน -X)
+export function buildWeddingRingMesh() {
+  const ringGroup = new THREE.Group();
+
+  const silverMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf0f4f8,
+    metalness: 0.96,
+    roughness: 0.09,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.06,
+    reflectivity: 1.0
+  });
+
+  const diamondMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    roughness: 0.02,
+    metalness: 0.12,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.02,
+    reflectivity: 1.0,
+    emissive: new THREE.Color(0x3b4a5c),
+    emissiveIntensity: 0.25
+  });
+
+  // 1. ตัวเรือนแหวนเงินเงาหรูสวมรอบแกนนิ้ว Y พอดี (ขยายแกน Z เล็กน้อยตามหน้าตัดนิ้ว rzLocal = 1.04 ไม่จมเนื้อ)
+  const bandGeo = new THREE.TorusGeometry(0.00725, 0.00105, 16, 40);
+  bandGeo.rotateX(Math.PI / 2);
+  const bandMesh = new THREE.Mesh(bandGeo, silverMat);
+  bandMesh.scale.set(1.0, 1.0, 1.04);
+  bandMesh.castShadow = true;
+  bandMesh.receiveShadow = true;
+  ringGroup.add(bandMesh);
+
+  // 2. หัวแหวนเพชรเม็ดพอดีหันออกด้านหลังมือซ้าย (Dorsal = -X)
+  const settingGroup = new THREE.Group();
+  settingGroup.position.set(-0.0086, 0, 0);
+  settingGroup.rotation.z = Math.PI / 2; // หันแกน +Y ของหัวแหวนออกไปทาง -X
+
+  // ฐานกระเปาะรับเพชรขนาดจิ๋ว
+  const basketGeo = new THREE.CylinderGeometry(0.0020, 0.0012, 0.0013, 12);
+  const basketMesh = new THREE.Mesh(basketGeo, silverMat);
+  basketMesh.position.y = 0.0005;
+  settingGroup.add(basketMesh);
+
+  // เพชรเจียระไนเม็ดพอดี (รัศมี 0.0022 ม.)
+  const diamondGeo = new THREE.OctahedronGeometry(0.0022, 1);
+  const diamondMesh = new THREE.Mesh(diamondGeo, diamondMat);
+  diamondMesh.scale.set(1.0, 0.78, 1.0);
+  diamondMesh.position.y = 0.0018;
+  diamondMesh.castShadow = true;
+  settingGroup.add(diamondMesh);
+
+  // หนามเตยสีเงิน 4 แฉกขนาดจิ๋วประคองเม็ดเพชร
+  const prongGeo = new THREE.CylinderGeometry(0.00028, 0.00036, 0.0022, 8);
+  for (let i = 0; i < 4; i++) {
+    const ang = (i * Math.PI) / 2 + Math.PI / 4;
+    const prong = new THREE.Mesh(prongGeo, silverMat);
+    prong.position.set(Math.cos(ang) * 0.00185, 0.00155, Math.sin(ang) * 0.00185);
+    prong.rotation.z = -Math.cos(ang) * 0.18;
+    prong.rotation.x = Math.sin(ang) * 0.18;
+    settingGroup.add(prong);
+  }
+
+  ringGroup.add(settingGroup);
+  return ringGroup;
+}
+
 // เกลี่ยรอยต่อ Normal รอบตะเข็บปิด 360° ของ Polar-Lofted Mesh (นำเข้าและส่งออกจาก src/config.js)
 export { weldPeriodicGridNormals };
 

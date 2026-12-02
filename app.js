@@ -52,6 +52,7 @@ import {
   createWingedEyelinerOnLid,
   createThickNerdFrameGeometry,
   createThickMyopiaLensGroup,
+  buildEveningMasqueradeMask,
   createNormalPonytailCapGeometry,
   createHighPonytailGeometry,
   createNormalFaceFramingStrandGeometry,
@@ -69,6 +70,7 @@ import {
 
 import {
   buildHandFingersAndNails,
+  buildWeddingRingMesh,
   buildAnatomicalFootAndToes,
   buildCasualSneaker,
   buildGoldHighHeelPump
@@ -637,6 +639,13 @@ function buildCharacter(charId) {
   rig.joints.armR.hand.add(rightHandDetail.handGroup);
   const allNails = [...leftHandDetail.nails, ...rightHandDetail.nails];
 
+  // แหวนแต่งงานสีเงินประดับเพชรเม็ดพอดีที่โคนนิ้วนางซ้าย (ผูกกระดูก MCP เพื่อเคลื่อนตามการงอนิ้วและทุกท่าโพส)
+  const weddingRingGroup = buildWeddingRingMesh();
+  weddingRingGroup.position.set(0, -0.0115, 0);
+  if (leftHandDetail.fingerRig?.ring?.[0]) {
+    leftHandDetail.fingerRig.ring[0].add(weddingRingGroup);
+  }
+
   // 1B-2. เท้ามนุษย์สมส่วน (โหมดเท้าเปล่า 5 นิ้ว + เล็บเท้าสั้นธรรมชาติ และโหมดสวมส้นสูง) + ถุงน่องเต็มตัวหุ้มเท้าไร้ Clipping
   const toeNailMat = new THREE.MeshPhysicalMaterial({
     color: nailColorNormal.clone(),
@@ -889,6 +898,11 @@ function buildCharacter(charId) {
   glassesGroup.add(frameL, lensL, frameR, lensR, bridge, nosePadL, nosePadR, hingePinL, hingePinR, templeL, templeR);
   glassesGroup.visible = def.hasGlasses;
   headAnchor.add(glassesGroup);
+
+  // 2B-2. หน้ากากราตรี 3 มิติ (Masquerade Eye Mask — ซ่อนไว้เริ่มต้น สวมได้ทั้งร่างปกติและร่างหน้ากาก)
+  const eveningMaskGroup = buildEveningMasqueradeMask();
+  eveningMaskGroup.visible = false;
+  headAnchor.add(eveningMaskGroup);
 
   // 2C. ทรงผมทั้ง 2 ร่าง:
   // - ร่างปกติ: หางม้าสูงเปิดหน้าม้าตรงเหนือกรอบแว่น ปิดคลุมกระหม่อมมิดชิด + รองรับการเผยผมตอนลอกหน้ากาก
@@ -1311,6 +1325,8 @@ const eyeShapeGroup = new THREE.Group();
     maskSideHairL,
     maskSideHairR,
     glassesGroup,
+    eveningMaskGroup,
+    weddingRingGroup,
     glassFrameMat,
     glassLensMat,
     glassEdgeMat,
@@ -1723,21 +1739,11 @@ function setSceneDrawerOpen(open) {
   }
 }
 
-// รายการชิ้นส่วนชุดตามร่างปัจจุบัน (รองรับชุด Full Catsuit, แผ่นแปะจุก 3D และกางเกงในโปร่งใสทั้ง 2 ร่าง)
+// รายการชิ้นส่วนชุดตามร่างปัจจุบัน (รองรับ Full Catsuit, แปะจุก, กกน.ใส, แว่นทั้ง 2 ร่าง, หน้ากากราตรี และแหวนแต่งงาน)
 function getActiveOutfitPieceDefs(formKey = state.form) {
   const charDef = CHARACTERS[state.activeChar];
-  if (formKey === 'mask') {
-    return [
-      { key: 'suit', label: 'บอดี้สูท' },
-      { key: 'catsuit', label: 'Catsuit' },
-      { key: 'pasties', label: 'แปะจุก' },
-      { key: 'panties', label: 'กกน.ใส' },
-      { key: 'stockings', label: 'ถุงน่อง' },
-      { key: 'shoes', label: 'รองเท้า' }
-    ];
-  }
   const list = [
-    { key: 'suit', label: 'วันพีซ' },
+    { key: 'suit', label: formKey === 'mask' ? 'บอดี้สูท' : 'วันพีซ' },
     { key: 'catsuit', label: 'Catsuit' },
     { key: 'pasties', label: 'แปะจุก' },
     { key: 'panties', label: 'กกน.ใส' },
@@ -1747,6 +1753,8 @@ function getActiveOutfitPieceDefs(formKey = state.form) {
   if (charDef && charDef.hasGlasses) {
     list.push({ key: 'glasses', label: 'แว่น' });
   }
+  list.push({ key: 'eveningMask', label: 'หน้ากากราตรี' });
+  list.push({ key: 'weddingRing', label: 'แหวน' });
   return list;
 }
 
@@ -1783,9 +1791,10 @@ function setOutfitPiece(pieceKey, isOn, emitReaction = true) {
   if (!(pieceKey in state.outfitPieces)) return;
   const nextVal = !!isOn;
   state.outfitPieces[pieceKey] = nextVal;
-  // สลับชุดหลักแบบไม่ทับกัน:
+  // สลับชิ้นส่วนแบบไม่ซ้อนทะลุกัน:
   // - เปิด suit หรือ catsuit -> ปิดชุดหลักอีกตัว + ซ่อนแปะจุกและกกน.ใสสนิท (Zero Clipping)
-  // - เปิด pasties หรือ panties -> ปิด suit และ catsuit อัตโนมัติเพื่อให้เห็นทันที และใส่คู่กับถุงน่อง/รองเท้า/แว่นได้อิสระ
+  // - เปิด pasties หรือ panties -> ปิด suit และ catsuit อัตโนมัติเพื่อให้เห็นทันที
+  // - เปิด eveningMask <-> glasses สลับกันอัตโนมัติเพื่อไม่ให้ซ้อนทะลุบนสันจมูก
   if (pieceKey === 'catsuit' && nextVal) {
     state.outfitPieces.suit = false;
     state.outfitPieces.pasties = false;
@@ -1797,6 +1806,10 @@ function setOutfitPiece(pieceKey, isOn, emitReaction = true) {
   } else if ((pieceKey === 'pasties' || pieceKey === 'panties') && nextVal) {
     state.outfitPieces.suit = false;
     state.outfitPieces.catsuit = false;
+  } else if (pieceKey === 'eveningMask' && nextVal) {
+    state.outfitPieces.glasses = false;
+  } else if (pieceKey === 'glasses' && nextVal) {
+    state.outfitPieces.eveningMask = false;
   }
   if (charStates[state.activeChar]) {
     charStates[state.activeChar].outfitPieces = { ...state.outfitPieces };
@@ -1828,6 +1841,10 @@ function setOutfitPiece(pieceKey, isOn, emitReaction = true) {
       spawnFloatingSFX(nextVal ? 'สวมรองเท้า~ ✨' : 'ถอดรองเท้า~', sfxVariant);
     } else if (pieceKey === 'glasses') {
       spawnFloatingSFX(nextVal ? 'ใส่แว่น~ ✨' : 'ถอดแว่น~', sfxVariant);
+    } else if (pieceKey === 'eveningMask') {
+      spawnFloatingSFX(nextVal ? 'สวมหน้ากากราตรี~ 🎭' : 'ถอดหน้ากากราตรี~', sfxVariant);
+    } else if (pieceKey === 'weddingRing') {
+      spawnFloatingSFX(nextVal ? 'สวมแหวนเพชร~ 💍' : 'ถอดแหวน~', sfxVariant);
     }
   }
 }
@@ -1841,7 +1858,9 @@ function setAllOutfitPieces(allOn, emitReaction = true) {
   state.outfitPieces.panties = false;
   state.outfitPieces.stockings = on;
   state.outfitPieces.shoes = on;
-  state.outfitPieces.glasses = on;
+  state.outfitPieces.glasses = on && state.form !== 'mask';
+  state.outfitPieces.eveningMask = false;
+  state.outfitPieces.weddingRing = on;
   if (charStates[state.activeChar]) {
     charStates[state.activeChar].outfitPieces = { ...state.outfitPieces };
   }
@@ -1903,7 +1922,7 @@ function updateHUD(delta = 0, customBadge = null) {
   const pastiesOn = !!state.outfitPieces.pasties;
   const pantiesOn = !!state.outfitPieces.panties;
   const standardPieceDefs = getActiveOutfitPieceDefs(state.form).filter(
-    (p) => p.key !== 'catsuit' && p.key !== 'pasties' && p.key !== 'panties'
+    (p) => p.key !== 'catsuit' && p.key !== 'pasties' && p.key !== 'panties' && p.key !== 'eveningMask' && p.key !== 'glasses'
   );
   const totalPieces = standardPieceDefs.length;
   const onCount = standardPieceDefs.reduce((acc, item) => acc + (state.outfitPieces[item.key] ? 1 : 0), 0);
@@ -2044,7 +2063,7 @@ function switchCharacter(charId) {
   state.morphCurrent = saved.form === 'mask' ? 1 : 0;
   state.faceMorphCurrent = saved.form === 'mask' ? 1 : 0;
   state.browsHidden = saved.form === 'mask';
-  state.glassesOpacity = saved.form === 'mask' ? 0 : 1;
+  state.glassesOpacity = state.outfitPieces.glasses ? 1 : 0;
   state.maskBlendToFace = saved.form === 'mask' ? 1 : 0;
   state.shellPeelBackToFront = 0;
   state.shellSnapToFront = 0;

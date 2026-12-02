@@ -67,7 +67,17 @@ export const CHARACTERS = {
 };
 
 export function createDefaultOutfitPieces() {
-  return { suit: true, catsuit: false, pasties: false, panties: false, stockings: true, shoes: true, glasses: true };
+  return {
+    suit: true,
+    catsuit: false,
+    pasties: false,
+    panties: false,
+    stockings: true,
+    shoes: true,
+    glasses: true,
+    weddingRing: true,
+    eveningMask: false
+  };
 }
 
 // เก็บสถานะแยกตามตัวละครอัตโนมัติจาก CHARACTERS
@@ -86,6 +96,7 @@ export const state = {
   mood: 50,
   lipstick: 'red',          // 'red' | 'black' | 'green' (สีลิปสติกฉ่ำสำหรับร่างหน้ากาก)
   outfitPieces: createDefaultOutfitPieces(), // ควบคุมการถอด/ใส่ชุดแยกชิ้นและทั้งหมด
+  normalGlassesBeforeMask: true, // จำสถานะแว่นตาก่อนสวมหน้ากากเพื่อคืนค่าเมื่อถอดหน้ากาก
   outfitDrawerOpen: false,  // สถานะเปิด/ปิดเมนูป๊อปโอเวอร์ชุด
   actionsOpen: false,       // สถานะพับเก็บ/กางออกของแผงปุ่มโพสและตัวเลือกเสริม
   sceneDrawerOpen: false,   // สถานะเปิด/ปิดเมนูเลือกฉากละคร

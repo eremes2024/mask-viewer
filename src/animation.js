@@ -21,7 +21,7 @@ import {
   mannequin,
   getMannequin
 } from "./config.js";
-import { HEAD_MORPH_INDEX } from "./head-geo.js";
+import { HEAD_MORPH_INDEX, HEAD_LANDMARKS } from "./head-geo.js";
 
 const _browColNorm = new THREE.Color(0x3a2a24);
 const _browColMask = new THREE.Color(0x1b110f);
@@ -93,6 +93,8 @@ export function startMaskTransformation(dir, opts = {}) {
   const charDef = CHARACTERS[state.activeChar];
 
   if (state.transformDir === 1) {
+    state.normalGlassesBeforeMask = !!state.outfitPieces.glasses;
+    state.glassesOpacity = state.normalGlassesBeforeMask ? 1 : 0;
     state.transformMode = forceTransformMode || (state.mood <= 45 ? 'resist' : 'willing');
     const normalName = state.responses?.[state.activeChar]?.normal?.name || `${charDef.label} (ร่างปกติ)`;
     const liftLine = startLine || (state.transformMode === 'resist'
@@ -441,17 +443,38 @@ export function applyBodyAndAppearance(bodyM, faceM) {
     mannequin.browMat.depthWrite = !hasBrowTex && browOpacity > 0.85;
   }
 
-  // 9. แว่นตาเด็กเนิร์ดเลนส์หนาสำหรับร่างปกติเท่านั้น (ซ่อน 100% ในร่างหน้ากาก และถอด/ใส่แยกชิ้นได้จากเมนูชุด)
-  const isMaskFormNow = state.form === 'mask' && !state.isTransforming;
-  if (def.hasGlasses && !isMaskFormNow && faceM < 0.85) {
-    const gOp = clamp(state.glassesOpacity, 0, 1);
-    mannequin.glassesGroup.visible = glassesOn && gOp > 0.03;
+  // 9. แว่นตาเด็กเนิร์ดเลนส์หนา: ซ่อนชั่วคราวตอนแปลงร่างเป็นหน้ากาก แต่สามารถเลือกสวมกลับมาในร่างหน้ากากได้
+  if (def.hasGlasses && mannequin.glassesGroup) {
+    const gOp = state.isTransforming ? clamp(state.glassesOpacity, 0, 1) : (glassesOn ? 1.0 : 0.0);
+    const showGlasses = state.isTransforming
+      ? (gOp > 0.03 && state.normalGlassesBeforeMask)
+      : glassesOn;
+    mannequin.glassesGroup.visible = showGlasses;
     mannequin.glassFrameMat.opacity = gOp;
     mannequin.glassLensMat.opacity = gOp * 0.22;
     mannequin.glassEdgeMat.opacity = gOp * 0.74;
-    mannequin.glassesGroup.scale.setScalar(0.90 + gOp * 0.10);
-  } else {
+    mannequin.glassesGroup.scale.setScalar((0.90 + gOp * 0.10) * THREE.MathUtils.lerp(1.0, 1.025, faceM));
+    mannequin.glassesGroup.position.set(
+      0,
+      HEAD_LANDMARKS.eyeY - 0.0012,
+      HEAD_LANDMARKS.noseBridgeZ + THREE.MathUtils.lerp(0.0075, 0.0098, faceM)
+    );
+  } else if (mannequin.glassesGroup) {
     mannequin.glassesGroup.visible = false;
+  }
+
+  // 10. แหวนแต่งงานสีเงินประดับเพชรที่นิ้วนางซ้าย (สวมได้ทั้งร่างปกติและร่างหน้ากาก)
+  if (mannequin.weddingRingGroup) {
+    mannequin.weddingRingGroup.visible = !!pieces.weddingRing;
+  }
+
+  // 11. หน้ากากราตรี 3 มิติ (Masquerade Eye Mask — สวมได้ทั้ง 2 ร่าง, ซ่อนขณะแปลงร่าง)
+  if (mannequin.eveningMaskGroup) {
+    const showEveningMask = !!pieces.eveningMask && !state.isTransforming;
+    mannequin.eveningMaskGroup.visible = showEveningMask;
+    if (showEveningMask) {
+      mannequin.eveningMaskGroup.position.set(0, 0, THREE.MathUtils.lerp(0.0005, 0.0018, faceM));
+    }
   }
 }
 
@@ -464,7 +487,7 @@ export function updateTransformation(dt) {
     mannequin.woodenMaskGroup.scale.setScalar(HEAD_SCALE_NORM);
     mannequin.glowEyeMat.opacity = 0;
     state.browsHidden = isMask;
-    state.glassesOpacity = isMask ? 0 : 1;
+    state.glassesOpacity = state.outfitPieces.glasses ? 1 : 0;
     state.shellVisible = false;
     state.shellWoodGrow = 0;
     state.shellRubberInfuse = isMask ? 1 : 0;
@@ -616,7 +639,13 @@ export function updateTransformation(dt) {
       if (state.beatStep < 5) {
         state.beatStep = 5;
         state.form = 'mask';
-        charStates[state.activeChar].form = 'mask';
+        state.outfitPieces.glasses = false;
+        if (charStates[state.activeChar]) {
+          charStates[state.activeChar].form = 'mask';
+          if (charStates[state.activeChar].outfitPieces) {
+            charStates[state.activeChar].outfitPieces.glasses = false;
+          }
+        }
         if (!state.transformStoryMode) {
           triggerInteraction('transform_on', 'mask');
         }
@@ -740,7 +769,9 @@ export function updateTransformation(dt) {
 
       const eased = smoothstep01(p);
       state.morphCurrent = THREE.MathUtils.lerp(0.92, 0.0, eased);
-      state.glassesOpacity = p > 0.52 ? smoothstep01((p - 0.52) / 0.48) : 0;
+      state.glassesOpacity = (state.normalGlassesBeforeMask && p > 0.52)
+        ? smoothstep01((p - 0.52) / 0.48)
+        : 0;
       magicLight.intensity = (1 - p) * 1.6;
       updateSwirlEffects(dt, (1 - p) * 0.40);
 
@@ -764,7 +795,15 @@ export function updateTransformation(dt) {
         state.headGeomMorph = 0;
         state.lipReveal = 1.0;
         state.browsHidden = false;
-        state.glassesOpacity = 1;
+        state.outfitPieces.glasses = !!state.normalGlassesBeforeMask;
+        if (state.outfitPieces.glasses) {
+          state.outfitPieces.eveningMask = false;
+        }
+        if (charStates[state.activeChar]?.outfitPieces) {
+          charStates[state.activeChar].outfitPieces.glasses = state.outfitPieces.glasses;
+          charStates[state.activeChar].outfitPieces.eveningMask = state.outfitPieces.eveningMask;
+        }
+        state.glassesOpacity = state.outfitPieces.glasses ? 1 : 0;
         state.maskBlendToFace = 0;
         state.shellVisible = false;
         state.shellPeelBackToFront = 0;

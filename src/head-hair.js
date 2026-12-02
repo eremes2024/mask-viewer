@@ -1226,6 +1226,236 @@ export function createThickMyopiaLensGroup(glassLensMat, glassEdgeMat, rx = 0.02
   return g;
 }
 
+// สร้างหน้ากากราตรี 3 มิติทรงผีเสื้อ/เวนิสหรูหรา (Masquerade Eye Mask):
+// แนบรับโครงโหนกแก้ม-หน้าผากล่าง-สันจมูกจริงด้วย evalSubdivCraniumMaxSurface ปลอดภัยหน้าผิว 1.8–3.0 มม.
+// พื้นกำมะหยี่-ซาตินดำเข้ม ตัดขอบคิ้ว/ช่องตาอัลมอนด์เฉียงและขอบนอกด้วยทองเมทัลลิกเงางาม พร้อมสายริบบิ้นดำโอบหลังศีรษะ
+export function buildEveningMasqueradeMask() {
+  const group = new THREE.Group();
+  const eyeX = HEAD_LANDMARKS.eyeX;
+  const eyeY = HEAD_LANDMARKS.eyeY;
+  const eyeRx = 0.0172;
+  const eyeRy = 0.0086;
+  const eyeSlant = 0.16;
+
+  // เส้นโครงร่างบน-ล่างทรงผีเสื้อ/เวนิส (u in [-1, 1], ax = |u|)
+  const evalMaskContourY = (ax) => {
+    const centerDip = Math.exp(-Math.pow(ax / 0.18, 2));
+    const browArch = Math.exp(-Math.pow((ax - 0.44) / 0.28, 2));
+    const wingLift = Math.exp(-Math.pow((ax - 0.84) / 0.20, 2));
+    const tipTaper = smoothstep01((ax - 0.86) / 0.14);
+
+    const yTopRaw = 0.0365 - 0.0045 * centerDip + 0.0095 * browArch + 0.0135 * wingLift;
+    const yBotRaw = -0.0035 - 0.0095 * Math.exp(-Math.pow((ax - 0.46) / 0.30, 2))
+      + 0.0145 * smoothstep01((ax - 0.62) / 0.38);
+
+    const yTipMeet = 0.0205;
+    return {
+      yTop: THREE.MathUtils.lerp(yTopRaw, yTipMeet, tipTaper * 0.92),
+      yBot: THREE.MathUtils.lerp(yBotRaw, yTipMeet - 0.0032, tipTaper * 0.92)
+    };
+  };
+
+  // โปรเจกต์จุด (az, y) ลงบนผิวหน้ากากที่ลอยปลอดภัยหน้าผิวกะโหลกสูงสุด (Max ของร่างปกติและร่างหน้ากาก) 2.2 มม.
+  const tmpSurf = new THREE.Vector3();
+  const evalMaskSurfacePoint = (az, yTarget, extraClear = 0.0, outVec = new THREE.Vector3()) => {
+    const nyApprox = clamp(yTarget / 0.128, -0.85, 0.85);
+    const hRad = Math.sqrt(Math.max(0.01, 1.0 - nyApprox * nyApprox));
+    const nx = Math.sin(az) * hRad;
+    const ny = nyApprox;
+    const nz = Math.cos(az) * hRad;
+    evalSubdivCraniumMaxSurface(nx, ny, nz, 0.128, tmpSurf, false);
+    const axWorld = Math.abs(tmpSurf.x);
+    const eyeProximity = Math.exp(-Math.pow((axWorld - eyeX) / 0.021, 2) - Math.pow((yTarget - eyeY) / 0.014, 2));
+    const noseProximity = Math.exp(-Math.pow(axWorld / 0.014, 2) - Math.pow((yTarget - 0.008) / 0.020, 2));
+    const clearance = 0.0021 + 0.0014 * eyeProximity + 0.0008 * noseProximity + extraClear;
+    outVec.set(
+      tmpSurf.x + nx * clearance,
+      yTarget,
+      tmpSurf.z + nz * clearance
+    );
+    return outVec;
+  };
+
+  // 1. ตัวหน้ากากกำมะหยี่-ซาตินสีดำเข้ม (เจาะช่องตาอัลมอนด์เฉียงคมเนียน Per-Pixel)
+  const uSegs = 76;
+  const vSegs = 28;
+  const maxAz = 1.04; // โอบถึงขมับซ้าย-ขวา (~±59.6°)
+  const positions = [];
+  const baseFacePos = [];
+  const uvs = [];
+  const indices = [];
+  const pOut = new THREE.Vector3();
+
+  for (let iv = 0; iv <= vSegs; iv++) {
+    const v = iv / vSegs; // 0 = ขอบล่าง -> 1 = ขอบบน
+    for (let iu = 0; iu <= uSegs; iu++) {
+      const uFrac = iu / uSegs;
+      const u = uFrac * 2 - 1; // -1..1
+      const ax = Math.abs(u);
+      const az = u * maxAz;
+      const { yTop, yBot } = evalMaskContourY(ax);
+      const yCur = THREE.MathUtils.lerp(yBot, yTop, v);
+      evalMaskSurfacePoint(az, yCur, 0.0, pOut);
+      positions.push(pOut.x, pOut.y, pOut.z);
+      baseFacePos.push(pOut.x, pOut.y, pOut.z);
+      uvs.push(uFrac, v);
+    }
+  }
+
+  const stride = uSegs + 1;
+  for (let iv = 0; iv < vSegs; iv++) {
+    for (let iu = 0; iu < uSegs; iu++) {
+      const a = iv * stride + iu;
+      const b = a + 1;
+      const c = a + stride;
+      const d = c + 1;
+      indices.push(a, b, c, b, d, c);
+    }
+  }
+
+  const maskGeo = new THREE.BufferGeometry();
+  maskGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  maskGeo.setAttribute('aMaskPos', new THREE.Float32BufferAttribute(baseFacePos, 3));
+  maskGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  maskGeo.setIndex(indices);
+  maskGeo.computeVertexNormals();
+
+  const velvetMat = new THREE.MeshPhysicalMaterial({
+    color: 0x121018,
+    roughness: 0.36,
+    metalness: 0.06,
+    sheen: 0.65,
+    sheenRoughness: 0.45,
+    sheenColor: new THREE.Color(0x3a3248),
+    clearcoat: 0.14,
+    clearcoatRoughness: 0.35,
+    side: THREE.DoubleSide
+  });
+
+  velvetMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        attribute vec3 aMaskPos;
+        varying vec3 vMaskLocalPos;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vMaskLocalPos = aMaskPos;`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vMaskLocalPos;`
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        // เจาะช่องตาทรงอัลมอนด์เฉียงคมสวยตรง HEAD_LANDMARKS.eyeX / eyeY
+        float axE = abs(vMaskLocalPos.x);
+        float dxE = axE - ${eyeX.toFixed(4)};
+        float dyE = (vMaskLocalPos.y - ${eyeY.toFixed(4)}) - dxE * ${eyeSlant.toFixed(3)};
+        float nxE = dxE / ${eyeRx.toFixed(4)};
+        float nyE = dyE / (${eyeRy.toFixed(4)} * (1.0 - 0.18 * clamp(abs(nxE), 0.0, 1.0)));
+        if (nxE * nxE + nyE * nyE < 1.0) discard;`
+      );
+  };
+  velvetMat.customProgramCacheKey = () => 'evening-masquerade-velvet-v1';
+
+  const maskMesh = new THREE.Mesh(maskGeo, velvetMat);
+  maskMesh.castShadow = true;
+  maskMesh.receiveShadow = true;
+  group.add(maskMesh);
+
+  // 2. ขอบทองเมทัลลิกเงางาม (รอบช่องตาอัลมอนด์ซ้าย-ขวา + ขอบนอกทรงผีเสื้อ + ลวดลายกลางหน้าผาก)
+  const goldMat = new THREE.MeshPhysicalMaterial({
+    color: 0xe6c15a,
+    metalness: 0.88,
+    roughness: 0.18,
+    clearcoat: 0.72,
+    clearcoatRoughness: 0.10,
+    reflectivity: 1.0
+  });
+
+  // 2A. ขอบทองรอบช่องตาอัลมอนด์ซ้าย-ขวา
+  for (const side of [-1, 1]) {
+    const eyeRimPts = [];
+    const eSegs = 40;
+    for (let i = 0; i < eSegs; i++) {
+      const th = (i / eSegs) * Math.PI * 2;
+      const cth = Math.cos(th);
+      const sth = Math.sin(th);
+      const dx = cth * eyeRx;
+      const localRy = eyeRy * (1.0 - 0.18 * Math.abs(cth));
+      const dy = sth * localRy + dx * eyeSlant;
+      const wx = side * (eyeX + dx);
+      const wy = eyeY + dy;
+      const az = Math.atan2(wx, 0.104);
+      const pt = evalMaskSurfacePoint(az, wy, 0.0005, new THREE.Vector3());
+      eyeRimPts.push(pt);
+    }
+    const eyeRimCurve = new THREE.CatmullRomCurve3(eyeRimPts, true, 'centripetal');
+    const eyeRimMesh = new THREE.Mesh(new THREE.TubeGeometry(eyeRimCurve, 44, 0.00125, 10, true), goldMat);
+    eyeRimMesh.castShadow = true;
+    group.add(eyeRimMesh);
+  }
+
+  // 2B. ขอบทองรอบนอกทรงผีเสื้อทั้งหมด
+  const borderPts = [];
+  const topSteps = 44;
+  for (let i = 0; i <= topSteps; i++) {
+    const u = -1 + (2 * i) / topSteps;
+    const { yTop } = evalMaskContourY(Math.abs(u));
+    borderPts.push(evalMaskSurfacePoint(u * maxAz, yTop, 0.0005, new THREE.Vector3()));
+  }
+  for (let i = topSteps - 1; i >= 1; i--) {
+    const u = -1 + (2 * i) / topSteps;
+    const { yBot } = evalMaskContourY(Math.abs(u));
+    borderPts.push(evalMaskSurfacePoint(u * maxAz, yBot, 0.0005, new THREE.Vector3()));
+  }
+  const outerBorderCurve = new THREE.CatmullRomCurve3(borderPts, true, 'centripetal');
+  const outerBorderMesh = new THREE.Mesh(new THREE.TubeGeometry(outerBorderCurve, 96, 0.00135, 10, true), goldMat);
+  outerBorderMesh.castShadow = true;
+  group.add(outerBorderMesh);
+
+  // 2C. ลวดลายทองกลางหน้าผาก-สันจมูก (Central Venetian Filigree Crest)
+  const crestPt = evalMaskSurfacePoint(0, 0.0285, 0.0014, new THREE.Vector3());
+  const crestMesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.0036, 0), goldMat);
+  crestMesh.scale.set(0.62, 1.35, 0.32);
+  crestMesh.position.copy(crestPt);
+  group.add(crestMesh);
+
+  // 3. สายริบบิ้นสีดำบางๆ โอบอ้อมขมับพ้นแก้มและผมไปผูกด้านหลังศีรษะ
+  const ribbonMat = new THREE.MeshPhysicalMaterial({
+    color: 0x0e0d12,
+    roughness: 0.42,
+    metalness: 0.04,
+    sheen: 0.55,
+    sheenColor: new THREE.Color(0x2a2636)
+  });
+  for (const side of [-1, 1]) {
+    const tipAnchor = evalMaskSurfacePoint(side * maxAz, 0.0190, 0.0002, new THREE.Vector3());
+    const rCurve = new THREE.CatmullRomCurve3([
+      tipAnchor,
+      new THREE.Vector3(side * 0.0772, 0.0205, 0.024),
+      new THREE.Vector3(side * 0.0796, 0.0215, -0.014),
+      new THREE.Vector3(side * 0.0725, 0.0160, -0.068),
+      new THREE.Vector3(side * 0.0420, 0.0105, -0.106),
+      new THREE.Vector3(0.0, 0.0085, -0.118)
+    ]);
+    const ribbonGeo = new THREE.TubeGeometry(rCurve, 32, 0.0016, 8, false);
+    const ribbonMesh = new THREE.Mesh(ribbonGeo, ribbonMat);
+    ribbonMesh.scale.set(1.0, 1.35, 1.0);
+    group.add(ribbonMesh);
+  }
+
+  group.userData.eyeLandmarks = { eyeX, eyeY, eyeRx, eyeRy };
+  return group;
+}
+
 
 // โดมผมคลุมศีรษะเรียบเนียน (ขอบม้วนโค้ง Cosine 6 วง ไร้สันหัก 90° + เชื่อม Normal รอยต่อ)
 export function createClosedPoleHairCapGeometry(opts) {
