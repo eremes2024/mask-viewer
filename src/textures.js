@@ -634,72 +634,79 @@ export function createPubicHairTextures() {
   };
 
   // หมายเหตุ: ใน Canvas py=0 (cy=0) คือด้านบนเนินหัวหน่าว (UV.y=1) และ py=S (cy=1) คือขอบล่างคลุมกลีบด้านนอกและร่องรัก (UV.y=0)
-  // ทรงขนลับผู้หญิงธรรมชาติที่ไม่ได้เล็ม: ด้านบนฟูกว้างรับแนวหัวหน่าวและขอบบิกินีเล็กน้อย และคลุมต่อเนื่องลงมาถึงขอบล่างโดยไม่ตัดขาดก่อนร่องรัก
+  // ทรงขนลับผู้หญิงธรรมชาติที่ไม่ได้เล็ม: ทรงสามเหลี่ยมคว่ำโค้งออร์แกนิก ขอบบนและด้านข้างฟุ้งละมุน (ไม่เป็นแท่งสี่เหลี่ยมแคบ) คลุมต่อเนื่องลงสองข้างร่องรัก
   function evalEscutcheonDensity(u, cy) {
-    const du = (u - 0.50) / 0.42;
-    const topArch = 0.13 + 0.045 * (1.0 - Math.min(1.0, du * du));
-    const taperT = THREE.MathUtils.smoothstep(cy, 0.24, 0.94);
-    const wLimit = THREE.MathUtils.lerp(0.98, 0.44, Math.pow(taperT, 0.85));
-    const xNorm = du / Math.max(0.24, wLimit);
-    const lateral = 1.0 - THREE.MathUtils.smoothstep(Math.abs(xNorm), 0.35, 1.02);
+    const du = (u - 0.50) / 0.46;
+    // ขอบบนโค้งลงด้านข้างแบบสามเหลี่ยมคว่ำธรรมชาติ (Arch สูงกลางและลาดลงขอบบิกินี)
+    const topArch = 0.15 + 0.14 * Math.min(1.0, du * du);
+    const taperT = THREE.MathUtils.smoothstep(cy, 0.22, 0.92);
+    const wLimit = THREE.MathUtils.lerp(1.02, 0.36, Math.pow(taperT, 0.92));
+    const xNorm = du / Math.max(0.22, wLimit);
+    const lateral = 1.0 - THREE.MathUtils.smoothstep(Math.abs(xNorm), 0.28, 1.05);
     if (lateral <= 0.001) return 0.0;
-    const topClip = THREE.MathUtils.smoothstep(cy, topArch - 0.03, topArch + 0.10);
-    // คงความหนาแน่นต่อเนื่องลงมาคลุมกลีบด้านนอกจนถึงปลายล่าง (เฟดอ่อนเฉพาะขอบสุด 0.92..0.995)
-    const botFade = 1.0 - THREE.MathUtils.smoothstep(cy, 0.92, 0.995);
-    const coreBoost = 0.72 + 0.28 * Math.exp(-Math.pow((cy - 0.56) / 0.34, 2));
-    return Math.pow(lateral, 1.15) * topClip * botFade * coreBoost;
+    const topClip = THREE.MathUtils.smoothstep(cy, topArch - 0.06, topArch + 0.14);
+    const botFade = 1.0 - THREE.MathUtils.smoothstep(cy, 0.88, 0.995);
+    const coreBoost = 0.62 + 0.38 * Math.exp(-Math.pow((cy - 0.52) / 0.32, 2));
+    return Math.pow(lateral, 1.25) * topClip * botFade * coreBoost;
   }
 
+  // พื้นเงาโคนขนโปร่งแสงอ่อนโยน (โทนน้ำตาลดำธรรมชาติ ไม่ทึบแข็งเป็นปื้นดำ)
   const coreImg = bCtx.createImageData(S, S);
   for (let py = 0; py < S; py++) {
     const cy = py / S;
     for (let px = 0; px < S; px++) {
       const u = px / S;
       const dens = evalEscutcheonDensity(u, cy);
-      if (dens <= 0.002) continue;
+      if (dens <= 0.004) continue;
       const idx = (py * S + px) * 4;
-      coreImg.data[idx] = 22;
-      coreImg.data[idx + 1] = 16;
-      coreImg.data[idx + 2] = 17;
-      coreImg.data[idx + 3] = Math.round(Math.min(1.0, Math.pow(dens, 1.15) * 0.82) * 255);
+      coreImg.data[idx] = 44;
+      coreImg.data[idx + 1] = 32;
+      coreImg.data[idx + 2] = 27;
+      coreImg.data[idx + 3] = Math.round(Math.min(1.0, Math.pow(dens, 1.45) * 0.40) * 255);
     }
   }
   bCtx.putImageData(coreImg, 0, 0);
 
   bCtx.lineCap = 'round';
   sCtx.lineCap = 'round';
-  for (let i = 0; i < 3600; i++) {
-    const u = 0.08 + rnd() * 0.84;
-    const cy = 0.10 + rnd() * 0.86;
+  for (let i = 0; i < 4200; i++) {
+    const u = 0.04 + rnd() * 0.92;
+    const cy = 0.08 + rnd() * 0.89;
     const dens = evalEscutcheonDensity(u, cy);
-    if (dens < 0.03 || rnd() > dens * 1.24) continue;
+    // อนุญาตให้มีเส้นขนบางๆ ฟุ้งกระจายรอบขอบด้านบนและขอบขาหนีบอย่างเป็นธรรมชาติ
+    const wispChance = dens + 0.045 * Math.exp(-Math.pow((u - 0.5) / 0.36, 2) - Math.pow((cy - 0.36) / 0.28, 2));
+    if (wispChance < 0.025 || rnd() > wispChance * 1.18) continue;
 
     const sx = u * S;
     const sy = cy * S;
-    const len = (20 + rnd() * 36) * (0.54 + 0.46 * dens);
-    const inwardBias = (0.5 - u) * 0.88;
-    const ang = inwardBias + (rnd() - 0.5) * 1.25;
-    const curl1X = (rnd() - 0.5) * 20;
-    const curl1Y = len * 0.36 + (rnd() - 0.5) * 9;
-    const curl2X = -curl1X * 0.72 + (rnd() - 0.5) * 16;
-    const curl2Y = len * 0.74 + (rnd() - 0.5) * 9;
-    const endX = THREE.MathUtils.clamp(sx + Math.sin(ang) * len, S * 0.04, S * 0.96);
-    const endY = THREE.MathUtils.clamp(sy + Math.cos(ang) * len * 0.90, S * 0.08, S * 0.985);
+    const len = (18 + rnd() * 34) * (0.48 + 0.52 * dens);
+    const inwardBias = (0.5 - u) * 0.92;
+    const ang = inwardBias + (rnd() - 0.5) * 1.45;
+    const curl1X = (rnd() - 0.5) * 22;
+    const curl1Y = len * 0.36 + (rnd() - 0.5) * 10;
+    const curl2X = -curl1X * 0.76 + (rnd() - 0.5) * 18;
+    const curl2Y = len * 0.74 + (rnd() - 0.5) * 10;
+    const endX = THREE.MathUtils.clamp(sx + Math.sin(ang) * len, S * 0.03, S * 0.97);
+    const endY = THREE.MathUtils.clamp(sy + Math.cos(ang) * len * 0.90, S * 0.06, S * 0.985);
 
-    const shade = 14 + ((rnd() * 20) | 0);
-    const alphaBase = (0.46 + rnd() * 0.42) * Math.min(1.0, dens * 1.38);
-    bCtx.strokeStyle = `rgba(${shade + 4}, ${shade}, ${shade + 1}, ${alphaBase.toFixed(3)})`;
-    bCtx.lineWidth = 1.40 + rnd() * 1.45;
+    const rCol = 30 + ((rnd() * 28) | 0);
+    const gCol = Math.round(rCol * 0.72);
+    const bCol = Math.round(rCol * 0.60);
+    const alphaBase = (0.24 + rnd() * 0.44) * Math.min(1.0, Math.pow(Math.max(dens, 0.08), 0.75) * 1.22);
+    bCtx.strokeStyle = `rgba(${rCol}, ${gCol}, ${bCol}, ${alphaBase.toFixed(3)})`;
+    bCtx.lineWidth = 0.95 + rnd() * 1.15;
     bCtx.beginPath();
     bCtx.moveTo(sx, sy);
     bCtx.bezierCurveTo(sx + curl1X, sy + curl1Y, sx + curl2X, sy + curl2Y, endX, endY);
     bCtx.stroke();
 
-    if (dens > 0.08) {
-      const shellReach = THREE.MathUtils.clamp((0.44 + rnd() * 0.50) * Math.pow(dens, 0.56), 0.18, 0.97);
-      const sShade = 16 + ((rnd() * 22) | 0);
-      sCtx.strokeStyle = `rgba(${sShade + 5}, ${sShade + 1}, ${sShade + 2}, ${shellReach.toFixed(3)})`;
-      sCtx.lineWidth = 1.50 + rnd() * 1.50;
+    if (dens > 0.06) {
+      const shellReach = THREE.MathUtils.clamp((0.28 + rnd() * 0.46) * Math.pow(dens, 0.68), 0.12, 0.86);
+      const sr = 34 + ((rnd() * 30) | 0);
+      const sg = Math.round(sr * 0.74);
+      const sb = Math.round(sr * 0.62);
+      sCtx.strokeStyle = `rgba(${sr}, ${sg}, ${sb}, ${shellReach.toFixed(3)})`;
+      sCtx.lineWidth = 1.05 + rnd() * 1.15;
       sCtx.beginPath();
       sCtx.moveTo(sx, sy);
       sCtx.bezierCurveTo(sx + curl1X * 1.08, sy + curl1Y, sx + curl2X * 1.08, sy + curl2Y, endX, endY);

@@ -426,8 +426,8 @@ function buildCharacter(charId) {
   const shoeFootStockingMat = createFootStockingMaterial(def, bodyUniforms.uSuitMorph, false);
   const leftFootDetail = buildAnatomicalFootAndToes(-1, maskAnkleY, limbSkinMat, toeNailMat, footStockingMat, bodyData.normAnkleProfile, bodyData.maskAnkleProfile, shoeFootStockingMat);
   const rightFootDetail = buildAnatomicalFootAndToes(1, maskAnkleY, limbSkinMat, toeNailMat, footStockingMat, bodyData.normAnkleProfile, bodyData.maskAnkleProfile, shoeFootStockingMat);
-  leftFootDetail.footArchPivot.rotation.z = REST_LEG_Z;
-  rightFootDetail.footArchPivot.rotation.z = -REST_LEG_Z;
+  leftFootDetail.footArchPivot.rotation.z = 0.0;
+  rightFootDetail.footArchPivot.rotation.z = 0.0;
   rig.joints.legL.foot.add(leftFootDetail.footArchPivot);
   rig.joints.legR.foot.add(rightFootDetail.footArchPivot);
   const allFootStockingMeshes = [
@@ -469,11 +469,11 @@ function buildCharacter(charId) {
   const leftSneakerGroup = buildCasualSneaker(
     -1, normAnkleY, sneakerUpperMat, sneakerMidsoleMat, sneakerOutsoleMat, sneakerAccentWhiteMat
   );
-  leftSneakerGroup.rotation.z = 0.012;
+  leftSneakerGroup.rotation.z = 0.0;
   const rightSneakerGroup = buildCasualSneaker(
     1, normAnkleY, sneakerUpperMat, sneakerMidsoleMat, sneakerOutsoleMat, sneakerAccentWhiteMat
   );
-  rightSneakerGroup.rotation.z = -0.012;
+  rightSneakerGroup.rotation.z = 0.0;
   rig.joints.legL.foot.add(leftSneakerGroup);
   rig.joints.legR.foot.add(rightSneakerGroup);
 
@@ -500,12 +500,12 @@ function buildCharacter(charId) {
   const leftPumpGroup = buildGoldHighHeelPump(
     -1, maskAnkleY, goldPumpUpperMat, goldPumpSoleMat, goldPumpLiningMat
   );
-  leftPumpGroup.rotation.z = 0.012;
+  leftPumpGroup.rotation.z = 0.0;
   leftPumpGroup.visible = false;
   const rightPumpGroup = buildGoldHighHeelPump(
     1, maskAnkleY, goldPumpUpperMat, goldPumpSoleMat, goldPumpLiningMat
   );
-  rightPumpGroup.rotation.z = -0.012;
+  rightPumpGroup.rotation.z = 0.0;
   rightPumpGroup.visible = false;
   rig.joints.legL.foot.add(leftPumpGroup);
   rig.joints.legR.foot.add(rightPumpGroup);

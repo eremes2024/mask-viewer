@@ -1129,7 +1129,9 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
   let rFoX = -0.18, rFoZ = 0.0;
   let rHandX = 0.0, rHandY = -0.05, rHandZ = 0.08;
 
-  let lThZ = -0.012, rThZ = 0.012;
+  // หุบขาจาก A-Pose Bind Pose (BIND_LEG_Z) สู่ท่ายืนตรงธรรมชาติ: ร่างปกติผอมมีช่องว่างขาเล็กน้อย (~4–9 มม.), ร่างหน้ากากอวบต้นขาด้านในเบียดชิดกันพอดี
+  const idleLegZ = THREE.MathUtils.lerp(-0.048, -0.004, m);
+  let lThZ = -idleLegZ, rThZ = idleLegZ;
   let lThX = 0, rThX = 0, lCfX = 0, rCfX = 0;
   let lFootX = 0, rFootX = 0;
 
@@ -1735,6 +1737,9 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
   legR.calf.rotation.x = THREE.MathUtils.lerp(legR.calf.rotation.x, rCfX, kBody);
   legL.foot.rotation.x = THREE.MathUtils.lerp(legL.foot.rotation.x, lFootX, kBody);
   legR.foot.rotation.x = THREE.MathUtils.lerp(legR.foot.rotation.x, rFootX, kBody);
+  // ชดเชยมุมข้อเท้าแกน Z ให้ฝ่าเท้าและรองเท้าขนานพื้นเวที y = 0 ตรงเป๊ะทุกท่า (สอดคล้องกับ A-Pose Bind Pose)
+  legL.foot.rotation.z = -legL.thigh.rotation.z;
+  legR.foot.rotation.z = -legR.thigh.rotation.z;
 
   const targetYaw = headYawOverride !== null
     ? headYawOverride

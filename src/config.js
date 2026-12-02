@@ -30,7 +30,7 @@ export const CHARACTERS = {
       bellyDepth: 0.009, bellyWidth: 0.004, bellyY: 0.892,
       bustSize: 0.022, bustY: 1.106, bustDroop: 0.26,
       gluteDepth: 0.019, backArch: 0.010,
-      thighOuter: 0.080, thighInner: 0.066, thighFront: 0.074, thighBack: 0.080,
+      thighOuter: 0.080, thighInner: 0.076, thighFront: 0.074, thighBack: 0.080,
       armScale: 0.89, legScale: 0.93
     },
     maskBody: {
@@ -182,6 +182,7 @@ export function createMonotoneSpline(xs, ys) {
 
 // ค่าคงที่สรีระ กระดูก และขนาดความสูง
 export const REST_ARM_Z = 0.62;
+export const BIND_LEG_Z = 0.125;        // มุมกางขา A-Pose Bind Pose (~7.16° ต่อข้าง) เพื่อแยกต้นขาอวบซ้าย-ขวาขาดกัน 100% ขณะสกัดเมช
 export const REST_LEG_Z = 0.022;
 export const HIPS_BASE_Y = 0.8065;
 export const BASE_SPINE_Y = 0.134;
