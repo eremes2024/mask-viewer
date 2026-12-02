@@ -797,13 +797,13 @@ function buildCharacter(charId) {
   // ใบหู 3 มิติ (Helix / Antihelix / Scapha / Concha + AO / Tragus / Earlobe) จัดมุมแนบขมับอย่างเป็นธรรมชาติ
   const earL = new THREE.Mesh(createSculptedEarGeometry(-1), faceMat);
   earL.position.set(-HEAD_LANDMARKS.earX, HEAD_LANDMARKS.earY, HEAD_LANDMARKS.earZ);
-  earL.rotation.set(-0.04, 0.14, 0.04);
+  earL.rotation.set(-0.02, 0.08, 0.03);
   earL.castShadow = true;
   earL.receiveShadow = true;
   earL.frustumCulled = false;
   const earR = new THREE.Mesh(createSculptedEarGeometry(1), faceMat);
   earR.position.set(HEAD_LANDMARKS.earX, HEAD_LANDMARKS.earY, HEAD_LANDMARKS.earZ);
-  earR.rotation.set(-0.04, -0.14, -0.04);
+  earR.rotation.set(-0.02, -0.08, -0.03);
   earR.castShadow = true;
   earR.receiveShadow = true;
   earR.frustumCulled = false;
@@ -882,15 +882,15 @@ function buildCharacter(charId) {
   const hingePinR = hingePinL.clone();
   hingePinR.position.x = 0.0522;
 
-  // ขาแว่นทรงหนาโค้งรับขมับพ้นแก้มและวอลุ่มผมใหม่ ไปเกี่ยวบนโคนใบหู 3 มิติพอดี
+  // ขาแว่นทรงหนาโค้งรับขมับพ้นแก้มและเกี่ยวบนยอดใบหู 3 มิติตำแหน่งใหม่พอดีเป๊ะ ไม่ยื่นทะลุหู
   function buildTempleMesh(side) {
     const tCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(side * 0.0530, 0.0058, -0.0012),
-      new THREE.Vector3(side * 0.0775, 0.0066, -0.046),
-      new THREE.Vector3(side * 0.0815, 0.0074, -0.095),
-      new THREE.Vector3(side * 0.0785, 0.0078, -0.123),
-      new THREE.Vector3(side * 0.0762, 0.0012, -0.137),
-      new THREE.Vector3(side * 0.0748, -0.0125, -0.146)
+      new THREE.Vector3(side * 0.0525, 0.0056, -0.0012),
+      new THREE.Vector3(side * 0.0745, 0.0054, -0.042),
+      new THREE.Vector3(side * 0.0765, 0.0050, -0.084),
+      new THREE.Vector3(side * 0.0738, 0.0044, -0.110),
+      new THREE.Vector3(side * 0.0725, -0.0020, -0.122),
+      new THREE.Vector3(side * 0.0715, -0.0135, -0.127)
     ]);
     return new THREE.Mesh(new THREE.TubeGeometry(tCurve, 26, 0.0024, 10, false), glassFrameMat);
   }
@@ -1172,19 +1172,19 @@ function buildCharacter(charId) {
     const pupil = new THREE.Group();
     const white = new THREE.Mesh(new THREE.SphereGeometry(0.0141, 28, 22), eyeWhiteMat);
 
-    const irisCapGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.56);
+    const irisCapGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.48);
     irisCapGeo.rotateX(Math.PI / 2);
     const irisDisc = new THREE.Mesh(irisCapGeo, irisMat);
 
-    const darkCoreGeo = new THREE.SphereGeometry(0.01438, 26, 12, 0, Math.PI * 2, 0, 0.22);
+    const darkCoreGeo = new THREE.SphereGeometry(0.01438, 26, 12, 0, Math.PI * 2, 0, 0.20);
     darkCoreGeo.rotateX(Math.PI / 2);
     const darkCore = new THREE.Mesh(darkCoreGeo, pupilCoreMat);
     pupil.add(white, irisDisc, darkCore);
 
-    const hiMain = new THREE.Mesh(new THREE.CircleGeometry(0.0020, 16), hiMat);
-    hiMain.position.set(0.0026, 0.0028, 0.01448);
-    const hiSub = new THREE.Mesh(new THREE.CircleGeometry(0.0010, 12), hiSoftMat);
-    hiSub.position.set(-0.0022, -0.0018, 0.01446);
+    const hiMain = new THREE.Mesh(new THREE.CircleGeometry(0.0016, 16), hiMat);
+    hiMain.position.set(0.0022, 0.0022, 0.01448);
+    const hiSub = new THREE.Mesh(new THREE.CircleGeometry(0.0008, 12), hiSoftMat);
+    hiSub.position.set(-0.0018, -0.0015, 0.01446);
 
 // คง dummy Group สำหรับ lid / lowerLid / eyeliner เพื่อความเข้ากันได้ 100% (เปลือกตาจริงถูกปั้นอยู่ใน headMesh SubD แล้ว)
     const lid = new THREE.Group();

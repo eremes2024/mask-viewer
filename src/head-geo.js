@@ -21,17 +21,17 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
       const ax = Math.abs(verts[i3]), y = verts[i3 + 1], z = verts[i3 + 2];
       const frontRegion = hermite01((z + 0.025) / 0.045) * (1.0 - hermite01((zones[i3 + 2] - 0.68) / 0.22));
       const cheekBand = hermite01((ax - 0.0155) / 0.0075) * (1.0 - hermite01((y - 0.014) / 0.014)) * (1.0 - hermite01((-0.098 - y) / 0.014));
-      const eyeKeep = Math.exp(-Math.pow((ax - HEAD_LANDMARKS.eyeX) / 0.021, 2) - Math.pow((y - HEAD_LANDMARKS.eyeY) / 0.0085, 2));
-      const noseKeep = Math.exp(-Math.pow(ax / 0.0170, 2) - Math.pow((y + 0.004) / 0.028, 2));
+      const eyeKeep = Math.exp(-Math.pow((ax - HEAD_LANDMARKS.eyeX) / 0.020, 2) - Math.pow((y - HEAD_LANDMARKS.eyeY) / 0.0080, 2));
+      const noseKeep = Math.exp(-Math.pow(ax / 0.0165, 2) - Math.pow((y + 0.006) / 0.026, 2));
       const lipKeep = clamp(
-        zones[i3 + 1] * (isMaskSurface ? 0.90 : 0.72)
-          + (isMaskSurface ? 0.65 : 0.45) * Math.exp(-Math.pow(ax / 0.030, 2) - Math.pow((y - HEAD_LANDMARKS.mouthY) / 0.015, 2)),
+        zones[i3 + 1] * (isMaskSurface ? 0.92 : 0.80)
+          + (isMaskSurface ? 0.68 : 0.52) * Math.exp(-Math.pow(ax / 0.027, 2) - Math.pow((y - HEAD_LANDMARKS.mouthY) / 0.014, 2)),
         0.0,
-        isMaskSurface ? 0.92 : 0.72
+        isMaskSurface ? 0.94 : 0.82
       );
-      const baseSmooth = isMaskSurface ? 0.36 : 0.24;
-      const keepStrength = isMaskSurface ? 0.84 : 0.86;
-      wMask[idx] = clamp(frontRegion * (baseSmooth + 0.64 * cheekBand) * (1.0 - keepStrength * Math.max(eyeKeep, noseKeep, lipKeep)), 0.0, 0.90);
+      const baseSmooth = isMaskSurface ? 0.30 : 0.22;
+      const featureKeep = Math.max(0.88 * eyeKeep, 0.97 * noseKeep, 0.90 * lipKeep);
+      wMask[idx] = clamp(frontRegion * (baseSmooth + 0.56 * cheekBand) * (1.0 - featureKeep), 0.0, 0.84);
     }
   }
   const stepPass = (src, dst, factor) => {
@@ -617,22 +617,25 @@ export function create3DEyelashStripMesh(side, lashMat) {
 
       const axLid = THREE.MathUtils.lerp(xStart, xOuter, uLid);
       const ax = axLid + uWing * wingLen;
+      const rN = evalEyeRimContour(axLid, 0.0);
       const rM = evalEyeRimContour(axLid, 1.0);
 
       // แนววิงหางตาเชิดขึ้นนุ่มนวลและโค้งลู่แนบแก้มด้านข้าง ไม่ยื่นลอยออกนอกผิวหน้า
-      const wingLiftY = uWing * 0.0022;
+      const wingLiftY = uWing * 0.0020;
       const wingBackZ = -uWing * 0.0020;
-      const bandH = (0.0007 + 0.0015 * Math.pow(uLid, 1.15)) * (1.0 - 0.80 * uWing);
+      const bandH = (0.00065 + 0.0014 * Math.pow(uLid, 1.15)) * (1.0 - 0.80 * uWing);
 
       const xPos = side * ax;
-      const yPos = rM.yUpper - 0.0001 + wingLiftY + bandH * v;
-      const zPos = rM.zRim + 0.00055 + wingBackZ - 0.0002 * v;
+      const yPosN = rN.yUpper - 0.0001 + wingLiftY + bandH * v;
+      const zPosN = rN.zRim + 0.00050 + wingBackZ - 0.0002 * v;
+      const yPosM = rM.yUpper - 0.0001 + wingLiftY + bandH * v;
+      const zPosM = rM.zRim + 0.00050 + wingBackZ - 0.0002 * v;
 
-      posBase.push(xPos, yPos, zPos);
-      posMask.push(xPos, yPos, zPos);
+      posBase.push(xPos, yPosN, zPosN);
+      posMask.push(xPos, yPosM, zPosM);
 
-      const yClosed = rM.yLower + 0.0007 + wingLiftY * 0.35 + bandH * 0.45 * v;
-      const zClosed = evalEyeballSurfaceZ(axLid, rM.yLower + 0.0007) + 0.0021 + wingBackZ;
+      const yClosed = rM.yLower + 0.0006 + wingLiftY * 0.35 + bandH * 0.45 * v;
+      const zClosed = evalEyeballSurfaceZ(axLid, rM.yLower + 0.0006) + 0.0020 + wingBackZ;
       posBlink.push(xPos, yClosed, zClosed);
       uvs.push(u, v);
     }
