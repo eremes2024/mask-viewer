@@ -14,6 +14,7 @@ import {
   createEyelashMaterial,
   createMorphingEyebrowGroup
 } from "./head-geo.js";
+import { jawLineCurveFn, hermite01 } from "./head-sculpt.js";
 
 export {
   HEAD_MORPH_INDEX,
@@ -569,6 +570,7 @@ export function buildCranialMaskShell() {
   const uvs = [];
   const growCoords = [];
   const frontBackCoords = [];
+  const neckFactors = [];
   const rimPhiArr = [];
   const sideAttrs = [];
   const indices = [];
@@ -601,6 +603,13 @@ export function buildCranialMaskShell() {
           tmpP.z += 0.0028 * nz;
         }
 
+        // คำนวณ aNeckFactor ด้วยสมการแนวกรามเดียวกับ evalAnalyticalHeadPoint / faceMat 100% เพื่อไม่ให้เปลือกไม้หรือยางสีเขียวล้นลงทรงกระบอกลำคอ
+        const thAz = Math.atan2(Math.abs(tmpP.x), tmpP.z - (-0.008));
+        const yJawShell = jawLineCurveFn(thAz, 1.0);
+        const jawTransShell = THREE.MathUtils.lerp(0.0155, 0.0240, hermite01((thAz - 1.05) / 0.75));
+        const neckBlendShell = hermite01((yJawShell - tmpP.y) / jawTransShell);
+        const neckFactorVal = clamp(hermite01((neckBlendShell - 0.72) / 0.18), 0.0, 1.0);
+
         const sy = ny;
         const frontRimPhi = sy >= 0 ? 0.335 : 0.335 - 0.040 * Math.pow(-sy, 1.15);
         const growCoord = uPhi <= frontRimPhi
@@ -617,6 +626,7 @@ export function buildCranialMaskShell() {
         );
         growCoords.push(growCoord);
         frontBackCoords.push(uPhi);
+        neckFactors.push(neckFactorVal);
         rimPhiArr.push(frontRimPhi);
         sideAttrs.push(side);
         row.push(vIdx);
@@ -650,27 +660,29 @@ export function buildCranialMaskShell() {
   geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geom.setAttribute('aGrowCoord', new THREE.Float32BufferAttribute(growCoords, 1));
   geom.setAttribute('aFrontBack', new THREE.Float32BufferAttribute(frontBackCoords, 1));
+  geom.setAttribute('aNeckFactor', new THREE.Float32BufferAttribute(neckFactors, 1));
   geom.setIndex(indices);
   geom.computeVertexNormals();
 
   const shellUniforms = {
     uWoodGrow: { value: 0.0 },
     uRubberInfuse: { value: 0.0 },
-    uRubberColor: { value: new THREE.Color(0x55cf28) }
+    uRubberColor: { value: new THREE.Color(0x55cf28) },
+    uKeyDirWorld: { value: KEY_LIGHT_DIR_NORM }
   };
 
-  // พื้นผิวหน้ากากสีเขียวด้านสนิทไม่สะท้อนแสง (Strict Ultra-Matte: roughness 1.0, metalness 0, clearcoat 0, reflectivity 0, specularIntensity 0)
+  // พื้นผิวหน้ากากยาง Satin-Rubber ซิงก์สีและความด้านตรงกับ faceMat 100% เพื่อจังหวะส่งต่อที่ t = 5.8 เนียนเป็นชิ้นเดียวไร้ขอบเปลี่ยน
   const shellMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
     map: antiqueWoodTex.colorMap,
     bumpMap: antiqueWoodTex.bumpMap,
     bumpScale: 0.0065,
-    roughness: 0.90,
+    roughness: 0.86,
     metalness: 0.0,
     clearcoat: 0.0,
     reflectivity: 0.0,
     specularIntensity: 0.0,
-    envMapIntensity: 0.16,
+    envMapIntensity: 0.24,
     side: THREE.DoubleSide
   });
 
@@ -678,6 +690,7 @@ export function buildCranialMaskShell() {
     shader.uniforms.uWoodGrow = shellUniforms.uWoodGrow;
     shader.uniforms.uRubberInfuse = shellUniforms.uRubberInfuse;
     shader.uniforms.uRubberColor = shellUniforms.uRubberColor;
+    shader.uniforms.uKeyDirWorld = shellUniforms.uKeyDirWorld;
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -686,16 +699,19 @@ export function buildCranialMaskShell() {
         attribute vec3 aBasePos;
         attribute float aGrowCoord;
         attribute float aFrontBack;
+        attribute float aNeckFactor;
         varying vec3 vBasePos;
         varying float vGrowCoord;
-        varying float vFrontBack;`
+        varying float vFrontBack;
+        varying float vNeckFactor;`
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vBasePos = aBasePos;
         vGrowCoord = aGrowCoord;
-        vFrontBack = aFrontBack;`
+        vFrontBack = aFrontBack;
+        vNeckFactor = aNeckFactor;`
       );
 
     shader.fragmentShader = shader.fragmentShader
@@ -705,9 +721,11 @@ export function buildCranialMaskShell() {
         uniform float uWoodGrow;
         uniform float uRubberInfuse;
         uniform vec3 uRubberColor;
+        uniform vec3 uKeyDirWorld;
         varying vec3 vBasePos;
         varying float vGrowCoord;
-        varying float vFrontBack;`
+        varying float vFrontBack;
+        varying float vNeckFactor;`
       )
       .replace(
         '#include <map_fragment>',
@@ -725,16 +743,18 @@ export function buildCranialMaskShell() {
             if (dot(mH, mH) < 1.0) discard;
           }
         }
-        float maskEdgeY = mix(-0.102, -0.088, smoothstep(0.06, -0.06, vBasePos.z));
-        if (vBasePos.y < maskEdgeY) discard;
+        // ใช้สมการแนวกราม/ใต้คาง jawMaskGate เดียวกับ faceMat เป๊ะ 100% ห้ามเนื้อไม้หรือยางสีเขียวล้นลงลำคอแม้แต่เฟรมเดียว
+        float aaJaw = max(fwidth(vNeckFactor), 0.018);
+        float jawMaskGate = 1.0 - smoothstep(0.84 - aaJaw, 0.96 + aaJaw, vNeckFactor);
+        if (jawMaskGate < 0.5) discard;
 
         // ตัดขอบการงอกของเนื้อไม้จากขอบหน้ากากอ้อมขมับและหลังใบหูไปปิดท้ายทอยทั้งหัวอย่างสมบูรณ์
         float grainWave = (diffuseColor.r - 0.25) * 0.045;
         float growFrontier = uWoodGrow * 1.12 + grainWave;
         if (vGrowCoord > 0.001 && vGrowCoord > growFrontier) discard;
 
-        // เอฟเฟกต์สีเขียวด้านสนิทซึมไล่จากด้านหน้า (vFrontBack = 0) ไปด้านหลังศีรษะ (vFrontBack = 1)
-        float infuseFront = uRubberInfuse * 1.18 - 0.09;
+        // เอฟเฟกต์สีเขียวซึมไล่จากด้านหน้า (vFrontBack = 0) ไปปิดท้ายทอยครบ 100% ไร้จุดสีน้ำตาลค้างที่ uPhi = 1.0
+        float infuseFront = uRubberInfuse * 1.32 - 0.10;
         float rubberBlend = smoothstep(infuseFront + 0.085, infuseFront - 0.085, vFrontBack);
         float infuseGlowBand = exp(-pow((vFrontBack - infuseFront) / 0.055, 2.0))
                              * step(0.01, uRubberInfuse) * step(uRubberInfuse, 0.99);
@@ -748,20 +768,24 @@ export function buildCranialMaskShell() {
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-        float infFrontR = uRubberInfuse * 1.18 - 0.09;
+        float infFrontR = uRubberInfuse * 1.32 - 0.10;
         float rubR = smoothstep(infFrontR + 0.085, infFrontR - 0.085, vFrontBack);
         roughnessFactor = mix(0.86, 0.64, rubR);`
       )
       .replace(
         '#include <lights_fragment_end>',
         `#include <lights_fragment_end>
-        float infFrontS = uRubberInfuse * 1.18 - 0.09;
+        float infFrontS = uRubberInfuse * 1.32 - 0.10;
         float rubS = smoothstep(infFrontS + 0.085, infFrontS - 0.085, vFrontBack);
+        vec3 shKeyDir = normalize((viewMatrix * vec4(uKeyDirWorld, 0.0)).xyz);
+        float shNdl = dot(normal, shKeyDir);
+        float shSoftWrap = clamp((shNdl + 0.36) / 1.36, 0.0, 1.0) - max(shNdl, 0.0);
+        reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.16, 0.22, 0.12) * shSoftWrap * rubS;
         reflectedLight.directSpecular *= mix(1.0, 0.26, rubS);
         reflectedLight.indirectSpecular *= mix(1.0, 0.22, rubS);`
       );
   };
-  shellMat.customProgramCacheKey = () => 'cranial-mask-shell-ultramatte-v8';
+  shellMat.customProgramCacheKey = () => 'cranial-mask-shell-jawcut-v9';
 
   const shellMesh = new THREE.Mesh(geom, shellMat);
   shellMesh.castShadow = true;

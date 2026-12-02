@@ -722,13 +722,6 @@ function buildCharacter(charId) {
   normalCapMesh.receiveShadow = true;
   normalHairGroup.add(normalCapMesh);
 
-  for (const s of [-1, 1]) {
-    const wispMesh = new THREE.Mesh(createNormalFaceFramingStrandGeometry(s), normalHairMat);
-    wispMesh.castShadow = true;
-    wispMesh.receiveShadow = true;
-    normalHairGroup.add(wispMesh);
-  }
-
   const ponytailGroup = new THREE.Group();
   const ponyData = createHighPonytailGeometry();
   const ponytailMesh = new THREE.SkinnedMesh(ponyData.geo, normalHairMat);
@@ -755,8 +748,13 @@ function buildCharacter(charId) {
   normalHairGroup.add(ponytailGroup);
   headAnchor.add(normalHairGroup);
 
-  // - ร่างหน้ากาก: ผมบ๊อบน้ำตาลเงางามรวบมวยบันต่ำ แนบกระชับศีรษะใหม่ ปิดคลุมกระหม่อมและโคนมวยทึบสนิท 100% ไร้สีเขียวทะลุ
+  // - ร่างหน้ากาก: ผมบ๊อบน้ำตาลเงางามรวบมวยบันต่ำ แนบกระชับศีรษะใหม่ ปิดคลุมกระหม่อมและโคนมวยทึบสนิท 100% + Back-to-Front Magic Dissolve ตอนถอดหน้ากาก
   const maskHairTex = createRichDarkBrownHairTexture();
+  const maskHairUniforms = {
+    uMaxPhi: { value: 1.25 },
+    uHeadCenterW: faceUniforms.uHeadCenterW,
+    uHeadForwardW: faceUniforms.uHeadForwardW
+  };
   const maskHairMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
     map: maskHairTex.colorMap,
@@ -770,6 +768,48 @@ function buildCharacter(charId) {
     sheenRoughness: 0.42,
     sheenColor: new THREE.Color(0xa6643c)
   });
+  maskHairMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uMaxPhi = maskHairUniforms.uMaxPhi;
+    shader.uniforms.uHeadCenterW = maskHairUniforms.uHeadCenterW;
+    shader.uniforms.uHeadForwardW = maskHairUniforms.uHeadForwardW;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vMaskHairWPos;`
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        vMaskHairWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uMaxPhi;
+        uniform vec3 uHeadCenterW;
+        uniform vec3 uHeadForwardW;
+        varying vec3 vMaskHairWPos;`
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        if (uMaxPhi < 1.20) {
+          vec3 hDiff = vMaskHairWPos - uHeadCenterW;
+          float hDiffLen = length(hDiff);
+          vec3 hDir = hDiffLen > 1e-5 ? hDiff / hDiffLen : vec3(0.0, 0.0, 1.0);
+          float fwdLen = length(uHeadForwardW);
+          vec3 fwdNorm = fwdLen > 1e-5 ? uHeadForwardW / fwdLen : vec3(0.0, 0.0, 1.0);
+          float hPhi = acos(clamp(dot(hDir, fwdNorm), -1.0, 1.0)) / 3.14159265;
+          if (hPhi > uMaxPhi) discard;
+          float rimDist = uMaxPhi - hPhi;
+          float dissolveRim = exp(-pow(rimDist / 0.065, 2.0)) * smoothstep(1.20, 1.04, uMaxPhi);
+          diffuseColor.rgb += vec3(0.28, 0.92, 0.42) * dissolveRim * 0.85;
+        }`
+      );
+  };
+  maskHairMat.customProgramCacheKey = () => 'mask-hair-magic-dissolve-v1';
 
   const maskHairGroup = new THREE.Group();
   const maskCapMesh = new THREE.Mesh(createMaskFullCoverageCapGeometry(), maskHairMat);
@@ -1014,6 +1054,7 @@ const eyeShapeGroup = new THREE.Group();
     ponytailGroup,
     ponytailBones,
     maskHairGroup,
+    maskHairUniforms,
     maskBangsMesh,
     lowBunGroup,
     maskSideHairGroup,

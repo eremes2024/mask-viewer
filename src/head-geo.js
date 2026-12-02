@@ -244,18 +244,26 @@ export function buildHeadSubdivisionData(opts = {}) {
 
   const lockNeckRing = (verts, scale, radScale, isMask) => {
     const refY = 1.4125 + (0.018 + (1.0 - scale) * 0.120);
-    for (let iv = NV - 7; iv <= NV; iv++) {
-      const lockW = hermite01((iv - (NV - 7)) / 7.0);
+    const ivStart = Math.round(NV * 0.78);
+    for (let iv = ivStart; iv <= NV; iv++) {
+      const vFrac = iv / NV;
+      const bottomLock = hermite01((iv - (NV - 9)) / 9.0);
+      const rearBlend = hermite01((vFrac - 0.78) / 0.16);
       for (let iu = 0; iu <= NU; iu++) {
         const i3 = (iv * STRIDE + iu) * 3, isMid = iu === 0 || iu === NU || iu === NU / 2;
         const az = Math.atan2(verts[i3] * scale, verts[i3 + 2] * scale - neckCal.zCenter);
-        const yB = iv === NV ? HEAD_LANDMARKS.neckBindSeamY : clamp(refY + verts[i3 + 1] * scale, HEAD_LANDMARKS.neckBindSeamY, HEAD_LANDMARKS.neckBindSeamY + 0.024);
+        const rearSideGate = hermite01((Math.abs(az) - 1.15) / 0.55) * hermite01((zones[i3 + 2] - 0.55) / 0.35);
+        const lockW = Math.max(bottomLock, rearBlend * rearSideGate);
+        if (lockW <= 1e-4) continue;
+        const yB = iv === NV
+          ? HEAD_LANDMARKS.neckBindSeamY
+          : clamp(refY + verts[i3 + 1] * scale, HEAD_LANDMARKS.neckBindSeamY, 1.462);
         const r = solveNeckRadiusAtAngle(az, yB, neckCal.zCenter) * radScale;
         neckWorldBindToHeadLocal(isMid ? 0.0 : Math.sin(az) * r, yB, neckCal.zCenter + Math.cos(az) * r, isMask, neckTmp);
         verts[i3] = THREE.MathUtils.lerp(verts[i3], neckTmp[0], lockW);
         verts[i3 + 1] = THREE.MathUtils.lerp(verts[i3 + 1], neckTmp[1], lockW);
         verts[i3 + 2] = THREE.MathUtils.lerp(verts[i3 + 2], neckTmp[2], lockW);
-        if (!isMask && lockW > 0.35) { zones[i3] = 0.0; zones[i3 + 2] = 1.0; }
+        if (!isMask && bottomLock > 0.35) { zones[i3] = 0.0; zones[i3 + 2] = 1.0; }
       }
     }
   };
