@@ -930,16 +930,16 @@ function buildCharacter(charId) {
   ponytailMesh.receiveShadow = true;
   const ponytailBones = ponyData.bones;
 
-  // แกนปิดโคนรัดผมฝังแนบเนียนด้านในยางรัดผม (ลบลูกกลมซ้อน ponytailCrownPlug ออก 100%)
-  const ponytailRootCore = new THREE.Mesh(new THREE.SphereGeometry(0.021, 18, 14), normalHairMat);
-  ponytailRootCore.scale.set(0.95, 0.88, 0.90);
-  ponytailRootCore.position.set(0.0, 0.075, -0.096);
+  // แกนปิดโคนรัดผมฝังแนบเนียนด้านในยางรัดผม (กระชับไม่ปูดเป็นก้อนซ้อน)
+  const ponytailRootCore = new THREE.Mesh(new THREE.SphereGeometry(0.0175, 18, 14), normalHairMat);
+  ponytailRootCore.scale.set(0.94, 0.88, 0.88);
+  ponytailRootCore.position.set(0.0, 0.071, -0.098);
   ponytailRootCore.castShadow = true;
   ponytailRootCore.receiveShadow = true;
 
   const bunTieMat = new THREE.MeshStandardMaterial({ color: 0x151216, roughness: 0.72 });
-  const ponytailTie = new THREE.Mesh(new THREE.TorusGeometry(0.0225, 0.0054, 12, 28), bunTieMat);
-  ponytailTie.position.set(0.0, 0.076, -0.100);
+  const ponytailTie = new THREE.Mesh(new THREE.TorusGeometry(0.0205, 0.0048, 12, 28), bunTieMat);
+  ponytailTie.position.set(0.0, 0.072, -0.102);
   ponytailTie.rotation.x = Math.PI * 0.36;
   ponytailTie.castShadow = true;
   ponytailGroup.add(ponytailMesh, ponytailRootCore, ponytailTie);
@@ -1050,10 +1050,10 @@ function buildCharacter(charId) {
   maskSideHairGroup.add(maskSideHairL, maskSideHairR);
 
   const sideLockConfigs = [
-    // ปอยหน้าโอบโหนกแก้มและแนวกราม SubD อย่างกระชับ ไม่จมทะลุแก้มและไม่โผล่เป็นสันบนกระหม่อม
-    { zFrontTop: 0.052, zFrontCheek: 0.080, zFrontTip: 0.074, zBackTop: -0.012, zBackBot: 0.002, yTop: 0.088, yTip: -0.092, puffMax: 0.013, inwardCurl: 0.019 },
-    // ปอยข้างปิดใบหูแนบกระชับ กลืนต่อเนื่องกับทรงผมบ๊อบด้านหลัง
-    { zFrontTop: 0.020, zFrontCheek: 0.050, zFrontTip: 0.058, zBackTop: -0.086, zBackBot: -0.080, yTop: 0.090, yTip: -0.110, puffMax: 0.015, inwardCurl: 0.020 }
+    // ปอยขมับเรียวละมุนทัดโค้งเหนือใบหู (y >= 0.018) ไม่พาดทับกลางใบหูสีเขียว
+    { zFrontTop: 0.048, zFrontCheek: 0.022, zFrontTip: -0.036, zBackTop: -0.028, zBackBot: -0.072, yTop: 0.084, yTip: 0.018, puffMax: 0.0070, inwardCurl: 0.010 },
+    // ช่อโอบหลังใบหู (z <= -0.036) รวบกระชับเชื่อมเข้ามวยผมต่ำท้ายทอย เปิดเผยใบหูเคลือบยางสีเขียว 100%
+    { zFrontTop: -0.036, zFrontCheek: -0.042, zFrontTip: -0.052, zBackTop: -0.086, zBackBot: -0.096, yTop: 0.058, yTip: -0.078, puffMax: 0.0085, inwardCurl: 0.014 }
   ];
   for (const s of [-1, 1]) {
     const grp = s < 0 ? maskSideHairL : maskSideHairR;

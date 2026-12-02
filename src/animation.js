@@ -301,9 +301,9 @@ export function applyBodyAndAppearance(bodyM, faceM) {
     }
   }
 
-  const showEars = !mannequin.maskHairGroup.visible && !(state.shellVisible && state.shellWoodGrow > 0.36);
-  mannequin.earL.visible = showEars;
-  mannequin.earR.visible = showEars;
+  // แสดงใบหูทั้ง 2 ร่าง: ในร่างหน้ากากใบหูเคลือบด้วยเนื้อยางสีเขียวด้าน-ซาตินเต็มใบและเห็นชัดเจนทุกมุม
+  mannequin.earL.visible = true;
+  mannequin.earR.visible = true;
 
   // 4. อัปเดตโครงหน้า SubD All-Quad, ม่านตาสีแดงสดใสมีมิติ และริมฝีปาก Vermilion Loop ต่อเนื่อง
   // Shader ใน faceMat บังคับหน้ากากยางสีเขียวให้เป็น Strict Ultra-Matte 100% (roughness=1.0, clearcoat=0, directSpecular=0, indirectSpecular=0)
@@ -540,8 +540,8 @@ export function updateTransformation(dt) {
       state.shellWoodGrow = 1.0;
       const infuseP = smoothstep01(p);
       state.shellRubberInfuse = infuseP;
-      // หน้ากากยางสีเขียวเคลือบทับริมฝีปากเก่าให้เรียบเนียนทั้งหน้า (uLipReveal = 0, headGeomMorph = 0) ไม่มีรูกลวงและไม่มีปากแดงโผล่ตัดหน้ายาง
-      state.maskPeelPhi = THREE.MathUtils.lerp(0.0, 1.25, infuseP);
+      // หน้ากากยางสีเขียวซึมผ่านใบหน้าและใบหูพร้อมคลื่น infuseFront ของ cranialShell แบบไร้จังหวะกระตุก (uLipReveal = 0, headGeomMorph = 0)
+      state.maskPeelPhi = infuseP * 1.32 - 0.10;
       state.faceMorphCurrent = smoothstep01(clamp(p / 0.22, 0, 1));
       state.headGeomMorph = 0.0;
       state.lipReveal = 0.0;
