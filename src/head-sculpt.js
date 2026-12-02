@@ -78,24 +78,24 @@ export function evalLipContour(ax, m = 0.0) {
   return { mouthHalfW, uLip, yPart, cupidPeak, lowerThick };
 }
 
-// โปรไฟล์ฐานใบหน้าด้านข้าง (ใต้คางกระชับลาดเอียงเข้าลำคอ แก้มอิ่มละมุน คางมนเรียว)
+// โปรไฟล์ฐานใบหน้าด้านข้าง (ใต้คางลาดเอียงนุ่มนวลเข้าลำคอ แก้มอิ่มละมุน คางมนเรียว)
 const _spCheekBaseZNorm = createMonotoneSpline(
   [-0.108, -0.098, -0.0895, -0.079, -0.064, -0.048, -0.020, 0.014, 0.036, 0.058, 0.1240],
-  [ 0.0360, 0.0525,  0.0790, 0.0935, 0.0972, 0.1012, 0.1030, 0.1025, 0.1036, 0.1046, 0.1025]
+  [ 0.0440, 0.0640,  0.0790, 0.0930, 0.0972, 0.1012, 0.1030, 0.1025, 0.1036, 0.1046, 0.1025]
 );
 const _spCheekBaseZMask = createMonotoneSpline(
   [-0.108, -0.098, -0.0885, -0.078, -0.063, -0.048, -0.020, 0.014, 0.036, 0.058, 0.1220],
-  [ 0.0360, 0.0530,  0.0795, 0.0940, 0.0976, 0.1016, 0.1033, 0.1025, 0.1034, 0.1042, 0.1018]
+  [ 0.0445, 0.0645,  0.0795, 0.0935, 0.0976, 0.1016, 0.1033, 0.1025, 0.1034, 0.1042, 0.1018]
 );
 
 // โปรไฟล์กึ่งกลางใบหน้า (ช่วงปาก y=-0.065..-0.035 เป็นแนวฐานฟันเรียบ ~0.1045-0.1055 ไม่ดันปากแหลมซ้ำซ้อน)
 const _spMidZNorm = createMonotoneSpline(
   [-0.108, -0.098, -0.0895, -0.079, -0.065, -0.0540, -0.0488, -0.0436, -0.0345, -0.0258, -0.0165, 0.0035, 0.0155, 0.0240, 0.0350, 0.0580, 0.1240],
-  [ 0.0360, 0.0540,  0.0835, 0.0975, 0.1018, 0.1045,  0.1050,  0.1052,  0.1048,  0.1055,  0.1165, 0.1088, 0.1045, 0.1028, 0.1036, 0.1050, 0.1025]
+  [ 0.0445, 0.0660,  0.0835, 0.0975, 0.1018, 0.1045,  0.1050,  0.1052,  0.1048,  0.1055,  0.1165, 0.1088, 0.1045, 0.1028, 0.1036, 0.1050, 0.1025]
 );
 const _spMidZMask = createMonotoneSpline(
   [-0.108, -0.098, -0.0885, -0.078, -0.064, -0.0542, -0.0488, -0.0434, -0.0342, -0.0255, -0.0162, 0.0038, 0.0155, 0.0240, 0.0350, 0.0580, 0.1220],
-  [ 0.0360, 0.0545,  0.0840, 0.0980, 0.1022, 0.1048,  0.1052,  0.1055,  0.1050,  0.1056,  0.1162, 0.1086, 0.1044, 0.1026, 0.1034, 0.1046, 0.1018]
+  [ 0.0450, 0.0665,  0.0840, 0.0980, 0.1022, 0.1048,  0.1052,  0.1055,  0.1050,  0.1056,  0.1162, 0.1086, 0.1044, 0.1026, 0.1034, 0.1046, 0.1018]
 );
 
 export function evalBodyNeckSDF(ax, yt, z) {
@@ -124,11 +124,21 @@ export function solveNeckRadiusAtAngle(azAngle, yt, zCenter = -0.00486) {
 }
 
 export function measureBodyNeckCalibration(bodyGeo) {
-  const cal = { zCenter: -0.00486, radScaleNorm: 1.0, radScaleMask: 1.0 };
+  const targetY = HEAD_LANDMARKS.neckBindSeamY;
+  const cal = {
+    zCenter: -0.00486,
+    radScaleNorm: 1.0,
+    radScaleMask: 1.0,
+    seamMaskBindY: targetY,
+    seamWeights: [0.59, 0.40, 0.01], // [chest(2), neck(3), head(4)]
+    sampleSeamAtAngle: null
+  };
   if (!bodyGeo?.attributes?.position) return cal;
   const posN = bodyGeo.attributes.position.array;
   const posM = bodyGeo.morphAttributes?.position?.[0]?.array || posN;
-  const targetY = HEAD_LANDMARKS.neckBindSeamY;
+  const skinIdx = bodyGeo.attributes?.skinIndex?.array || null;
+  const skinWgt = bodyGeo.attributes?.skinWeight?.array || null;
+
   let sumZN = 0.0, cntZ = 0;
   for (let i = 0; i < posN.length; i += 3) {
     if (Math.abs(posN[i + 1] - targetY) < 0.009 && Math.hypot(posN[i], posN[i + 2] + 0.0049) < 0.060) {
@@ -137,17 +147,120 @@ export function measureBodyNeckCalibration(bodyGeo) {
   }
   if (cntZ >= 6) cal.zCenter = sumZN / cntZ;
   const rAna = solveNeckRadiusAtAngle(0.0, targetY, cal.zCenter);
-  let sumRN = 0.0, sumRM = 0.0, nS = 0;
+  let sumRN = 0.0, sumRM = 0.0, sumYM = 0.0, sumWgt = 0.0, nS = 0;
+  let sumWC = 0.0, sumWN = 0.0, sumWH = 0.0;
   for (let i = 0; i < posN.length; i += 3) {
-    if (Math.abs(posN[i + 1] - targetY) < 0.0065 && Math.hypot(posN[i], posN[i + 2] - cal.zCenter) < 0.058) {
-      sumRN += Math.hypot(posN[i], posN[i + 2] - cal.zCenter);
-      sumRM += Math.hypot(posM[i], posM[i + 2] - cal.zCenter);
+    const dy = Math.abs(posN[i + 1] - targetY);
+    if (dy < 0.0065 && Math.hypot(posN[i], posN[i + 2] - cal.zCenter) < 0.058) {
+      const proxW = Math.max(0.08, 1.0 - dy / 0.0065);
+      sumRN += Math.hypot(posN[i], posN[i + 2] - cal.zCenter) * proxW;
+      sumRM += Math.hypot(posM[i], posM[i + 2] - cal.zCenter) * proxW;
+      sumYM += posM[i + 1] * proxW;
+      sumWgt += proxW;
       nS++;
+      if (skinIdx && skinWgt) {
+        const vi4 = (i / 3) * 4;
+        for (let k = 0; k < 4; k++) {
+          const b = skinIdx[vi4 + k];
+          const w = skinWgt[vi4 + k] * proxW;
+          if (b === 2) sumWC += w;
+          else if (b === 3) sumWN += w;
+          else if (b === 4) sumWH += w;
+        }
+      }
     }
   }
-  if (nS >= 6 && rAna > 0.02) {
-    cal.radScaleNorm = (sumRN / nS) / rAna;
-    cal.radScaleMask = (sumRM / nS) / rAna;
+  if (nS >= 6 && sumWgt > 0.0 && rAna > 0.02) {
+    cal.radScaleNorm = (sumRN / sumWgt) / rAna;
+    cal.radScaleMask = (sumRM / sumWgt) / rAna;
+    cal.seamMaskBindY = sumYM / sumWgt;
+    const wTot = sumWC + sumWN + sumWH;
+    if (wTot > 1e-4) {
+      cal.seamWeights = [sumWC / wTot, sumWN / wTot, sumWH / wTot];
+    }
+  }
+
+  // สกัดหน้าตัดวงรอยต่อคอจริงของ bodyGeo ที่ y = neckBindSeamY ตามมุมรอบคอ 360° (72 bins)
+  // เพื่อให้วงขอบล่างสุด (iv = NV) ของ headMesh ตรงทั้งพิกัด (x,y,z) และน้ำหนักกระดูก (chest/neck/head) กับ bodySkinnedMesh <= 0.15 มม. ทุกองศา
+  const idxArr = bodyGeo.index?.array;
+  if (idxArr) {
+    const slicePts = [];
+    const seen = new Set();
+    for (let t = 0; t < idxArr.length; t += 3) {
+      const tri0 = idxArr[t], tri1 = idxArr[t + 1], tri2 = idxArr[t + 2];
+      const edges = [[tri0, tri1], [tri1, tri2], [tri2, tri0]];
+      for (let e = 0; e < 3; e++) {
+        const a = edges[e][0], b = edges[e][1];
+        const key = a < b ? a * 1000003 + b : b * 1000003 + a;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const ya = posN[a * 3 + 1], yb = posN[b * 3 + 1];
+        if ((ya <= targetY && yb >= targetY) || (yb <= targetY && ya >= targetY)) {
+          const dy = yb - ya;
+          if (Math.abs(dy) < 1e-7) continue;
+          const f = (targetY - ya) / dy;
+          const x0 = posN[a * 3] + f * (posN[b * 3] - posN[a * 3]);
+          const z0 = posN[a * 3 + 2] + f * (posN[b * 3 + 2] - posN[a * 3 + 2]);
+          const r0 = Math.hypot(x0, z0 - cal.zCenter);
+          if (r0 > 0.058 || r0 < 0.015) continue;
+          const x1 = posM[a * 3] + f * (posM[b * 3] - posM[a * 3]);
+          const y1 = posM[a * 3 + 1] + f * (posM[b * 3 + 1] - posM[a * 3 + 1]);
+          const z1 = posM[a * 3 + 2] + f * (posM[b * 3 + 2] - posM[a * 3 + 2]);
+          let wC = 0, wN = 0, wH = 0;
+          if (skinIdx && skinWgt) {
+            for (let sideIdx = 0; sideIdx < 2; sideIdx++) {
+              const vId = sideIdx === 0 ? a : b;
+              const wt = sideIdx === 0 ? (1.0 - f) : f;
+              const o4 = vId * 4;
+              for (let k = 0; k < 4; k++) {
+                const bi = skinIdx[o4 + k], bw = skinWgt[o4 + k] * wt;
+                if (bi === 2) wC += bw;
+                else if (bi === 3) wN += bw;
+                else if (bi === 4) wH += bw;
+              }
+            }
+          }
+          const wS = wC + wN + wH;
+          if (wS > 1e-4) { wC /= wS; wN /= wS; wH /= wS; }
+          else { [wC, wN, wH] = cal.seamWeights; }
+          slicePts.push({ az: Math.atan2(x0, z0 - cal.zCenter), x0, z0, x1, y1, z1, wC, wN, wH });
+        }
+      }
+    }
+    if (slicePts.length >= 16) {
+      slicePts.sort((p, q) => p.az - q.az);
+      const M = slicePts.length;
+      cal.sampleSeamAtAngle = (azRaw) => {
+        let az = azRaw;
+        while (az > Math.PI) az -= Math.PI * 2.0;
+        while (az < -Math.PI) az += Math.PI * 2.0;
+        let hi = 0;
+        while (hi < M && slicePts[hi].az < az) hi++;
+        const i1 = hi % M;
+        const i0 = (i1 - 1 + M) % M;
+        const p0 = slicePts[i0], p1 = slicePts[i1];
+        let span = p1.az - p0.az;
+        if (span <= 0) span += Math.PI * 2.0;
+        let da = az - p0.az;
+        if (da < 0) da += Math.PI * 2.0;
+        const t = span > 1e-6 ? clamp(da / span, 0.0, 1.0) : 0.0;
+        const wC = THREE.MathUtils.lerp(p0.wC, p1.wC, t);
+        const wN = THREE.MathUtils.lerp(p0.wN, p1.wN, t);
+        const wH = THREE.MathUtils.lerp(p0.wH, p1.wH, t);
+        const wS = (wC + wN + wH) || 1.0;
+        return {
+          x0: THREE.MathUtils.lerp(p0.x0, p1.x0, t),
+          y0: targetY,
+          z0: THREE.MathUtils.lerp(p0.z0, p1.z0, t),
+          x1: THREE.MathUtils.lerp(p0.x1, p1.x1, t),
+          y1: THREE.MathUtils.lerp(p0.y1, p1.y1, t),
+          z1: THREE.MathUtils.lerp(p0.z1, p1.z1, t),
+          wC: wC / wS,
+          wN: wN / wS,
+          wH: wH / wS
+        };
+      };
+    }
   }
   return cal;
 }
@@ -160,14 +273,20 @@ export function neckWorldBindToHeadLocal(wx, yBind, wz, isMask, outVec) {
   outVec[2] = wz / scale;
 }
 
-// แนวสันกรามผู้หญิง: สันกรามล่าง (Mandibular Border) ลาดเอียงสวยสู่ปลายคางมน และขอบหลังกราม (Ascending Ramus) เชิดชันขึ้นสู่ใต้และหน้าใบหู
+// แนวสันกรามผู้หญิง: ขอบกรามล่าง (Mandibular Border) ลาดเอียงต่อเนื่อง ~24–28° จากมุมกรามมนใต้หู (Soft Gonial Angle ระดับมุมปาก) สู่ปลายคางมนเรียวละมุน
 export function jawLineCurveFn(th, m = 0.0) {
   const yChinTip = THREE.MathUtils.lerp(HEAD_LANDMARKS.chinY, HEAD_LANDMARKS.chinY + 0.0010, m);
-  const curveFront = Math.pow(hermite01(th / 1.26), 1.22);
-  const curveRamus = Math.pow(hermite01((th - 1.12) / 0.56), 1.08);
+  const uFront = clamp(th / 1.24, 0.0, 1.0);
+  const curveFront = Math.pow(Math.sin(uFront * Math.PI * 0.5), 1.48);
+  const curveRamus = hermite01((th - 1.14) / 0.62);
   return yChinTip
-    + THREE.MathUtils.lerp(0.0365, 0.0380, m) * curveFront
-    + THREE.MathUtils.lerp(0.0285, 0.0295, m) * curveRamus;
+    + THREE.MathUtils.lerp(0.0355, 0.0370, m) * curveFront
+    + THREE.MathUtils.lerp(0.0275, 0.0285, m) * curveRamus;
+}
+
+// ความกว้างโซนเกลี่ยผิวใต้คาง-ใต้กรามเข้าสู่ลำคอ (~22.5–31.0 มม.) ให้มุมคอ-คาง (Cervicomental Angle) ลาดธรรมชาติ ~110–120° ไร้ขอบกล่องแนวนอน
+export function evalNeckFoldSpan(th) {
+  return THREE.MathUtils.lerp(0.0225, 0.0310, hermite01((th - 0.65) / 0.95));
 }
 
 // พิกัดผิวลูกตาจริง (ตรงกับ radius = 0.0132, scale = [1.02, 0.98, 0.94] ใน app.js)
@@ -230,10 +349,10 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
   const y = warpFaceY(yLin, yNeckBot, yCrown);
 
   const yJawLine = jawLineCurveFn(th, m);
-  const jawTrans = THREE.MathUtils.lerp(0.0155, 0.0240, hermite01((th - 1.05) / 0.75));
-  const neckColumnBlend = hermite01((yJawLine - y) / jawTrans);
+  const neckFoldSpan = evalNeckFoldSpan(th);
+  const neckColumnBlend = hermite01((yJawLine - y) / neckFoldSpan);
 
-  // 1. ทรงรีกะโหลกมนุษย์แท้ (Pure Smooth Cranial Ellipsoid) เชื่อมต่อโครงหน้ารูปไข่อ่อนหวานรับคางมนเรียว
+  // 1. ทรงรีกะโหลกมนุษย์แท้ (Pure Smooth Cranial Ellipsoid) เชื่อมต่อโครงหน้ารูปไข่อ่อนหวานรับแนวกรามลาดและคางมนเรียว
   const ellipU = clamp((y - yC) / ryCranium, 0.0, 1.0);
   const domeSin = Math.sqrt(Math.max(0.0, 1.0 - ellipU * ellipU));
   const cranBlend = hermite01((y - 0.028) / 0.044);
@@ -241,9 +360,9 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
   const rxBase = THREE.MathUtils.lerp(0.0742, 0.0726, m);
   const templeTaper = -0.0018 * gauss(y - 0.030, 0.024);
   const cheekOval = THREE.MathUtils.lerp(0.0044, 0.0038, m) * gauss(y + 0.008, 0.028);
-  const lowerT = hermite01((-0.012 - y) / 0.080);
-  const jawOvalTaper = THREE.MathUtils.lerp(0.0285, 0.0305, m) * Math.pow(lowerT, 1.38);
-  const jawSideWeight = 0.88 + 0.12 * frontW;
+  const lowerT = hermite01((-0.010 - y) / 0.082);
+  const jawOvalTaper = THREE.MathUtils.lerp(0.0265, 0.0285, m) * Math.pow(lowerT, 1.32);
+  const jawSideWeight = 0.86 + 0.14 * frontW;
   const rxFace = rxBase + templeTaper + cheekOval - jawOvalTaper * jawSideWeight;
   const rxCran = rxBase * domeSin;
   const rxHead = THREE.MathUtils.lerp(rxFace, rxCran, cranBlend);
@@ -256,7 +375,7 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
 
   const cheekBaseZ = m < 0.001 ? _spCheekBaseZNorm(y) : (m > 0.999 ? _spCheekBaseZMask(y) : THREE.MathUtils.lerp(_spCheekBaseZNorm(y), _spCheekBaseZMask(y), m));
   const midZ = m < 0.001 ? _spMidZNorm(y) : (m > 0.999 ? _spMidZMask(y) : THREE.MathUtils.lerp(_spMidZNorm(y), _spMidZMask(y), m));
-  const sideJawRecess = 0.0125 * Math.pow(hermite01((-0.042 - y) / 0.046), 1.22) * Math.pow(sinA, 1.30);
+  const sideJawRecess = 0.0105 * Math.pow(hermite01((-0.040 - y) / 0.048), 1.18) * Math.pow(sinA, 1.28);
   const rzFrontFace = Math.max(0.032, (cheekBaseZ - zC) * 0.992 - sideJawRecess);
   const rzCranFront = THREE.MathUtils.lerp(0.1110, 0.1100, m) * domeSin;
   const rzFront = THREE.MathUtils.lerp(rzFrontFace, rzCranFront, cranBlend);
@@ -387,16 +506,17 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
     outZone[1] = 0.0;
   }
 
-  // เกลี่ยใต้คาง (Submental Plane) กระชับเข้าด้านหน้าลำคอเฉพาะใต้คางด้านหน้า (ไม่พับดำใต้สันกรามข้าง)
-  const submentalTight = 4.0 * neckColumnBlend * (1.0 - neckColumnBlend) * hermite01((cosA - 0.20) / 0.60) * (1.0 - seamLock);
+  // พื้นใต้คาง (Submental Plane) ลาดโค้งอ่อนโยนเข้าลำคอด้วยมุมคอ-คางธรรมชาติ (~110–120°) ไร้ขอบกล่องและไร้รอยพับดำใต้กราม
+  const submentalTight = 4.0 * neckColumnBlend * (1.0 - neckColumnBlend) * hermite01((cosA - 0.35) / 0.55) * (1.0 - seamLock);
   x = THREE.MathUtils.lerp(x, lxNeck, neckColumnBlend);
-  z = THREE.MathUtils.lerp(z, lzNeck, neckColumnBlend) - 0.0011 * submentalTight;
+  z = THREE.MathUtils.lerp(z, lzNeck, neckColumnBlend) - 0.0005 * submentalTight;
 
   if (Math.abs(aTheta) < 1e-6 || Math.abs(aTheta - Math.PI) < 1e-6) x = 0.0;
   outPos[0] = x; outPos[1] = y; outPos[2] = z;
 
   if (outZone) {
-    const nZone = clamp(hermite01((neckColumnBlend - 0.72) / 0.18), 0.0, 1.0);
+    // ขอบหน้ากากยางสีเขียวโอบรับแนวกรามลาดใหม่และพื้นใต้คางส่วนหน้าอย่างเรียบเนียน จบคมก่อนเข้าสู่ท่อคอลำตัว (ไม่ล้นลงคอ)
+    const nZone = clamp(hermite01((neckColumnBlend - 0.52) / 0.22), 0.0, 1.0);
     outZone[2] = v >= 0.965 ? 1.0 : nZone;
     outZone[0] = v >= 0.955 ? 0.0 : clamp(1.0 - hermite01((nZone - 0.36) / 0.24), 0.0, 1.0);
   }

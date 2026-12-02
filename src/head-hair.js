@@ -14,7 +14,7 @@ import {
   createEyelashMaterial,
   createMorphingEyebrowGroup
 } from "./head-geo.js";
-import { jawLineCurveFn, hermite01 } from "./head-sculpt.js";
+import { jawLineCurveFn, evalNeckFoldSpan, hermite01 } from "./head-sculpt.js";
 
 export {
   HEAD_MORPH_INDEX,
@@ -188,6 +188,7 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         '#include <common>',
         `#include <common>
         attribute vec3 aZone;
+        attribute vec3 aHeadLocalPos;
         varying vec3 vFaceWorldPos;
         varying vec3 vFaceLocalPos;
         varying vec3 vBaseFacePos;
@@ -197,12 +198,12 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vZone = aZone;
-        vBaseFacePos = position;`
+        vBaseFacePos = aHeadLocalPos;
+        vFaceLocalPos = aHeadLocalPos;`
       )
       .replace(
         '#include <worldpos_vertex>',
         `#include <worldpos_vertex>
-        vFaceLocalPos = transformed;
         vFaceWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
       );
 
@@ -551,6 +552,7 @@ export function createSculptedEarGeometry(side) {
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('aHeadLocalPos', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setAttribute('aZone', new THREE.Float32BufferAttribute(zones, 3));
   geo.setIndex(indices);
@@ -603,12 +605,12 @@ export function buildCranialMaskShell() {
           tmpP.z += 0.0028 * nz;
         }
 
-        // คำนวณ aNeckFactor ด้วยสมการแนวกรามเดียวกับ evalAnalyticalHeadPoint / faceMat 100% เพื่อไม่ให้เปลือกไม้หรือยางสีเขียวล้นลงทรงกระบอกลำคอ
+        // คำนวณ aNeckFactor ด้วยสมการแนวกรามลาดและพื้นใต้คางเดียวกับ evalAnalyticalHeadPoint / faceMat 100% เพื่อไม่ให้เปลือกไม้หรือยางสีเขียวล้นลงลำคอ
         const thAz = Math.atan2(Math.abs(tmpP.x), tmpP.z - (-0.008));
         const yJawShell = jawLineCurveFn(thAz, 1.0);
-        const jawTransShell = THREE.MathUtils.lerp(0.0155, 0.0240, hermite01((thAz - 1.05) / 0.75));
-        const neckBlendShell = hermite01((yJawShell - tmpP.y) / jawTransShell);
-        const neckFactorVal = clamp(hermite01((neckBlendShell - 0.72) / 0.18), 0.0, 1.0);
+        const neckFoldSpanShell = evalNeckFoldSpan(thAz);
+        const neckBlendShell = hermite01((yJawShell - tmpP.y) / neckFoldSpanShell);
+        const neckFactorVal = clamp(hermite01((neckBlendShell - 0.52) / 0.22), 0.0, 1.0);
 
         const sy = ny;
         const frontRimPhi = sy >= 0 ? 0.335 : 0.335 - 0.040 * Math.pow(-sy, 1.15);

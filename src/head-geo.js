@@ -150,7 +150,7 @@ function computeWeldedHeadNormals(verts, indices, neckCal, isMask) {
       let vx = nrm[i3] / len, vy = nrm[i3 + 1] / len, vz = nrm[i3 + 2] / len;
       if (seamBlend > 0.001) {
         const wx = verts[i3] * scale, wz = verts[i3 + 2] * scale - neckCal.zCenter, rl = Math.hypot(wx, wz) || 1.0;
-        const tx = (iu === 0 || iu === NU || iu === NU / 2) ? 0.0 : wx / rl, tz = wz / rl, ty = 0.030, tl = Math.hypot(tx, ty, tz) || 1.0;
+        const tx = (iu === 0 || iu === NU || iu === NU / 2) ? 0.0 : wx / rl, tz = wz / rl, ty = 0.0327, tl = Math.hypot(tx, ty, tz) || 1.0;
         vx = THREE.MathUtils.lerp(vx, tx / tl, seamBlend); vy = THREE.MathUtils.lerp(vy, ty / tl, seamBlend); vz = THREE.MathUtils.lerp(vz, tz / tl, seamBlend);
         len = Math.hypot(vx, vy, vz) || 1.0; vx /= len; vy /= len; vz /= len;
       }
@@ -244,6 +244,7 @@ export function buildHeadSubdivisionData(opts = {}) {
 
   const lockNeckRing = (verts, scale, radScale, isMask) => {
     const refY = 1.4125 + (0.018 + (1.0 - scale) * 0.120);
+    const seamTargetY = isMask ? (neckCal.seamMaskBindY ?? HEAD_LANDMARKS.neckBindSeamY) : HEAD_LANDMARKS.neckBindSeamY;
     const ivStart = Math.round(NV * 0.78);
     for (let iv = ivStart; iv <= NV; iv++) {
       const vFrac = iv / NV;
@@ -256,10 +257,26 @@ export function buildHeadSubdivisionData(opts = {}) {
         const lockW = Math.max(bottomLock, rearBlend * rearSideGate);
         if (lockW <= 1e-4) continue;
         const yB = iv === NV
-          ? HEAD_LANDMARKS.neckBindSeamY
-          : clamp(refY + verts[i3 + 1] * scale, HEAD_LANDMARKS.neckBindSeamY, 1.462);
-        const r = solveNeckRadiusAtAngle(az, yB, neckCal.zCenter) * radScale;
-        neckWorldBindToHeadLocal(isMid ? 0.0 : Math.sin(az) * r, yB, neckCal.zCenter + Math.cos(az) * r, isMask, neckTmp);
+          ? seamTargetY
+          : clamp(refY + verts[i3 + 1] * scale, seamTargetY, 1.462);
+        let wxT, wyT = yB, wzT;
+        if (neckCal.sampleSeamAtAngle && bottomLock > 0.001) {
+          const sm = neckCal.sampleSeamAtAngle(az);
+          const rAnaAtY = solveNeckRadiusAtAngle(az, yB, neckCal.zCenter) * radScale;
+          const sx = isMid ? 0.0 : (isMask ? sm.x1 : sm.x0);
+          const sy = isMask ? sm.y1 : sm.y0;
+          const sz = isMask ? sm.z1 : sm.z0;
+          const axX = isMid ? 0.0 : Math.sin(az) * rAnaAtY;
+          const axZ = neckCal.zCenter + Math.cos(az) * rAnaAtY;
+          wxT = THREE.MathUtils.lerp(axX, sx, bottomLock);
+          wyT = THREE.MathUtils.lerp(yB, sy, bottomLock);
+          wzT = THREE.MathUtils.lerp(axZ, sz, bottomLock);
+        } else {
+          const r = solveNeckRadiusAtAngle(az, yB, neckCal.zCenter) * radScale;
+          wxT = isMid ? 0.0 : Math.sin(az) * r;
+          wzT = neckCal.zCenter + Math.cos(az) * r;
+        }
+        neckWorldBindToHeadLocal(wxT, wyT, wzT, isMask, neckTmp);
         verts[i3] = THREE.MathUtils.lerp(verts[i3], neckTmp[0], lockW);
         verts[i3 + 1] = THREE.MathUtils.lerp(verts[i3 + 1], neckTmp[1], lockW);
         verts[i3 + 2] = THREE.MathUtils.lerp(verts[i3 + 2], neckTmp[2], lockW);
@@ -299,7 +316,8 @@ export function buildHeadSubdivisionData(opts = {}) {
     vertices: baseVerts, normals: baseNrmInfo.normals, uvs, indices, attributes: { aZone: { array: zones, itemSize: 3 } },
     morphTargets, morphNormals, vertexCount, triCount, quadCount: (NV - 1) * NU, signedVolume: baseNrmInfo.signedVolume,
     outwardRatio: Math.min(baseNrmInfo.outwardRatio, maskNrmInfo.outwardRatio),
-    craniumNorm: buildCraniumLookupGrid(baseVerts), craniumMask: buildCraniumLookupGrid(maskVerts)
+    craniumNorm: buildCraniumLookupGrid(baseVerts), craniumMask: buildCraniumLookupGrid(maskVerts),
+    neckCal
   };
   if (!hasBodyGeo) _cachedHeadData = built;
   return built;
@@ -349,7 +367,80 @@ export function evalSubdivFaceZ(x, y, morph = 0.0) {
 
 export function createSubdividedHeadGeometry(radius = 0.128, opts = {}) {
   const data = buildHeadSubdivisionData(opts), s = radius / 0.128;
-  const scaleCopy = (arr, k) => Float32Array.from(arr, (v) => v * k);
+  const nV = data.vertexCount;
+  const baseLocal = data.vertices;
+  const maskLocal = data.morphTargets.maskForm;
+  const zones = data.attributes.aZone.array;
+
+  const scale0 = HEAD_SCALE_NORM * s;
+  const scale1 = HEAD_SCALE_MASK * s;
+  const anchorY0 = 1.4125 + (0.018 + (1.0 - HEAD_SCALE_NORM) * 0.120);
+  const anchorY1 = 1.4125 + (0.018 + (1.0 - HEAD_SCALE_MASK) * 0.120);
+
+  // เก็บพิกัดท้องถิ่นดั้งเดิมใน aHeadLocalPos สำหรับ Face Shader (Lip SDF, Face Anatomy, Acne Map, Green Mask)
+  const headLocalPos = Float32Array.from(baseLocal, (v) => v * s);
+
+  // แปลงจุดยอดเข้า Bind Space ของ root และคำนวณน้ำหนักกระดูก (chest=2, neck=3, head=4)
+  // - เหนือแนวรอยพับคอ-คาง (กะโหลก ใบหน้า คาง แนวกราม ใต้คางส่วนหน้า): head = 1.0 เพื่อล็อกตรงกับ headAnchor 0.000 มม.
+  // - ท่อคอลงจนถึงขอบล่างสุด iv = NV ที่ neckBindSeamY: ไล่น้ำหนักนุ่มนวลสู่ seamWeights ของ bodySkinnedMesh 100%
+  const posBind0 = new Float32Array(nV * 3);
+  const posBind1 = new Float32Array(nV * 3);
+  const skinIndices = new Uint16Array(nV * 4);
+  const skinWeights = new Float32Array(nV * 4);
+  const neckCal = data.neckCal;
+  const [wCDef, wNDef] = neckCal?.seamWeights || [0.59, 0.40, 0.01];
+  const zNeckC = neckCal?.zCenter ?? -0.00486;
+
+  for (let iv = 0; iv <= NV; iv++) {
+    for (let iu = 0; iu <= NU; iu++) {
+      const idx = iv * STRIDE + iu;
+      const i3 = idx * 3;
+      const i4 = idx * 4;
+
+      const bx0 = baseLocal[i3] * scale0;
+      const by0 = anchorY0 + baseLocal[i3 + 1] * scale0;
+      const bz0 = baseLocal[i3 + 2] * scale0;
+      posBind0[i3] = bx0;
+      posBind0[i3 + 1] = by0;
+      posBind0[i3 + 2] = bz0;
+
+      // กระดูก chest (2), neck (3), head (4) มี boneDelta = (0, TOTAL_HEIGHT_GROWTH, 0) เท่ากันทุกชิ้น
+      // ดังนั้นพิกัด Bind Space ร่างหน้ากากหลังชดเชย boneDelta คือ (mx * scale1, anchorY1 + my * scale1, mz * scale1)
+      posBind1[i3] = maskLocal[i3] * scale1;
+      posBind1[i3 + 1] = anchorY1 + maskLocal[i3 + 1] * scale1;
+      posBind1[i3 + 2] = maskLocal[i3 + 2] * scale1;
+
+      const nZone = zones[i3 + 2];
+      let neckBlend = 0.0;
+      if (iv === NV) {
+        neckBlend = 1.0;
+      } else if (nZone > 0.001) {
+        const yFrac = clamp((by0 - HEAD_LANDMARKS.neckBindSeamY) / 0.056, 0.0, 1.0);
+        neckBlend = nZone * (1.0 - hermite01(yFrac));
+      }
+
+      let wCSeam = wCDef, wNSeam = wNDef;
+      if (neckBlend > 0.001 && neckCal?.sampleSeamAtAngle) {
+        const sm = neckCal.sampleSeamAtAngle(Math.atan2(bx0, bz0 - zNeckC));
+        wCSeam = sm.wC;
+        wNSeam = sm.wN;
+      }
+
+      const wChest = wCSeam * neckBlend;
+      const wNeck = wNSeam * neckBlend;
+      const wHead = clamp(1.0 - wChest - wNeck, 0.0, 1.0);
+
+      skinIndices[i4] = 4;     // head
+      skinIndices[i4 + 1] = 3; // neck
+      skinIndices[i4 + 2] = 2; // chest
+      skinIndices[i4 + 3] = 0;
+      skinWeights[i4] = wHead;
+      skinWeights[i4 + 1] = wNeck;
+      skinWeights[i4 + 2] = wChest;
+      skinWeights[i4 + 3] = 0.0;
+    }
+  }
+
   const makeDelta = (tgt, base, k) => {
     const out = new Float32Array(base.length);
     for (let i = 0; i < base.length; i++) out[i] = (tgt[i] - base[i]) * k;
@@ -357,16 +448,26 @@ export function createSubdividedHeadGeometry(radius = 0.128, opts = {}) {
   };
   const geo = new THREE.BufferGeometry();
   geo.morphTargetsRelative = true;
-  geo.setAttribute('position', new THREE.BufferAttribute(scaleCopy(data.vertices, s), 3));
+  geo.setAttribute('position', new THREE.BufferAttribute(posBind0, 3));
+  geo.setAttribute('aHeadLocalPos', new THREE.BufferAttribute(headLocalPos, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(data.normals), 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(data.uvs), 2));
-  geo.setAttribute('aZone', new THREE.BufferAttribute(new Float32Array(data.attributes.aZone.array), 3));
+  geo.setAttribute('aZone', new THREE.BufferAttribute(new Float32Array(zones), 3));
+  geo.setAttribute('skinIndex', new THREE.BufferAttribute(skinIndices, 4));
+  geo.setAttribute('skinWeight', new THREE.BufferAttribute(skinWeights, 4));
   geo.setIndex(new THREE.BufferAttribute(data.indices, 1));
-  geo.morphAttributes.position = HEAD_MORPH_ORDER.map((k) => new THREE.BufferAttribute(makeDelta(data.morphTargets[k], data.vertices, s), 3));
+  geo.morphAttributes.position = HEAD_MORPH_ORDER.map((k) => {
+    if (k === 'maskForm') {
+      return new THREE.BufferAttribute(makeDelta(posBind1, posBind0, 1.0), 3);
+    }
+    return new THREE.BufferAttribute(makeDelta(data.morphTargets[k], baseLocal, scale0), 3);
+  });
   geo.morphAttributes.normal = HEAD_MORPH_ORDER.map((k) => new THREE.BufferAttribute(makeDelta(data.morphNormals[k] || data.normals, data.normals, 1.0), 3));
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.45, 0), 0.65);
   geo.userData = {
     morphIndex: HEAD_MORPH_INDEX, quadCount: data.quadCount, vertexCount: data.vertexCount,
-    signedVolume: data.signedVolume, outwardRatio: data.outwardRatio
+    signedVolume: data.signedVolume, outwardRatio: data.outwardRatio,
+    neckCal: data.neckCal
   };
   return geo;
 }

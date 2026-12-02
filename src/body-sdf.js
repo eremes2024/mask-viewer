@@ -1906,6 +1906,20 @@ export function getOrBuildSeamlessBodyData(def) {
     weights[base + handB] += wrLockT * tot;
   }
 
+  // บังคับโซนรอยต่อคอ (yNorm >= 1.314) ให้ใช้เฉพาะกระดูก chest (2), neck (3), head (4) เพื่อให้ตรงกับ headMesh (SkinnedMesh) 100%
+  for (let i = 0; i < nV; i++) {
+    const yN = posNorm[i * 3 + 1];
+    const axN = Math.abs(posNorm[i * 3]);
+    if (yN < 1.314 || axN > 0.075) continue;
+    const seamPureT = smoothstep01((yN - 1.314) / 0.012);
+    const base = i * B;
+    for (let b = 0; b < B; b++) {
+      if (b !== 2 && b !== 3 && b !== 4) {
+        weights[base + b] *= (1.0 - seamPureT);
+      }
+    }
+  }
+
   for (let i = 0; i < nV; i++) {
     const base = i * B;
     let totalW = 0, armNeckW = 0, legW = 0;
@@ -1953,6 +1967,7 @@ export function getOrBuildSeamlessBodyData(def) {
   // - ลดเหลือ 0.26–0.28 ที่หัวไหล่/รักแร้ และรอยพับขาหนีบด้านใน (กำจัดรักแร้บวมและรอยพับปูดล้น)
   // - คงค่า 0.52–0.56 ที่ข้างสะโพกและแก้มก้น เพื่อรักษาความโค้งมนไม่ให้เนื้อด้านข้างยุบเป็นรอยบีบ
   // - ตั้งค่า 0.86–0.92 ตลอดโซนข้อศอก (คงปริมาตรท่อนแขนด้านในไม่ให้ยุบเป็นหลุมเว้าเมื่อพับแขน 80–120 องศา) และ 0.88 ที่ข้อมือ/ข้อเท้า
+  // - ลดลงเป็น 0.0 (Standard LBS) ณ โซนรอยต่อคอ (yNorm >= 1.300 -> 1.324) เพื่อเชื่อม headMesh ไร้ความคลาดเคลื่อน DQS/LBS ทุกองศา
   const dqsWeights = new Float32Array(nV);
   for (let i = 0; i < nV; i++) {
     const px = posMaskWorld[i * 3], py = posMaskWorld[i * 3 + 1], pz = posMaskWorld[i * 3 + 2];
@@ -1994,6 +2009,12 @@ export function getOrBuildSeamlessBodyData(def) {
     if (kneeFactor > 0.0) w = THREE.MathUtils.lerp(w, 0.78, kneeFactor);
     const ankleFactor = 1.0 - smoothstep01(dAnkle / 0.068);
     if (ankleFactor > 0.0) w = THREE.MathUtils.lerp(w, 0.88, ankleFactor);
+
+    // ลด aDqsWeight โซนรอยต่อคอ (yNorm >= neckBindSeamY - 0.034) ลงเป็น 0.0 (Standard LBS) ณ เส้นรอยต่อคอ
+    const yNormDqs = posNorm[i * 3 + 1];
+    if (yNormDqs >= 1.300) {
+      w *= (1.0 - smoothstep01((yNormDqs - 1.300) / 0.024));
+    }
 
     dqsWeights[i] = w;
   }
@@ -2677,11 +2698,12 @@ export function createSeamlessBodyMaterial(def, bodyData) {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        // ตัดปลายขาเมช SDF ณ ระดับจุดหมุนข้อเท้า (-2 มม.) และปลายแขน ณ ระดับข้อมือ (-2 มม.) ให้สวมครอบโดมข้อเท้า/ข้อมือไร้รอยแยก
+        // ตัดปลายขาเมช SDF ณ ระดับจุดหมุนข้อเท้า (-2 มม.), ปลายแขน ณ ระดับข้อมือ (-2 มม.) และท่อคอส่วนบนเหนือเส้นรอยต่อคอ (neckBindSeamY + 0.001 = 1.335)
         float ankleH = mix(vAnkleH.x, vAnkleH.y, uSuitMorph);
         if (ankleH < -0.002) discard;
         float wristH = mix(vWristH.x, vWristH.y, uSuitMorph);
         if (wristH < -0.002) discard;
+        if (vNormPos.y > 1.335) discard;
 
         float armNeckExcl = 1.0 - smoothstep(0.28, 0.52, vPartMask.x);
         float ang = atan(vSuitPos.x, vSuitPos.z);

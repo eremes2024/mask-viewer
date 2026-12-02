@@ -544,7 +544,7 @@ function buildCharacter(charId) {
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb494)
   });
-  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v14');
+  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v15');
 
   const headAnchor = new THREE.Group();
   headAnchor.position.set(0, 0.018 + (1.0 - HEAD_SCALE_NORM) * 0.120, 0.0);
@@ -552,12 +552,13 @@ function buildCharacter(charId) {
   rig.joints.head.add(headAnchor);
 
   const headGeo = createSculptedHeadGeometry(0.128, { bodyGeo });
-  const headMesh = tagHitZone(new THREE.Mesh(headGeo, faceMat), 'touch_head');
+  const headMesh = tagHitZone(new THREE.SkinnedMesh(headGeo, faceMat), 'touch_head');
   for (let mi = 0; mi < headMesh.morphTargetInfluences.length; mi++) {
     headMesh.morphTargetInfluences[mi] = 0;
   }
   headMesh.frustumCulled = false;
-  headAnchor.add(headMesh);
+  headMesh.bind(skeleton);
+  root.add(headMesh);
 
   // ใบหู 3 มิติ (Helix / Antihelix / Scapha / Concha + AO / Tragus / Earlobe) จัดมุมแนบขมับอย่างเป็นธรรมชาติ
   const earL = new THREE.Mesh(createSculptedEarGeometry(-1), faceMat);

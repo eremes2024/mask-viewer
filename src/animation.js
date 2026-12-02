@@ -143,9 +143,10 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   nippleSkinnedMesh.morphTargetInfluences[0] = bodyM;
   pubicHairShellMesh.morphTargetInfluences[0] = bodyM;
 
-  // ปรับอัตราส่วนขนาดศีรษะเทียบกับลำตัว (Head-to-Body Ratio) ให้สมดุลทั้งร่างปกติ (155 ซม.) และร่างหน้ากาก (~173.6 ซม.) โดยคงความสูงรวมยอดศีรษะเดิม
+  // ปรับอัตราส่วนขนาดศีรษะเทียบกับลำตัว (Head-to-Body Ratio) ให้สมดุลทั้งร่างปกติ (155 ซม.) และร่างหน้ากาก (~173.6 ซม.) และซิงก์ 0.000 มม. กับ headMesh (SkinnedMesh)
+  const headAnchorMorph = state.isTransforming ? (state.headGeomMorph ?? faceM) : faceM;
   if (mannequin.headAnchor) {
-    const curHeadScale = THREE.MathUtils.lerp(HEAD_SCALE_NORM, HEAD_SCALE_MASK, bodyM);
+    const curHeadScale = THREE.MathUtils.lerp(HEAD_SCALE_NORM, HEAD_SCALE_MASK, headAnchorMorph);
     mannequin.headAnchor.scale.setScalar(curHeadScale);
     mannequin.headAnchor.position.y = 0.018 + (1.0 - curHeadScale) * 0.120;
   }
