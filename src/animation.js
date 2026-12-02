@@ -1729,6 +1729,10 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
   hips.rotation.z = THREE.MathUtils.lerp(hips.rotation.z, hipsRoll, kBody);
   spine.position.y = BASE_SPINE_Y + MORPH_GROWTH.spineExtend * m;
   chest.position.y = BASE_CHEST_Y + MORPH_GROWTH.chestExtend * m + breath * 0.0020;
+  // ขยายระยะไหล่ร่างหน้ากากซิงก์กับโครงสร้าง rigMask + ลดช่วงคอเล็กน้อย (-6 มม.) แบบซิงก์ headMesh/headAnchor/neckBindSeamY 0.000 มม.
+  armL.shoulder.position.x = -(0.048 + MORPH_GROWTH.shoulderExtend * m);
+  armR.shoulder.position.x =  (0.048 + MORPH_GROWTH.shoulderExtend * m);
+  head.position.y = 0.128;
   root.rotation.y = THREE.MathUtils.lerp(root.rotation.y, rootRotY, kBody);
 
   spine.rotation.x = THREE.MathUtils.lerp(spine.rotation.x, spinePitch, kBody);
@@ -1762,8 +1766,8 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
   // ระบบกันชนผิวหนังแบบ Real-time สำหรับฝ่ามือ นิ้วทั้ง 5 และเล็บยาว (ยกเว้นท่าคุกเข่าวางมือบนพื้น)
   if (!state.isTransforming && state.currentAnim !== 'pose_puppy') {
     rig.joints.hips.updateMatrixWorld(true);
-    const hipHalfW = THREE.MathUtils.lerp(0.156, 0.204, m);
-    const waistHalfW = 0.118;
+    const hipHalfW = THREE.MathUtils.lerp(0.158, 0.208, m);
+    const waistHalfW = THREE.MathUtils.lerp(0.108, 0.114, m);
     const yOffBody = LEG_HEIGHT_GROWTH * m;
     const hipsPosX = rig.joints.hips.position.x;
     const probePt = new THREE.Vector3();
