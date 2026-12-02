@@ -123,6 +123,8 @@ export function applyBodyAndAppearance(bodyM, faceM) {
     bodySkinnedMesh,
     stockingOverlayMesh,
     nippleSkinnedMesh,
+    pastiesSkinnedMesh,
+    pantiesOverlayMesh,
     pubicHairShellMesh,
     bodyUniforms,
     cranialShell,
@@ -134,6 +136,8 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   const pieces = state.outfitPieces;
   const suitOn = !!pieces.suit;
   const catsuitOn = !!pieces.catsuit;
+  const pastiesOn = !!pieces.pasties;
+  const pantiesOn = !!pieces.panties;
   const stockingsOn = !!pieces.stockings;
   const shoesOn = !!pieces.shoes;
   const glassesOn = !!pieces.glasses;
@@ -141,6 +145,8 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   bodySkinnedMesh.morphTargetInfluences[0] = bodyM;
   stockingOverlayMesh.morphTargetInfluences[0] = bodyM;
   nippleSkinnedMesh.morphTargetInfluences[0] = bodyM;
+  if (pastiesSkinnedMesh) pastiesSkinnedMesh.morphTargetInfluences[0] = bodyM;
+  if (pantiesOverlayMesh) pantiesOverlayMesh.morphTargetInfluences[0] = bodyM;
   pubicHairShellMesh.morphTargetInfluences[0] = bodyM;
 
   // ปรับอัตราส่วนขนาดศีรษะเทียบกับลำตัว (Head-to-Body Ratio) ให้สมดุลทั้งร่างปกติ (155 ซม.) และร่างหน้ากาก (~173.6 ซม.) และซิงก์ 0.000 มม. กับ headMesh (SkinnedMesh)
@@ -161,8 +167,13 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   for (const fm of mannequin.allFootStockingMeshes) {
     fm.visible = showStockings;
   }
-  // หัวนม 3D แสดงเมื่อถอดชุด หรือขึ้นรูปเงารัดแนบใต้ชุด Full Catsuit (ปิดสนิทเมื่อใส่ชุดปกติ) ส่วนขนลับ 3D แสดงเฉพาะเมื่อเปลือยร่างปกติ
-  nippleSkinnedMesh.visible = !suitOn || catsuitOn;
+  // แผ่นแปะจุก 3 มิติ และกางเกงในโปร่งใส: แสดงเฉพาะเมื่อไม่สวมชุดหลัก/Catsuit และซ่อนหัวนม 3D สนิทเมื่อติดแปะจุก (Zero Clipping 100%)
+  const showPasties = pastiesOn && !suitOn && !catsuitOn;
+  const showPanties = pantiesOn && !suitOn && !catsuitOn;
+  if (pastiesSkinnedMesh) pastiesSkinnedMesh.visible = showPasties;
+  if (pantiesOverlayMesh) pantiesOverlayMesh.visible = showPanties;
+  // หัวนม 3D แสดงเมื่อถอดชุด (และไม่ติดแปะจุก) หรือขึ้นรูปเงารัดแนบใต้ชุด Full Catsuit ส่วนขนลับ 3D แสดงเฉพาะเมื่อเปลือยร่างปกติ (ลอดผ่านกกน.ใสได้)
+  nippleSkinnedMesh.visible = (!suitOn || catsuitOn) && !showPasties;
   pubicHairShellMesh.visible = !suitOn && !catsuitOn && bodyM < 0.78;
   if (mannequin.allToeNails) {
     for (const tn of mannequin.allToeNails) {

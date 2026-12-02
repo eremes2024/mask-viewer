@@ -38,7 +38,9 @@ import {
   createFootStockingMaterial,
   createBodyMatchedFootMaterial,
   createMorphingNippleMaterial,
-  createPubicHairShellMaterial
+  createPubicHairShellMaterial,
+  createPastiesMaterial,
+  createSheerPantiesMaterial
 } from "./src/body-sdf.js";
 
 import {
@@ -592,6 +594,30 @@ function buildCharacter(charId) {
   pubicHairShellMesh.bind(skeleton);
   pubicHairShellMesh.morphTargetInfluences[0] = 0;
   root.add(pubicHairShellMesh);
+
+  // แผ่นแปะจุก 3 มิติแนบผิวหน้าอกทั้ง 2 ร่าง (renderOrder = 2, ปิดซ่อนหัวนม 3 มิติอัตโนมัติเมื่อเปิดใช้งาน)
+  const pastiesMat = createPastiesMaterial(bodyUniforms.uSuitMorph);
+  const pastiesSkinnedMesh = new THREE.SkinnedMesh(bodyData.pastiesGeo, pastiesMat);
+  pastiesSkinnedMesh.frustumCulled = false;
+  pastiesSkinnedMesh.castShadow = false;
+  pastiesSkinnedMesh.receiveShadow = true;
+  pastiesSkinnedMesh.renderOrder = 2;
+  pastiesSkinnedMesh.visible = false;
+  pastiesSkinnedMesh.bind(skeleton);
+  pastiesSkinnedMesh.morphTargetInfluences[0] = 0;
+  root.add(pastiesSkinnedMesh);
+
+  // กางเกงในลูกไม้ตาข่ายโปร่งใสแบบ Skinned Layered Overlay (renderOrder = 4 อยู่เหนือขนลับ 3 และถุงน่อง 2 เพื่อให้เห็นขนลับลอดผ่านผ้าโปร่งใส)
+  const pantiesMat = createSheerPantiesMaterial(bodyUniforms.uSuitMorph);
+  const pantiesOverlayMesh = new THREE.SkinnedMesh(bodyData.pantiesOverlayGeo, pantiesMat);
+  pantiesOverlayMesh.frustumCulled = false;
+  pantiesOverlayMesh.castShadow = false;
+  pantiesOverlayMesh.receiveShadow = false;
+  pantiesOverlayMesh.renderOrder = 4;
+  pantiesOverlayMesh.visible = false;
+  pantiesOverlayMesh.bind(skeleton);
+  pantiesOverlayMesh.morphTargetInfluences[0] = 0;
+  root.add(pantiesOverlayMesh);
 
   // 1B. มือและนิ้วทั้ง 5 ซ้าย-ขวา เชื่อมต่อผิวและแสง SSS / Full Catsuit กลมกลืนเป็นเนื้อเดียวกับข้อมือและข้อเท้า 100%
   const limbSkinMat = createBodyMatchedFootMaterial(def, bodyUniforms.uSuitMorph, bodyUniforms.uCatsuitOn);
@@ -1232,6 +1258,8 @@ const eyeShapeGroup = new THREE.Group();
     bodySkinnedMesh,
     stockingOverlayMesh,
     nippleSkinnedMesh,
+    pastiesSkinnedMesh,
+    pantiesOverlayMesh,
     pubicHairShellMesh,
     bodyUniforms,
     leftHandGroup: leftHandDetail.handGroup,
@@ -1687,13 +1715,15 @@ function setSceneDrawerOpen(open) {
   }
 }
 
-// รายการชิ้นส่วนชุดตามร่างปัจจุบัน (รองรับชุด Full Catsuit รัดแนบทุกสัดส่วนทั้งร่างปกติและร่างหน้ากาก)
+// รายการชิ้นส่วนชุดตามร่างปัจจุบัน (รองรับชุด Full Catsuit, แผ่นแปะจุก 3D และกางเกงในโปร่งใสทั้ง 2 ร่าง)
 function getActiveOutfitPieceDefs(formKey = state.form) {
   const charDef = CHARACTERS[state.activeChar];
   if (formKey === 'mask') {
     return [
       { key: 'suit', label: 'บอดี้สูท' },
       { key: 'catsuit', label: 'Catsuit' },
+      { key: 'pasties', label: 'แปะจุก' },
+      { key: 'panties', label: 'กกน.ใส' },
       { key: 'stockings', label: 'ถุงน่อง' },
       { key: 'shoes', label: 'รองเท้า' }
     ];
@@ -1701,6 +1731,8 @@ function getActiveOutfitPieceDefs(formKey = state.form) {
   const list = [
     { key: 'suit', label: 'วันพีซ' },
     { key: 'catsuit', label: 'Catsuit' },
+    { key: 'pasties', label: 'แปะจุก' },
+    { key: 'panties', label: 'กกน.ใส' },
     { key: 'stockings', label: 'ถุงน่อง' },
     { key: 'shoes', label: 'รองเท้า' }
   ];
@@ -1743,10 +1775,19 @@ function setOutfitPiece(pieceKey, isOn, emitReaction = true) {
   if (!(pieceKey in state.outfitPieces)) return;
   const nextVal = !!isOn;
   state.outfitPieces[pieceKey] = nextVal;
-  // สลับชุดหลักแบบไม่ทับกันระหว่างชุดปกติ (suit) กับชุด Full Catsuit (catsuit)
+  // สลับชุดหลักแบบไม่ทับกัน:
+  // - เปิด suit หรือ catsuit -> ปิดชุดหลักอีกตัว + ซ่อนแปะจุกและกกน.ใสสนิท (Zero Clipping)
+  // - เปิด pasties หรือ panties -> ปิด suit และ catsuit อัตโนมัติเพื่อให้เห็นทันที และใส่คู่กับถุงน่อง/รองเท้า/แว่นได้อิสระ
   if (pieceKey === 'catsuit' && nextVal) {
     state.outfitPieces.suit = false;
+    state.outfitPieces.pasties = false;
+    state.outfitPieces.panties = false;
   } else if (pieceKey === 'suit' && nextVal) {
+    state.outfitPieces.catsuit = false;
+    state.outfitPieces.pasties = false;
+    state.outfitPieces.panties = false;
+  } else if ((pieceKey === 'pasties' || pieceKey === 'panties') && nextVal) {
+    state.outfitPieces.suit = false;
     state.outfitPieces.catsuit = false;
   }
   if (charStates[state.activeChar]) {
@@ -1769,6 +1810,10 @@ function setOutfitPiece(pieceKey, isOn, emitReaction = true) {
       } else {
         spawnFloatingSFX(nextVal ? 'สวบ~ ✨' : 'ฟึ่บ~!', sfxVariant);
       }
+    } else if (pieceKey === 'pasties') {
+      spawnFloatingSFX(nextVal ? 'แปะจุก~ 🖤' : 'ลอกแปะจุก~', sfxVariant);
+    } else if (pieceKey === 'panties') {
+      spawnFloatingSFX(nextVal ? 'สวมกกน.ใส~ 🖤' : 'รูดกกน.ออก~', sfxVariant);
     } else if (pieceKey === 'stockings') {
       spawnFloatingSFX(nextVal ? 'สวมถุงน่อง~ ✨' : 'รูดถุงน่อง~', sfxVariant);
     } else if (pieceKey === 'shoes') {
@@ -1784,6 +1829,8 @@ function setAllOutfitPieces(allOn, emitReaction = true) {
   const on = !!allOn;
   state.outfitPieces.suit = on;
   state.outfitPieces.catsuit = false;
+  state.outfitPieces.pasties = false;
+  state.outfitPieces.panties = false;
   state.outfitPieces.stockings = on;
   state.outfitPieces.shoes = on;
   state.outfitPieces.glasses = on;
@@ -1845,12 +1892,19 @@ function updateHUD(delta = 0, customBadge = null) {
 
   // อัปเดตปุ่มเมนูชุดและสถานะชิ้นส่วนแต่ละชิ้นตามร่างปัจจุบัน
   const catsuitOn = !!state.outfitPieces.catsuit;
-  const standardPieceDefs = getActiveOutfitPieceDefs(state.form).filter((p) => p.key !== 'catsuit');
+  const pastiesOn = !!state.outfitPieces.pasties;
+  const pantiesOn = !!state.outfitPieces.panties;
+  const standardPieceDefs = getActiveOutfitPieceDefs(state.form).filter(
+    (p) => p.key !== 'catsuit' && p.key !== 'pasties' && p.key !== 'panties'
+  );
   const totalPieces = standardPieceDefs.length;
   const onCount = standardPieceDefs.reduce((acc, item) => acc + (state.outfitPieces[item.key] ? 1 : 0), 0);
   if (ui.btnOutfit) {
     if (ui.outfitBtnLabel) {
       if (catsuitOn) ui.outfitBtnLabel.textContent = '🖤 Catsuit';
+      else if (pastiesOn && pantiesOn) ui.outfitBtnLabel.textContent = '🖤 แปะจุก+กกน.';
+      else if (pastiesOn) ui.outfitBtnLabel.textContent = '🖤 แปะจุก';
+      else if (pantiesOn) ui.outfitBtnLabel.textContent = '🖤 กกน.ใส';
       else if (onCount === totalPieces) ui.outfitBtnLabel.textContent = '👗 ชุด';
       else if (onCount === 0) ui.outfitBtnLabel.textContent = '👗 ถอดหมด';
       else ui.outfitBtnLabel.textContent = `👗 ชุด (${onCount}/${totalPieces})`;

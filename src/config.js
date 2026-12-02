@@ -67,7 +67,7 @@ export const CHARACTERS = {
 };
 
 export function createDefaultOutfitPieces() {
-  return { suit: true, catsuit: false, stockings: true, shoes: true, glasses: false };
+  return { suit: true, catsuit: false, pasties: false, panties: false, stockings: true, shoes: true, glasses: false };
 }
 
 // เก็บสถานะแยกตามตัวละครอัตโนมัติจาก CHARACTERS

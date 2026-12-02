@@ -2514,6 +2514,234 @@ export function getOrBuildSeamlessBodyData(def) {
   stockingOverlayGeo.setIndex(hoseIndices);
   stockingOverlayGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.55, 0), 2.0);
 
+  // 5D. สร้างแผ่นแปะจุก 3 มิติ (Skinned + Morphing Pasties) ดูดแนบผิวหน้าอกทั้ง 2 ร่าง คลุมปิดลานนมมิดชิด (r ≈ 21.5 มม. / 25.5 มม.)
+  const pasRings = 18;
+  const pasSegs = 40;
+  const pasVertsPerSide = (pasRings + 1) * (pasSegs + 1);
+  const pasTotalV = pasVertsPerSide * 2;
+  const pasPosNorm = new Float32Array(pasTotalV * 3);
+  const pasPosMaskBind = new Float32Array(pasTotalV * 3);
+  const pasPosMaskWorld = new Float32Array(pasTotalV * 3);
+  const pasSkinIdx = new Uint16Array(pasTotalV * 4);
+  const pasSkinWgt = new Float32Array(pasTotalV * 4);
+  const pasRadFrac = new Float32Array(pasTotalV);
+  const pasUV = new Float32Array(pasTotalV * 2);
+  const pasIndices = [];
+
+  for (let sIdx = 0; sIdx < 2; sIdx++) {
+    const side = sIdx === 0 ? -1 : 1;
+    const baseVOffset = sIdx * pasVertsPerSide;
+
+    const c0 = new THREE.Vector3(side * apexNormR.pos.x, apexNormR.pos.y, apexNormR.pos.z);
+    const n0 = new THREE.Vector3(side * apexNormR.nrm.x, apexNormR.nrm.y, apexNormR.nrm.z).normalize();
+    snapPointToShiftedSDF(c0, evalNorm, shiftNormY);
+
+    const c1 = new THREE.Vector3(side * apexMaskR.pos.x, apexMaskR.pos.y, apexMaskR.pos.z);
+    const n1 = new THREE.Vector3(side * apexMaskR.nrm.x, apexMaskR.nrm.y, apexMaskR.nrm.z).normalize();
+    snapPointToShiftedSDF(c1, evalMask, shiftMaskY);
+
+    const upRef = new THREE.Vector3(0, 1, 0);
+    const t0X = new THREE.Vector3().crossVectors(upRef, n0).normalize();
+    const t0Y = new THREE.Vector3().crossVectors(n0, t0X).normalize();
+    const t1X = new THREE.Vector3().crossVectors(upRef, n1).normalize();
+    const t1Y = new THREE.Vector3().crossVectors(n1, t1X).normalize();
+
+    let nearestBodyV = apexMaskR.vIdx;
+    let bestDist2 = Infinity;
+    for (let i = 0; i < nV; i++) {
+      const dx = posMaskWorld[i * 3] - c1.x;
+      const dy = posMaskWorld[i * 3 + 1] - c1.y;
+      const dz = posMaskWorld[i * 3 + 2] - c1.z;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 < bestDist2) {
+        bestDist2 = d2;
+        nearestBodyV = i;
+      }
+    }
+    const skOff = nearestBodyV * 4;
+    const bi0 = skinIndices[skOff], bi1 = skinIndices[skOff + 1], bi2 = skinIndices[skOff + 2], bi3 = skinIndices[skOff + 3];
+    const bw0 = skinWeights[skOff], bw1 = skinWeights[skOff + 1], bw2 = skinWeights[skOff + 2], bw3 = skinWeights[skOff + 3];
+    const bDx = bw0 * boneDelta[bi0 * 3] + bw1 * boneDelta[bi1 * 3] + bw2 * boneDelta[bi2 * 3] + bw3 * boneDelta[bi3 * 3];
+    const bDy = bw0 * boneDelta[bi0 * 3 + 1] + bw1 * boneDelta[bi1 * 3 + 1] + bw2 * boneDelta[bi2 * 3 + 1] + bw3 * boneDelta[bi3 * 3 + 1];
+    const bDz = bw0 * boneDelta[bi0 * 3 + 2] + bw1 * boneDelta[bi1 * 3 + 2] + bw2 * boneDelta[bi2 * 3 + 2] + bw3 * boneDelta[bi3 * 3 + 2];
+
+    const p0Tmp = new THREE.Vector3();
+    const p1Tmp = new THREE.Vector3();
+    const rPastie0 = 0.0215;
+    const rPastie1 = 0.0255;
+
+    for (let ir = 0; ir <= pasRings; ir++) {
+      const rf = ir / pasRings;
+      // ความหนานูนนุ่มตรงกลาง ~1.40 มม. แล้วเรียวลาดแนบสนิทเป็น 0.15 มม. ที่ขอบนอก
+      const hThick = 0.00015 + 0.00125 * Math.pow(Math.cos(rf * Math.PI * 0.5), 0.72);
+      const petalRimW = smoothstep01((rf - 0.55) / 0.45);
+
+      for (let is = 0; is <= pasSegs; is++) {
+        const a = (is / pasSegs) * Math.PI * 2.0;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        // ขอบหยักกลีบดอกไม้ 8 กลีบละเอียดละมุน
+        const petalScale = 1.0 - 0.055 * (0.5 - 0.5 * Math.cos(a * 8.0)) * petalRimW;
+        const r0 = rf * rPastie0 * petalScale;
+        const r1 = rf * rPastie1 * petalScale;
+
+        p0Tmp.copy(c0).addScaledVector(t0X, ca * r0).addScaledVector(t0Y, sa * r0);
+        snapPointToShiftedSDF(p0Tmp, evalNorm, shiftNormY);
+        p0Tmp.addScaledVector(n0, hThick);
+
+        p1Tmp.copy(c1).addScaledVector(t1X, ca * r1).addScaledVector(t1Y, sa * r1);
+        snapPointToShiftedSDF(p1Tmp, evalMask, shiftMaskY);
+        p1Tmp.addScaledVector(n1, hThick);
+
+        const vi = baseVOffset + ir * (pasSegs + 1) + is;
+        const vi2 = vi * 2, vi3 = vi * 3, vi4 = vi * 4;
+        pasPosNorm[vi3] = p0Tmp.x;
+        pasPosNorm[vi3 + 1] = p0Tmp.y;
+        pasPosNorm[vi3 + 2] = p0Tmp.z;
+
+        pasPosMaskWorld[vi3] = p1Tmp.x;
+        pasPosMaskWorld[vi3 + 1] = p1Tmp.y;
+        pasPosMaskWorld[vi3 + 2] = p1Tmp.z;
+
+        pasPosMaskBind[vi3] = p1Tmp.x - bDx;
+        pasPosMaskBind[vi3 + 1] = p1Tmp.y - bDy;
+        pasPosMaskBind[vi3 + 2] = p1Tmp.z - bDz;
+
+        pasSkinIdx[vi4] = bi0; pasSkinIdx[vi4 + 1] = bi1; pasSkinIdx[vi4 + 2] = bi2; pasSkinIdx[vi4 + 3] = bi3;
+        pasSkinWgt[vi4] = bw0; pasSkinWgt[vi4 + 1] = bw1; pasSkinWgt[vi4 + 2] = bw2; pasSkinWgt[vi4 + 3] = bw3;
+        pasRadFrac[vi] = rf;
+        pasUV[vi2] = rf * ca;
+        pasUV[vi2 + 1] = rf * sa;
+      }
+    }
+
+    const stP = pasSegs + 1;
+    for (let ir = 0; ir < pasRings; ir++) {
+      for (let is = 0; is < pasSegs; is++) {
+        const a = baseVOffset + ir * stP + is;
+        const b = a + 1;
+        const c = a + stP;
+        const d = c + 1;
+        pasIndices.push(a, c, b, b, c, d);
+      }
+    }
+  }
+
+  const pastiesGeo = new THREE.BufferGeometry();
+  pastiesGeo.setAttribute('position', new THREE.BufferAttribute(pasPosNorm, 3));
+  pastiesGeo.setAttribute('aPastieRadFrac', new THREE.BufferAttribute(pasRadFrac, 1));
+  pastiesGeo.setAttribute('aPastieUV', new THREE.BufferAttribute(pasUV, 2));
+  pastiesGeo.setAttribute('skinIndex', new THREE.BufferAttribute(pasSkinIdx, 4));
+  pastiesGeo.setAttribute('skinWeight', new THREE.BufferAttribute(pasSkinWgt, 4));
+  pastiesGeo.setIndex(pasIndices);
+  pastiesGeo.computeVertexNormals();
+
+  const pasMaskNormGeo = new THREE.BufferGeometry();
+  pasMaskNormGeo.setAttribute('position', new THREE.BufferAttribute(pasPosMaskWorld, 3));
+  pasMaskNormGeo.setIndex(pasIndices);
+  pasMaskNormGeo.computeVertexNormals();
+
+  pastiesGeo.morphAttributes.position = [new THREE.BufferAttribute(pasPosMaskBind, 3)];
+  pastiesGeo.morphAttributes.normal = [pasMaskNormGeo.getAttribute('normal')];
+  pastiesGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.15, 0), 1.5);
+
+  // 5E. สร้างเลเยอร์กางเกงในโปร่งใส (Skinned Layered Sheer Panties Overlay) สกัดจากโซนเชิงกราน-สะโพก-ก้นของ bodyGeo
+  const pantyTriVerts = [];
+  for (let t = 0; t < indices.length; t += 3) {
+    const a = indices[t], b = indices[t + 1], c = indices[t + 2];
+    const minY = Math.min(restPosAttr[a * 3 + 1], restPosAttr[b * 3 + 1], restPosAttr[c * 3 + 1]);
+    const maxY = Math.max(restPosAttr[a * 3 + 1], restPosAttr[b * 3 + 1], restPosAttr[c * 3 + 1]);
+    const maxArm = Math.max(partMask[a * 2], partMask[b * 2], partMask[c * 2]);
+    if (minY > 0.56 && maxY < 0.92 && maxArm < 0.45) {
+      pantyTriVerts.push(a, b, c);
+    }
+  }
+
+  const pantyUsedMap = new Int32Array(nV).fill(-1);
+  const pantySrcList = [];
+  const pantyIndices = [];
+  for (let k = 0; k < pantyTriVerts.length; k++) {
+    const orig = pantyTriVerts[k];
+    if (pantyUsedMap[orig] === -1) {
+      pantyUsedMap[orig] = pantySrcList.length;
+      pantySrcList.push(orig);
+    }
+    pantyIndices.push(pantyUsedMap[orig]);
+  }
+
+  const PANTY_OFFSET = 0.0014;
+  const PANTY_RIM_EXTRA = 0.0006;
+  const pNV = pantySrcList.length;
+  const pantyNormPos = new Float32Array(pNV * 3);
+  const pantyPosNorm = new Float32Array(pNV * 3);
+  const pantyPosMaskBind = new Float32Array(pNV * 3);
+  const pantyNormNorm = new Float32Array(pNV * 3);
+  const pantyMaskNorm = new Float32Array(pNV * 3);
+  const pantyRestPos = new Float32Array(pNV * 3);
+  const pantyPartMask = new Float32Array(pNV * 2);
+  const pantyDqsWeight = new Float32Array(pNV);
+  const pantySkinIdx = new Uint16Array(pNV * 4);
+  const pantySkinWgt = new Float32Array(pNV * 4);
+
+  for (let j = 0; j < pNV; j++) {
+    const src = pantySrcList[j];
+    const s2 = src * 2, s3 = src * 3, s4 = src * 4;
+    const j2 = j * 2, j3 = j * 3, j4 = j * 4;
+
+    const ry = restPosAttr[s3 + 1];
+    const ny = posNorm[s3 + 1];
+    const waistRimNorm = Math.exp(-Math.pow((ny - 0.818) / 0.014, 2));
+    const waistRimRest = Math.exp(-Math.pow((ry - 0.818) / 0.014, 2));
+    const offN = PANTY_OFFSET + PANTY_RIM_EXTRA * waistRimNorm;
+    const offM = PANTY_OFFSET + PANTY_RIM_EXTRA * waistRimRest;
+
+    pantyNormPos[j3] = posNorm[s3];
+    pantyNormPos[j3 + 1] = posNorm[s3 + 1];
+    pantyNormPos[j3 + 2] = posNorm[s3 + 2];
+
+    pantyPosNorm[j3] = posNorm[s3] + normNormals[s3] * offN;
+    pantyPosNorm[j3 + 1] = posNorm[s3 + 1] + normNormals[s3 + 1] * offN;
+    pantyPosNorm[j3 + 2] = posNorm[s3 + 2] + normNormals[s3 + 2] * offN;
+
+    pantyPosMaskBind[j3] = posMaskBind[s3] + maskNormals[s3] * offM;
+    pantyPosMaskBind[j3 + 1] = posMaskBind[s3 + 1] + maskNormals[s3 + 1] * offM;
+    pantyPosMaskBind[j3 + 2] = posMaskBind[s3 + 2] + maskNormals[s3 + 2] * offM;
+
+    pantyNormNorm[j3] = normNormals[s3];
+    pantyNormNorm[j3 + 1] = normNormals[s3 + 1];
+    pantyNormNorm[j3 + 2] = normNormals[s3 + 2];
+
+    pantyMaskNorm[j3] = maskNormals[s3];
+    pantyMaskNorm[j3 + 1] = maskNormals[s3 + 1];
+    pantyMaskNorm[j3 + 2] = maskNormals[s3 + 2];
+
+    pantyRestPos[j3] = restPosAttr[s3];
+    pantyRestPos[j3 + 1] = restPosAttr[s3 + 1];
+    pantyRestPos[j3 + 2] = restPosAttr[s3 + 2];
+
+    pantyPartMask[j2] = partMask[s2];
+    pantyPartMask[j2 + 1] = partMask[s2 + 1];
+    pantyDqsWeight[j] = dqsWeights[src];
+
+    pantySkinIdx[j4] = skinIndices[s4]; pantySkinIdx[j4 + 1] = skinIndices[s4 + 1];
+    pantySkinIdx[j4 + 2] = skinIndices[s4 + 2]; pantySkinIdx[j4 + 3] = skinIndices[s4 + 3];
+    pantySkinWgt[j4] = skinWeights[s4]; pantySkinWgt[j4 + 1] = skinWeights[s4 + 1];
+    pantySkinWgt[j4 + 2] = skinWeights[s4 + 2]; pantySkinWgt[j4 + 3] = skinWeights[s4 + 3];
+  }
+
+  const pantiesOverlayGeo = new THREE.BufferGeometry();
+  pantiesOverlayGeo.setAttribute('position', new THREE.BufferAttribute(pantyPosNorm, 3));
+  pantiesOverlayGeo.setAttribute('normal', new THREE.BufferAttribute(pantyNormNorm, 3));
+  pantiesOverlayGeo.setAttribute('aNormPos', new THREE.BufferAttribute(pantyNormPos, 3));
+  pantiesOverlayGeo.setAttribute('aRestPos', new THREE.BufferAttribute(pantyRestPos, 3));
+  pantiesOverlayGeo.setAttribute('aPartMask', new THREE.BufferAttribute(pantyPartMask, 2));
+  pantiesOverlayGeo.setAttribute('aDqsWeight', new THREE.BufferAttribute(pantyDqsWeight, 1));
+  pantiesOverlayGeo.setAttribute('skinIndex', new THREE.BufferAttribute(pantySkinIdx, 4));
+  pantiesOverlayGeo.setAttribute('skinWeight', new THREE.BufferAttribute(pantySkinWgt, 4));
+  pantiesOverlayGeo.morphAttributes.position = [new THREE.BufferAttribute(pantyPosMaskBind, 3)];
+  pantiesOverlayGeo.morphAttributes.normal = [new THREE.BufferAttribute(pantyMaskNorm, 3)];
+  pantiesOverlayGeo.setIndex(pantyIndices);
+  pantiesOverlayGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.78, 0), 1.2);
+
   const geom = new THREE.BufferGeometry();
   geom.setAttribute('position', new THREE.BufferAttribute(posNorm, 3));
   geom.setAttribute('normal', new THREE.BufferAttribute(normNormals, 3));
@@ -2532,6 +2760,8 @@ export function getOrBuildSeamlessBodyData(def) {
   const built = {
     geom,
     nippleGeo,
+    pastiesGeo,
+    pantiesOverlayGeo,
     pubicHairShellGeo,
     stockingOverlayGeo,
     areolaNormCenter,
@@ -3768,3 +3998,212 @@ export function createPubicHairShellMaterial(suitMorphUniform) {
   mat.customProgramCacheKey = () => 'pubic-hair-shell-v6';
   return mat;
 }
+
+// วัสดุแผ่นแปะจุก 3 มิติ (Silicone-Satin Matte Black Floral Pasties) แนบผิวหน้าอกทั้ง 2 ร่าง ตัดกับสีผิวคมสวย
+export function createPastiesMaterial(suitMorphUniform) {
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    roughness: 0.38,
+    metalness: 0.04,
+    clearcoat: 0.14,
+    clearcoatRoughness: 0.28,
+    sheen: 0.36,
+    sheenRoughness: 0.48,
+    sheenColor: new THREE.Color(0x3a3644),
+    side: THREE.FrontSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -2
+  });
+
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uSuitMorph = suitMorphUniform;
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        attribute float aPastieRadFrac;
+        attribute vec2 aPastieUV;
+        varying float vPastieRadFrac;
+        varying vec2 vPastieUV;`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vPastieRadFrac = aPastieRadFrac;
+        vPastieUV = aPastieUV;`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uSuitMorph;
+        varying float vPastieRadFrac;
+        varying vec2 vPastieUV;
+        float vPastieTrim;`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float angP = atan(vPastieUV.y, vPastieUV.x);
+        float petalWave = 0.5 + 0.5 * cos(angP * 8.0);
+        // ลายทอซาตินละเอียด + ขอบดอกไม้ประณีตและขอบนอกไล่เงาอ่อนๆ ให้ตัดกับสีผิวสวยทั้งระยะไกลและ Close-up
+        float weave = 0.5 + 0.5 * sin(vPastieUV.x * 58.0) * sin(vPastieUV.y * 58.0);
+        float rimRing = exp(-pow((vPastieRadFrac - 0.86) / 0.065, 2.0));
+        float innerRing = exp(-pow((vPastieRadFrac - 0.44) / 0.055, 2.0)) * 0.45;
+        float edgeShade = 1.0 - 0.28 * smoothstep(0.84, 1.0, vPastieRadFrac);
+        vec3 basePastie = vec3(0.055, 0.052, 0.062) * (0.94 + 0.12 * weave);
+        vec3 trimTint = vec3(0.032, 0.030, 0.038);
+        basePastie = mix(basePastie, trimTint, clamp(rimRing * (0.55 + 0.35 * petalWave) + innerRing * 0.4, 0.0, 0.85));
+        diffuseColor.rgb = basePastie * edgeShade;
+        vPastieTrim = clamp(rimRing, 0.0, 1.0);`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        roughnessFactor = mix(0.38, 0.48, vPastieTrim);`
+      );
+  };
+
+  mat.customProgramCacheKey = () => 'silicone-satin-pasties-v1';
+  return mat;
+}
+
+// วัสดุกางเกงในลูกไม้ตาข่ายโปร่งใสแบบ Skinned Layered Overlay (Hybrid DQS ตรงกับ bodyMat 100%, renderOrder = 4 เหนือขนลับและถุงน่อง)
+export function createSheerPantiesMaterial(suitMorphUniform) {
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    roughness: 0.46,
+    metalness: 0.02,
+    clearcoat: 0.08,
+    clearcoatRoughness: 0.36,
+    sheen: 0.42,
+    sheenRoughness: 0.52,
+    sheenColor: new THREE.Color(0x3a3644),
+    transparent: true,
+    depthWrite: false,
+    side: THREE.FrontSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -6
+  });
+
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uSuitMorph = suitMorphUniform;
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uSuitMorph;
+        attribute vec3 aNormPos;
+        attribute vec3 aRestPos;
+        attribute vec2 aPartMask;
+        attribute float aDqsWeight;
+        varying vec3 vSuitPos;
+        varying vec2 vPartMask;
+        varying vec3 vPantyNormal;
+        ${HYBRID_DQS_COMMON_GLSL}`
+      )
+      .replace('#include <skinnormal_vertex>', HYBRID_DQS_NORMAL_GLSL)
+      .replace(
+        '#include <defaultnormal_vertex>',
+        `#include <defaultnormal_vertex>
+        vPantyNormal = normalize(transformedNormal);`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vSuitPos = mix(aNormPos, aRestPos, uSuitMorph);
+        vPartMask = aPartMask;`
+      )
+      .replace('#include <skinning_vertex>', HYBRID_DQS_VERTEX_GLSL);
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uSuitMorph;
+        varying vec3 vSuitPos;
+        varying vec2 vPartMask;
+        varying vec3 vPantyNormal;
+        float vPantyTrim;`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float armExcl = 1.0 - smoothstep(0.28, 0.52, vPartMask.x);
+        float x2 = vSuitPos.x * vSuitPos.x;
+        float dzP = vSuitPos.z + 0.012;
+        float cosP = dzP * inversesqrt(x2 + dzP * dzP + 0.0025);
+        float frontW = clamp(0.5 + 0.5 * cosP, 0.0, 1.0);
+        float sideW = clamp(1.0 - abs(cosP), 0.0, 1.0);
+
+        // ขอบเอวเอวต่ำโค้งเว้าหน้าเล็กน้อย + ขอบเว้าขาทรงบิกินี/บราซิเลียน (หน้าคลุมเนินหัวหน่าว หลังโอบแก้มก้นสวย)
+        float angP = atan(vSuitPos.x, dzP);
+        float laceScallop = 0.0014 * (0.5 + 0.5 * sin(angP * 42.0));
+        float yWaist = 0.818 - 0.016 * frontW * exp(-x2 / 0.012) + 0.014 * sideW + laceScallop;
+
+        float sLeg = sqrt(x2 + 0.000784) - 0.028;
+        float frontLegY = 0.644 + 0.96 * sLeg + 1.15 * x2;
+        float backLegY  = 0.644 + 0.72 * sLeg + 0.95 * x2;
+        float yLeg = mix(backLegY, frontLegY, smoothstep(-0.35, 0.35, cosP));
+
+        float isBelowLeg = smoothstep(yLeg + 0.004, yLeg - 0.004, vSuitPos.y);
+        float legExcl = 1.0 - isBelowLeg * smoothstep(0.40, 0.75, vPartMask.y);
+        float aaW = clamp(fwidth(vSuitPos.y - yWaist) * 0.90, 0.0008, 0.0028);
+        float aaL = clamp(fwidth(vSuitPos.y - yLeg) * 0.90, 0.0008, 0.0028);
+        float inWaist = smoothstep(yWaist + aaW, yWaist - aaW, vSuitPos.y);
+        float inLeg = smoothstep(yLeg - aaL, yLeg + aaL, vSuitPos.y);
+        float pantyMask = inWaist * inLeg * armExcl * legExcl;
+        if (pantyMask < 0.006) discard;
+
+        // แถบยางยืด/ลูกไม้ขอบเอว (กว้าง ~8.5 มม.) และขอบกุ๊นช่องขา (~6.5 มม.)
+        float waistTrim = smoothstep(yWaist - 0.0095, yWaist - 0.0072, vSuitPos.y) * inWaist;
+        float legTrim = smoothstep(yLeg + 0.0072, yLeg + 0.0052, vSuitPos.y) * inLeg;
+        float trimMask = clamp(max(waistTrim, legTrim), 0.0, 1.0);
+
+        // แผ่นซับเป้าด้านล่างกึ่งโปร่งใสเข้มขึ้นเล็กน้อย
+        float gussetMask = (1.0 - smoothstep(0.024, 0.036, abs(vSuitPos.x)))
+                         * (1.0 - smoothstep(0.692, 0.714, vSuitPos.y))
+                         * smoothstep(-0.048, -0.010, vSuitPos.z)
+                         * (1.0 - smoothstep(0.052, 0.082, vSuitPos.z));
+
+        // ลายตาข่ายไมโครลูกไม้ละเอียด (Procedural Micro-Mesh / Lace Pattern)
+        vec2 meshUV = vec2(angP * 28.0, vSuitPos.y * 175.0);
+        float diagA = abs(sin((meshUV.x + meshUV.y) * 3.14159));
+        float diagB = abs(sin((meshUV.x - meshUV.y) * 3.14159));
+        float microMesh = smoothstep(0.76, 0.96, max(diagA, diagB));
+        float laceFlower = smoothstep(0.62, 0.92, sin(angP * 18.0) * sin(vSuitPos.y * 85.0)) * 0.35;
+
+        vec3 pNorm = normalize(vPantyNormal);
+        vec3 pView = normalize(vViewPosition);
+        float ndvP = clamp(dot(pNorm, pView), 0.0, 1.0);
+        float fresnelEdge = pow(max(0.0, 1.0 - ndvP), 1.35);
+
+        // โปร่งใสกำลังดีตรงกลาง (0.28..0.36) -> เข้มขึ้นตามขอบ Fresnel (ถึง 0.78) และแถบขอบ/เป้า
+        float sheerAlpha = mix(0.28, 0.78, fresnelEdge) + microMesh * 0.08 + laceFlower * 0.06;
+        sheerAlpha = mix(sheerAlpha, max(sheerAlpha, 0.50), gussetMask);
+        sheerAlpha = mix(sheerAlpha, 0.82, waistTrim);
+        sheerAlpha = mix(sheerAlpha, 0.80, legTrim * (1.0 - waistTrim));
+        float finalAlpha = clamp(sheerAlpha, 0.0, 0.92) * pantyMask;
+
+        vec3 sheerCol = mix(vec3(0.045, 0.042, 0.052), vec3(0.018, 0.016, 0.024), fresnelEdge * 0.7 + trimMask * 0.5);
+        sheerCol += vec3(0.020, 0.018, 0.026) * (microMesh * 0.45 + laceFlower * 0.55);
+        diffuseColor.rgb = sheerCol;
+        diffuseColor.a = finalAlpha;
+        vPantyTrim = trimMask;`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        roughnessFactor = mix(0.42, 0.56, vPantyTrim);`
+      );
+  };
+
+  mat.customProgramCacheKey = () => 'sheer-lace-panties-overlay-v1';
+  return mat;
+}
+

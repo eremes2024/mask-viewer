@@ -8,20 +8,21 @@
 - **Camera Inspection Presets & Clean Capture Mode (`index.html`, `style.css`, `app.js`)**:
   - `camera.near = 0.03`, `controls.minDistance = 0.22`, `controls.maxPolarAngle = Math.PI * 0.72`, คลัมป์ `camera.position.y >= 0.04`, เคลื่อนกล้องนุ่มนวล (`camPresetAnim`) และยกเลิกเมื่อผู้ใช้ลากหมุนเอง.
   - ระบบ 2 แกน (**7 องศา** × **12 จุดซูม**) คำนวณ target จาก World Position จริงของ Skeleton พร้อมปุ่มมุมบนขวา `.top-right-tools` (`✨ Ultra`, `📷 มุม`, `👁️` Clean Capture Mode).
-- **Turnaround Reference Body, Seamless Neck/Wrist & Deep Charcoal Satin Catsuit (`src/config.js`, `src/body-sdf.js`, `src/limbs-shoes.js`, `src/head-geo.js`, `src/animation.js`)**:
-  - **รอยต่อลำคอไร้เส้นดำ 100%**: `bodySkinnedMesh` หดรัศมีท่อคอด้านในลง `0.8 มม.` เหนือ `neckBindSeamY = 1.334` ขึ้นไป `5 มม.` (discard ที่ `vNormPos.y > 1.339`), `aDqsWeight = 0.0` + `skinWeights` `(chest, neck, head)` ตรงกับ `headMesh`, `buildBodyNeckNormalSampler` ล็อก Vertex Normal ตรงกับ `bodyGeo` (`minNrmDot = 0.99903`), และ `bodyMat` เฟด `microGrain` บริเวณรอยต่อคอให้สี/roughness/SSS ตรงกับ `faceMat`.
-  - **รอยต่อข้อมือ-ท่อนแขนไร้เส้นดำ 100%**: `mapMaskYToNormY`/`mapNormYToMaskY` ชดเชย `TOTAL_HEIGHT_GROWTH` ให้แขนร่างปกติ + `ARM_S_MAX = armTotalLen + 0.020`, `aWristH` วัดจาก `wrPos` จริง (`0.000 มม.`), `measureWristProfile` ตรงหน้าตัดข้อมือ `0.00–0.01 มม.`, ล็อก `skinWeights` ขอบตัดข้อมือสู่ `handL/handR = 1.0`, และ `createSculptedPalmGeometry` สอดโดมข้อมือขึ้นด้านในปลายแขน `+1.4 ซม.` หดรัศมี `0.75 มม.` เหนือ `y = -0.002`.
-  - **แนวบ่า-หัวไหล่ หน้าอก สะโพก-ขา และ Full Catsuit**: `dTrap`/`dDeltoid`/`dArm` (`rTop = 0.68`) ลาดโค้งผู้หญิงไร้สันเหลี่ยม, หน้าอกทรงลูกแพร์/หยดน้ำ, สะโพก-ก้นพร้อม Subgluteal Fold + `dSolidCore`, และ Full Catsuit สีดำชาร์โคลซาติน `vec3(0.024, 0.026, 0.032)`.
+- **Turnaround Reference Body, Seamless Neck/Wrist & Outfit Overlays (`src/config.js`, `src/body-sdf.js`, `src/limbs-shoes.js`, `src/head-geo.js`, `src/animation.js`, `app.js`)**:
+  - **รอยต่อลำคอและข้อมือไร้เส้นดำ 100%**: `bodySkinnedMesh` หดท่อคอใน `0.8 มม.` เหนือ `neckBindSeamY = 1.334` ขึ้นไป `5 มม.` (discard `> 1.339`), ล็อก Normal ตรง `headMesh` (`minNrmDot = 0.99903`), เฟด `microGrain` รอยต่อคอ; ปลายแขน `ARM_S_MAX = armTotalLen + 0.020` + `aWristH` ตรง `wrPos` (`0.000 มม.`), `measureWristProfile` ตรง `0.00–0.01 มม.`, ล็อก `handL/handR = 1.0`, และโคนข้อมือฝ่ามือหด `0.75 มม.` เหนือ `y = -0.002`.
+  - **แนวบ่า-หัวไหล่ หน้าอก สะโพก-ขา และ Full Catsuit**: `dTrap`/`dDeltoid`/`dArm` (`rTop = 0.68`) ลาดโค้งผู้หญิง, หน้าอกทรงลูกแพร์/หยดน้ำ, สะโพก-ก้นพร้อม Subgluteal Fold + `dSolidCore`, และ Full Catsuit สีดำชาร์โคลซาติน `vec3(0.024, 0.026, 0.032)`.
+  - **ชิ้นส่วนชุดใหม่ — แผ่นแปะจุก 3 มิติ (`pasties`) & กางเกงในโปร่งใส (`panties`)**:
+    - เพิ่ม `pasties: false`, `panties: false` ใน `createDefaultOutfitPieces()` และปุ่ม `แปะจุก` / `กกน.ใส` ในเมนูชุดทั้ง 2 ร่าง พร้อมระบบสลับอัตโนมัติ (เปิด `pasties`/`panties` -> ปิด `suit`/`catsuit` และใส่คู่กับถุงน่อง/รองเท้า/แว่นได้อิสระ; เปิด `suit`/`catsuit` -> ซ่อน `pasties`/`panties` 100%).
+    - `pastiesGeo` (Skinned+Morphing ดูดแนบผิวหน้าอกทั้ง 2 ร่าง, `r = 21.5 / 25.5 มม.`, ขอบดอกไม้ 8 กลีบ, หนา `1.4 -> 0.15 มม.`) + `createPastiesMaterial` (ซิลิโคน-ซาตินดำด้าน `renderOrder = 2`), บังคับซ่อน `nippleSkinnedMesh` 100% เมื่อติดแปะจุก.
+    - `pantiesOverlayGeo` (Skinned Layered Overlay สกัดโซนเชิงกราน-สะโพก-ก้นจาก `bodyGeo`, offset `+1.4..2.0 มม.`, ใช้ Hybrid DQS เดียวกับ `bodyMat` 100%) + `createSheerPantiesMaterial` (กางเกงในลูกไม้ตาข่ายสีดำสโมกกี้โปร่งใส `alpha = 0.28..0.36`, ขอบเอว/ขา `0.80..0.82`, เป้า `0.50`, `renderOrder = 4` เหนือขนลับและถุงน่อง).
 - **Turnaround Head, Lips, Eyes, Brows, Green Ears & Hair (`src/head-sculpt.js`, `src/head-geo.js`, `src/head-hair.js`, `src/animation.js`, `app.js`)**:
-  - **Per-Pixel Lip SDF ไร้เส้นแดงพาดแก้ม & ปากเรียวอิ่มสมจริง**: จำกัดขอบข้างด้วย `dSide = axLip - mouthHalfW` + `xLipBound` (`cheekLeaks = 0`), ปิดโพรงปากตอนพัก (`uMouthOpenCut` เริ่มต้น `0.0`, ตัดเปิดเมื่อ `> 0.14`, ลดความคล้ำร่องกลางปาก), และปรับรูปปากเรียวสวย (`mouthHalfW = 0.0212..0.0242`, `maskLipMaxZ = 114.03 มม.` อยู่หลังปลายจมูก `119.11 มม.`).
-  - **ขอบหน้ากากสีเขียวใต้คางคมสะอาด & ใบหูสีเขียว**: กระชับ `outZone[2]` (`frontChinTight`) ทั้งใน `evalAnalyticalHeadPoint` และ `buildCranialMaskShell` ให้จบคมใต้ปลายคาง (`frontNeckSpillVerts = 0`), แสดง `earL`/`earR` สีเขียวเต็มใบทุกมุม, และซ่อนคิ้ว 100% ในร่างหน้ากาก.
-  - **ดวงตา คิ้ว และโครงหน้ารูปไข่**: ขยายช่องเปิดตาอัลมอนด์ ~13% (`eyeOpenH = 14.67 มม.`) + ม่านตา `0.53 rad` สดใส, คิ้วร่างปกติคมชัดโทน `#2c1e18` และเกลี่ยคาง-แก้มร่างปกติเป็นทรงรูปไข่ละมุน.
-  - **ทรงผม 2 ร่างมีวอลุ่มธรรมชาติ**: ผมร่างปกติเพิ่มวอลุ่ม (`crownRadius = 0.1358`, `frontPuff = 0.0048`, `backPuff = 0.0062`, `sidePuff = 0.0046`), ไรผมหลังใบหูโค้งไล่ระดับลงท้ายทอยไร้ขั้นเหลี่ยม, เพิ่มปอยผมอ่อนข้างกรอบหน้า (`createNormalFaceFramingStrandGeometry`) และเก็บโคนหางม้าเรียบเนียน; ผมร่างหน้ากากเกลี่ยหน้าม้าปัดข้าง 6 รอบ (`topBlend` นุ่มไร้สันข้าง) คงการทัดผมเปิดหูสีเขียว มวยผมต่ำ และ Magic Hair Dissolve 100%.
+  - Per-Pixel Lip SDF จำกัดขอบข้าง `dSide`/`xLipBound` (`cheekLeaks = 0`), ปิดโพรงปากตอนพัก (`uMouthOpenCut > 0.14`), ปากเรียวอิ่มอยู่หลังปลายจมูก; ขอบหน้ากากสีเขียวจบคมใต้ปลายคาง (`frontNeckSpillVerts = 0`), ใบหูสีเขียวชัดทุกมุม, ซ่อนคิ้ว 100% ในร่างหน้ากาก.
+  - ตาอัลมอนด์เปิดสดใส (`eyeOpenH = 14.67 มม.`), คิ้วร่างปกติคมชัด `#2c1e18`, หน้ารูปไข่ละมุน; ผมร่างปกติมีวอลุ่ม (`sidePuff = 0.0046`) + ปอยกรอบหน้า + ไรผมหลังหูโค้งนุ่ม; ผมร่างหน้ากากหน้าม้าปัดข้างเรียบเนียน ทัดเปิดหูสีเขียว มวยผมต่ำ และ Magic Hair Dissolve.
 - **ระบบเดิมที่ผ่านการอนุมัติและคงไว้ 100%**:
   - ลายเสือดาว `vSuitPos`, ขนลับ/ขนร่างกายร่างปกติ, ลิปสติก Real-time, เท้าเปล่า 5 นิ้ว, เฟส 3 (Ultra/Standard, Textures 1024px, PMREM, Shadow 4096), กล้อง 360°, Eye Tracking, ท่าโพส 4 ท่า, Mood 1-100, เมนูชุด, ฉากละคร และ Multi-Character Switcher.
 
 ## Active Files
-- `src/head-sculpt.js`, `src/head-geo.js`, `src/head-hair.js`, `app.js`
+- `src/config.js`, `src/body-sdf.js`, `src/animation.js`, `app.js`
 
 ## Current Focus (แก้จบแล้วลบทิ้ง)
-- ว่าง (เสร็จสิ้น Batch 2/2 แก้เส้นแดงข้างแก้ม ติ่งสีเขียวใต้คาง รูปปาก ดวงตา คิ้ว และวอลุ่มทรงผมทั้ง 2 ร่าง ตรวจสอบครบใน Node และ push ขึ้น `main` แล้ว)
+- ว่าง (เพิ่มแผ่นแปะจุก 3 มิติ `pasties` และกางเกงในลูกไม้โปร่งใส `panties` แบบ Skinned Layered Overlay ทั้ง 2 ร่าง พร้อมปุ่มควบคุมในเมนูชุด ตรวจสอบครบใน Node และ push ขึ้น `main` แล้ว)
