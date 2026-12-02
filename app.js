@@ -96,7 +96,8 @@ import {
 const container = document.getElementById('canvas-container');
 const scene = new THREE.Scene();
 
-const camera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerHeight, 0.1, 100);
+const camera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerHeight, 0.03, 100);
+camera.updateProjectionMatrix();
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -165,25 +166,221 @@ container.appendChild(renderer.domElement);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.06;
-controls.minDistance = 1.05;
+controls.minDistance = 0.22;
 controls.maxDistance = 7.2;
-controls.maxPolarAngle = Math.PI / 1.92;
+controls.maxPolarAngle = Math.PI * 0.72;
 
 // จัดระยะกล้องเริ่มต้นให้เห็นตัวละครเต็มตัว (155 ซม. -> ~173.6 ซม.) ตั้งแต่ปลายรองเท้าบนพื้น (y = 0) ถึงศีรษะได้สบายไม่ตกเฟรมทั้งจอมือถือและคอม
-(function setInitialCameraFraming() {
+function getInitialCameraFraming() {
   const aspect = window.innerWidth / Math.max(1, window.innerHeight);
   if (aspect < 0.75) {
-    camera.position.set(0, 0.92, 5.38);
-    controls.target.set(0, 0.83, 0);
-  } else if (aspect < 1.1) {
-    camera.position.set(0, 0.96, 4.82);
-    controls.target.set(0, 0.86, 0);
-  } else {
-    camera.position.set(0, 0.99, 4.46);
-    controls.target.set(0, 0.88, 0);
+    return { pos: new THREE.Vector3(0, 0.92, 5.38), target: new THREE.Vector3(0, 0.83, 0), dist: 5.38 };
   }
+  if (aspect < 1.1) {
+    return { pos: new THREE.Vector3(0, 0.96, 4.82), target: new THREE.Vector3(0, 0.86, 0), dist: 4.82 };
+  }
+  return { pos: new THREE.Vector3(0, 0.99, 4.46), target: new THREE.Vector3(0, 0.88, 0), dist: 4.46 };
+}
+
+function setInitialCameraFraming() {
+  const f = getInitialCameraFraming();
+  camera.position.copy(f.pos);
+  controls.target.copy(f.target);
   controls.update();
-})();
+}
+setInitialCameraFraming();
+
+// ระบบ Camera Inspection Presets (7 องศา × 12 จุดซูม อ้างอิง World Position จริงของกระดูก Skeleton)
+const CAM_ANGLES = {
+  front:     { az: 0,   elev: 4 },
+  angle:     { az: 38,  elev: 6 },
+  side:      { az: 90,  elev: 3 },
+  backAngle: { az: 135, elev: 6 },
+  back:      { az: 180, elev: 4 },
+  top:       { az: 18,  elev: 52 },
+  low:       { az: 18,  elev: -24 }
+};
+
+const camPresetState = {
+  angleKey: 'front',
+  focusKey: 'full',
+  drawerOpen: false,
+  cleanMode: false
+};
+
+const camPresetAnim = {
+  active: false,
+  targetPos: new THREE.Vector3(),
+  targetLook: new THREE.Vector3()
+};
+
+// ยกเลิกการเคลื่อนกล้องอัตโนมัติทันทีเมื่อผู้ใช้หมุน/ซูมด้วยมือเอง
+controls.addEventListener('start', () => {
+  camPresetAnim.active = false;
+});
+
+const _camBoneA = new THREE.Vector3();
+const _camBoneB = new THREE.Vector3();
+
+function computeCameraPresetPose(focusKey, angleKey) {
+  const curM = getMannequin();
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  const narrowScale = aspect < 0.75 ? 1.12 : 1.0;
+  const angDef = CAM_ANGLES[angleKey] || CAM_ANGLES.front;
+  let azDeg = angDef.az;
+  const elevDeg = angDef.elev;
+
+  const initFrame = getInitialCameraFraming();
+  const target = initFrame.target.clone();
+  let dist = initFrame.dist;
+
+  if (curM && curM.rig && curM.rig.joints) {
+    if (curM.root) curM.root.updateMatrixWorld(true);
+    const j = curM.rig.joints;
+    const getW = (bone, out) => bone ? bone.getWorldPosition(out) : out.set(0, 0.86, 0);
+
+    switch (focusKey) {
+      case 'full': {
+        getW(j.hips, _camBoneA);
+        target.set(0, clamp(_camBoneA.y + 0.03, 0.45, 0.92), 0);
+        dist = initFrame.dist;
+        break;
+      }
+      case 'face': {
+        getW(j.head, _camBoneA);
+        target.set(_camBoneA.x, _camBoneA.y + 0.02, _camBoneA.z + 0.02);
+        dist = 0.52 * narrowScale;
+        break;
+      }
+      case 'neck': {
+        getW(j.neck, _camBoneA);
+        getW(j.head, _camBoneB);
+        target.lerpVectors(_camBoneA, _camBoneB, 0.5);
+        target.y -= 0.01;
+        dist = 0.48 * narrowScale;
+        break;
+      }
+      case 'head': {
+        getW(j.head, _camBoneA);
+        target.set(_camBoneA.x, _camBoneA.y + 0.05, _camBoneA.z - 0.02);
+        dist = 0.78 * narrowScale;
+        break;
+      }
+      case 'upper': {
+        getW(j.chest, _camBoneA);
+        target.set(_camBoneA.x, _camBoneA.y + 0.04, _camBoneA.z);
+        dist = 0.92 * narrowScale;
+        break;
+      }
+      case 'wrist': {
+        getW(j.armR?.hand, _camBoneA);
+        target.set(_camBoneA.x, _camBoneA.y + 0.01, _camBoneA.z);
+        if (angleKey === 'front') azDeg = 22;
+        dist = 0.42 * narrowScale;
+        break;
+      }
+      case 'lower': {
+        getW(j.hips, _camBoneA);
+        target.set(_camBoneA.x, _camBoneA.y + 0.04, _camBoneA.z);
+        dist = 1.05 * narrowScale;
+        break;
+      }
+      case 'intimate': {
+        getW(j.hips, _camBoneA);
+        target.set(_camBoneA.x, _camBoneA.y - 0.08, _camBoneA.z + 0.04);
+        dist = 0.46 * narrowScale;
+        break;
+      }
+      case 'glutes': {
+        getW(j.hips, _camBoneA);
+        target.set(_camBoneA.x, _camBoneA.y - 0.05, _camBoneA.z - 0.06);
+        dist = 0.62 * narrowScale;
+        break;
+      }
+      case 'thigh': {
+        getW(j.hips, _camBoneA);
+        getW(j.legR?.calf, _camBoneB);
+        target.lerpVectors(_camBoneA, _camBoneB, 0.5);
+        target.x = 0;
+        dist = 0.78 * narrowScale;
+        break;
+      }
+      case 'legs': {
+        getW(j.legR?.calf, _camBoneA);
+        getW(j.legR?.foot, _camBoneB);
+        target.lerpVectors(_camBoneA, _camBoneB, 0.5);
+        target.x = 0;
+        dist = 0.98 * narrowScale;
+        break;
+      }
+      case 'feet': {
+        getW(j.legL?.foot, _camBoneA);
+        getW(j.legR?.foot, _camBoneB);
+        target.lerpVectors(_camBoneA, _camBoneB, 0.5);
+        target.y -= 0.02;
+        target.z += 0.04;
+        dist = 0.58 * narrowScale;
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  const azRad = THREE.MathUtils.degToRad(azDeg);
+  const elevRad = THREE.MathUtils.degToRad(elevDeg);
+  const cosE = Math.cos(elevRad);
+  const pos = new THREE.Vector3(
+    target.x + dist * cosE * Math.sin(azRad),
+    Math.max(0.04, target.y + dist * Math.sin(elevRad)),
+    target.z + dist * cosE * Math.cos(azRad)
+  );
+  return { pos, target };
+}
+
+function updateCameraPresetUI() {
+  if (ui.camAngleBtns) {
+    ui.camAngleBtns.forEach((b) => b.classList.toggle('active', b.dataset.angle === camPresetState.angleKey));
+  }
+  if (ui.camFocusBtns) {
+    ui.camFocusBtns.forEach((b) => b.classList.toggle('active', b.dataset.focus === camPresetState.focusKey));
+  }
+}
+
+function applyCameraPreset(focusKey = camPresetState.focusKey, angleKey = camPresetState.angleKey) {
+  camPresetState.focusKey = focusKey;
+  camPresetState.angleKey = angleKey;
+  const { pos, target } = computeCameraPresetPose(focusKey, angleKey);
+  camPresetAnim.targetPos.copy(pos);
+  camPresetAnim.targetLook.copy(target);
+  camPresetAnim.active = true;
+  updateCameraPresetUI();
+}
+
+function resetCameraPreset() {
+  camPresetState.focusKey = 'full';
+  camPresetState.angleKey = 'front';
+  const f = getInitialCameraFraming();
+  camPresetAnim.targetPos.copy(f.pos);
+  camPresetAnim.targetLook.copy(f.target);
+  camPresetAnim.active = true;
+  updateCameraPresetUI();
+}
+
+function updateCameraPresetAnim(dt) {
+  if (!camPresetAnim.active) return;
+  const kCam = 1 - Math.exp(-10.5 * dt);
+  camera.position.lerp(camPresetAnim.targetPos, kCam);
+  controls.target.lerp(camPresetAnim.targetLook, kCam);
+  if (
+    camera.position.distanceTo(camPresetAnim.targetPos) < 0.0015 &&
+    controls.target.distanceTo(camPresetAnim.targetLook) < 0.0015
+  ) {
+    camera.position.copy(camPresetAnim.targetPos);
+    controls.target.copy(camPresetAnim.targetLook);
+    camPresetAnim.active = false;
+  }
+}
 
 scene.add(new THREE.AmbientLight(0xfff1e4, 0.34));
 
@@ -1133,6 +1330,12 @@ const ui = {
   btnOutfit: document.getElementById('btn-outfit'),
   btnToggleActions: document.getElementById('btn-toggle-actions'),
   btnScene: document.getElementById('btn-scene'),
+  cameraDrawer: document.getElementById('camera-drawer'),
+  btnCameraDrawer: document.getElementById('btn-camera-drawer'),
+  btnHideUi: document.getElementById('btn-hide-ui'),
+  btnCameraReset: document.getElementById('btn-camera-reset'),
+  camAngleBtns: document.querySelectorAll('.cam-angle-btn'),
+  camFocusBtns: document.querySelectorAll('.cam-focus-btn'),
   actionBtns: document.querySelectorAll('.btn-action'),
   lipBtns: document.querySelectorAll('.lip-btn'),
   charBtns: document.querySelectorAll('.char-btn'),
@@ -1394,11 +1597,43 @@ function spawnFloatingSFX(sfxText, variant = '') {
   el.addEventListener('animationend', () => el.remove(), { once: true });
 }
 
+function setCameraDrawerOpen(open) {
+  camPresetState.drawerOpen = !!open;
+  if (camPresetState.drawerOpen) {
+    if (state.outfitDrawerOpen) setOutfitDrawerOpen(false);
+    if (state.actionsOpen) setActionsDrawerOpen(false);
+    if (state.sceneDrawerOpen) setSceneDrawerOpen(false);
+  }
+  if (ui.cameraDrawer) {
+    ui.cameraDrawer.classList.toggle('open', camPresetState.drawerOpen);
+    ui.cameraDrawer.setAttribute('aria-hidden', camPresetState.drawerOpen ? 'false' : 'true');
+  }
+  if (ui.btnCameraDrawer) {
+    ui.btnCameraDrawer.classList.toggle('open', camPresetState.drawerOpen);
+    ui.btnCameraDrawer.setAttribute('aria-expanded', camPresetState.drawerOpen ? 'true' : 'false');
+  }
+}
+
+function setCleanCaptureMode(clean) {
+  camPresetState.cleanMode = !!clean;
+  if (camPresetState.cleanMode) {
+    if (camPresetState.drawerOpen) setCameraDrawerOpen(false);
+    if (state.outfitDrawerOpen) setOutfitDrawerOpen(false);
+    if (state.actionsOpen) setActionsDrawerOpen(false);
+    if (state.sceneDrawerOpen) setSceneDrawerOpen(false);
+  }
+  document.body.classList.toggle('ui-clean-mode', camPresetState.cleanMode);
+  if (ui.btnHideUi) {
+    ui.btnHideUi.setAttribute('aria-pressed', camPresetState.cleanMode ? 'true' : 'false');
+  }
+}
+
 function setOutfitDrawerOpen(open) {
   state.outfitDrawerOpen = !!open;
   if (state.outfitDrawerOpen) {
     if (state.actionsOpen) setActionsDrawerOpen(false);
     if (state.sceneDrawerOpen) setSceneDrawerOpen(false);
+    if (camPresetState.drawerOpen) setCameraDrawerOpen(false);
   }
   if (ui.outfitDrawer) {
     ui.outfitDrawer.classList.toggle('open', state.outfitDrawerOpen);
@@ -1415,6 +1650,7 @@ function setActionsDrawerOpen(open) {
   if (state.actionsOpen) {
     if (state.outfitDrawerOpen) setOutfitDrawerOpen(false);
     if (state.sceneDrawerOpen) setSceneDrawerOpen(false);
+    if (camPresetState.drawerOpen) setCameraDrawerOpen(false);
   }
   if (ui.actionsDrawer) {
     ui.actionsDrawer.classList.toggle('open', state.actionsOpen);
@@ -1431,6 +1667,7 @@ function setSceneDrawerOpen(open) {
   if (state.sceneDrawerOpen) {
     if (state.outfitDrawerOpen) setOutfitDrawerOpen(false);
     if (state.actionsOpen) setActionsDrawerOpen(false);
+    if (camPresetState.drawerOpen) setCameraDrawerOpen(false);
   }
   if (ui.sceneDrawer) {
     ui.sceneDrawer.classList.toggle('open', state.sceneDrawerOpen);
@@ -1807,6 +2044,8 @@ renderSceneList();
 setOutfitDrawerOpen(false);
 setActionsDrawerOpen(false);
 setSceneDrawerOpen(false);
+setCameraDrawerOpen(false);
+updateCameraPresetUI();
 updateHUD(0);
 
 controls.update();
@@ -1853,6 +2092,49 @@ if (ui.btnToggleActions) {
 if (ui.btnScene) {
   ui.btnScene.addEventListener('click', () => {
     setSceneDrawerOpen(!state.sceneDrawerOpen);
+  });
+}
+
+if (ui.btnCameraDrawer) {
+  ui.btnCameraDrawer.addEventListener('click', () => {
+    setCameraDrawerOpen(!camPresetState.drawerOpen);
+  });
+}
+
+if (ui.btnHideUi) {
+  ui.btnHideUi.addEventListener('click', () => {
+    setCleanCaptureMode(!camPresetState.cleanMode);
+  });
+}
+
+if (ui.camAngleBtns) {
+  ui.camAngleBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const angKey = btn.dataset.angle;
+      if (angKey && CAM_ANGLES[angKey]) {
+        applyCameraPreset(camPresetState.focusKey, angKey);
+      }
+    });
+  });
+}
+
+if (ui.camFocusBtns) {
+  ui.camFocusBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const focKey = btn.dataset.focus;
+      if (!focKey) return;
+      // หากอยู่ด้านหน้าแล้วกดดู "ตูด" ให้สลับองศาเป็น "หลังเฉียง" อัตโนมัติเพื่อความสะดวก
+      const nextAngle = (focKey === 'glutes' && camPresetState.angleKey === 'front')
+        ? 'backAngle'
+        : camPresetState.angleKey;
+      applyCameraPreset(focKey, nextAngle);
+    });
+  });
+}
+
+if (ui.btnCameraReset) {
+  ui.btnCameraReset.addEventListener('click', () => {
+    resetCameraPreset();
   });
 }
 
@@ -1917,10 +2199,11 @@ renderer.domElement.addEventListener('pointerup', (e) => {
     if (zone) triggerInteraction(zone);
   } else {
     // แตะพื้นที่ว่างบน Canvas -> พับปิด Drawer ทั้งหมดโดยอัตโนมัติ
-    if (state.outfitDrawerOpen || state.actionsOpen || state.sceneDrawerOpen) {
+    if (state.outfitDrawerOpen || state.actionsOpen || state.sceneDrawerOpen || camPresetState.drawerOpen) {
       setOutfitDrawerOpen(false);
       setActionsDrawerOpen(false);
       setSceneDrawerOpen(false);
+      setCameraDrawerOpen(false);
     }
   }
 });
@@ -1956,7 +2239,9 @@ function animate() {
   lastFrameMs = nowMs;
   const t = nowMs * 0.001;
 
+  updateCameraPresetAnim(dt);
   controls.update();
+  if (camera.position.y < 0.04) camera.position.y = 0.04;
 
   const curMannequin = getMannequin();
   if (curMannequin) {

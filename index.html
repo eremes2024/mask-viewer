@@ -32,11 +32,51 @@
     </div>
   </header>
 
-  <!-- ปุ่มสลับคุณภาพการแสดงผล Ultra / Standard (โปร่งแสงกะทัดรัด ไม่ทับองค์ประกอบอื่น) -->
-  <button id="btn-quality-toggle" type="button" class="btn-quality-toggle" aria-label="สลับระดับคุณภาพภาพ">
-    <span id="quality-toggle-icon">✨</span>
-    <span id="quality-toggle-text">Ultra</span>
-  </button>
+  <!-- แถบเครื่องมือมุมบนขวาแบบกะทัดรัด: สลับคุณภาพภาพ + เมนูมุมกล้องตรวจงาน + ซ่อน UI ชั่วคราว -->
+  <div id="top-right-tools" class="top-right-tools">
+    <button id="btn-quality-toggle" type="button" class="btn-quality-toggle" aria-label="สลับระดับคุณภาพภาพ">
+      <span id="quality-toggle-icon">✨</span>
+      <span id="quality-toggle-text">Ultra</span>
+    </button>
+    <button id="btn-camera-drawer" type="button" class="btn-tool-chip btn-camera-drawer" aria-expanded="false" aria-controls="camera-drawer" aria-label="เลือกมุมกล้องและจุดซูม">
+      📷 มุม
+    </button>
+    <button id="btn-hide-ui" type="button" class="btn-tool-chip btn-hide-ui" aria-pressed="false" aria-label="ซ่อนหรือแสดง UI ชั่วคราว" title="ซ่อน/แสดง UI (Clean Capture)">
+      👁️
+    </button>
+  </div>
+
+  <!-- ลิ้นชักเลือกมุมกล้อง 7 องศา × 12 จุดซูม (ขนาดกะทัดรัดไม่บังตัวละครกลางจอ) -->
+  <section id="camera-drawer" class="camera-drawer" aria-hidden="true" aria-label="มุมกล้องตรวจรายละเอียด">
+    <div class="cam-section-label">องศา</div>
+    <div class="cam-angle-row" role="group" aria-label="เลือกองศากล้อง">
+      <button type="button" class="cam-chip cam-angle-btn active" data-angle="front">หน้า</button>
+      <button type="button" class="cam-chip cam-angle-btn" data-angle="angle">เฉียง</button>
+      <button type="button" class="cam-chip cam-angle-btn" data-angle="side">ข้าง</button>
+      <button type="button" class="cam-chip cam-angle-btn" data-angle="backAngle">หลังเฉียง</button>
+      <button type="button" class="cam-chip cam-angle-btn" data-angle="back">หลัง</button>
+      <button type="button" class="cam-chip cam-angle-btn" data-angle="top">บน</button>
+      <button type="button" class="cam-chip cam-angle-btn" data-angle="low">ล่าง</button>
+    </div>
+
+    <div class="cam-section-label">จุดซูม</div>
+    <div class="cam-focus-grid" role="group" aria-label="เลือกจุดโฟกัส">
+      <button type="button" class="cam-chip cam-focus-btn active" data-focus="full">เต็มตัว</button>
+      <button type="button" class="cam-chip cam-focus-btn" data-focus="face">หน้า</button>
+      <button type="button" class="cam-chip cam-focus-btn" data-focus="neck">คอ/กราม</button>
+      <button type="button" class="cam-chip cam-focus-btn" data-focus="head">หัว/ผม</button>
+      <button type="button" class="cam-chip cam-focus-btn" data-focus="upper">ช่วงบน</button>
+      <button type="button" class="cam-chip cam-focus-btn" data-focus="wrist">มือ/ข้อมือ</button>
+      <button type="button" class="cam-chip cam-focus-btn" data-focus="lower">ช่วงล่าง</button>
+      <button type="button" class="cam-chip cam-focus-btn" data-focus="intimate">เนินลับ</button>
+      <button type="button" class="cam-chip cam-focus-btn" data-focus="glutes">ตูด</button>
+      <button type="button" class="cam-chip cam-focus-btn" data-focus="thigh">ต้นขา</button>
+      <button type="button" class="cam-chip cam-focus-btn" data-focus="legs">ขา/เข่า</button>
+      <button type="button" class="cam-chip cam-focus-btn" data-focus="feet">เท้า</button>
+    </div>
+
+    <button id="btn-camera-reset" type="button" class="cam-reset-btn">🔄 รีเซ็ตมุมเริ่มต้น</button>
+  </section>
 
   <!-- หลอดอารมณ์แนวตั้งโปร่งแสงขนาดกะทัดรัดชิดขอบด้านซ้าย (0–100 เติมขึ้นด้านบน) -->
   <aside class="left-mood-hud" id="left-mood-hud" aria-label="สถานะและระดับอารมณ์">
