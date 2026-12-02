@@ -4,9 +4,12 @@ import * as THREE from 'three';
 // 1. คลังข้อมูลตัวละครและบทพูดจังหวะสวม/ถอดหน้ากาก
 // ======================================================
 export const LIPSTICK_PRESETS = {
-  red: { id: 'red', label: 'แดงฉ่ำ', color: 0xb80f28, sheen: 0xff3355 },
-  black: { id: 'black', label: 'ดำฉ่ำ', color: 0x090a0e, sheen: 0x2a2e3d },
-  green: { id: 'green', label: 'เขียวเข้มฉ่ำ', color: 0x0a4a25, sheen: 0x1f8a4c }
+  none:  { id: 'none',  label: 'ไม่มีสี',        color: 0xdfa298, sheen: 0xf2c0b6, gloss: 0.0, swatch: 'none' },
+  red:   { id: 'red',   label: 'แดงสดฉ่ำ',      color: 0xe61438, sheen: 0xff6685, gloss: 1.0, swatch: '#e61438' },
+  pink:  { id: 'pink',  label: 'ชมพูเบอร์รีฉ่ำ', color: 0xf23082, sheen: 0xff94c4, gloss: 1.0, swatch: '#f23082' },
+  coral: { id: 'coral', label: 'ส้มพีชแดงฉ่ำ',   color: 0xff4b3a, sheen: 0xffa090, gloss: 1.0, swatch: '#ff4b3a' },
+  black: { id: 'black', label: 'ดำเงาฉ่ำ',       color: 0x11131a, sheen: 0x525c78, gloss: 1.0, swatch: '#11131a' },
+  green: { id: 'green', label: 'เขียวมรกตฉ่ำ',   color: 0x0c7d3f, sheen: 0x45eb8c, gloss: 1.0, swatch: '#0c7d3f' }
 };
 
 export const CHARACTERS = {
@@ -86,6 +89,8 @@ export const charStates = Object.fromEntries(
     form: 'normal',
     mood: 50,
     lipstick: 'red',
+    lipstickNormal: 'none',
+    lipstickMask: 'red',
     outfitPieces: createDefaultOutfitPieces()
   }])
 );
@@ -94,7 +99,9 @@ export const state = {
   activeChar: 'nerd',
   form: 'normal',
   mood: 50,
-  lipstick: 'red',          // 'red' | 'black' | 'green' (สีลิปสติกฉ่ำสำหรับร่างหน้ากาก)
+  lipstick: 'red',          // ค่า fallback เดิม (ซิงก์กับสีลิปสติกของร่างปัจจุบัน)
+  lipstickNormal: 'none',   // สีลิปสติกร่างปกติ (ค่าเริ่มต้น = ไม่มีสี)
+  lipstickMask: 'red',      // สีลิปสติกร่างหน้ากาก (ค่าเริ่มต้น = แดงสดฉ่ำ)
   outfitPieces: createDefaultOutfitPieces(), // ควบคุมการถอด/ใส่ชุดแยกชิ้นและทั้งหมด
   normalGlassesBeforeMask: true, // จำสถานะแว่นตาก่อนสวมหน้ากากเพื่อคืนค่าเมื่อถอดหน้ากาก
   outfitDrawerOpen: false,  // สถานะเปิด/ปิดเมนูป๊อปโอเวอร์ชุด

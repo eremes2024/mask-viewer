@@ -256,16 +256,20 @@ body {
   min-width: 30px;
 }
 
-/* ลิ้นชักมุมกล้องตรวจรายละเอียดขนาดกะทัดรัด (ไม่บังตัวละครกลางจอ) */
+/* ลิ้นชักรวมมุมกล้องและท่าโพส แบ่ง 2 แท็บด้านบนขวา (กะทัดรัด ไม่ล้นขอบจอ) */
 .camera-drawer {
   position: fixed;
   top: calc(46px + env(safe-area-inset-top));
   right: max(12px, env(safe-area-inset-right));
   z-index: 29;
-  width: min(232px, calc(100vw - 24px));
+  width: min(248px, calc(100vw - 24px));
+  max-height: calc(100dvh - 64px - env(safe-area-inset-top));
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
   padding: 8px;
   border-radius: 14px;
-  background: rgba(13, 18, 28, 0.74);
+  background: rgba(13, 18, 28, 0.78);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.16);
@@ -280,6 +284,57 @@ body {
   opacity: 1;
   pointer-events: auto;
   transform: translateY(0) scale(1);
+}
+
+.cam-tabs-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px;
+  margin-bottom: 7px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+}
+
+.cam-tab-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 6px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.cam-tab-btn:hover {
+  color: #e2e8f0;
+  background: rgba(51, 65, 85, 0.55);
+}
+
+.cam-tab-btn.active {
+  background: linear-gradient(135deg, rgba(59, 130, 246, 0.86), rgba(99, 102, 241, 0.86));
+  border-color: rgba(147, 197, 253, 0.72);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(59, 130, 246, 0.30);
+}
+
+.cam-tab-panel {
+  display: none;
+}
+
+.cam-tab-panel.active {
+  display: block;
+}
+
+.cam-pose-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  width: 100%;
 }
 
 .cam-section-label {
@@ -609,6 +664,79 @@ body.ui-clean-mode .btn-hide-ui:hover {
   letter-spacing: 0.02em;
 }
 
+/* การ์ดเลือกสีลิปสติกแบบวงกลมสีล้วน (ไม่มีตัวหนังสือ) */
+.outfit-slot-popover.is-swatch-popover {
+  width: auto;
+  min-width: 112px;
+  padding: 8px;
+}
+
+.lip-swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 28px);
+  gap: 8px;
+  justify-content: center;
+  align-items: center;
+}
+
+.lip-dot-btn {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.34);
+  cursor: pointer;
+  box-shadow: inset 0 -3px 6px rgba(0, 0, 0, 0.36), 0 3px 8px rgba(0, 0, 0, 0.34);
+  transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.lip-dot-btn::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 5px;
+  width: 8px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.65);
+  transform: rotate(-28deg);
+  pointer-events: none;
+}
+
+.lip-dot-btn:hover {
+  transform: scale(1.12);
+  border-color: rgba(255, 255, 255, 0.85);
+}
+
+.lip-dot-btn.active {
+  border-color: #ffffff;
+  transform: scale(1.12);
+  box-shadow: 0 0 0 2.5px rgba(56, 189, 248, 0.85), inset 0 -3px 6px rgba(0, 0, 0, 0.32), 0 4px 12px rgba(0, 0, 0, 0.44);
+}
+
+.lip-dot-btn.lip-dot-none {
+  background: radial-gradient(circle at 35% 35%, rgba(242, 198, 190, 0.72), rgba(168, 118, 110, 0.42));
+}
+
+.lip-dot-btn.lip-dot-none::after {
+  display: none;
+}
+
+.lip-dot-btn.lip-dot-none::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 3px;
+  right: 3px;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.86);
+  border-radius: 999px;
+  transform: translateY(-50%) rotate(-45deg);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+
 /* แถบปุ่มจิ๋วกลางด้านล่างเมื่อเปิดโหมดชุด */
 .outfit-quick-bar {
   position: absolute;
@@ -686,13 +814,14 @@ body.ui-clean-mode .btn-hide-ui:hover {
   transition: opacity 0.25s ease, transform 0.25s ease;
 }
 
-/* แผง Popover / Drawer มาตรฐานขนาบซ้ายของแผงขวา (สำหรับ #actions-drawer และ #scene-drawer บนเดสก์ท็อป) */
+/* แผง Popover / Drawer มาตรฐานขนาบซ้ายของแผงขวา (สำหรับ #scene-drawer บนเดสก์ท็อป) */
 .collapsible-drawer {
   position: fixed;
   right: calc(106px + env(safe-area-inset-right));
   top: 50%;
   bottom: auto;
-  width: 184px;
+  width: min(192px, calc(100vw - 122px));
+  max-width: calc(100vw - 24px);
   max-height: 70dvh;
   display: flex;
   flex-direction: column;
@@ -782,20 +911,6 @@ body.ui-clean-mode .btn-hide-ui:hover {
 .piece-btn.is-off .piece-state-pill {
   background: rgba(244, 63, 94, 0.26);
   color: #fecdd3;
-}
-
-.action-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px;
-  background: rgba(13, 18, 28, 0.72);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 14px;
-  padding: 6px;
-  width: 100%;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.30);
 }
 
 .btn-action {
@@ -905,99 +1020,7 @@ body.ui-clean-mode .btn-hide-ui:hover {
   align-self: flex-end;
 }
 
-/* ตัวเลือกสีลิปสติกฉ่ำ 3 เฉดแบบแถวแนวนอนกะทัดรัด (แสดงเฉพาะร่างหน้ากาก) */
-.lipstick-bar {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 4px;
-  background: rgba(13, 18, 28, 0.72);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 12px;
-  padding: 6px;
-  width: 100%;
-}
-
-.lipstick-label {
-  font-size: 10.5px;
-  font-weight: 700;
-  color: #cbd5e1;
-  text-align: center;
-  white-space: nowrap;
-}
-
-.lipstick-options {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
-  width: 100%;
-}
-
-.lip-btn {
-  width: 100%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  padding: 4px 3px;
-  border-radius: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(30, 41, 59, 0.65);
-  color: #e2e8f0;
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: all 0.18s ease;
-}
-
-.lip-btn:hover {
-  background: rgba(51, 65, 85, 0.85);
-}
-
-.lip-btn.active {
-  background: rgba(255, 255, 255, 0.16);
-  color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.68);
-  box-shadow: 0 0 10px rgba(255, 255, 255, 0.18);
-}
-
-.lip-swatch {
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  display: inline-block;
-  position: relative;
-  border: 1px solid rgba(255, 255, 255, 0.45);
-  flex-shrink: 0;
-}
-
-.lip-swatch::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 3px;
-  height: 2.5px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.78);
-}
-
-.lip-swatch-red {
-  background: radial-gradient(circle at 35% 35%, #ff3b5c, #9e0b22 75%);
-}
-
-.lip-swatch-black {
-  background: radial-gradient(circle at 35% 35%, #3b3f4c, #07070a 75%);
-}
-
-.lip-swatch-green {
-  background: radial-gradient(circle at 35% 35%, #1fa855, #06381c 75%);
-}
-
-/* แถวปุ่มหลักด้านขวา (4 ปุ่มสม่ำเสมอ: หน้ากาก + ชุด + โพส + ฉาก) */
+/* แถวปุ่มหลักด้านขวา (3 ปุ่มสม่ำเสมอ: หน้ากากอิโมชัน + ชุด + ฉาก) */
 .primary-controls-row {
   display: flex;
   flex-direction: column;
@@ -1041,12 +1064,17 @@ body.ui-clean-mode .btn-hide-ui:hover {
   cursor: not-allowed;
 }
 
-.btn-mask {
+.btn-mask,
+.primary-controls-row .btn-mask {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 0;
+  font-size: 20px;
+  line-height: 1;
   background: linear-gradient(135deg, rgba(46, 125, 50, 0.90), rgba(100, 181, 43, 0.90));
   border-color: rgba(163, 255, 92, 0.58);
   box-shadow: 0 4px 14px rgba(100, 181, 43, 0.30);
-  white-space: normal;
-  line-height: 1.25;
 }
 
 .btn-mask:hover:not(:disabled) {
@@ -1091,22 +1119,6 @@ body.ui-clean-mode .btn-hide-ui:hover {
   box-shadow: 0 3px 14px rgba(148, 163, 184, 0.28);
 }
 
-.btn-toggle-menu {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 10px 11px;
-  background: rgba(15, 23, 42, 0.68);
-  border-color: rgba(255, 255, 255, 0.20);
-  white-space: nowrap;
-}
-
-.btn-toggle-menu.open {
-  background: rgba(51, 65, 85, 0.86);
-  border-color: rgba(148, 163, 184, 0.55);
-}
-
 .btn-scene {
   display: inline-flex;
   align-items: center;
@@ -1134,7 +1146,6 @@ body.ui-clean-mode .btn-hide-ui:hover {
   transition: transform 0.25s ease;
 }
 
-.btn-toggle-menu.open .toggle-chevron,
 .btn-outfit.open .toggle-chevron,
 .btn-scene.open .toggle-chevron {
   transform: rotate(180deg);
@@ -1471,22 +1482,21 @@ body.ui-clean-mode .btn-hide-ui:hover {
 }
 
 @media (max-width: 600px) {
-  /* บนหน้าจอแคบ ย้าย Popover โพส/ฉาก ลง Bottom Compact Dock ทรงเตี้ย ไม่บังกลางลำตัว */
+  /* บนหน้าจอแคบ ย้าย Popover ฉากละคร ลง Bottom Compact Dock ทรงเตี้ย ไม่บังกลางลำตัว */
   .collapsible-drawer,
-  .actions-drawer,
   .scene-drawer {
     top: auto;
     bottom: max(10px, env(safe-area-inset-bottom));
     left: 50%;
     right: auto;
     width: min(332px, calc(100vw - 16px));
+    max-width: calc(100vw - 16px);
     max-height: 40dvh;
     transform: translateX(-50%) translateY(12px);
     z-index: 26;
   }
 
   .collapsible-drawer.open,
-  .actions-drawer.open,
   .scene-drawer.open {
     transform: translateX(-50%) translateY(0);
   }
@@ -1530,7 +1540,7 @@ body.ui-clean-mode .btn-hide-ui:hover {
   .camera-drawer {
     top: calc(42px + env(safe-area-inset-top));
     right: max(8px, env(safe-area-inset-right));
-    width: min(226px, calc(100vw - 16px));
+    width: min(244px, calc(100vw - 16px));
     padding: 7px;
   }
 
@@ -1548,6 +1558,22 @@ body.ui-clean-mode .btn-hide-ui:hover {
   .outfit-slot-popover {
     width: 154px;
     padding: 5px;
+  }
+
+  .outfit-slot-popover.is-swatch-popover {
+    width: auto;
+    min-width: 104px;
+    padding: 7px;
+  }
+
+  .lip-swatch-grid {
+    grid-template-columns: repeat(3, 26px);
+    gap: 7px;
+  }
+
+  .lip-dot-btn {
+    width: 26px;
+    height: 26px;
   }
 
   .outfit-quick-chip {
@@ -1580,6 +1606,11 @@ body.ui-clean-mode .btn-hide-ui:hover {
     gap: 2px;
   }
 
+  .primary-controls-row .btn-mask {
+    padding: 7px 0;
+    font-size: 18px;
+  }
+
   .piece-btn {
     min-width: 0;
     width: 100%;
@@ -1590,24 +1621,6 @@ body.ui-clean-mode .btn-hide-ui:hover {
   .piece-state-pill {
     font-size: 9px;
     padding: 1px 3.5px;
-  }
-
-  .lipstick-bar {
-    padding: 5px;
-    width: 100%;
-  }
-
-  .lipstick-options {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 4px;
-    width: 100%;
-  }
-
-  .lip-btn {
-    width: 100%;
-    padding: 4px 3px;
-    font-size: 10.5px;
   }
 
   .sfx-pop {

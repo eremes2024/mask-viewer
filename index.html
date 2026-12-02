@@ -38,7 +38,7 @@
       <span id="quality-toggle-icon">✨</span>
       <span id="quality-toggle-text">Ultra</span>
     </button>
-    <button id="btn-camera-drawer" type="button" class="btn-tool-chip btn-camera-drawer" aria-expanded="false" aria-controls="camera-drawer" aria-label="เลือกมุมกล้องและจุดซูม">
+    <button id="btn-camera-drawer" type="button" class="btn-tool-chip btn-camera-drawer" aria-expanded="false" aria-controls="camera-drawer" aria-label="เลือกมุมกล้องและท่าโพส">
       📷 มุม
     </button>
     <button id="btn-hide-ui" type="button" class="btn-tool-chip btn-hide-ui" aria-pressed="false" aria-label="ซ่อนหรือแสดง UI ชั่วคราว" title="ซ่อน/แสดง UI (Clean Capture)">
@@ -46,36 +46,54 @@
     </button>
   </div>
 
-  <!-- ลิ้นชักเลือกมุมกล้อง 7 องศา × 12 จุดซูม (ขนาดกะทัดรัดไม่บังตัวละครกลางจอ) -->
-  <section id="camera-drawer" class="camera-drawer" aria-hidden="true" aria-label="มุมกล้องตรวจรายละเอียด">
-    <div class="cam-section-label">องศา</div>
-    <div class="cam-angle-row" role="group" aria-label="เลือกองศากล้อง">
-      <button type="button" class="cam-chip cam-angle-btn active" data-angle="front">หน้า</button>
-      <button type="button" class="cam-chip cam-angle-btn" data-angle="angle">เฉียง</button>
-      <button type="button" class="cam-chip cam-angle-btn" data-angle="side">ข้าง</button>
-      <button type="button" class="cam-chip cam-angle-btn" data-angle="backAngle">หลังเฉียง</button>
-      <button type="button" class="cam-chip cam-angle-btn" data-angle="back">หลัง</button>
-      <button type="button" class="cam-chip cam-angle-btn" data-angle="top">บน</button>
-      <button type="button" class="cam-chip cam-angle-btn" data-angle="low">ล่าง</button>
+  <!-- ลิ้นชักรวมมุมกล้อง (7 องศา × 12 จุดซูม) และท่าโพส แบ่ง 2 แท็บด้านบนขวา ไม่ล้นขอบจอ -->
+  <section id="camera-drawer" class="camera-drawer" aria-hidden="true" aria-label="มุมกล้องและท่าโพส">
+    <div class="cam-tabs-row" role="tablist" aria-label="โหมดแผงควบคุมด้านบนขวา">
+      <button type="button" class="cam-tab-btn active" data-cam-tab="camera" role="tab" aria-selected="true" aria-controls="cam-tab-camera">📷 มุมมอง</button>
+      <button type="button" class="cam-tab-btn" data-cam-tab="pose" role="tab" aria-selected="false" aria-controls="cam-tab-pose">💃 โพสท่า</button>
     </div>
 
-    <div class="cam-section-label">จุดซูม</div>
-    <div class="cam-focus-grid" role="group" aria-label="เลือกจุดโฟกัส">
-      <button type="button" class="cam-chip cam-focus-btn active" data-focus="full">เต็มตัว</button>
-      <button type="button" class="cam-chip cam-focus-btn" data-focus="face">หน้า</button>
-      <button type="button" class="cam-chip cam-focus-btn" data-focus="neck">คอ/กราม</button>
-      <button type="button" class="cam-chip cam-focus-btn" data-focus="head">หัว/ผม</button>
-      <button type="button" class="cam-chip cam-focus-btn" data-focus="upper">ช่วงบน</button>
-      <button type="button" class="cam-chip cam-focus-btn" data-focus="wrist">มือ/ข้อมือ</button>
-      <button type="button" class="cam-chip cam-focus-btn" data-focus="lower">ช่วงล่าง</button>
-      <button type="button" class="cam-chip cam-focus-btn" data-focus="intimate">เนินลับ</button>
-      <button type="button" class="cam-chip cam-focus-btn" data-focus="glutes">ตูด</button>
-      <button type="button" class="cam-chip cam-focus-btn" data-focus="thigh">ต้นขา</button>
-      <button type="button" class="cam-chip cam-focus-btn" data-focus="legs">ขา/เข่า</button>
-      <button type="button" class="cam-chip cam-focus-btn" data-focus="feet">เท้า</button>
+    <div id="cam-tab-camera" class="cam-tab-panel active" role="tabpanel">
+      <div class="cam-section-label">องศา</div>
+      <div class="cam-angle-row" role="group" aria-label="เลือกองศากล้อง">
+        <button type="button" class="cam-chip cam-angle-btn active" data-angle="front">หน้า</button>
+        <button type="button" class="cam-chip cam-angle-btn" data-angle="angle">เฉียง</button>
+        <button type="button" class="cam-chip cam-angle-btn" data-angle="side">ข้าง</button>
+        <button type="button" class="cam-chip cam-angle-btn" data-angle="backAngle">หลังเฉียง</button>
+        <button type="button" class="cam-chip cam-angle-btn" data-angle="back">หลัง</button>
+        <button type="button" class="cam-chip cam-angle-btn" data-angle="top">บน</button>
+        <button type="button" class="cam-chip cam-angle-btn" data-angle="low">ล่าง</button>
+      </div>
+
+      <div class="cam-section-label">จุดซูม</div>
+      <div class="cam-focus-grid" role="group" aria-label="เลือกจุดโฟกัส">
+        <button type="button" class="cam-chip cam-focus-btn active" data-focus="full">เต็มตัว</button>
+        <button type="button" class="cam-chip cam-focus-btn" data-focus="face">หน้า</button>
+        <button type="button" class="cam-chip cam-focus-btn" data-focus="neck">คอ/กราม</button>
+        <button type="button" class="cam-chip cam-focus-btn" data-focus="head">หัว/ผม</button>
+        <button type="button" class="cam-chip cam-focus-btn" data-focus="upper">ช่วงบน</button>
+        <button type="button" class="cam-chip cam-focus-btn" data-focus="wrist">มือ/ข้อมือ</button>
+        <button type="button" class="cam-chip cam-focus-btn" data-focus="lower">ช่วงล่าง</button>
+        <button type="button" class="cam-chip cam-focus-btn" data-focus="intimate">เนินลับ</button>
+        <button type="button" class="cam-chip cam-focus-btn" data-focus="glutes">ตูด</button>
+        <button type="button" class="cam-chip cam-focus-btn" data-focus="thigh">ต้นขา</button>
+        <button type="button" class="cam-chip cam-focus-btn" data-focus="legs">ขา/เข่า</button>
+        <button type="button" class="cam-chip cam-focus-btn" data-focus="feet">เท้า</button>
+      </div>
+
+      <button id="btn-camera-reset" type="button" class="cam-reset-btn">🔄 รีเซ็ตมุมเริ่มต้น</button>
     </div>
 
-    <button id="btn-camera-reset" type="button" class="cam-reset-btn">🔄 รีเซ็ตมุมเริ่มต้น</button>
+    <div id="cam-tab-pose" class="cam-tab-panel" role="tabpanel">
+      <div class="cam-section-label">ท่าโพส</div>
+      <div class="cam-pose-grid" role="group" aria-label="เลือกท่าโพสตัวละคร">
+        <button type="button" class="btn btn-action btn-pose" data-action="pose_glam">ยกแขน</button>
+        <button type="button" class="btn btn-action btn-pose" data-action="pose_sit">นั่งยอง</button>
+        <button type="button" class="btn btn-action btn-pose" data-action="pose_puppy">แอ่นโค้ง</button>
+        <button type="button" class="btn btn-action btn-pose" data-action="pose_walk">เดิน</button>
+      </div>
+      <button id="btn-pose-reset" type="button" class="cam-reset-btn">🧍 พักท่า</button>
+    </div>
   </section>
 
   <!-- หลอดอารมณ์แนวตั้งไร้พื้นหลัง แสดงร่างและอารมณ์ด้วยอิโมชันล้วน -->
@@ -111,43 +129,12 @@
       </div>
     </div>
 
-    <!-- แผงท่าทางโพส 4 ท่า (พูดตามระดับอารมณ์ปัจจุบัน) และตัวเลือกสีลิปสติก -->
-    <div id="actions-drawer" class="collapsible-drawer actions-drawer" aria-hidden="true">
-      <div class="drawer-inner">
-        <div class="action-grid pose-grid">
-          <button type="button" class="btn btn-action btn-pose" data-action="pose_glam">ยกแขน</button>
-          <button type="button" class="btn btn-action btn-pose" data-action="pose_sit">นั่งยอง</button>
-          <button type="button" class="btn btn-action btn-pose" data-action="pose_puppy">แอ่นโค้ง</button>
-          <button type="button" class="btn btn-action btn-pose" data-action="pose_walk">เดิน</button>
-        </div>
-
-        <div id="lipstick-panel" class="lipstick-bar" style="display: none;">
-          <span class="lipstick-label">ลิปสติก</span>
-          <div class="lipstick-options">
-            <button type="button" class="lip-btn active" data-lip="red" title="สีแดงฉ่ำ">
-              <span class="lip-swatch lip-swatch-red"></span>แดง
-            </button>
-            <button type="button" class="lip-btn" data-lip="black" title="สีดำฉ่ำ">
-              <span class="lip-swatch lip-swatch-black"></span>ดำ
-            </button>
-            <button type="button" class="lip-btn" data-lip="green" title="สีเขียวเข้มฉ่ำ">
-              <span class="lip-swatch lip-swatch-green"></span>เขียว
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- แถวปุ่มหลักแสดงตลอดเวลา: สวม/ถอดหน้ากาก + เมนูชุด + เมนูโพส + เมนูฉากละคร -->
+    <!-- แถวปุ่มหลักแสดงตลอดเวลา: สวม/ถอดหน้ากาก (อิโมชันล้วน) + เมนูชุด + เมนูฉากละคร -->
     <div class="primary-controls-row">
-      <button id="btn-mask" class="btn btn-mask">🎭 สวมหน้ากาก</button>
+      <button id="btn-mask" type="button" class="btn btn-mask" aria-label="สวมหน้ากาก" title="สวมหน้ากาก">🎭</button>
       <button id="btn-outfit" type="button" class="btn btn-outfit" aria-expanded="false" aria-controls="outfit-callout-overlay">
         <span id="outfit-btn-label">👗 ชุด</span>
         <span class="toggle-chevron">◂</span>
-      </button>
-      <button id="btn-toggle-actions" type="button" class="btn btn-toggle-menu" aria-expanded="false" aria-controls="actions-drawer">
-        <span>💃 โพส</span>
-        <span id="toggle-chevron" class="toggle-chevron">◂</span>
       </button>
       <button id="btn-scene" type="button" class="btn btn-scene" aria-expanded="false" aria-controls="scene-drawer">
         <span>🎬 ฉาก</span>

@@ -356,15 +356,17 @@ export function enhanceSkinMaterialWithSSS(mat, sssAmountUniform, cacheTag) {
 // - ร่างหน้ากาก: หน้ากากยางสีเขียวด้านสนิทไม่สะท้อนแสง (Strict Ultra-Matte: roughness = 1.0, specular = 0, envMap = 0) + Soft Diffuse + Subtle AO
 // - จบคมกริบบริเวณแนวกรามและใต้คาง (Zero Neck Bleed — ลำคอบน bodySkinnedMesh เป็นผิวมนุษย์พร้อม SSS 100%)
 export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
-  const defaultLipCol = faceUniforms.uLipCol || { value: new THREE.Color(0xdf9f93) };
-  const defaultLipSheen = faceUniforms.uLipSheenCol || { value: new THREE.Color(0xffb8aa) };
+  const defaultLipCol = faceUniforms.uLipCol || { value: new THREE.Color(0xdfa298) };
+  const defaultLipSheen = faceUniforms.uLipSheenCol || { value: new THREE.Color(0xf2c0b6) };
   const defaultLipReveal = faceUniforms.uLipReveal || { value: 1.0 };
+  const defaultLipGloss = faceUniforms.uLipGloss || { value: 0.0 };
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uFaceMorph = faceUniforms.uFaceMorph;
     shader.uniforms.uMaskPeelPhi = faceUniforms.uMaskPeelPhi;
     shader.uniforms.uMouthOpenCut = faceUniforms.uMouthOpenCut;
     shader.uniforms.uLipReveal = defaultLipReveal;
+    shader.uniforms.uLipGloss = defaultLipGloss;
     shader.uniforms.uSkinCol = faceUniforms.uSkinCol;
     shader.uniforms.uMaskCol = faceUniforms.uMaskCol;
     shader.uniforms.uLipCol = defaultLipCol;
@@ -407,6 +409,7 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         uniform float uMaskPeelPhi;
         uniform float uMouthOpenCut;
         uniform float uLipReveal;
+        uniform float uLipGloss;
         uniform vec3 uSkinCol;
         uniform vec3 uMaskCol;
         uniform vec3 uLipCol;
@@ -424,6 +427,7 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float vMaskFrontKeep;
         float vLipMask;
         float vLipVisible;
+        float vLipGlossFactor;
         float vLipPlumpBell;
         float vLipPartDepth;
         float vNeckFactor;
@@ -503,6 +507,7 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float maskBaseFactor = clamp(uFaceMorph * vMaskFrontKeep * jawMaskGate, 0.0, 1.0);
         float effectiveLipShow = mix(1.0, lipRevealClamped, maskBaseFactor);
         vLipVisible = vLipMask * effectiveLipShow;
+        vLipGlossFactor = clamp(uLipGloss * effectiveLipShow, 0.0, 1.0);
         vLocalMaskFactor = maskBaseFactor * (1.0 - vLipVisible);
 
         float faceFrontCov = smoothstep(-0.025, 0.055, vFaceLocalPos.z) * isMainHeadMesh * (1.0 - vNeckFactor);
@@ -563,8 +568,9 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
 
         vec3 skinOrMask = mix(normalFaceSkin, satinMaskCol, maskBaseFactor);
 
-        // สีและมิติริมฝีปากเรียวอิ่มธรรมชาติ (เงาร่องกลางปากนุ่มละมุนไม่เป็นโพรงดำตอนปิดปาก)
-        float lipShadeCurve = mix(0.84, 1.08, vLipPlumpBell) * mix(1.0, 0.74, vLipPartDepth * mix(0.45, 0.72, lipMorphW));
+        // สีและมิติริมฝีปากสดใสฉ่ำวาว (ลดความหมองเมื่อทาลิปสติก uLipGloss > 0.5 และคงความละมุนธรรมชาติเมื่อเลือก none)
+        float lipShadeCurve = mix(mix(0.84, 0.94, vLipGlossFactor), mix(1.08, 1.15, vLipGlossFactor), vLipPlumpBell)
+                            * mix(1.0, mix(0.74, 0.86, vLipGlossFactor), vLipPartDepth * mix(0.45, 0.65, lipMorphW));
         vec3 lipShaded = uLipCol * lipShadeCurve;
         diffuseColor.rgb = mix(skinOrMask, lipShaded, vLipVisible);`
       )
@@ -572,17 +578,17 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
         float normRoughFinal = clamp(mix(roughnessFactor, vFaceRoughTarget, 0.78), 0.44, 0.78);
-        // หน้ากากยาง: เรียบเนียน Satin-Rubber (0.64) | ลิปสติก: ฉ่ำวาว 0.09 ในร่างหน้ากาก
+        // หน้ากากยาง: เรียบเนียน Satin-Rubber (0.64) | ลิปสติก: ฉ่ำวาว 0.075 เมื่อทาสี / 0.46 เมื่อเป็นปากธรรมชาติ
         float skinMaskRough = mix(normRoughFinal, 0.64, vLocalMaskFactor);
-        float lipRough = mix(0.42, 0.09, uFaceMorph * vMaskFrontKeep * clamp(uLipReveal, 0.0, 1.0));
+        float lipRough = mix(0.46, 0.075, vLipGlossFactor);
         roughnessFactor = mix(skinMaskRough, lipRough, vLipVisible);`
       )
       .replace(
         '#include <lights_physical_fragment>',
         `#include <lights_physical_fragment>
         #ifdef USE_CLEARCOAT
-          material.clearcoat = mix(0.10, 1.0, uFaceMorph * vMaskFrontKeep * clamp(uLipReveal, 0.0, 1.0)) * vLipVisible;
-          material.clearcoatRoughness = mix(0.20, 0.045, uFaceMorph * vMaskFrontKeep * clamp(uLipReveal, 0.0, 1.0));
+          material.clearcoat = mix(0.08, 1.0, vLipGlossFactor) * vLipVisible;
+          material.clearcoatRoughness = mix(0.22, 0.035, vLipGlossFactor);
         #endif
         material.specularColor *= mix(1.0, 0.28, vLocalMaskFactor);
         #ifdef USE_SHEEN
@@ -607,17 +613,17 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         reflectedLight.directSpecular *= specKeep;
         reflectedLight.indirectSpecular *= mix(1.0, 0.22, vLocalMaskFactor);
 
-        // เงาฉ่ำวาวของลิปสติกอวบอิ่ม (Dual-Lobe Glossy Lipstick Highlight)
+        // เงาฉ่ำวาวสดใสของลิปสติกอวบอิ่ม (Juicy Wet Dual-Lobe Glossy Lipstick Highlight)
         if (vLipVisible > 0.01) {
           vec3 lipViewDir = normalize(vViewPosition);
           vec3 lipHalfKey = normalize(sssLightDir + lipViewDir);
           float lipNh = max(dot(normal, lipHalfKey), 0.0);
           float lipNdl = max(sssNdl, 0.0);
-          float glossAmt = mix(0.24, 1.0, uFaceMorph * vMaskFrontKeep * clamp(uLipReveal, 0.0, 1.0)) * vLipVisible;
-          float sharpGloss = pow(lipNh, 78.0) * lipNdl;
-          float broadGloss = pow(lipNh, 18.0) * lipNdl * vLipPlumpBell;
-          float rimSheen = pow(1.0 - clamp(dot(normal, lipViewDir), 0.0, 1.0), 2.5);
-          reflectedLight.directSpecular += (vec3(1.0, 0.98, 0.97) * (0.85 * sharpGloss + 0.24 * broadGloss) + uLipSheenCol * 0.26 * rimSheen) * glossAmt;
+          float glossAmt = mix(0.18, 1.15, vLipGlossFactor) * vLipVisible;
+          float sharpGloss = pow(lipNh, 92.0) * lipNdl;
+          float broadGloss = pow(lipNh, 16.0) * lipNdl * vLipPlumpBell;
+          float rimSheen = pow(1.0 - clamp(dot(normal, lipViewDir), 0.0, 1.0), 2.2);
+          reflectedLight.directSpecular += (vec3(1.0, 0.99, 0.98) * (1.05 * sharpGloss + 0.34 * broadGloss) + uLipSheenCol * 0.36 * rimSheen) * glossAmt;
         }`
       );
   };

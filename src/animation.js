@@ -362,17 +362,22 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   mannequin.irisMat.emissive.lerpColors(colors.irisEmissiveNormal, colors.irisEmissiveMask, faceM);
   mannequin.irisMat.emissiveIntensity = THREE.MathUtils.lerp(0.0, 1.08, faceM);
 
-  // เกลี่ยสีและความฉ่ำวาวของริมฝีปากต่อเนื่องจากสีธรรมชาติร่างปกติ -> ลิปสติกฉ่ำอวบอิ่มร่างหน้ากาก (ซิงก์กับ uLipReveal)
-  const activeLipPreset = LIPSTICK_PRESETS[state.lipstick] || LIPSTICK_PRESETS.red;
-  _tmpLipTargetCol.setHex(activeLipPreset.color);
-  _tmpLipSheenTarget.setHex(activeLipPreset.sheen);
-  mannequin.maskLipstickMat.color.lerpColors(colors.lipColorNormal, _tmpLipTargetCol, lipColorM);
+  // เกลี่ยสีและความฉ่ำวาวของริมฝีปากต่อเนื่องจาก lipstickNormal (ค่าเริ่มต้น none) -> lipstickMask (ค่าเริ่มต้น red) ซิงก์กับ uLipReveal
+  const normLipPreset = LIPSTICK_PRESETS[state.lipstickNormal] || LIPSTICK_PRESETS.none;
+  const maskLipPreset = LIPSTICK_PRESETS[state.lipstickMask] || LIPSTICK_PRESETS.red;
+  const _tmpLipNorm = _tmpLipSheenNorm.setHex(normLipPreset.color);
+  _tmpLipTargetCol.setHex(maskLipPreset.color);
+  mannequin.maskLipstickMat.color.lerpColors(_tmpLipNorm, _tmpLipTargetCol, lipColorM);
+  _tmpLipSheenNorm.setHex(normLipPreset.sheen);
+  _tmpLipSheenTarget.setHex(maskLipPreset.sheen);
   mannequin.maskLipstickMat.sheenColor.lerpColors(_tmpLipSheenNorm, _tmpLipSheenTarget, lipColorM);
-  mannequin.maskLipstickMat.roughness = THREE.MathUtils.lerp(0.46, 0.14, lipColorM);
-  mannequin.maskLipstickMat.clearcoat = THREE.MathUtils.lerp(0.08, 0.95, lipColorM);
-  mannequin.maskLipstickMat.envMapIntensity = THREE.MathUtils.lerp(0.48, 1.18, lipColorM);
+  const lipGlossCur = THREE.MathUtils.lerp(normLipPreset.gloss ?? 0.0, maskLipPreset.gloss ?? 1.0, lipColorM);
+  mannequin.maskLipstickMat.roughness = THREE.MathUtils.lerp(0.46, 0.075, lipGlossCur);
+  mannequin.maskLipstickMat.clearcoat = THREE.MathUtils.lerp(0.08, 1.0, lipGlossCur);
+  mannequin.maskLipstickMat.envMapIntensity = THREE.MathUtils.lerp(0.48, 1.24, lipGlossCur);
   if (faceUniforms.uLipCol?.value) faceUniforms.uLipCol.value.copy(mannequin.maskLipstickMat.color);
   if (faceUniforms.uLipSheenCol?.value) faceUniforms.uLipSheenCol.value.copy(mannequin.maskLipstickMat.sheenColor);
+  if (faceUniforms.uLipGloss) faceUniforms.uLipGloss.value = lipGlossCur;
   mannequin.maskGrinGroup.visible = true;
 
   // 5. เปลือกหน้ากากหุ้มศีรษะชิ้นเดียว (Strict Ultra-Matte: envMapIntensity = 0.0, roughness = 1.0 เมื่อซึมเป็นหน้ากากยางสีเขียว)

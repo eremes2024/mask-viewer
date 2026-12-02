@@ -5,21 +5,24 @@
 - ห้ามเปิดพรีวิว/แคปภาพ (ยกเว้นเมื่อผู้ใช้สั่งอนุญาตเฉพาะงาน), ห้ามเพิ่ม Paid API, คงระบบเดิมทั้งหมด.
 
 ## Approved Specs & Preferences (ห้ามแก้ย้อนหลัง)
+- **Top-Right 2-Tab Camera & Pose Drawer (`index.html`, `style.css`, `app.js`)**:
+  - รวมเมนูโพสท่าไว้ใน `#camera-drawer` ด้านบนขวา (`width: min(248px, calc(100vw - 24px))`, ลบ `#actions-drawer` และ `#btn-toggle-actions` ออก) แบ่ง 2 แท็บ: `📷 มุมมอง` (7 องศา × 12 จุดซูม + รีเซ็ต) และ `💃 โพสท่า` (4 ท่า: ยกแขน/นั่งยอง/แอ่นโค้ง/เดิน + ปุ่ม `🧍 พักท่า`), พร้อม clamp `#scene-drawer` (`max-width: calc(100vw - 24px)`) ไม่ให้ล้นขอบจอทุกขนาด.
+- **Right Rail Emoji-Only Mask Toggle (`index.html`, `style.css`, `app.js`)**:
+  - แถบควบคุมขวาเหลือ 3 ปุ่มกระชับ (`#btn-mask` อิโมชันล้วน `🎭`/`✨` พร้อม `aria-label`/`title` + `#btn-outfit` + `#btn-scene`).
+- **3D-Anchored Outfit Callout Pins + Swatch-Only Juicy Lipstick (`index.html`, `style.css`, `app.js`, `src/config.js`, `src/head-hair.js`, `src/animation.js`)**:
+  - `#outfit-callout-overlay` เต็มจอโปร่งใส 7 จุด: ซ้าย `face`/`lips` (`💋`)/`hand`/`legs`, ขวา `upper`/`lower`/`feet` (Vertical De-overlap `>= 42px`, มินิการ์ด `#outfit-slot-popover` clamp ในกรอบจอ, `#outfit-quick-bar` และซ่อนใน Clean Capture Mode `👁️`).
+  - ลิปสติกย้ายเข้าจุด `lips` (`💋`) แสดงเฉพาะวงกลมสีเงา 6 เฉด (`none`, `red`, `pink`, `coral`, `black`, `green` ไม่มีตัวหนังสือ; `none` มีขีดทับ), แยกค่าเริ่มต้นตามร่าง (`lipstickNormal: 'none'`, `lipstickMask: 'red'`) พร้อม Shader `uLipGloss` + `vLipGlossFactor` (`face-peel-ultramatte-sculpt-v17`) ไล่สี-ความฉ่ำวาว (`roughness`/`clearcoat`/dual-lobe specular) เนียนตามการแปลงร่าง.
 - **Character Lore, Dialogue & Villain Story (`responses.json`, `src/story.js`, `src/config.js`, `style.css`)**:
-  - **สามี–ภรรยา**: **เกด** × **เอก** (สามี/ผู้เล่น) — ร่างปกติ = `หมอเกด (ภรรยาหมอเนิร์ด)` แพทย์หญิงแว่นหนาขี้อายที่รักสามีและสวมแหวนแต่งงานเพชรติดนิ้วนางซ้ายเสมอ; ร่างหน้ากาก = `เกด (ดาวยั่วขั้นสุด)` ภรรยาสายแซ่บขี้อ่อยรุกปั่นหัวสามีและหวงสามีเก่ง (ไล่ระดับ Mood 1–100 + พูดถึงแหวนแต่งงาน/หน้ากากราตรี/แว่นในร่างหน้ากาก).
-  - **ตัวร้ายคนใหม่**: **ดร.ศิระ** (ผู้บริหารคลินิกเอกชน/นักสะสมของโบราณสายมืด) พร้อมป้ายผู้พูด `.story-speaker-badge.is-villain` โทนแดงเข้ม-ดำดุดัน.
-  - **ฉากละคร (`src/story.js`)**: 2 ตอนเข้มข้น (`ep1_dr_sira_threat` บุกห้องพักแพทย์แย่งหน้ากาก 3 ตอนจบ, `ep2_masquerade_trap` กับดักงานเลี้ยงหน้ากากราตรีพร้อม `outfitOverride: { eveningMask: true }` และปุ่มถอดหน้ากากอิสระ 4 ตอนจบ) + คืนสถานะชุดสะอาดใน `exitStoryScene()`.
+  - **สามี–ภรรยา**: **เกด** × **เอก** (ร่างปกติ = `หมอเกด (ภรรยาหมอเนิร์ด)` แว่นหนาขี้อายสวมแหวนแต่งงาน; ร่างหน้ากาก = `เกด (ดาวยั่วขั้นสุด)` รุกปั่นหัวสามี) + ตัวร้าย **ดร.ศิระ** (`.story-speaker-badge.is-villain`) + ฉากละคร 2 ตอน (`ep1_dr_sira_threat`, `ep2_masquerade_trap`).
 - **Frameless Emoji-Only Mood Bar (`index.html`, `style.css`, `app.js`, `src/animation.js`)**:
-  - `#left-mood-hud` ไร้พื้นหลัง/ขอบ/เงา/blur เหลือเฉพาะแท่งหลอดแนวตั้ง + อิโมชันร่างด้านบน (`👓`/`🎭`, ขั้นตอนแปลงร่าง `🪵`/`🌀`/`✨`/`✋`/`🤏`/`💫` พร้อม pulse) + อิโมชันอารมณ์ด้านล่าง (`😣`/`😟`/`🙂`/`😊`/`🥰` และ `😒`/`🙄`/`😏`/`😈`/`🥵`), ไม่มีตัวเลขและคำว่า `อารมณ์`.
-- **Interactive 3D-Anchored Outfit Callout Pins (`index.html`, `style.css`, `app.js`)**:
-  - `#outfit-callout-overlay` เต็มจอโปร่งใส (`#outfit-lines-layer` SVG เส้นหักศอก + จุดหัวหมุด `r="4.5"` เรืองแสง + `#outfit-pins-layer` 6 จุด: ซ้าย `face`/`hand`/`legs`, ขวา `upper`/`lower`/`feet` อัปเดต Real-time ใน `animate()`), วางนอกกรอบตัวละคร + Vertical De-overlap (`>= 44px`), มินิการ์ด `#outfit-slot-popover` clamp ในกรอบจอ, แถบ `#outfit-quick-bar` (`✨ ใส่หมด` | `🔓 ถอดหมด` | `✕`), และซ่อนใน Clean Capture Mode (`👁️`).
+  - `#left-mood-hud` ไร้พื้นหลัง/ขอบ/เงา/blur เหลือเฉพาะหลอดแนวตั้ง + อิโมชันร่างด้านบน (`👓`/`🎭`, ขั้นตอนแปลงร่าง `🪵`/`🌀`/`✨`/`✋`/`🤏`/`💫`) + อิโมชันอารมณ์ด้านล่าง ไม่มีตัวเลข.
 - **3D Accessories & Cross-Form Glasses Rule (`src/config.js`, `src/limbs-shoes.js`, `src/head-hair.js`, `src/animation.js`, `app.js`)**:
-  - แหวนแต่งงานเพชรนิ้วนางซ้าย (`weddingRing: true`, `buildWeddingRingMesh()` ผูก `leftHandDetail.fingerRig.ring[0]` ที่ `y = -0.0115`), หน้ากากราตรี 3 มิติ (`eveningMask: false`, `buildEveningMasqueradeMask()` พื้นกำมะหยี่ดำ-ขอบทอง-ริบบิ้นดำ ปลอดภัยหน้าผิว `2.1–4.3 มม.`), และกฎแว่นตาข้าม 2 ร่าง (`normalGlassesBeforeMask`, ซ่อนชั่วคราวเมื่อเข้าร่างหน้ากาก, สวมกลับในร่างหน้ากากได้, คืนค่าเมื่อถอดหน้ากาก, สลับปิดกับ `eveningMask`).
+  - แหวนแต่งงานเพชรนิ้วนางซ้าย (`weddingRing: true`), หน้ากากราตรี 3 มิติ (`eveningMask: false`), และกฎแว่นตาข้าม 2 ร่าง (`normalGlassesBeforeMask`, สลับปิดกับ `eveningMask`).
 - **ระบบเดิมที่คงไว้ 100%**:
-  - Floating Speech เหนือศีรษะไม่มี `+N`/`-N`, Camera Inspection Presets (7 องศา × 12 จุดซูม) + Clean Capture Mode (`👁️`), รอยต่อคอ/ข้อมือไร้เส้นดำ, สรีระ 2 ร่าง, Full Catsuit, แปะจุก (`pasties`), กกน.ใส (`panties`), Per-Pixel Lip SDF, ใบหูสีเขียว, ซ่อนคิ้ว 100% ในร่างหน้ากาก, หน้ากากไม้เชื่อมต่อเปลือก 0.000 มม. + ท่าถือขอบข้าง + ถอดหน้ากากผมจางจากหลังไปหน้า, เฟส 3 (Ultra/Standard, Shadow 4096, PMREM), Eye Tracking, ท่าโพส 4 ท่า, Mood 1-100 และ Multi-Character Switcher.
+  - Floating Speech เหนือศีรษะไม่มี `+N`/`-N`, รอยต่อคอ/ข้อมือไร้เส้นดำ, สรีระ 2 ร่าง, Full Catsuit, แปะจุก (`pasties`), กกน.ใส (`panties`), Per-Pixel Lip SDF, ใบหูสีเขียว, ซ่อนคิ้ว 100% ในร่างหน้ากาก, หน้ากากไม้เชื่อมต่อเปลือก 0.000 มม. + ท่าถือขอบข้าง + ถอดหน้ากากผมจางจากหลังไปหน้า, เฟส 3 (Ultra/Standard, Shadow 4096, PMREM), Eye Tracking, Mood 1-100 และ Multi-Character Switcher.
 
 ## Active Files
-- `responses.json`, `src/story.js`, `src/config.js`, `style.css`
+- `index.html`, `style.css`, `app.js`, `src/config.js`, `src/head-hair.js`, `src/animation.js`
 
 ## Current Focus (แก้จบแล้วลบทิ้ง)
 - ว่าง

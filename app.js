@@ -752,6 +752,7 @@ function buildCharacter(charId) {
     uMaskPeelPhi: { value: 1.25 },
     uMouthOpenCut: { value: 0.0 },
     uLipReveal: { value: 1.0 },
+    uLipGloss: { value: 0.0 },
     uSkinCol: { value: skinColorNormal.clone() },
     uMaskCol: { value: maskColorGreen.clone() },
     uLipCol: { value: maskMouthRig.maskLipstickMat.color },
@@ -777,7 +778,7 @@ function buildCharacter(charId) {
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb494)
   });
-  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v16');
+  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v17');
 
   const headAnchor = new THREE.Group();
   headAnchor.position.set(0, 0.018 + (1.0 - HEAD_SCALE_NORM) * 0.120, 0.0);
@@ -1393,22 +1394,22 @@ const ui = {
   btnOutfitAllOn: document.getElementById('btn-outfit-all-on'),
   btnOutfitAllOff: document.getElementById('btn-outfit-all-off'),
   btnOutfitClose: document.getElementById('btn-outfit-close'),
-  actionsDrawer: document.getElementById('actions-drawer'),
   sceneDrawer: document.getElementById('scene-drawer'),
   sceneList: document.getElementById('scene-list'),
-  lipstickPanel: document.getElementById('lipstick-panel'),
   btnMask: document.getElementById('btn-mask'),
   btnOutfit: document.getElementById('btn-outfit'),
-  btnToggleActions: document.getElementById('btn-toggle-actions'),
   btnScene: document.getElementById('btn-scene'),
   cameraDrawer: document.getElementById('camera-drawer'),
   btnCameraDrawer: document.getElementById('btn-camera-drawer'),
   btnHideUi: document.getElementById('btn-hide-ui'),
   btnCameraReset: document.getElementById('btn-camera-reset'),
+  camTabBtns: document.querySelectorAll('.cam-tab-btn'),
+  camTabCamera: document.getElementById('cam-tab-camera'),
+  camTabPose: document.getElementById('cam-tab-pose'),
+  btnPoseReset: document.getElementById('btn-pose-reset'),
   camAngleBtns: document.querySelectorAll('.cam-angle-btn'),
   camFocusBtns: document.querySelectorAll('.cam-focus-btn'),
   actionBtns: document.querySelectorAll('.btn-action'),
-  lipBtns: document.querySelectorAll('.lip-btn'),
   charBtns: document.querySelectorAll('.char-btn'),
   storyOverlay: document.getElementById('story-overlay'),
   storyTitle: document.getElementById('story-title'),
@@ -1659,11 +1660,24 @@ function spawnFloatingSFX(sfxText, variant = '') {
   el.addEventListener('animationend', () => el.remove(), { once: true });
 }
 
+function setCameraDrawerTab(tabKey) {
+  const nextTab = tabKey === 'pose' ? 'pose' : 'camera';
+  camPresetState.activeTab = nextTab;
+  if (ui.camTabBtns) {
+    ui.camTabBtns.forEach((btn) => {
+      const isAct = btn.dataset.camTab === nextTab;
+      btn.classList.toggle('active', isAct);
+      btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
+    });
+  }
+  if (ui.camTabCamera) ui.camTabCamera.classList.toggle('active', nextTab === 'camera');
+  if (ui.camTabPose) ui.camTabPose.classList.toggle('active', nextTab === 'pose');
+}
+
 function setCameraDrawerOpen(open) {
   camPresetState.drawerOpen = !!open;
   if (camPresetState.drawerOpen) {
     if (state.outfitDrawerOpen) setOutfitDrawerOpen(false);
-    if (state.actionsOpen) setActionsDrawerOpen(false);
     if (state.sceneDrawerOpen) setSceneDrawerOpen(false);
   }
   if (ui.cameraDrawer) {
@@ -1681,7 +1695,6 @@ function setCleanCaptureMode(clean) {
   if (camPresetState.cleanMode) {
     if (camPresetState.drawerOpen) setCameraDrawerOpen(false);
     if (state.outfitDrawerOpen) setOutfitDrawerOpen(false);
-    if (state.actionsOpen) setActionsDrawerOpen(false);
     if (state.sceneDrawerOpen) setSceneDrawerOpen(false);
   }
   document.body.classList.toggle('ui-clean-mode', camPresetState.cleanMode);
@@ -1713,6 +1726,18 @@ const OUTFIT_CALLOUT_SLOTS = [
       items.push({ key: 'eveningMask', label: '🎭 หน้ากากราตรี' });
       return items;
     }
+  },
+  {
+    id: 'lips',
+    side: 'left',
+    title: 'สีลิปสติก',
+    isLipstickSlot: true,
+    getIcon: () => '💋',
+    getAnchorWorld: (j, out) => {
+      if (!j.head) return null;
+      return out.set(0, -0.048, 0.106).applyMatrix4(j.head.matrixWorld);
+    },
+    getItems: () => []
   },
   {
     id: 'hand',
@@ -1865,19 +1890,9 @@ function setOutfitDrawerOpen(open) {
 }
 
 function setActionsDrawerOpen(open) {
-  state.actionsOpen = !!open;
-  if (state.actionsOpen) {
-    if (state.outfitDrawerOpen) setOutfitDrawerOpen(false);
-    if (state.sceneDrawerOpen) setSceneDrawerOpen(false);
-    if (camPresetState.drawerOpen) setCameraDrawerOpen(false);
-  }
-  if (ui.actionsDrawer) {
-    ui.actionsDrawer.classList.toggle('open', state.actionsOpen);
-    ui.actionsDrawer.setAttribute('aria-hidden', state.actionsOpen ? 'false' : 'true');
-  }
-  if (ui.btnToggleActions) {
-    ui.btnToggleActions.classList.toggle('open', state.actionsOpen);
-    ui.btnToggleActions.setAttribute('aria-expanded', state.actionsOpen ? 'true' : 'false');
+  state.actionsOpen = false;
+  if (!open && camPresetState.drawerOpen) {
+    setCameraDrawerOpen(false);
   }
 }
 
@@ -1885,7 +1900,6 @@ function setSceneDrawerOpen(open) {
   state.sceneDrawerOpen = !!open;
   if (state.sceneDrawerOpen) {
     if (state.outfitDrawerOpen) setOutfitDrawerOpen(false);
-    if (state.actionsOpen) setActionsDrawerOpen(false);
     if (camPresetState.drawerOpen) setCameraDrawerOpen(false);
   }
   if (ui.sceneDrawer) {
@@ -1917,15 +1931,23 @@ function getActiveOutfitPieceDefs(formKey = state.form) {
   return list;
 }
 
+function getCurrentFormLipstick() {
+  return state.form === 'mask'
+    ? (state.lipstickMask || 'red')
+    : (state.lipstickNormal || 'none');
+}
+
 function renderOutfitPiecesUI() {
   ensureOutfitCalloutElements();
   const charDef = CHARACTERS[state.activeChar];
+  const currentLipKey = getCurrentFormLipstick();
 
   for (const slot of OUTFIT_CALLOUT_SLOTS) {
     const nodes = _calloutPinNodes.get(slot.id);
     if (!nodes) continue;
-    const items = slot.getItems(state.form, charDef);
-    const hasEquipped = items.some((it) => !!state.outfitPieces[it.key]);
+    const hasEquipped = slot.isLipstickSlot
+      ? currentLipKey !== 'none'
+      : slot.getItems(state.form, charDef).some((it) => !!state.outfitPieces[it.key]);
     const isActive = activeOutfitSlotId === slot.id;
 
     nodes.btn.textContent = slot.getIcon(state.form);
@@ -1940,6 +1962,7 @@ function renderOutfitPiecesUI() {
   if (!ui.outfitSlotPopover) return;
   if (!state.outfitDrawerOpen || !activeOutfitSlotId) {
     ui.outfitSlotPopover.classList.remove('open');
+    ui.outfitSlotPopover.classList.remove('is-swatch-popover');
     ui.outfitSlotPopover.setAttribute('aria-hidden', 'true');
     return;
   }
@@ -1947,12 +1970,47 @@ function renderOutfitPiecesUI() {
   const slot = OUTFIT_CALLOUT_SLOTS.find((s) => s.id === activeOutfitSlotId);
   if (!slot) {
     ui.outfitSlotPopover.classList.remove('open');
+    ui.outfitSlotPopover.classList.remove('is-swatch-popover');
     ui.outfitSlotPopover.setAttribute('aria-hidden', 'true');
     return;
   }
 
-  const items = slot.getItems(state.form, charDef);
   ui.outfitSlotPopover.textContent = '';
+
+  if (slot.isLipstickSlot) {
+    ui.outfitSlotPopover.classList.add('is-swatch-popover');
+    const grid = document.createElement('div');
+    grid.className = 'lip-swatch-grid';
+    grid.setAttribute('role', 'group');
+    grid.setAttribute('aria-label', 'เลือกสีลิปสติก');
+
+    for (const [key, preset] of Object.entries(LIPSTICK_PRESETS)) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `lip-dot-btn${key === 'none' ? ' lip-dot-none' : ''}${currentLipKey === key ? ' active' : ''}`;
+      btn.dataset.lip = key;
+      btn.setAttribute('aria-label', preset.label);
+      btn.setAttribute('aria-pressed', currentLipKey === key ? 'true' : 'false');
+      btn.title = preset.label;
+      if (key !== 'none') {
+        const sheenHex = `#${preset.sheen.toString(16).padStart(6, '0')}`;
+        btn.style.background = `radial-gradient(circle at 32% 30%, ${sheenHex}, ${preset.swatch} 58%, #0a0c12 125%)`;
+      }
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        applyLipstickShade(key, true);
+      });
+      grid.appendChild(btn);
+    }
+
+    ui.outfitSlotPopover.appendChild(grid);
+    ui.outfitSlotPopover.classList.add('open');
+    ui.outfitSlotPopover.setAttribute('aria-hidden', 'false');
+    return;
+  }
+
+  ui.outfitSlotPopover.classList.remove('is-swatch-popover');
+  const items = slot.getItems(state.form, charDef);
 
   const titleEl = document.createElement('div');
   titleEl.className = 'outfit-slot-title';
@@ -2085,9 +2143,9 @@ function updateOutfitCalloutPositions() {
     else rightItems.push(entry);
   }
 
-  // ดันระยะห่างแนวตั้ง (Vertical De-overlap >= 46px) ให้ปุ่มฝั่งเดียวกันไม่ซ้อนกัน
+  // ดันระยะห่างแนวตั้ง (Vertical De-overlap >= 42px) ให้ปุ่มฝั่งเดียวกันไม่ซ้อนกัน
   const resolveVerticalOverlap = (list) => {
-    const minGap = vw <= 480 ? 44 : 48;
+    const minGap = vw <= 480 ? 42 : 46;
     list.sort((a, b) => a.pinY - b.pinY);
     for (let i = 1; i < list.length; i++) {
       if (list[i].pinY - list[i - 1].pinY < minGap) {
@@ -2235,20 +2293,29 @@ function setAllOutfitPieces(allOn, emitReaction = true) {
   }
 }
 
-// เปลี่ยนสีลิปสติกฉ่ำบนโมเดลร่างหน้ากากทันทีโดยไม่รีเซ็ตท่าทาง แอนิเมชัน หรือระดับอารมณ์
-function applyLipstickShade(lipKey, emitSfx = false) {
+// เปลี่ยนสีลิปสติกฉ่ำตามร่างปัจจุบันทันทีโดยไม่รีเซ็ตท่าทาง แอนิเมชัน หรือระดับอารมณ์
+function applyLipstickShade(lipKey, emitSfx = false, targetForm = null) {
   const preset = LIPSTICK_PRESETS[lipKey];
   if (!preset) return;
+  const formKey = targetForm || state.form;
+  if (formKey === 'mask') {
+    state.lipstickMask = lipKey;
+  } else {
+    state.lipstickNormal = lipKey;
+  }
   state.lipstick = lipKey;
   if (charStates[state.activeChar]) {
     charStates[state.activeChar].lipstick = lipKey;
+    charStates[state.activeChar].lipstickNormal = state.lipstickNormal;
+    charStates[state.activeChar].lipstickMask = state.lipstickMask;
   }
   applyBodyAndAppearance(state.morphCurrent, state.faceMorphCurrent);
-  ui.lipBtns.forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.lip === lipKey);
-  });
-  if (emitSfx && state.form === 'mask' && !state.isTransforming) {
-    spawnFloatingSFX('จุ๊บ~ 💋', 'sfx-mask');
+  renderOutfitPiecesUI();
+  if (emitSfx && !state.isTransforming) {
+    spawnFloatingSFX(
+      lipKey === 'none' ? 'เช็ดลิป~ ✨' : 'จุ๊บ~ 💋',
+      state.form === 'mask' ? 'sfx-mask' : ''
+    );
   }
 }
 
@@ -2288,7 +2355,10 @@ function updateHUD(delta = 0, customBadge = null) {
     }
   }
 
-  ui.btnMask.textContent = isMask ? '✨ ถอดหน้ากาก' : '🎭 สวมหน้ากาก';
+  const maskLabel = isMask ? 'ถอดหน้ากาก' : 'สวมหน้ากาก';
+  ui.btnMask.textContent = isMask ? '✨' : '🎭';
+  ui.btnMask.setAttribute('aria-label', maskLabel);
+  ui.btnMask.title = maskLabel;
   ui.btnMask.classList.toggle('active', isMask);
   ui.btnMask.disabled = state.isTransforming;
 
@@ -2320,17 +2390,12 @@ function updateHUD(delta = 0, customBadge = null) {
     b.disabled = state.isTransforming;
     b.classList.toggle('is-active', !!state.activePose && b.dataset.action === state.activePose);
   });
+  if (ui.btnPoseReset) {
+    ui.btnPoseReset.disabled = state.isTransforming || !state.activePose;
+  }
   if (ui.btnScene) {
     ui.btnScene.disabled = state.isTransforming;
   }
-
-  // ซ่อนตัวเลือกสีลิปสติกเมื่อถอดหน้ากากกลับร่างปกติ และแสดงเฉพาะในร่างหน้ากาก
-  if (ui.lipstickPanel) {
-    ui.lipstickPanel.style.display = isMask && !state.isTransforming ? 'flex' : 'none';
-  }
-  ui.lipBtns.forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.lip === state.lipstick);
-  });
 
   // หลอดอารมณ์แนวตั้งไร้พื้นหลัง + อิโมชันอารมณ์ล้วน (0–100 เติมจากล่างขึ้นบน)
   if (ui.moodEmoji) {
@@ -2416,6 +2481,8 @@ function switchCharacter(charId) {
     form: state.form,
     mood: state.mood,
     lipstick: state.lipstick,
+    lipstickNormal: state.lipstickNormal,
+    lipstickMask: state.lipstickMask,
     outfitPieces: { ...state.outfitPieces }
   };
 
@@ -2423,12 +2490,16 @@ function switchCharacter(charId) {
   const saved = charStates[charId] || {
     form: 'normal',
     mood: 50,
-    lipstick: 'red',
+    lipstick: 'none',
+    lipstickNormal: 'none',
+    lipstickMask: 'red',
     outfitPieces: createDefaultOutfitPieces()
   };
   state.form = saved.form;
   state.mood = saved.mood;
-  state.lipstick = saved.lipstick || 'red';
+  state.lipstickNormal = saved.lipstickNormal || 'none';
+  state.lipstickMask = saved.lipstickMask || 'red';
+  state.lipstick = saved.form === 'mask' ? state.lipstickMask : state.lipstickNormal;
   state.outfitPieces = saved.outfitPieces
     ? { ...createDefaultOutfitPieces(), ...saved.outfitPieces }
     : createDefaultOutfitPieces();
@@ -2445,7 +2516,6 @@ function switchCharacter(charId) {
   state.expression = saved.form === 'mask' ? 'smirk' : 'neutral';
 
   buildCharacter(charId);
-  applyLipstickShade(state.lipstick, false);
   applyBodyAndAppearance(state.morphCurrent, state.faceMorphCurrent);
 
   ui.charBtns.forEach((b) => b.classList.toggle('active', b.dataset.char === charId));
@@ -2483,8 +2553,8 @@ setMagicLight(magicLight);
 // เริ่มสร้างตัวละครหลักและตั้งค่าเริ่มต้นให้แผงเมนูทั้งหมดพับเก็บไว้เพื่อความโปร่งโล่ง
 buildCharacter(state.activeChar);
 
-// อัปเดตสถานะเริ่มต้นให้ครบทุกส่วนทันทีเพื่อให้ตัวละครแสดงผลสมบูรณ์ตั้งแต่เฟรมแรก
-applyLipstickShade(state.lipstick, false);
+// อัปเดตสถานะเริ่มต้นให้ครบทุกส่วนทันที (ร่างปกติ = ลิปไม่มีสี, ร่างหน้ากาก = แดงสดฉ่ำ)
+state.lipstick = state.form === 'mask' ? state.lipstickMask : state.lipstickNormal;
 applyBodyAndAppearance(state.morphCurrent, state.faceMorphCurrent);
 applyExpression(0);
 applySkeletonPoseAndMaskProp(0, 0.016);
@@ -2496,8 +2566,8 @@ if (initialMannequin && initialMannequin.root) {
 
 renderSceneList();
 setOutfitDrawerOpen(false);
-setActionsDrawerOpen(false);
 setSceneDrawerOpen(false);
+setCameraDrawerTab('camera');
 setCameraDrawerOpen(false);
 updateCameraPresetUI();
 updateHUD(0);
@@ -2543,12 +2613,6 @@ if (ui.btnOutfitClose) {
   });
 }
 
-if (ui.btnToggleActions) {
-  ui.btnToggleActions.addEventListener('click', () => {
-    setActionsDrawerOpen(!state.actionsOpen);
-  });
-}
-
 if (ui.btnScene) {
   ui.btnScene.addEventListener('click', () => {
     setSceneDrawerOpen(!state.sceneDrawerOpen);
@@ -2558,6 +2622,14 @@ if (ui.btnScene) {
 if (ui.btnCameraDrawer) {
   ui.btnCameraDrawer.addEventListener('click', () => {
     setCameraDrawerOpen(!camPresetState.drawerOpen);
+  });
+}
+
+if (ui.camTabBtns) {
+  ui.camTabBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setCameraDrawerTab(btn.dataset.camTab);
+    });
   });
 }
 
@@ -2598,17 +2670,22 @@ if (ui.btnCameraReset) {
   });
 }
 
+if (ui.btnPoseReset) {
+  ui.btnPoseReset.addEventListener('click', () => {
+    if (state.isTransforming || !state.activePose) return;
+    state.activePose = null;
+    state.currentAnim = 'idle';
+    state.expression = state.form === 'mask' ? 'smirk' : 'neutral';
+    spawnFloatingSFX('พักท่า~ ✨', state.form === 'mask' ? 'sfx-mask' : '');
+    updateHUD(0);
+  });
+}
+
 if (ui.btnStoryExit) {
   ui.btnStoryExit.addEventListener('click', () => {
     exitStoryScene();
   });
 }
-
-ui.lipBtns.forEach((btn) => {
-  btn.addEventListener('click', () => {
-    applyLipstickShade(btn.dataset.lip, true);
-  });
-});
 
 ui.btnMask.addEventListener('click', () => {
   if (state.isTransforming) return;
@@ -2659,9 +2736,8 @@ renderer.domElement.addEventListener('pointerup', (e) => {
     if (zone) triggerInteraction(zone);
   } else {
     // แตะพื้นที่ว่างบน Canvas -> พับปิด Drawer ทั้งหมดโดยอัตโนมัติ
-    if (state.outfitDrawerOpen || state.actionsOpen || state.sceneDrawerOpen || camPresetState.drawerOpen) {
+    if (state.outfitDrawerOpen || state.sceneDrawerOpen || camPresetState.drawerOpen) {
       setOutfitDrawerOpen(false);
-      setActionsDrawerOpen(false);
       setSceneDrawerOpen(false);
       setCameraDrawerOpen(false);
     }
