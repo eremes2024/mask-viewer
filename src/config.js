@@ -26,26 +26,26 @@ export const CHARACTERS = {
     glassesHex: 0x1a171c, // กรอบแว่นหนาเด็กเนิร์ดสีดำด้าน-กระเข้มคลาสสิก
     hairStyleNormal: 'ponytail',
     normalBody: {
-      // สรีระสาวเอเชียผอมเพรียวตัวเล็ก สูง 155 ซม. ตรงภาพต้นแบบ (เอวคอดชัด หลังโค้ง S-Curve อกคัพ B หยดน้ำมนธรรมชาติ สะโพก-ต้นขา-น่องเรียวสมส่วน)
-      lowerHipX: 0.152, lowerHipZ: 0.090, pelvisBackZ: 0.106,
-      waistX: 0.100, waistZ: 0.077, waistBackZ: 0.062, chestBackZ: 0.084,
-      chestX: 0.114, chestZ: 0.082,
-      bellyDepth: 0.006, bellyWidth: 0.002, bellyY: 0.892,
-      bustSize: 0.026, bustY: 1.114, bustDroop: 0.20,
-      gluteDepth: 0.026, backArch: 0.018,
-      thighOuter: 0.082, thighInner: 0.074, thighFront: 0.076, thighBack: 0.083,
-      armScale: 0.90, legScale: 0.95
+      // สรีระสาวเอเชียผอมเพรียวตัวเล็ก สูง 155 ซม. ตรงภาพต้นแบบ (อกคัพ B หยดน้ำมน เอวคอด-สะโพก-ต้นขา-น่องเรียวโปร่งสมส่วน)
+      lowerHipX: 0.148, lowerHipZ: 0.088, pelvisBackZ: 0.100,
+      waistX: 0.100, waistZ: 0.076, waistBackZ: 0.064, chestBackZ: 0.084,
+      chestX: 0.115, chestZ: 0.082,
+      bellyDepth: 0.005, bellyWidth: 0.002, bellyY: 0.892,
+      bustSize: 0.028, bustY: 1.116, bustDroop: 0.18,
+      gluteDepth: 0.022, backArch: 0.016,
+      thighOuter: 0.078, thighInner: 0.072, thighFront: 0.074, thighBack: 0.079,
+      armScale: 0.90, legScale: 0.92
     },
     maskBody: {
-      // สรีระนางแบบทรงลูกแพร์อวบอึ๋มสมส่วน สูง ~173.6 ซม. ตรงภาพต้นแบบ (ไหล่สมดุลสะโพก อกอวบอิ่มชิดทรงหยดน้ำ เอวคอดชัด สะโพกแพร์-ก้นหัวใจคว่ำ-น่อง S-Curve)
-      lowerHipX: 0.190, lowerHipZ: 0.108, pelvisBackZ: 0.144,
-      waistX: 0.106, waistZ: 0.078, waistBackZ: 0.066, chestBackZ: 0.092,
-      chestX: 0.126, chestZ: 0.086,
+      // สรีระนางแบบทรงลูกแพร์สมส่วน สูง ~173.6 ซม. ตรงภาพต้นแบบ (อก C/D หยดน้ำกระชับไม่บีบ ไหล่-เอว-สะโพก-ก้น-น่องเรียวโค้งไหลลื่น)
+      lowerHipX: 0.178, lowerHipZ: 0.102, pelvisBackZ: 0.132,
+      waistX: 0.108, waistZ: 0.079, waistBackZ: 0.069, chestBackZ: 0.092,
+      chestX: 0.130, chestZ: 0.086,
       bellyDepth: 0.005, bellyWidth: 0.002, bellyY: 0.886,
-      bustSize: 0.056, bustY: 1.122, bustDroop: 0.15,
-      gluteDepth: 0.062, backArch: 0.038,
-      thighOuter: 0.105, thighInner: 0.096, thighFront: 0.106, thighBack: 0.120,
-      armScale: 1.05, legScale: 1.14
+      bustSize: 0.046, bustY: 1.124, bustDroop: 0.14,
+      gluteDepth: 0.052, backArch: 0.032,
+      thighOuter: 0.098, thighInner: 0.090, thighFront: 0.098, thighBack: 0.110,
+      armScale: 1.04, legScale: 1.07
     },
     transformBeats: {
       liftResist: 'ดะ...เดี๋ยวสิคะเอก! ทำไมมือเกดยกหน้ากากขึ้นเองแบบนี้ ช่วยภรรยาคุณด้วยค่ะ!',
@@ -213,7 +213,7 @@ export const MORPH_GROWTH = {
   heelLift: 0.054,       // ยกระดับข้อเท้ารองรับส้นสูงสีทอง +5.4 ซม.
   spineExtend: 0.011,    // ยืดลำตัวช่วงเอว +1.1 ซม.
   chestExtend: 0.011,    // ยืดลำตัวช่วงอก +1.1 ซม. (รวมเพิ่มความสูง 155.0 -> 173.6 ซม.)
-  shoulderExtend: 0.008  // ขยายความกว้างไหล่ร่างหน้ากาก +0.8 ซม./ข้าง ให้สมดุลกับสะโพกทรงลูกแพร์ (~0.85–0.90x)
+  shoulderExtend: 0.011  // ขยายความกว้างไหล่ร่างหน้ากาก +1.1 ซม./ข้าง ให้สมดุลกับสะโพกทรงลูกแพร์ตรงภาพต้นแบบ
 };
 export const LEG_HEIGHT_GROWTH = MORPH_GROWTH.thighExtend + MORPH_GROWTH.calfExtend + MORPH_GROWTH.heelLift;
 export const TORSO_HEIGHT_GROWTH = MORPH_GROWTH.spineExtend + MORPH_GROWTH.chestExtend;

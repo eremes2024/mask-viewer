@@ -1766,8 +1766,8 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
   // ระบบกันชนผิวหนังแบบ Real-time สำหรับฝ่ามือ นิ้วทั้ง 5 และเล็บยาว (ยกเว้นท่าคุกเข่าวางมือบนพื้น)
   if (!state.isTransforming && state.currentAnim !== 'pose_puppy') {
     rig.joints.hips.updateMatrixWorld(true);
-    const hipHalfW = THREE.MathUtils.lerp(0.158, 0.208, m);
-    const waistHalfW = THREE.MathUtils.lerp(0.108, 0.114, m);
+    const hipHalfW = THREE.MathUtils.lerp(0.152, 0.194, m);
+    const waistHalfW = THREE.MathUtils.lerp(0.106, 0.114, m);
     const yOffBody = LEG_HEIGHT_GROWTH * m;
     const hipsPosX = rig.joints.hips.position.x;
     const probePt = new THREE.Vector3();
