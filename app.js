@@ -990,16 +990,16 @@ function buildCharacter(charId) {
   ponytailMesh.receiveShadow = true;
   const ponytailBones = ponyData.bones;
 
-  // แกนปิดโคนรัดผมฝังลึกแนบเนียนด้านในยางรัดผม (ซิงก์กับท้ายทอยและโดมผมที่หนาขึ้น)
-  const ponytailRootCore = new THREE.Mesh(new THREE.SphereGeometry(0.0165, 18, 14), normalHairMat);
+  // แกนปิดโคนรัดผมฝังลึกแนบเนียนด้านในยางรัดผม (ซิงก์กับท้ายทอยที่กระชับขึ้น)
+  const ponytailRootCore = new THREE.Mesh(new THREE.SphereGeometry(0.0155, 18, 14), normalHairMat);
   ponytailRootCore.scale.set(0.92, 0.84, 0.84);
-  ponytailRootCore.position.set(0.0, 0.070, -0.104);
+  ponytailRootCore.position.set(0.0, 0.068, -0.086);
   ponytailRootCore.castShadow = true;
   ponytailRootCore.receiveShadow = true;
 
   const bunTieMat = new THREE.MeshStandardMaterial({ color: 0x151216, roughness: 0.72 });
-  const ponytailTie = new THREE.Mesh(new THREE.TorusGeometry(0.0225, 0.0050, 12, 28), bunTieMat);
-  ponytailTie.position.set(0.0, 0.071, -0.112);
+  const ponytailTie = new THREE.Mesh(new THREE.TorusGeometry(0.0205, 0.0046, 12, 28), bunTieMat);
+  ponytailTie.position.set(0.0, 0.069, -0.092);
   ponytailTie.rotation.x = Math.PI * 0.36;
   ponytailTie.castShadow = true;
   ponytailGroup.add(ponytailMesh, ponytailRootCore, ponytailTie);
@@ -1083,22 +1083,22 @@ function buildCharacter(charId) {
   maskHairGroup.add(maskBangsMesh);
 
   const lowBunGroup = new THREE.Group();
-  lowBunGroup.position.set(0, -0.052, -0.112);
-  const lowBunMesh = new THREE.Mesh(createSculptedBunGeometry(0.072, 5, 0.028), maskHairMat);
-  lowBunMesh.scale.set(1.06, 0.94, 0.98);
+  lowBunGroup.position.set(0, -0.036, -0.084);
+  const lowBunMesh = new THREE.Mesh(createSculptedBunGeometry(0.043, 5, 0.024), maskHairMat);
+  lowBunMesh.scale.set(1.06, 0.94, 0.96);
   lowBunMesh.castShadow = true;
   lowBunMesh.receiveShadow = true;
 
   // แกนโคนมวยผมทึบสนิทเชื่อมเข้ากับท้ายทอยและปิดร่องด้านบนของวงผมรัดมวยไม่ให้เห็นช่องกลวงในทุกมุมกล้อง
-  const lowBunRootCore = new THREE.Mesh(new THREE.SphereGeometry(0.058, 24, 18), maskHairMat);
+  const lowBunRootCore = new THREE.Mesh(new THREE.SphereGeometry(0.035, 24, 18), maskHairMat);
   lowBunRootCore.scale.set(1.08, 0.92, 0.94);
-  lowBunRootCore.position.set(0, 0.012, 0.034);
+  lowBunRootCore.position.set(0, 0.008, 0.022);
   lowBunRootCore.castShadow = true;
   lowBunRootCore.receiveShadow = true;
 
-  const lowBunWrap = new THREE.Mesh(new THREE.TorusGeometry(0.048, 0.0125, 12, 28), maskHairMat);
+  const lowBunWrap = new THREE.Mesh(new THREE.TorusGeometry(0.030, 0.0095, 12, 28), maskHairMat);
   lowBunWrap.scale.set(1.08, 0.88, 0.78);
-  lowBunWrap.position.set(0, 0.007, 0.024);
+  lowBunWrap.position.set(0, 0.005, 0.014);
   lowBunWrap.rotation.x = 0.28;
   lowBunGroup.add(lowBunMesh, lowBunRootCore, lowBunWrap);
   maskHairGroup.add(lowBunGroup);
