@@ -2039,8 +2039,7 @@ export function getOrBuildSeamlessBodyData(def) {
     posMaskBind[i3c + 2] = posMaskWorld[i3c + 2] - dz;
   }
 
-  // หดรัศมีท่อคอด้านในของ bodySkinnedMesh เข้าด้านใน 0.8 มม. เหนือเส้นรอยต่อคอ (neckBindSeamY = 1.334) ขึ้นไปอีก 5 มม. ก่อน discard ที่ 1.339
-  // เพื่อซ้อนอยู่ด้านในท่อคอของ headMesh ปิดช่องว่างแสงทะลุ 100% ทุกองศาการหมุนหัว โดยคง Normal เดิมไว้และไม่เกิด Z-fighting หรือเงาดำ Self-Shadow
+  // หดรัศมีเฉพาะส่วนปลายสามเหลี่ยมที่เลย neckBindSeamY (1.3342) เล็กน้อย 0.4 มม. เพื่อป้องกัน Z-fighting โดยไม่ขยับจุดบนเส้นรอยต่อ 1.334
   {
     let sumZN = 0.0, cntZN = 0;
     for (let i = 0; i < nV; i++) {
@@ -2054,12 +2053,12 @@ export function getOrBuildSeamlessBodyData(def) {
     for (let i = 0; i < nV; i++) {
       const i3 = i * 3;
       const yN = posNorm[i3 + 1];
-      if (yN <= 1.334) continue;
+      if (yN <= 1.3342) continue;
       const dx0 = posNorm[i3];
       const dz0 = posNorm[i3 + 2] - zNeckC;
       const r0 = Math.hypot(dx0, dz0);
       if (r0 > 0.065 || r0 < 1e-4) continue;
-      const tuck = 0.0008 * smoothstep01((yN - 1.334) / 0.0035);
+      const tuck = 0.0004 * smoothstep01((yN - 1.3342) / 0.0020);
       if (tuck <= 1e-6) continue;
       const invR0 = 1.0 / r0;
       posNorm[i3] -= dx0 * invR0 * tuck;
@@ -2771,7 +2770,15 @@ export function getOrBuildSeamlessBodyData(def) {
   geom.setAttribute('skinWeight', new THREE.BufferAttribute(skinWeights, 4));
   geom.morphAttributes.position = [new THREE.BufferAttribute(posMaskBind, 3)];
   geom.morphAttributes.normal = [new THREE.BufferAttribute(maskNormals, 3)];
-  geom.setIndex(indices);
+  // ตัดสามเหลี่ยมตอคอส่วนบนที่ลอยอยู่เหนือเส้นรอยต่อคอ (y > 1.3355) ออกจาก bodyGeo โดยคงสามเหลี่ยมที่คร่อมระนาบ 1.334 ไว้ครบ 100%
+  // เพื่อป้องกันตอคอซ้อนทอดเงาใส่ลำคอของ headMesh ใน Shadow Map และให้คอเชื่อมต่อเป็นเนื้อเดียวกันสนิท
+  const trimmedBodyIndices = [];
+  for (let t = 0; t < indices.length; t += 3) {
+    const a = indices[t], b = indices[t + 1], c = indices[t + 2];
+    if (posNorm[a * 3 + 1] > 1.3355 && posNorm[b * 3 + 1] > 1.3355 && posNorm[c * 3 + 1] > 1.3355) continue;
+    trimmedBodyIndices.push(a, b, c);
+  }
+  geom.setIndex(trimmedBodyIndices);
   geom.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.0, 0), 2.5);
 
   const built = {
@@ -3045,12 +3052,12 @@ export function createSeamlessBodyMaterial(def, bodyData) {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        // ตัดปลายขาเมช SDF ณ ระดับจุดหมุนข้อเท้า (-2 มม.), ปลายแขน ณ ระดับข้อมือ (-2 มม.) และท่อคอส่วนบนเหนือเส้นรอยต่อคอ (neckBindSeamY + 0.005 = 1.339)
+        // ตัดปลายขาเมช SDF ณ ระดับจุดหมุนข้อเท้า (-2 มม.), ปลายแขน ณ ระดับข้อมือ (-2 มม.) และท่อคอส่วนบนเหนือเส้นรอยต่อคอ (neckBindSeamY + 0.0005 = 1.3345)
         float ankleH = mix(vAnkleH.x, vAnkleH.y, uSuitMorph);
         if (ankleH < -0.002) discard;
         float wristH = mix(vWristH.x, vWristH.y, uSuitMorph);
         if (wristH < -0.002) discard;
-        if (vNormPos.y > 1.339) discard;
+        if (vNormPos.y > 1.3345) discard;
 
         float armNeckExcl = 1.0 - smoothstep(0.28, 0.52, vPartMask.x);
         float ang = atan(vSuitPos.x, vSuitPos.z);

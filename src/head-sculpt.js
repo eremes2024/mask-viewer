@@ -273,26 +273,27 @@ export function neckWorldBindToHeadLocal(wx, yBind, wz, isMask, outVec) {
   outVec[2] = wz / scale;
 }
 
-// ฟังก์ชันเส้นขอบหน้ากากยางสีเขียว 360° รอบศีรษะระดับ C2 (คลุมใบหน้า + ใบหู + กะโหลก + หลังใบหู + ท้ายทอยใต้ผม 100%, ส่วนที่เป็นสีเนื้อคือท่อลำคอเท่านั้น)
-export function evalMaskBorderDist(ax, y, z) {
-  const az = Math.atan2(ax, z);
-  const yCutJaw = THREE.MathUtils.lerp(-0.088, -0.042, hermite01((az - 0.30) / 1.25));
-  const yCutFinal = THREE.MathUtils.lerp(yCutJaw, -0.072, hermite01((az - 1.75) / 0.80));
-  const frontGate = 1.0 - hermite01((az - 0.50) / 0.70);
-  const rSub = Math.hypot(ax * 0.78, Math.max(0.0, z));
-  return (y - yCutFinal) * THREE.MathUtils.lerp(1.0, 0.42, frontGate)
-    + (rSub - 0.060) * (0.90 * frontGate);
+// ฟังก์ชันเส้นขอบหน้ากากยางสีเขียว Per-Pixel C2 ลาดเอียงขึ้นด้านเดียว (Strictly Monotonic Upward):
+// กลางใต้คาง -> แนวกราม -> ใต้ติ่งหูสีเขียว -> พุ่งขึ้นสู่โคนมวยผมท้ายทอย (ห้ามตกกลับลงคอด้านหลัง และไร้ติ่งหยดใต้คาง 100%)
+export function evalMaskLineY(z) {
+  const tBack = clamp((0.076 - z) / 0.138, 0.0, 1.0);
+  const sLine = 0.55 * tBack + 0.45 * (1.0 - (1.0 - tBack) * (1.0 - tBack));
+  return -0.1020 + 0.0740 * sLine;
 }
 
-// แนวสันกรามผู้หญิงโค้งต่อเนื่องระดับ C2 ไร้สันหักและไร้รอยพับยับใต้คาง
+export function evalMaskBorderDist(ax, y, z) {
+  return y - evalMaskLineY(z);
+}
+
+// แนวสันกรามผู้หญิงโค้งต่อเนื่องระดับ C2 ไหลขึ้นเนียนจากใต้คางสู่หลังใบหู ไร้สันหักและไร้รอยพับยับใต้คาง
 export function jawLineCurveFn(th, m = 0.0) {
-  const yChinTip = THREE.MathUtils.lerp(HEAD_LANDMARKS.chinY, HEAD_LANDMARKS.chinY + 0.0008, m);
-  const uFront = clamp(th / 1.42, 0.0, 1.0);
-  const curveFront = Math.pow(uFront, 1.04);
-  const curveRamus = hermite01((th - 1.16) / 0.54);
+  const yChinTip = THREE.MathUtils.lerp(HEAD_LANDMARKS.chinY + 0.0012, HEAD_LANDMARKS.chinY + 0.0018, m);
+  const uFront = clamp(th / 1.44, 0.0, 1.0);
+  const curveFront = Math.pow(uFront, 1.16);
+  const curveRamus = hermite01((th - 1.08) / 0.62);
   return yChinTip
-    + THREE.MathUtils.lerp(0.0510, 0.0520, m) * curveFront
-    + THREE.MathUtils.lerp(0.0220, 0.0230, m) * curveRamus;
+    + THREE.MathUtils.lerp(0.0525, 0.0535, m) * curveFront
+    + THREE.MathUtils.lerp(0.0185, 0.0195, m) * curveRamus;
 }
 
 // ขยายโซนเปลี่ยนผ่านใต้คาง-ใต้กราม-ท้ายทอยให้กว้างและต่อเนื่องระดับ C2 (24–36 มม.) เพื่อกำจัดรอยพับสามเหลี่ยมใต้คาง 100%
@@ -524,7 +525,7 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
   // พื้นใต้คางโค้งมนต่อเนื่องระดับ C2 เข้าสู่ท่อลำคอ (ห้ามบิดแกน y ย้อนทิศ เพื่อกำจัดรอยพับสามเหลี่ยมใต้คาง 100%)
   const submentalTight = 4.0 * neckColumnBlend * (1.0 - neckColumnBlend) * hermite01((cosA - 0.15) / 0.65) * (1.0 - seamLock);
   x = THREE.MathUtils.lerp(x, lxNeck, neckColumnBlend);
-  z = THREE.MathUtils.lerp(z, lzNeck, neckColumnBlend) - 0.0028 * submentalTight;
+  z = THREE.MathUtils.lerp(z, lzNeck, neckColumnBlend) - 0.0038 * submentalTight;
 
   if (Math.abs(aTheta) < 1e-6 || Math.abs(aTheta - Math.PI) < 1e-6) x = 0.0;
   outPos[0] = x; outPos[1] = y; outPos[2] = z;

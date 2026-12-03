@@ -770,7 +770,7 @@ function buildCharacter(charId) {
     bumpScale: 0.0008,
     metalness: 0.0,
     clearcoat: 0.0,
-    reflectivity: 0.48,
+    reflectivity: 0.50,
     specularIntensity: 1.0,
     // ปรับความสว่าง Environment และ Sheen ให้ตรงกับผิวลำคอ/ร่างกาย 100% (หน้ากากเขียวยังตัด specular/envMap เป็น 0 ใน shader)
     envMapIntensity: 1.0,
