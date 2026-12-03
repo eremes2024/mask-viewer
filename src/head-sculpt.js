@@ -73,8 +73,8 @@ export function evalLipContour(ax, m = 0.0) {
   const upperShape = (1.0 - bowDip * gauss(ax, 0.0034) + bowLobe * gauss(ax - 0.0056, lobeW)) * upperArch;
   const lowerShape = (1.0 + THREE.MathUtils.lerp(0.09, 0.11, m) * gauss(ax - 0.0052, 0.0062)) * lowerArch;
 
-  const cupidPeak = THREE.MathUtils.lerp(0.0052, 0.0055, m) * upperShape;
-  const lowerThick = THREE.MathUtils.lerp(0.0062, 0.0066, m) * lowerShape;
+  const cupidPeak = THREE.MathUtils.lerp(0.0055, 0.0057, m) * upperShape;
+  const lowerThick = THREE.MathUtils.lerp(0.0066, 0.0069, m) * lowerShape;
   return { mouthHalfW, uLip, yPart, cupidPeak, lowerThick };
 }
 
@@ -274,15 +274,16 @@ export function neckWorldBindToHeadLocal(wx, yBind, wz, isMask, outVec) {
 }
 
 // ฟังก์ชันเส้นขอบหน้ากากยางสีเขียว Per-Pixel C2 ลาดเอียงขึ้นด้านเดียว (Strictly Monotonic Upward):
-// กลางใต้คาง -> แนวกราม -> ใต้ติ่งหูสีเขียว -> พุ่งขึ้นสู่โคนมวยผมท้ายทอย (ห้ามตกกลับลงคอด้านหลัง และไร้ติ่งหยดใต้คาง 100%)
-export function evalMaskLineY(z) {
+// กลางใต้คางโค้งเรียบเสมอกัน (ไร้ติ่งสีเขียวกลางใต้คาง) -> แนวกราม -> ใต้ติ่งหูสีเขียว -> พุ่งขึ้นสู่โคนมวยผมท้ายทอย (คอด้านหลังสีเนื้อ 100%)
+export function evalMaskLineY(z, ax = 0.0) {
   const tBack = clamp((0.076 - z) / 0.138, 0.0, 1.0);
   const sLine = 0.55 * tBack + 0.45 * (1.0 - (1.0 - tBack) * (1.0 - tBack));
-  return -0.1020 + 0.0740 * sLine;
+  const centerChinLift = 0.0048 * Math.exp(-Math.pow(ax / 0.022, 2)) * hermite01((z - 0.018) / 0.050);
+  return -0.1020 + 0.0740 * sLine + centerChinLift;
 }
 
 export function evalMaskBorderDist(ax, y, z) {
-  return y - evalMaskLineY(z);
+  return y - evalMaskLineY(z, ax);
 }
 
 // แนวสันกรามผู้หญิงโค้งต่อเนื่องระดับ C2 ไหลขึ้นเนียนจากใต้คางสู่หลังใบหู ไร้สันหักและไร้รอยพับยับใต้คาง
@@ -310,14 +311,14 @@ export function evalEyeballSurfaceZ(x, y) {
   return r2 <= 0.0 ? HEAD_LANDMARKS.eyeZ : HEAD_LANDMARKS.eyeZ + Math.sqrt(r2) * 0.94;
 }
 
-// เส้นขอบดวงตาอัลมอนด์สาวเอเชียสดใส (เปิดเปลือกตาบนร่างปกติให้สดใสไม่ปรือง่วง, ร่างหน้ากากเฉี่ยวคมตรง 13145_5.jpg)
+// เส้นขอบดวงตาอัลมอนด์สาวเอเชียสดใสคมเย้ายวน (เปิดความสูงช่องดวงตา +12–14% ทั้ง 2 ร่าง ให้ตาสดใสตรง 13144_7 / 13145_7)
 export function evalEyeRimContour(ax, m = 0.0) {
   const u = clamp((ax - HEAD_LANDMARKS.eyeInnerX) / (HEAD_LANDMARKS.eyeOuterX - HEAD_LANDMARKS.eyeInnerX), 0.0, 1.0);
   const sinUpper = Math.sin(Math.PI * Math.pow(u, 0.78));
   const sinLower = Math.sin(Math.PI * Math.pow(u, 1.08));
   const yBase = HEAD_LANDMARKS.eyeY - 0.0008 + THREE.MathUtils.lerp(0.0022, 0.0028, m) * hermite01(u);
-  const yUpper = yBase + THREE.MathUtils.lerp(0.0067, 0.0064, m) * Math.pow(sinUpper, 0.86);
-  const yLower = yBase - THREE.MathUtils.lerp(0.0039, 0.0038, m) * Math.pow(sinLower, 0.96);
+  const yUpper = yBase + THREE.MathUtils.lerp(0.0072, 0.0073, m) * Math.pow(sinUpper, 0.84);
+  const yLower = yBase - THREE.MathUtils.lerp(0.0042, 0.0043, m) * Math.pow(sinLower, 0.94);
   const zRim = evalEyeballSurfaceZ(ax, 0.5 * (yUpper + yLower)) + 0.0016;
   return { u, yBase, yUpper, yLower, zRim };
 }
@@ -331,7 +332,7 @@ function warpFaceY(yLin, yMin, yMax) {
   return yMin + t * (yMax - yMin);
 }
 
-// โครงสร้างกะโหลกมนุษย์ผู้หญิงสัดส่วนจริง + ใบหน้ารูปไข่-หัวใจ + พื้นใต้คางโค้งมนไร้รอยพับยับ
+// โครงสร้างกะโหลกมนุษย์ผู้หญิงสัดส่วนจริง + ใบหน้ารูปไข่ละมุน + พื้นใต้คางโค้งมนไร้รอยพับยับ
 export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
   const signX = theta < 0.0 ? -1.0 : (theta > 0.0 ? 1.0 : 0.0);
   const aTheta = Math.abs(theta);
@@ -365,7 +366,7 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
   const neckFoldSpan = evalNeckFoldSpan(th);
   const neckColumnBlend = hermite01((yJawLine - y) / neckFoldSpan);
 
-  // 1. ทรงรีกะโหลกมนุษย์ผู้หญิงกระชับ + กรอบแก้มช่วงล่างเรียวโค้งทรงรูปไข่-หัวใจละมุน (ไม่ป่องบานข้างก่อนบีบหักลงคาง)
+  // 1. ทรงรีกะโหลกมนุษย์ผู้หญิงกระชับ + กรอบแก้มและคางรูปไข่อ่อนหวาน (ไม่แหลมเป็นสามเหลี่ยม)
   const ellipU = clamp((y - yC) / ryCranium, 0.0, 1.0);
   const domeSin = Math.sqrt(Math.max(0.0, 1.0 - ellipU * ellipU));
   const cranBlend = hermite01((y - 0.028) / 0.042);
@@ -374,10 +375,10 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
   const templeTaper = -0.0018 * gauss(y - 0.032, 0.022);
   const cheekOval = THREE.MathUtils.lerp(0.0022, 0.0018, m) * gauss(y + 0.004, 0.024);
   const lowerT = hermite01((-0.004 - y) / 0.088);
-  const jawOvalTaper = THREE.MathUtils.lerp(0.0355, 0.0372, m) * Math.pow(lowerT, 1.15);
-  const chinRoundTaper = 0.0072 * hermite01((-0.062 - y) / 0.030) * (0.65 + 0.35 * frontW);
+  const jawOvalTaper = THREE.MathUtils.lerp(0.0315, 0.0342, m) * Math.pow(lowerT, 1.18);
+  const chinRoundTaper = THREE.MathUtils.lerp(0.0046, 0.0054, m) * hermite01((-0.062 - y) / 0.030) * (0.65 + 0.35 * frontW);
   const jawSideWeight = 0.90 + 0.10 * frontW;
-  const rxFace = Math.max(0.022, rxBase + templeTaper + cheekOval - jawOvalTaper * jawSideWeight - chinRoundTaper);
+  const rxFace = Math.max(0.024, rxBase + templeTaper + cheekOval - jawOvalTaper * jawSideWeight - chinRoundTaper);
   const rxCran = rxBase * domeSin;
   const rxHead = THREE.MathUtils.lerp(rxFace, rxCran, cranBlend);
 
@@ -522,10 +523,10 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
     outZone[1] = 0.0;
   }
 
-  // พื้นใต้คางโค้งมนต่อเนื่องระดับ C2 เข้าสู่ท่อลำคอ (ห้ามบิดแกน y ย้อนทิศ เพื่อกำจัดรอยพับสามเหลี่ยมใต้คาง 100%)
+  // พื้นใต้คางโค้งมนต่อเนื่องระดับ C2 เข้าสู่ท่อลำคอ (ห้ามบิดแกน y ย้อนทิศ และลดแรงบีบซอกคอเพื่อกำจัดรอยพับจีบใต้คาง 100%)
   const submentalTight = 4.0 * neckColumnBlend * (1.0 - neckColumnBlend) * hermite01((cosA - 0.15) / 0.65) * (1.0 - seamLock);
   x = THREE.MathUtils.lerp(x, lxNeck, neckColumnBlend);
-  z = THREE.MathUtils.lerp(z, lzNeck, neckColumnBlend) - 0.0038 * submentalTight;
+  z = THREE.MathUtils.lerp(z, lzNeck, neckColumnBlend) - 0.0012 * submentalTight;
 
   if (Math.abs(aTheta) < 1e-6 || Math.abs(aTheta - Math.PI) < 1e-6) x = 0.0;
   outPos[0] = x; outPos[1] = y; outPos[2] = z;

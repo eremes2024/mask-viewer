@@ -400,8 +400,8 @@ keyLight.shadow.camera.right = 1.25;
 keyLight.shadow.camera.top = 2.45;
 keyLight.shadow.camera.bottom = -0.25;
 keyLight.shadow.bias = -0.0004;
-keyLight.shadow.normalBias = 0.024;
-keyLight.shadow.radius = 1.6;
+keyLight.shadow.normalBias = 0.0055;
+keyLight.shadow.radius = 2.2;
 scene.add(keyLight);
 
 const fillLight = new THREE.DirectionalLight(0xffe6d0, 0.54);
@@ -1061,12 +1061,12 @@ function buildCharacter(charId) {
     map: maskHairTex.colorMap,
     bumpMap: maskHairTex.bumpMap,
     bumpScale: 0.0032,
-    roughness: 0.46,
+    roughness: 0.50,
     metalness: 0.0,
-    clearcoat: 0.10,
-    clearcoatRoughness: 0.36,
-    sheen: 0.38,
-    sheenRoughness: 0.58,
+    clearcoat: 0.08,
+    clearcoatRoughness: 0.44,
+    sheen: 0.36,
+    sheenRoughness: 0.62,
     sheenColor: new THREE.Color(0x9a6240)
   });
   maskHairMat.onBeforeCompile = (shader) => {

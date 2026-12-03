@@ -322,8 +322,8 @@ export function buildHeadSubdivisionData(opts = {}) {
     }
   }
 
-  applySelectiveTaubinSmoothing(baseVerts, zones, 10, false);
-  applySelectiveTaubinSmoothing(maskVerts, zones, 14, true);
+  applySelectiveTaubinSmoothing(baseVerts, zones, 14, false);
+  applySelectiveTaubinSmoothing(maskVerts, zones, 18, true);
   applyEyelidRimSmoothing(baseVerts, 0.0, 4);
   applyEyelidRimSmoothing(maskVerts, 1.0, 4);
 

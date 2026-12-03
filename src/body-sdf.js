@@ -2074,6 +2074,26 @@ export function getOrBuildSeamlessBodyData(def) {
     }
   }
 
+  // คำนวณระยะจากระนาบรอยต่อคอจริง (aNeckSeamH.x = ร่างปกติเทียบ 1.334, aNeckSeamH.y = ร่างหน้ากากเทียบ seamMaskBindY)
+  // เพื่อตัดท่อคอลำตัวด้วย discard อย่างสะอาด 0.00 มม. ทั้งสองร่างไร้พื้นผิวซ้อนทับ
+  const neckSeamHAttr = new Float32Array(nV * 2);
+  {
+    let sumMaskY = 0.0, cntMaskY = 0;
+    for (let i = 0; i < nV; i++) {
+      const i3 = i * 3;
+      if (Math.abs(posNorm[i3 + 1] - 1.334) < 0.008 && Math.hypot(posNorm[i3], posNorm[i3 + 2] + 0.005) < 0.060) {
+        sumMaskY += posMaskBind[i3 + 1];
+        cntMaskY++;
+      }
+    }
+    const seamMaskBindY = cntMaskY >= 6 ? (sumMaskY / cntMaskY) : 1.334;
+    for (let i = 0; i < nV; i++) {
+      const i3 = i * 3;
+      neckSeamHAttr[i * 2] = posNorm[i3 + 1] - 1.334;
+      neckSeamHAttr[i * 2 + 1] = posMaskBind[i3 + 1] - seamMaskBindY;
+    }
+  }
+
   // สัดส่วน Hybrid DQS (aDqsWeight) แยกตามข้อต่อ:
   // - ลดเหลือ 0.26–0.28 ที่หัวไหล่/รักแร้ และรอยพับขาหนีบด้านใน (กำจัดรักแร้บวมและรอยพับปูดล้น)
   // - คงค่า 0.52–0.56 ที่ข้างสะโพกและแก้มก้น เพื่อรักษาความโค้งมนไม่ให้เนื้อด้านข้างยุบเป็นรอยบีบ
@@ -2765,6 +2785,7 @@ export function getOrBuildSeamlessBodyData(def) {
   geom.setAttribute('aPartMask', new THREE.BufferAttribute(partMask, 2));
   geom.setAttribute('aAnkleH', new THREE.BufferAttribute(ankleHAttr, 2));
   geom.setAttribute('aWristH', new THREE.BufferAttribute(wristHAttr, 2));
+  geom.setAttribute('aNeckSeamH', new THREE.BufferAttribute(neckSeamHAttr, 2));
   geom.setAttribute('aDqsWeight', new THREE.BufferAttribute(dqsWeights, 1));
   geom.setAttribute('skinIndex', new THREE.BufferAttribute(skinIndices, 4));
   geom.setAttribute('skinWeight', new THREE.BufferAttribute(skinWeights, 4));
@@ -2994,6 +3015,7 @@ export function createSeamlessBodyMaterial(def, bodyData) {
         attribute vec2 aPartMask;
         attribute vec2 aAnkleH;
         attribute vec2 aWristH;
+        attribute vec2 aNeckSeamH;
         attribute float aDqsWeight;
         varying vec3 vRestPos;
         varying vec3 vSuitPos;
@@ -3001,6 +3023,7 @@ export function createSeamlessBodyMaterial(def, bodyData) {
         varying vec2 vPartMask;
         varying vec2 vAnkleH;
         varying vec2 vWristH;
+        varying vec2 vNeckSeamH;
         ${HYBRID_DQS_COMMON_GLSL}`
       )
       .replace('#include <skinnormal_vertex>', HYBRID_DQS_NORMAL_GLSL)
@@ -3012,7 +3035,8 @@ export function createSeamlessBodyMaterial(def, bodyData) {
         vSuitPos = mix(position, aRestPos, uSuitMorph);
         vPartMask = aPartMask;
         vAnkleH = aAnkleH;
-        vWristH = aWristH;`
+        vWristH = aWristH;
+        vNeckSeamH = aNeckSeamH;`
       )
       .replace('#include <skinning_vertex>', HYBRID_DQS_VERTEX_GLSL);
 
@@ -3041,6 +3065,7 @@ export function createSeamlessBodyMaterial(def, bodyData) {
         varying vec2 vPartMask;
         varying vec2 vAnkleH;
         varying vec2 vWristH;
+        varying vec2 vNeckSeamH;
         float vSssSkinFactor;
         float vSuitFlag;
         float vCatsuitFlag;
@@ -3052,12 +3077,12 @@ export function createSeamlessBodyMaterial(def, bodyData) {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        // ตัดปลายขาเมช SDF ณ ระดับจุดหมุนข้อเท้า (-2 มม.), ปลายแขน ณ ระดับข้อมือ (-2 มม.) และท่อคอส่วนบนเหนือเส้นรอยต่อคอ (neckBindSeamY + 0.0005 = 1.3345)
+        // ตัดปลายขาเมช SDF ณ ระดับจุดหมุนข้อเท้า (-2 มม.), ปลายแขน ณ ระดับข้อมือ (-2 มม.) และท่อคอส่วนบนด้วย aNeckSeamH (> 0.0005) ทั้ง 2 ร่างไร้พื้นผิวซ้อนทับ
         float ankleH = mix(vAnkleH.x, vAnkleH.y, uSuitMorph);
         if (ankleH < -0.002) discard;
         float wristH = mix(vWristH.x, vWristH.y, uSuitMorph);
         if (wristH < -0.002) discard;
-        if (vNormPos.y > 1.3345) discard;
+        if (mix(vNeckSeamH.x, vNeckSeamH.y, uSuitMorph) > 0.0005) discard;
 
         float armNeckExcl = 1.0 - smoothstep(0.28, 0.52, vPartMask.x);
         float ang = atan(vSuitPos.x, vSuitPos.z);
