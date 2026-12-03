@@ -17,10 +17,13 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
   for (let iv = 0; iv <= NV; iv++) {
     for (let iu = 0; iu <= NU; iu++) {
       const idx = iv * STRIDE + iu, i3 = idx * 3;
-      if (iv <= 2 || iv >= NV - 10) { wMask[idx] = 0.0; continue; }
+      if (iv <= 2 || iv >= NV - 4) { wMask[idx] = 0.0; continue; }
       const ax = Math.abs(verts[i3]), y = verts[i3 + 1], z = verts[i3 + 2];
-      const frontRegion = hermite01((z + 0.025) / 0.045) * (1.0 - hermite01((zones[i3 + 2] - 0.68) / 0.22));
+      const seamFade = 1.0 - hermite01((iv - (NV - 10)) / 6.0);
+      const frontRegion = hermite01((z + 0.035) / 0.055);
       const cheekBand = hermite01((ax - 0.0155) / 0.0075) * (1.0 - hermite01((y - 0.014) / 0.014)) * (1.0 - hermite01((-0.098 - y) / 0.014));
+      // ขยายโซนเกลี่ยพื้นใต้คางและแนวเปลี่ยนผ่านใต้กราม-คอทั้งหมดให้ผิวโค้งมนเนียน 100% ไร้สันพับสามเหลี่ยม
+      const submentalBand = (1.0 - hermite01((y + 0.068) / 0.022)) * seamFade;
       const eyeKeep = Math.exp(-Math.pow((ax - HEAD_LANDMARKS.eyeX) / 0.020, 2) - Math.pow((y - HEAD_LANDMARKS.eyeY) / 0.0080, 2));
       const noseKeep = Math.exp(-Math.pow(ax / 0.0165, 2) - Math.pow((y + 0.006) / 0.026, 2));
       const lipKeep = clamp(
@@ -29,9 +32,11 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
         0.0,
         isMaskSurface ? 0.94 : 0.82
       );
-      const baseSmooth = isMaskSurface ? 0.30 : 0.22;
+      const baseSmooth = isMaskSurface ? 0.30 : 0.24;
       const featureKeep = Math.max(0.88 * eyeKeep, 0.97 * noseKeep, 0.90 * lipKeep);
-      wMask[idx] = clamp(frontRegion * (baseSmooth + 0.56 * cheekBand) * (1.0 - featureKeep), 0.0, 0.84);
+      const faceW = frontRegion * (baseSmooth + 0.54 * cheekBand) * (1.0 - featureKeep);
+      const subW = 0.86 * submentalBand * (1.0 - 0.95 * lipKeep);
+      wMask[idx] = clamp(Math.max(faceW, subW) * seamFade, 0.0, 0.92);
     }
   }
   const stepPass = (src, dst, factor) => {

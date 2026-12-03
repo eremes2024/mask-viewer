@@ -794,16 +794,16 @@ function buildCharacter(charId) {
   headMesh.bind(skeleton);
   root.add(headMesh);
 
-  // ใบหู 3 มิติ (Helix / Antihelix / Scapha / Concha + AO / Tragus / Earlobe) จัดมุมแนบขมับอย่างเป็นธรรมชาติ
+  // ใบหู 3 มิติ (Helix / Antihelix / Scapha / Concha + AO / Tragus / Earlobe) กะทัดรัดตั้งตรงแนบกะโหลกสมจริง
   const earL = new THREE.Mesh(createSculptedEarGeometry(-1), faceMat);
   earL.position.set(-HEAD_LANDMARKS.earX, HEAD_LANDMARKS.earY, HEAD_LANDMARKS.earZ);
-  earL.rotation.set(-0.02, 0.08, 0.03);
+  earL.rotation.set(-0.01, 0.06, 0.02);
   earL.castShadow = true;
   earL.receiveShadow = true;
   earL.frustumCulled = false;
   const earR = new THREE.Mesh(createSculptedEarGeometry(1), faceMat);
   earR.position.set(HEAD_LANDMARKS.earX, HEAD_LANDMARKS.earY, HEAD_LANDMARKS.earZ);
-  earR.rotation.set(-0.02, -0.08, -0.03);
+  earR.rotation.set(-0.01, -0.06, -0.02);
   earR.castShadow = true;
   earR.receiveShadow = true;
   earR.frustumCulled = false;
@@ -886,11 +886,11 @@ function buildCharacter(charId) {
   function buildTempleMesh(side) {
     const tCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(side * 0.0525, 0.0056, -0.0012),
-      new THREE.Vector3(side * 0.0745, 0.0054, -0.042),
-      new THREE.Vector3(side * 0.0765, 0.0050, -0.084),
-      new THREE.Vector3(side * 0.0738, 0.0044, -0.110),
-      new THREE.Vector3(side * 0.0725, -0.0020, -0.122),
-      new THREE.Vector3(side * 0.0715, -0.0135, -0.127)
+      new THREE.Vector3(side * 0.0740, 0.0054, -0.042),
+      new THREE.Vector3(side * 0.0758, 0.0050, -0.082),
+      new THREE.Vector3(side * 0.0732, 0.0042, -0.107),
+      new THREE.Vector3(side * 0.0718, -0.0015, -0.118),
+      new THREE.Vector3(side * 0.0708, -0.0110, -0.123)
     ]);
     return new THREE.Mesh(new THREE.TubeGeometry(tCurve, 26, 0.0024, 10, false), glassFrameMat);
   }
@@ -1151,10 +1151,10 @@ function buildCharacter(charId) {
   const maskSideHairR = new THREE.Group();
   maskSideHairGroup.add(maskSideHairL, maskSideHairR);
 
-  // ผมทัดข้างขมับและช่อโอบหลังใบหูแนบกระชับผิวโดมผมใหม่ (ไร้สันเหลี่ยม 90° ไร้ช่องว่าง และเผยใบหูสีเขียวเต็มใบตาม 13145_3.jpg)
+  // ผมทัดข้างขมับและช่อโอบหลังใบหูแนบกระชับผิวโดมผมใหม่ (ไร้สันเหลี่ยม ไร้ฟันปลา และเผยใบหูสีเขียวเต็มใบตาม 13145_5.jpg)
   const sideLockConfigs = [
-    { azStart: 0.84, azEnd: 1.88, nyTopStart: 0.56, nyTopEnd: 0.42, nyBotStart: 0.22, nyBotEnd: 0.24, earArchAmp: 0.09, thickMax: 0.0038 },
-    { azStart: 1.94, azEnd: 2.66, nyTopStart: 0.36, nyTopEnd: 0.14, nyBotStart: -0.06, nyBotEnd: -0.66, earArchAmp: 0.02, thickMax: 0.0044 }
+    { azStart: 0.90, azEnd: 1.88, nyTopStart: 0.56, nyTopEnd: 0.44, nyBotStart: 0.29, nyBotEnd: 0.27, earArchAmp: 0.06, thickMax: 0.0032 },
+    { azStart: 1.92, azEnd: 2.66, nyTopStart: 0.34, nyTopEnd: 0.14, nyBotStart: -0.08, nyBotEnd: -0.72, earArchAmp: 0.02, thickMax: 0.0038 }
   ];
   for (const s of [-1, 1]) {
     const grp = s < 0 ? maskSideHairL : maskSideHairR;
