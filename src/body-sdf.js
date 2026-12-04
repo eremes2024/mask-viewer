@@ -184,12 +184,12 @@ export function createBodyRigHierarchy(morphAmount = 0) {
 
   const breastL = new THREE.Bone();
   breastL.name = 'breastL';
-  breastL.position.set(-0.060, 0.08, 0.12);
+  breastL.position.set(-0.055, 0.092, 0.12);
   chest.add(breastL);
 
   const breastR = new THREE.Bone();
   breastR.name = 'breastR';
-  breastR.position.set(0.060, 0.08, 0.12);
+  breastR.position.set(0.055, 0.092, 0.12);
   chest.add(breastR);
 
   function makeArmChain(side, tag) {
@@ -202,7 +202,7 @@ export function createBodyRigHierarchy(morphAmount = 0) {
     const upperArm = new THREE.Bone();
     upperArm.name = `upperArm${tag}`;
     upperArm.rotation.order = 'XZY';
-    upperArm.position.set(side * 0.077, -0.030, 0);
+    upperArm.position.set(side * 0.070, -0.034, 0);
     upperArm.rotation.z = side * REST_ARM_Z;
     shoulder.add(upperArm);
 
@@ -305,15 +305,15 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
     pelvCoreX * (isMask ? 0.80 : 0.82), // ฐานเชิงกรานจบสะอาดที่พื้นเชิงกราน Y_MIN = 0.668
     pelvCoreX * (isMask ? 0.95 : 0.96), // ช่วงเชื่อมต่อต้นขาด้านบน-ก้นล่าง ลาดต่อเนื่องเข้าเชิงกรานไร้สันขอบล่าง
     pelvCoreX,        // จุดที่กว้างที่สุดอยู่ที่สะโพกล่าง/ก้น (Inverted Heart)
-    p.waistX + hipWaistSpan * (isMask ? 0.74 : 0.76),
-    p.waistX + hipWaistSpan * (isMask ? 0.34 : 0.38), // เส้นโค้งยาวต่อเนื่องจากเอวคอดสู่สะโพกทรงลูกแพร์ไร้ขั้นหัก
+    p.waistX + hipWaistSpan * 0.78,
+    p.waistX + hipWaistSpan * (isMask ? 0.38 : 0.40), // เส้นโค้งยาวต่อเนื่องจากเอวคอดสู่สะโพกทรงลูกแพร์ไร้ขั้นหัก
     p.waistX,
     THREE.MathUtils.lerp(p.waistX, p.chestX, 0.20),
     THREE.MathUtils.lerp(p.waistX, p.chestX, 0.60),
     p.chestX,
     p.chestX * 0.99,
-    isMask ? 0.112 : 0.096,
-    isMask ? 0.052 : 0.046,
+    isMask ? 0.104 : 0.090,
+    isMask ? 0.050 : 0.045,
     0.036
   ];
   const zFronts = [
@@ -345,9 +345,9 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
     THREE.MathUtils.lerp(lumbarBackZ, scapulaBackZ, isMask ? 0.22 : 0.18),
     THREE.MathUtils.lerp(lumbarBackZ, scapulaBackZ, 0.66),
     scapulaBackZ,
-    scapulaBackZ * 0.96,
-    -0.060,
-    -0.040,
+    scapulaBackZ * 0.90,
+    isMask ? -0.055 : -0.053,
+    -0.039,
     -0.036
   ];
 
@@ -510,8 +510,8 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
   const thFr = p.thighFront || 0.085;
   const thBk = p.thighBack || 0.094;
 
-  // ร่างหน้ากากคงข้อเท้ามั่นคงรับส้นสูง (1.06) ส่วนร่างปกติเรียวเพรียว (0.94) เกลี่ยเอ็นร้อยหวายต่อเนื่องไม่คอดวูบหักมุม
-  const ankleS = isMask ? 1.06 : 0.94;
+  // ร่างหน้ากากคงข้อเท้ามั่นคงรับส้นสูง (1.00) ส่วนร่างปกติเรียวเพรียว (0.92) เกลี่ยเอ็นร้อยหวายต่อเนื่องไม่คอดวูบหักมุม
+  const ankleS = isMask ? 1.00 : 0.92;
   const sKnots = [-0.04, 0.00, 0.05, 0.12, 0.22, 0.33, 0.42, 0.50, 0.65, 0.80, 0.93, 1.03, 1.18];
   const spROut = createMonotoneSpline(sKnots, [
     0.0234 * ankleS,
@@ -519,13 +519,13 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
     0.0248 * ankleS,
     0.0290 * ankleS,
     0.0385 * legS,
-    0.0495 * legS, // น่องนอกเรียวกระชับรับต้นขาสมส่วน (ไม่ปูดออกข้าง)
-    0.0495 * legS,
-    0.0525 * legS, // มวลรอบหัวเข่าสมดุล
-    THREE.MathUtils.lerp(0.0525 * legS, isMask ? thOut : thOut * 0.84, 0.56),
-    isMask ? thOut * 0.95 : thOut * 0.80,
-    isMask ? thOut * 0.96 : thOut * 0.74,
-    isMask ? thOut * 0.82 : thOut * 0.60,
+    0.0470 * legS, // น่องนอกเรียวกระชับรับต้นขาสมส่วน (ไม่ปูดออกข้าง)
+    0.0465 * legS,
+    0.0485 * legS, // มวลรอบหัวเข่าสมดุล
+    THREE.MathUtils.lerp(0.0485 * legS, isMask ? thOut : thOut * 0.90, 0.56),
+    isMask ? thOut * 0.94 : thOut * 0.90,
+    isMask ? thOut * 0.95 : thOut * 0.88,
+    isMask ? thOut * 0.80 : thOut * 0.72,
     isMask ? thOut * 0.40 : thOut * 0.36
   ]);
   const spRIn = createMonotoneSpline(sKnots, [
@@ -534,10 +534,10 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
     0.0244 * ankleS,
     0.0282 * ankleS,
     0.0365 * legS, // น่องในเรียวโค้งละมุน
+    0.0445 * legS,
+    0.0445 * legS,
     0.0465 * legS,
-    0.0470 * legS,
-    0.0498 * legS,
-    THREE.MathUtils.lerp(0.0498 * legS, thIn, 0.58),
+    THREE.MathUtils.lerp(0.0465 * legS, thIn, 0.58),
     thIn * 0.96,
     thIn * 0.98,
     thIn * 0.76,
@@ -549,10 +549,10 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
     0.0262 * ankleS,
     0.0290 * ankleS,
     0.0365 * legS,
-    0.0425 * legS, // หน้าแข้งเรียวสะอาดรับโค้งน่องอ่อนละมุน
-    0.0465 * legS,
-    0.0510 * legS, // โหนกเข่าและสะบ้าเข่า
-    THREE.MathUtils.lerp(0.0510 * legS, thFr, 0.58),
+    0.0405 * legS, // หน้าแข้งเรียวสะอาดรับโค้งน่องอ่อนละมุน
+    0.0440 * legS,
+    0.0480 * legS, // โหนกเข่าและสะบ้าเข่า
+    THREE.MathUtils.lerp(0.0480 * legS, thFr, 0.58),
     thFr * 0.98,   // โค้งต้นขาด้านหน้า (Quadriceps)
     thFr * 0.99,
     isMask ? thFr * 0.80 : thFr * 0.72,
@@ -564,10 +564,10 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
     0.0250 * ankleS,
     0.0290 * ankleS, // เอ็นร้อยหวายเรียวสอบต่อเนื่องไม่หักมุม
     0.0380 * legS,
-    0.0525 * legS,   // กล้ามเนื้อน่องด้านหลังโค้งนุ่มเรียวสมส่วน (-20% จากเดิมไม่ปูดเป็นก้อน)
-    0.0495 * legS,
-    0.0470 * legS,   // ข้อพับหลังเข่าเว้าละมุน
-    THREE.MathUtils.lerp(0.0470 * legS, thBk, 0.58),
+    0.0505 * legS,   // กล้ามเนื้อน่องด้านหลังโค้งนุ่มเรียวสมส่วนไม่ปูดเป็นก้อน
+    0.0470 * legS,
+    0.0445 * legS,   // ข้อพับหลังเข่าเว้าละมุน
+    THREE.MathUtils.lerp(0.0445 * legS, thBk, 0.58),
     thBk * 0.97,
     thBk * 0.99,
     isMask ? thBk * 0.84 : thBk * 0.72,
@@ -684,20 +684,20 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
     }
 
     // 3. หน้าอกทรงหยดน้ำธรรมชาติทั้ง 2 ร่าง (Natural Unpinched Teardrop Bust):
-    // - ร่างปกติ (bustSize = 0.028): คัพ B หยดน้ำโค้งมนธรรมชาติ สโลปนุ่มจากไหปลาร้าไม่เล็กแหลมและไม่บีบชิด
-    // - ร่างหน้ากาก (bustSize = 0.046): คัพ C/D กระชับไม่ใหญ่เกินและไม่บีบชนกันเป็นผนังกลางอก เชื่อมซี่โครงเนียนคงรูปสวยแม้ยกแขน
+    // - ร่างปกติ (bustSize = 0.034): คัพ B+ หยดน้ำโค้งมนธรรมชาติ ยกตำแหน่งพอดี สโลปนุ่มจากไหปลาร้าไม่บีบชิด
+    // - ร่างหน้ากาก (bustSize = 0.053): คัพ C/D+ อิ่มสวยกระชับ ไร้ช่องว่างกว้างเกิน เชื่อมซี่โครงเนียนคงรูปสวยแม้ยกแขน
     if (yt > 0.92 && yt < 1.31 && z > -0.08) {
-      const bT = smoothstep01((p.bustSize - 0.028) / 0.018);
-      const bustMag = Math.max(0.042, p.bustSize);
-      const bCx = THREE.MathUtils.lerp(0.053, 0.060, bT);
-      const bCy = p.bustY - p.bustSize * (p.bustDroop ?? THREE.MathUtils.lerp(0.18, 0.14, bT));
+      const bT = smoothstep01((p.bustSize - 0.034) / 0.019);
+      const bustMag = Math.max(0.044, p.bustSize);
+      const bCx = THREE.MathUtils.lerp(0.051, 0.055, bT);
+      const bCy = p.bustY - p.bustSize * (p.bustDroop ?? THREE.MathUtils.lerp(0.16, 0.11, bT));
       const bCzBase = THREE.MathUtils.lerp(p.chestZ * 0.56 + 0.010, p.chestZ * 0.46 + bustMag * 0.64, bT);
 
-      const bRxIn = THREE.MathUtils.lerp(0.044, 0.044 + bustMag * 0.24, bT);
-      const bRxOut = THREE.MathUtils.lerp(0.048, 0.048 + bustMag * 0.32, bT);
-      const bRyUp = THREE.MathUtils.lerp(0.058, 0.062 + bustMag * 0.38, bT); // เคิร์ฟบนลาดสโลปต่อเนื่องจากไหปลาร้า
-      const bRyDown = THREE.MathUtils.lerp(0.043, 0.044 + bustMag * 0.30, bT); // กระชับไม่ห้อยเป็นชั้นใต้ราวนม
-      const bRz = THREE.MathUtils.lerp(0.0385, 0.034 + bustMag * 0.50, bT);
+      const bRxIn = THREE.MathUtils.lerp(0.045, 0.046 + bustMag * 0.25, bT);
+      const bRxOut = THREE.MathUtils.lerp(0.049, 0.050 + bustMag * 0.32, bT);
+      const bRyUp = THREE.MathUtils.lerp(0.056, 0.060 + bustMag * 0.36, bT); // เคิร์ฟบนลาดสโลปต่อเนื่องจากไหปลาร้า
+      const bRyDown = THREE.MathUtils.lerp(0.042, 0.045 + bustMag * 0.30, bT); // กระชับไม่ห้อยเป็นชั้นใต้ราวนม
+      const bRz = THREE.MathUtils.lerp(0.0405, 0.038 + bustMag * 0.54, bT);
 
       const bdy = yt - bCy;
       const normTeardropShiftZ = 0.0036 * Math.exp(-Math.pow((bdy + 0.011) / 0.034, 2))
@@ -721,8 +721,8 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
       if (bT > 0.08) {
         const dUpperPole = sdRoundCone(
           ax, yt, z,
-          0.046, 1.236, p.chestZ * 0.16,
-          bCx * 0.96, bCy + 0.008, bCzBase * 0.48,
+          0.044, 1.242, p.chestZ * 0.16,
+          bCx * 0.95, bCy + 0.010, bCzBase * 0.50,
           THREE.MathUtils.lerp(0.010, 0.014, bT),
           bRxIn * 0.52
         );
@@ -731,8 +731,8 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
 
       // แอ่งกลางอกนุ่มนวล (Soft Natural Sternum Valley — คลายแรงตัด smax ไม่บีบเต้านมชนกันเป็นผนังตั้งฉาก)
       if (bT > 0.12) {
-        const cleavGap = 0.0040 + 0.0075 * smoothstep01((z - (p.chestZ + 0.016)) / 0.056);
-        dBust = smax(dBust, cleavGap - ax, THREE.MathUtils.lerp(0.024, 0.022, bT));
+        const cleavGap = 0.0030 + 0.0062 * smoothstep01((z - (p.chestZ + 0.016)) / 0.056);
+        dBust = smax(dBust, cleavGap - ax, THREE.MathUtils.lerp(0.022, 0.019, bT));
       }
 
       const medialCleavMask = bT * (1.0 - smoothstep01((ax - 0.010) / 0.030))
@@ -814,19 +814,19 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
       // แนวบ่า-ไหปลาร้า-กล้ามเนื้อคอลาดเอียงนุ่มนวล ~19–22° เชื่อมกลืนเข้าหัวไหล่มนไร้รอยบากหรือมุมเหลี่ยม
       const dTrap = sdRoundCone(
         ax, y, z,
-        0.032, shPos.y + 0.040, -0.008,
-        shPos.x + 0.002, shPos.y + 0.003, shPos.z - 0.002,
-        0.021, 0.0275 * armS
+        0.030, shPos.y + 0.044, -0.008,
+        shPos.x - 0.008, shPos.y - 0.006, shPos.z - 0.002,
+        0.019, 0.0235 * armS
       );
-      d = smin(d, dTrap, 0.032);
+      d = smin(d, dTrap, 0.030);
 
       // โดมหัวไหล่ผู้หญิงโค้งมนเรียวละมุน (Soft Feminine Deltoid Dome) ลาดต่อเนื่องลงต้นแขนไร้สันเหลี่ยม 90°
       const dDeltoid = sdEllipsoid(
         ax, y, z,
-        shPos.x - 0.002, shPos.y - 0.015, shPos.z,
-        0.0325 * armS, 0.0355 * armS, 0.0335 * armS
+        shPos.x - 0.004, shPos.y - 0.014, shPos.z,
+        0.0295 * armS, 0.0335 * armS, 0.0305 * armS
       );
-      d = smin(d, dDeltoid, 0.034);
+      d = smin(d, dDeltoid, 0.032);
 
       // เชื่อมรอยพับรักแร้แนบลำตัวเป็นธรรมชาติ ไม่สร้างพังผืดส่วนเกินใต้รักแร้
       const dAxillaWeb = sdRoundCone(
@@ -913,12 +913,12 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
 
     // 6B. แก้มก้นทรงหัวใจคว่ำสมส่วนไหลลื่น + แนวโค้งใต้ก้น (Subgluteal Fold) นุ่มสมจริงไม่ตัดเป็นขั้นแบน
     if (yt > 0.44 && yt < 1.06 && z < 0.12) {
-      const gCx = isMask ? 0.066 : 0.055;
-      const gCy = isMask ? 0.758 : 0.750;
-      const gCz = isMask ? -0.054 : -0.044;
-      const gRx = isMask ? 0.088 : 0.070;
-      const gRy = isMask ? 0.112 : 0.100;
-      const gRz = isMask ? 0.098 : 0.078;
+      const gCx = isMask ? 0.063 : 0.056;
+      const gCy = isMask ? 0.766 : 0.755;
+      const gCz = isMask ? -0.048 : -0.047;
+      const gRx = isMask ? 0.081 : 0.073;
+      const gRy = isMask ? 0.106 : 0.102;
+      const gRz = isMask ? 0.088 : 0.084;
       const dGlute = sdEllipsoid(ax, yt, z, gCx, gCy, gCz, gRx, gRy, gRz);
       const gluteMedDrop = (1.0 - smoothstep01(ax / 0.038)) * (1.0 - smoothstep01((yt - 0.625) / 0.045));
       // ลดรัศมี smin เฉพาะใต้ก้นด้านหลังอย่างนุ่มนวล (0.036) ให้ฐานแก้มก้นโค้งช้อนลงรับแนวใต้ก้นไม่ตัดเป็นขั้นแบน
@@ -1750,8 +1750,8 @@ export function getOrBuildSeamlessBodyData(def) {
     { ax: knPos.x, ay: knPos.y, az: knPos.z, bx: akPos.x, by: akPos.y, bz: akPos.z, r: 0.056, side: 1, calf: true },
     { ax: akPos.x, ay: akPos.y, az: akPos.z, bx: akPos.x, by: akPos.y - 0.086, bz: akPos.z + 0.080, r: 0.044, side: 1, foot: true },
 
-    { ax: -0.060, ay: chestW.y + 0.08, az: chestW.z + 0.03, bx: -0.060, by: chestW.y + 0.08, bz: chestW.z + 0.12, r: 0.075, side: -1, breast: true },
-    { ax: 0.060, ay: chestW.y + 0.08, az: chestW.z + 0.03, bx: 0.060, by: chestW.y + 0.08, bz: chestW.z + 0.12, r: 0.075, side: 1, breast: true }
+    { ax: -0.055, ay: chestW.y + 0.092, az: chestW.z + 0.03, bx: -0.055, by: chestW.y + 0.092, bz: chestW.z + 0.12, r: 0.075, side: -1, breast: true },
+    { ax: 0.055, ay: chestW.y + 0.092, az: chestW.z + 0.03, bx: 0.055, by: chestW.y + 0.092, bz: chestW.z + 0.12, r: 0.075, side: 1, breast: true }
   ];
 
   const sinArmW = Math.sin(REST_ARM_Z), cosArmW = Math.cos(REST_ARM_Z);
@@ -2163,10 +2163,10 @@ export function getOrBuildSeamlessBodyData(def) {
     };
   }
 
-  const apexNormR = findBreastApexVertex(posNorm, normNormals, 0.034, 0.084, 1.050, 1.175);
+  const apexNormR = findBreastApexVertex(posNorm, normNormals, 0.034, 0.084, 1.060, 1.195);
   const apexMaskR = findBreastApexVertex(
     posMaskWorld, maskNormals, 0.036, 0.090,
-    1.050 + TOTAL_HEIGHT_GROWTH, 1.175 + TOTAL_HEIGHT_GROWTH
+    1.060 + TOTAL_HEIGHT_GROWTH, 1.195 + TOTAL_HEIGHT_GROWTH
   );
   const areolaNormCenter = apexNormR.pos.clone();
   const areolaMaskRestCenter = new THREE.Vector3(
@@ -2814,17 +2814,17 @@ export function getOrBuildSeamlessBodyData(def) {
 // 5. Procedural Skin + Bodysuit Shader & Layered Sheer Stocking / Nipple / Pubic Hair Materials
 // ======================================================
 export const SUIT_NECKLINE_GLSL = `
-  // ขอบบนชุดวันพีซและบอดี้สูทเกาะอก (ปรับรับทรงอกหยดน้ำธรรมชาติที่ลดระดับลง 8–12%)
+  // ขอบบนชุดวันพีซและบอดี้สูทเกาะอก (ยกตาม bustY ใหม่ +0.008 ในร่างปกติ เพื่อให้ขอบผ้าคลุมยอดอกและโอบเนินอกพอดี)
   float sweetNorm = exp(-pow((dF - 0.068) / 0.058, 2.0)) * 0.011
                   - exp(-pow(dF / 0.044, 2.0)) * 0.008;
-  float yTopNorm = 1.154 + sweetNorm - 0.042 * pow(dF * 2.0, 2.0);
+  float yTopNorm = 1.162 + sweetNorm - 0.042 * pow(dF * 2.0, 2.0);
 
-  // ขอบบนชุดบอดี้สูทลายเสือเกาะอกรับทรงหน้าอกนางแบบร่างหน้ากาก
+  // ขอบบนชุดบอดี้สูทลายเสือเกาะอกรับทรงหน้าอกนางแบบร่างหน้ากาก (ยกตาม bustY ใหม่ +0.016)
   float plunge = exp(-pow(dF / 0.036, 1.65)) * 0.084;
   float cupLift = exp(-pow((dF - 0.068) / 0.052, 2.0)) * 0.024;
   float sideBackT = smoothstep(0.108, 0.50, dF);
   float backDrop = pow(sideBackT, 1.12) * 0.120;
-  float yTopMask = 1.118 + cupLift - plunge - backDrop;
+  float yTopMask = 1.134 + cupLift - plunge - backDrop;
   float yTop = mix(yTopNorm, yTopMask, uSuitMorph);
 
   // ขอบล่างชุด Leotard แบบสมการเดียวต่อเนื่องระดับ C2/C∞ ตลอด 360° รอบสะโพก (Cosine + Smooth Hyperbolic-Polynomial ไร้ if / clamp / fractional pow)
