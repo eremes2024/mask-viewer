@@ -1282,15 +1282,15 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
   // ท่าพักแขนทิ้งตัวแนบข้างลำตัวเป็นธรรมชาติ (ลดมุมกางแขน Idle Pose ลงตามสัดส่วนมนุษย์จริง โดยพ้นแนวซี่โครงและสะโพกไร้ Mesh Clipping)
   let lShZ = 0.0, lShY = 0.0, rShZ = 0.0, rShY = 0.0;
   // กางแขนพักและจัดมุมข้อมือให้พ้นแนวสะโพก Soft Pear ไม่ให้แขนห้อยชิดหรือทะลุผิวหนัง
-  let lUpX = 0.02, lUpY = 0.06, lUpZ = THREE.MathUtils.lerp(-0.330, -0.450, m);
+  let lUpX = 0.02, lUpY = 0.06, lUpZ = THREE.MathUtils.lerp(-0.330, -0.500, m);
   let lFoX = -0.14, lFoZ = 0.0;
   let lHandX = 0.0, lHandY = 0.05, lHandZ = -0.08;
-  let rUpX = -0.04, rUpY = -0.05, rUpZ = THREE.MathUtils.lerp(0.330, 0.450, m);
+  let rUpX = -0.04, rUpY = -0.05, rUpZ = THREE.MathUtils.lerp(0.330, 0.500, m);
   let rFoX = -0.18, rFoZ = 0.0;
   let rHandX = 0.0, rHandY = -0.05, rHandZ = 0.08;
 
   // หุบขาจาก A-Pose Bind Pose (BIND_LEG_Z) สู่ท่ายืนตรงธรรมชาติ: ร่างปกติผอมมีช่องว่างขาธรรมชาติ, ร่างหน้ากากอวบต้นขาด้านในเบียดชิดกันพอดี
-  const idleLegZ = THREE.MathUtils.lerp(-0.062, -0.022, m);
+  const idleLegZ = THREE.MathUtils.lerp(-0.062, 0.020, m);
   let lThZ = -idleLegZ, rThZ = idleLegZ;
   let lThX = 0, rThX = 0, lCfX = 0, rCfX = 0;
   let lFootX = 0, rFootX = 0;
@@ -1783,10 +1783,10 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
       // ท่าพักร่างหน้ากาก: แขนปล่อยลงอย่างผ่อนคลายรับแนวไหล่ลาดและสะโพกทรงลูกแพร์ ให้ฝ่ามือและเล็บดำห่างพ้นผิวสะโพก 100%
       hipsX = 0.008;
       spineRoll = -0.015;
-      lUpX = -0.04; lUpY = 0.08; lUpZ = -0.230; lFoZ = 0.0; lFoX = -0.18;
-      lHandY = 0.16; lHandZ = -0.05;
-      rUpX = -0.05; rUpY = -0.08; rUpZ = 0.230; rFoZ = 0.0; rFoX = -0.18;
-      rHandY = -0.16; rHandZ = 0.05;
+      lUpX = -0.04; lUpY = 0.08; lUpZ = -0.315; lFoZ = 0.0; lFoX = -0.18;
+      lHandY = 0.16; lHandZ = -0.07;
+      rUpX = -0.05; rUpY = -0.08; rUpZ = 0.315; rFoZ = 0.0; rFoX = -0.18;
+      rHandY = -0.16; rHandZ = 0.07;
     }
   }
 
@@ -1857,8 +1857,8 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
   // ระบบกันชนผิวหนังแบบ Real-time สำหรับฝ่ามือ นิ้วทั้ง 5 และเล็บยาว (ยกเว้นท่าคุกเข่าวางมือบนพื้น)
   if (!state.isTransforming && state.currentAnim !== 'pose_puppy') {
     rig.joints.hips.updateMatrixWorld(true);
-    const hipHalfW = THREE.MathUtils.lerp(0.155, 0.185, m);
-    const waistHalfW = THREE.MathUtils.lerp(0.104, 0.108, m);
+    const hipHalfW = THREE.MathUtils.lerp(0.155, 0.226, m);
+    const waistHalfW = THREE.MathUtils.lerp(0.104, 0.120, m);
     const yOffBody = LEG_HEIGHT_GROWTH * m;
     const hipsPosX = rig.joints.hips.position.x;
     const probePt = new THREE.Vector3();

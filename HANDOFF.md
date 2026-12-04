@@ -5,19 +5,38 @@
 - ห้ามเปิดพรีวิว/แคปภาพ (ยกเว้นเมื่อผู้ใช้สั่งอนุญาตเฉพาะงาน), ห้ามเพิ่ม Paid API, คงระบบเดิมทั้งหมด.
 
 ## Approved Specs & Preferences (ห้ามแก้ย้อนหลัง)
-- **Body Proportions, Ankle Seam & Multi-Layer Outfit (`src/config.js`, `src/body-sdf.js`, `src/limbs-shoes.js`, `src/animation.js`, `app.js`)**:
-  - **สัดส่วนลำตัว หน้าอก บ่า สะโพก ก้น ขา แขน**: คงสัดส่วนล่าสุดทั้งหมด (commit `663c408`), กันชนมือ-สะโพก, แขนท่าพัก (`±0.330`/`±0.230`), แหวนแต่งงาน, หน้ากากราตรี, แว่นตา, ข้อมือ 0.00 มม.
-  - **ลบรอยต่อข้อเท้า–เท้า 100%**: `measureAnkleProfile` วัด ณ ระนาบตัดจริง `akPt.y - 0.002`, ล็อก `bodyGeo` ankle `skinWeights` (`ankleH <= 0.010`, เฟดจาก `0.028`) เป็น `100% footL/footR`, เฟด `aDqsWeight -> 0` ที่ `ankleH <= 0.014`, หดโดมข้อเท้าเหนือ `cy > -0.001` เข้า 0.5 มม. ใน `createAnatomicalFootBodyGeometry`, และตัดถุงน่อง Edge-to-Edge (`ankleH < -0.002` ชน `vFootStockLocalY > -0.0018`) ไร้ Double-Alpha 100%.
-  - **ระบบซ้อนเลเยอร์เสื้อผ้าตามจริง**: `setOutfitPiece` สลับเฉพาะชิ้นชั้นเดียวกัน (`suit <-> catsuit`, `panties <-> latexPanties`, `eveningMask <-> glasses`); `pasties` เปลี่ยนผิวอัตโนมัติตามชั้นนอก (เปลือย/เกาะอกลาเท็กซ์/ลายเสือดาว/Catsuit พร้อมซ่อนหัวนมแหลม), `latexTop`/`latexPanties`/`panties` แพลมขอบนอก `suit` ตามจริงและสร้าง Underlayer Ridge / Vacuum-Molded Panty Line ใต้ `suit`/`catsuit`, และอัปเดต `updateHUD` สรุปชื่อชั้นที่ใส่อยู่ครบทุกชิ้น.
-- **Head, Skull, Neck Seam, Hair, Plump Mask Lips, Mask Border & 3D Tongue (`src/head-sculpt.js`, `src/head-geo.js`, `src/head-hair.js`, `src/body-sdf.js`, `src/animation.js`, `app.js`)**:
-  - **ลำคอเรียวสมส่วน ไร้คอพอง/คอหัก และลบรอยยับใต้คาง 100%**: ย้ายรอยต่อคอขึ้นกลางคอ `neckBindSeamY=1.318` (`HEAD_BONE_LOCAL_Y=0.120`, `HEAD_BIND_WORLD_Y=1.3985`, `evalHeadAnchorOffsetY=0.007+(scale-1)*0.125`), `dNeck`/`evalBodyNeckSDF` (`1.248,-0.0085 -> 1.448,-0.0038`, `r1=0.0405`, `r2=0.0342`, `smin=0.028`), คลัมป์ `radScaleNorm [0.96..1.03]`/`radScaleMask [0.96..1.04]`, `yCollar=1.304`, `y > 1.3205`, `yNormDqs >= 1.284`, `neckGrainFade 1.288..1.317`, `lockNeckRing` (`ivStart=0.66`, `bottomLock` 14 แถว), ถ่ายน้ำหนัก `bodyGeo` (`y=1.255..1.318` -> `neck 0.62 / chest 0.34 / head 0.04`), เกลี่ย `headGeo` ข้าม `yJawLocal+0.008` ช่วง 18 มม., แบ่งหมุน `neck 45% / head 55%`, ปรับสไปลน์ใต้คาง + `evalNeckFoldSpan` + `submentalConcave=-0.0018`.
-  - **ใบหน้ารูปไข่ละมุน กะโหลกมนุษย์จริง และทรงผมไร้ช่องโล้น/ช่อหน้าลอย**: `rxBase=0.0714/0.0706`, `rxFace >= 0.0285`, `crownY=0.1155/0.1148`, `domeSin=sqrt(1-u^2)`, `occiputBase=0.0745/0.0738` พีคที่ `y=+0.028` (`napeIn` จาก `y=+0.020`), ปรับตำแหน่ง `lowBunGroup`/`ponytailRootCore`/`ponytailTie`/`mainCurve` แนบท้ายทอยใหม่, เร่ง `backDrop` คลุมหลังใบหูเต็ม (`-0.66`/`-0.72`), ฝังโคนช่อหน้าม้า `r=0.1292` ลดความหนา `0.0026..0.0032` และปอยกรอบหน้าเรียวโค้งแนบแก้ม (`width=0.0065`).
-  - **ขอบหน้ากากยางสีเขียว C2 & ริมฝีปากยางพองโค้งนูนชันอวบอิ่ม**: ซิงก์ 3 จุด (`evalMaskLineY`, `faceMat`, `buildCranialMaskShell`): `tBack=clamp((0.082-z)/0.135,0,1)`, `sLine=1-pow(1-tBack,2.05)`, `borderY=-0.0905+0.0745*sLine`; ร่างหน้ากาก `mouthHalfW=0.0246`, `cupidPeak=0.0082`, `lowerThick=0.0102`, `pillowExp=0.52`, `upperPuff=0.0046`, `lowerPuff=0.0054`, `vermilionRoll=0.0009`, จำกัด `uMouthOpenCut` ไม่ให้ตัดแหว่งริมฝีปาก, ซิงก์ `vLipPlumpBell` power `0.58`.
-  - **ลิ้น 3 มิติชัดเจนทั้ง 3 โหมด & โพรงปากปิดทึบ**: ขยาย `cavityGeo` (`rx=0.025`, `ry=0.015`, ลึก `-0.024`, สี `0x2a080e`, `DoubleSide`), ย้าย `tonguePivot` ติดตรงบน `grinGroup` `(0,-0.0472,0)`, `TONGUE_LEN=0.046`, `TONGUE_Z_ROOT=Z_FACE0-0.018`, `vertexColors=false`, แลบพ้นริมฝีปากพองใหญ่ชัดเจน (`z≈0.147..0.150` ที่ `ext=1.0`) พร้อมชดเชย `lipMorph` (`fm`) ทั้ง 3 โหมด (`playful`, `seductive`, `hungry`).
-- **UI, PWA (`LIFE 3D`), Lore & Core Systems**: คง PWA `LIFE 3D`, หลอดอารมณ์ซ้ายลากขึ้นลง 1–100, ปุ่มขวา 3 ปุ่มไอคอนล้วน, แผงมุมมอง+โพสท่า 2 แท็บ, ปุ่มเสื้อผ้าลอย 7 จุด + ลิปสติก 6 เฉด, Clean Capture Mode `👁️`, เนื้อเรื่องเกด×เอก + ดร.ศิระ, Multi-Character Switcher, Kajiya-Kay Hair, PBR/SSS, Shadow 4096, PMREM, Multi-Point Grounding `y = 0`, Eye Tracking.
+- **Curvy Heavy Pear Mask Body Proportions (`src/config.js`, `src/body-sdf.js`, `src/animation.js`)**:
+  - **สัดส่วน Curvy Heavy Pear เฉพาะร่างหน้ากาก (`maskBody` / `isMask`)**:
+    * `lowerHipX: 0.206, lowerHipZ: 0.108, pelvisBackZ: 0.148` (สะโพกผายกว้าง ก้นกลมแน่น)
+    * `waistX: 0.114, waistZ: 0.084, waistBackZ: 0.068, chestBackZ: 0.090` (เอวคอดนุ่ม แผ่นหลังบนอิ่ม)
+    * `chestX: 0.130, chestZ: 0.083` (คง `chestZ` เดิม ล็อกฐานและระยะยื่นหน้าอก 100%)
+    * `bellyDepth: 0.014, bellyWidth: 0.004, bellyY: 0.886` (ท้องน้อยละมุนเป็นธรรมชาติ)
+    * `bustSize: 0.053, bustY: 1.142, bustDroop: 0.11` (ล็อกทรง ขนาด และตำแหน่งหน้าอกเดิม 100% ห้ามแก้!)
+    * `gluteDepth: 0.068, backArch: 0.036`
+    * `thighOuter: 0.116, thighInner: 0.098, thighFront: 0.108, thighBack: 0.122`
+    * `armScale: 1.14, legScale: 1.18`
+    * `MORPH_GROWTH.shoulderExtend: 0.015`
+  - **SDF ก้นกลมใหญ่ โค้งใต้ก้น แขนอวบนุ่ม น่อง และข้อเท้า (`src/body-sdf.js`)**:
+    * `6B. dGlute`: `gCx = 0.075, gCy = 0.750, gCz = -0.064, gRx = 0.106, gRy = 0.124, gRz = 0.116`
+    * Subgluteal Fold: `ax < 0.170`, `foldLatSpan = 0.126`, `yFoldCenter = 0.648 + 0.022 * foldU * foldU`, `foldXEnv` ปลายนอก `0.122`, ความลึก `0.0054`
+    * ต้นแขน-หัวไหล่: `upperArmPlush = isMask ? 1.07 : 1.0` คูณ knots 0..3 ของ `spArmRPerp`/`spArmRZ`, คง `rWristScale` รอยต่อข้อมือ 0.00 มม.
+    * บ่าบนและหลัง: `rxs` ที่ `ys[10] = 0.112`, `zBacks[9..10] = scapulaBackZ * 0.93 / -0.058`
+    * น่องและข้อเท้า: `ankleS = isMask ? 1.06 : 0.92`, จุดน่อง `s = 0.33` (`spROut: 0.0510*legS, spRIn: 0.0475*legS, spRBack: 0.0545*legS`)
+    * ป้องกันกริดตัดขอบ: `halfNx = Math.ceil(0.45 / h)` ใน `getOrBuildSeamlessBodyData`
+    * ตรวจสอบใน Node: `bridgedTris = 0` ที่ `yt < 0.664`, `pelvicBoundaryEdges = 0`, พิกัดยอดอกคลาดเคลื่อน `< 0.0014 มม.`
+  - **กันชนมือ-สะโพก และท่ายืน (`src/animation.js`)**:
+    * กันชนมือ-สะโพก: `hipHalfW = THREE.MathUtils.lerp(0.155, 0.226, m)`, `waistHalfW = THREE.MathUtils.lerp(0.104, 0.120, m)`
+    * มุมแขนท่าพัก: `lUpZ = -0.315, rUpZ = 0.315, lHandZ = -0.07, rHandZ = 0.07` (ระยะห่างมือ-สะโพกและเล็บดำ > 4.5 ซม. ทุกเฟรม)
+    * มุมแขนแปลงร่าง: `THREE.MathUtils.lerp(-0.330, -0.500, m)` / `THREE.MathUtils.lerp(0.330, 0.500, m)`
+    * ท่ายืนพัก: `idleLegZ = THREE.MathUtils.lerp(-0.062, 0.020, m)` ร่างปกติคงค่าเดิม 100%, ร่างหน้ากากต้นขาด้านในแตะชิดพอดีไม่ซ้อนทะลุ (clearance -0.12 มม.)
+- **Strict Preservation**:
+  - สัดส่วนหน้าอก (`bustSize`, `bustY`, `bustDroop`, `dBust`, `breastL`/`breastR`, `areolaNormCenter`/`areolaMaskRestCenter`, `nippleGeo`, `pastiesGeo`, `SUIT_NECKLINE_GLSL`, `latexTop`) 100% เดิม
+  - สัดส่วนร่างปกติ (`normalBody`) 100% เดิม
+  - ศีรษะ/ลำคอ/คาง/ขอบหน้ากากสีเขียว/ริมฝีปากพอง/ลิ้น 3 มิติ 3 โหมด, ทรงผม Kajiya-Kay, รอยต่อข้อเท้าและข้อมือ 0.00 มม.
+  - ระบบซ้อนเลเยอร์เสื้อผ้า (ชุดลายเสือดาว, Catsuit, เกาะอก/กกน.ลาเท็กซ์, แปะจุก, กกน.ใส, ถุงน่อง), แสง PBR/SSS, กล้อง 360°, แอนิเมชันแปลงร่าง/ถอดหน้ากาก, หลอดอารมณ์ซ้าย, PWA `LIFE 3D`, ปุ่มขวา 3 ปุ่มไอคอนล้วน และ Multi-Character Switcher.
 
 ## Active Files
-- `src/head-sculpt.js`, `src/head-geo.js`, `src/head-hair.js`, `src/body-sdf.js`, `src/limbs-shoes.js`, `src/animation.js`, `app.js`, `HANDOFF.md`
+- `src/config.js`, `src/body-sdf.js`, `src/animation.js`, `HANDOFF.md`
 
 ## Current Focus (แก้จบแล้วลบทิ้ง)
 - ว่าง

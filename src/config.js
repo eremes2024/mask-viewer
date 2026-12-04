@@ -37,15 +37,15 @@ export const CHARACTERS = {
       armScale: 0.85, legScale: 0.94
     },
     maskBody: {
-      // สรีระนางแบบทรงลูกแพร์สมส่วน สูง ~173.6 ซม. (อกคัพ C/D+ หยดน้ำอิ่มสวย บ่าลาด เอว-สะโพก-ก้นอิ่มกลม-ต้นขา-น่องเรียวโค้งไหลลื่น)
-      lowerHipX: 0.173, lowerHipZ: 0.096, pelvisBackZ: 0.125,
-      waistX: 0.102, waistZ: 0.075, waistBackZ: 0.062, chestBackZ: 0.082,
-      chestX: 0.122, chestZ: 0.083,
-      bellyDepth: 0.004, bellyWidth: 0.002, bellyY: 0.886,
+      // สรีระทรง Curvy Heavy Pear อวบอิ่ม สูง ~173.6 ซม. (อกคัพ C/D+ คงเดิม เอวคอด สะโพกผายกว้าง ก้นกลมใหญ่อวบแน่น ต้นขา-น่องอวบเต็ม แขน-หลังอิ่ม)
+      lowerHipX: 0.206, lowerHipZ: 0.108, pelvisBackZ: 0.148,
+      waistX: 0.114, waistZ: 0.084, waistBackZ: 0.068, chestBackZ: 0.090,
+      chestX: 0.130, chestZ: 0.083,
+      bellyDepth: 0.014, bellyWidth: 0.004, bellyY: 0.886,
       bustSize: 0.053, bustY: 1.142, bustDroop: 0.11,
-      gluteDepth: 0.050, backArch: 0.031,
-      thighOuter: 0.091, thighInner: 0.082, thighFront: 0.085, thighBack: 0.098,
-      armScale: 0.94, legScale: 1.01
+      gluteDepth: 0.068, backArch: 0.036,
+      thighOuter: 0.116, thighInner: 0.098, thighFront: 0.108, thighBack: 0.122,
+      armScale: 1.14, legScale: 1.18
     },
     transformBeats: {
       liftResist: 'ดะ...เดี๋ยวสิคะเอก! ทำไมมือเกดยกหน้ากากขึ้นเองแบบนี้ ช่วยภรรยาคุณด้วยค่ะ!',
@@ -217,7 +217,7 @@ export const MORPH_GROWTH = {
   heelLift: 0.054,       // ยกระดับข้อเท้ารองรับส้นสูงสีทอง +5.4 ซม.
   spineExtend: 0.011,    // ยืดลำตัวช่วงเอว +1.1 ซม.
   chestExtend: 0.011,    // ยืดลำตัวช่วงอก +1.1 ซม. (รวมเพิ่มความสูง 155.0 -> 173.6 ซม.)
-  shoulderExtend: 0.008  // ขยายความกว้างไหล่ร่างหน้ากาก +0.8 ซม./ข้าง ให้สมดุลกับสะโพกและก้นอิ่มกลมทรงลูกแพร์
+  shoulderExtend: 0.015  // ขยายความกว้างไหล่ร่างหน้ากาก +1.5 ซม./ข้าง ให้สมดุลกับสะโพกและก้นอิ่มกลมทรงลูกแพร์
 };
 export const LEG_HEIGHT_GROWTH = MORPH_GROWTH.thighExtend + MORPH_GROWTH.calfExtend + MORPH_GROWTH.heelLift;
 export const TORSO_HEIGHT_GROWTH = MORPH_GROWTH.spineExtend + MORPH_GROWTH.chestExtend;
