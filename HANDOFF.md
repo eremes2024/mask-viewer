@@ -21,7 +21,7 @@
 - **UI, PWA (`LIFE 3D`), Lore, Accessories & Core Systems (`index.html`, `style.css`, `app.js`, `manifest.webmanifest`, `icons/`, `responses.json`, `src/story.js`, `src/limbs-shoes.js`)**:
   - **PWA ติดตั้งเป็นแอพจาก Chrome**: ตั้งชื่อแอพ `LIFE 3D` (`<title>`, `manifest.webmanifest`) พร้อมไอคอน Ultron (`icons/icon-192.png`, `icons/icon-512.png`, `icons/icon-512-maskable.png`, `icons/apple-touch-icon.png`).
   - **หลอดอารมณ์ซ้ายแบบลากขึ้นลงได้**: เอาอีโมชั่นเหนือหลอดอารมณ์ (`#form-badge`) ออก, คงอิโมชันอารมณ์ด้านล่าง (`#mood-emoji`), เพิ่มการลากขึ้นลงด้วยนิ้ว/เมาส์/คีย์บอร์ดบน `#mood-bar-track` (1–100) พร้อมพื้นที่สัมผัสกว้างและปุ่มจุดนำลากขนาดเล็ก.
-  - **UI ฝั่งขวากะทัดรัด**: ปรับ `.bottom-hud` เป็น `width: auto` ชิดขวา, ปุ่ม 3 ปุ่ม (`#btn-mask` `34×30px` / มือถือ `30×27px`, `#btn-outfit`, `#btn-scene`) และแถบมุมบนขวาเล็กพอดี พื้นหลังกระชับไม่บังตัวละคร.
+  - **UI ฝั่งขวากะทัดรัดแบบไอคอนล้วนไม่มีข้อความ**: ปรับ `.bottom-hud` เป็น `width: auto` ชิดขวา, ปุ่ม 3 ปุ่ม (`#btn-mask`, `#btn-outfit`, `#btn-scene`) เป็นปุ่มไอคอนล้วนขนาดเท่ากัน `34×30px` (มือถือ `30×27px`) ไร้ข้อความและแถบมุมบนขวาเล็กพอดีไม่บังตัวละคร.
   - คงแผงมุมมอง+โพสท่า 2 แท็บ, ปุ่มเสื้อผ้าลอย 7 จุด + ลิปสติกวงกลมสี 6 เฉด (`uLipGloss`), Clean Capture Mode `👁️`, สามี–ภรรยา **เกด × เอก** + **ดร.ศิระ** (2 ตอน), แหวนแต่งงาน, หน้ากากราตรี, กฎแว่นตาข้าม 2 ร่าง, Full Catsuit, แปะจุก, กกน.ใส, ถุงน่อง, เฟส 3 (Ultra/Standard, Shadow 4096, PMREM), Multi-Point Grounding `y = 0`, Eye Tracking และ Mood 1-100.
 
 ## Active Files

@@ -1166,13 +1166,15 @@ function buildCharacter(charId) {
   maskCapMesh.receiveShadow = true;
   maskHairGroup.add(maskCapMesh);
 
-  // ช่อหน้าม้าปัดข้างซาลอนและปอยกรอบหน้า 13 ชั้น (แทนแผ่นแข็งทรงหมวกกันน็อก)
+  // ช่อหน้าม้าปัดข้างซาลอนและปอยกรอบหน้า 13 ชั้นรวมในกลุ่ม maskBangsMesh (ซิงก์ animation.js scale 100%)
+  const maskBangsMesh = new THREE.Group();
   for (const bangGeo of createMaskLayeredBangsGeometries()) {
     const bangMesh = new THREE.Mesh(bangGeo, maskHairMat);
     bangMesh.castShadow = true;
     bangMesh.receiveShadow = true;
-    maskHairGroup.add(bangMesh);
+    maskBangsMesh.add(bangMesh);
   }
+  maskHairGroup.add(maskBangsMesh);
 
   const lowBunGroup = new THREE.Group();
   lowBunGroup.position.set(0, -0.036, -0.082);
@@ -2456,15 +2458,19 @@ function updateHUD(delta = 0) {
   const totalPieces = standardPieceDefs.length;
   const onCount = standardPieceDefs.reduce((acc, item) => acc + (state.outfitPieces[item.key] ? 1 : 0), 0);
   if (ui.btnOutfit) {
+    let outfitTitle = 'ชุด';
+    if (catsuitOn) outfitTitle = 'Catsuit';
+    else if (pastiesOn && pantiesOn) outfitTitle = 'แปะจุก+กกน.';
+    else if (pastiesOn) outfitTitle = 'แปะจุก';
+    else if (pantiesOn) outfitTitle = 'กกน.ใส';
+    else if (onCount === 0) outfitTitle = 'ถอดหมด';
+    else if (onCount < totalPieces) outfitTitle = `ชุด (${onCount}/${totalPieces})`;
+
     if (ui.outfitBtnLabel) {
-      if (catsuitOn) ui.outfitBtnLabel.textContent = '🖤 Catsuit';
-      else if (pastiesOn && pantiesOn) ui.outfitBtnLabel.textContent = '🖤 แปะจุก+กกน.';
-      else if (pastiesOn) ui.outfitBtnLabel.textContent = '🖤 แปะจุก';
-      else if (pantiesOn) ui.outfitBtnLabel.textContent = '🖤 กกน.ใส';
-      else if (onCount === totalPieces) ui.outfitBtnLabel.textContent = '👗 ชุด';
-      else if (onCount === 0) ui.outfitBtnLabel.textContent = '👗 ถอดหมด';
-      else ui.outfitBtnLabel.textContent = `👗 ชุด (${onCount}/${totalPieces})`;
+      ui.outfitBtnLabel.textContent = (catsuitOn || pastiesOn || pantiesOn) ? '🖤' : '👗';
     }
+    ui.btnOutfit.setAttribute('aria-label', outfitTitle);
+    ui.btnOutfit.title = outfitTitle;
     ui.btnOutfit.classList.toggle('catsuit-active', catsuitOn);
     ui.btnOutfit.classList.toggle('undressed', !catsuitOn && onCount < totalPieces);
   }
