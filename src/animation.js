@@ -22,6 +22,7 @@ import {
   getMannequin
 } from "./config.js";
 import { HEAD_MORPH_INDEX, HEAD_LANDMARKS } from "./head-geo.js";
+import { HEAD_BONE_LOCAL_Y, evalHeadAnchorOffsetY } from "./head-sculpt.js";
 
 const _browColNorm = new THREE.Color(0x3a2a24);
 const _browColMask = new THREE.Color(0x1b110f);
@@ -156,7 +157,7 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   if (mannequin.headAnchor) {
     const curHeadScale = THREE.MathUtils.lerp(HEAD_SCALE_NORM, HEAD_SCALE_MASK, headAnchorMorph);
     mannequin.headAnchor.scale.setScalar(curHeadScale);
-    mannequin.headAnchor.position.y = 0.018 + (1.0 - curHeadScale) * 0.120;
+    mannequin.headAnchor.position.y = evalHeadAnchorOffsetY(curHeadScale);
   }
 
   bodyUniforms.uSuitMorph.value = bodyM;
@@ -1760,10 +1761,10 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
   hips.rotation.z = THREE.MathUtils.lerp(hips.rotation.z, hipsRoll, kBody);
   spine.position.y = BASE_SPINE_Y + MORPH_GROWTH.spineExtend * m;
   chest.position.y = BASE_CHEST_Y + MORPH_GROWTH.chestExtend * m + breath * 0.0020;
-  // ขยายระยะไหล่ร่างหน้ากากซิงก์กับโครงสร้าง rigMask + ลดช่วงคอเล็กน้อย (-6 มม.) แบบซิงก์ headMesh/headAnchor/neckBindSeamY 0.000 มม.
+  // ขยายระยะไหล่ร่างหน้ากากซิงก์กับโครงสร้าง rigMask + ล็อกความยาวช่วงคอตรงกับ Bind Pose (HEAD_BONE_LOCAL_Y = 0.126) 0.000 มม.
   armL.shoulder.position.x = -(0.048 + MORPH_GROWTH.shoulderExtend * m);
   armR.shoulder.position.x =  (0.048 + MORPH_GROWTH.shoulderExtend * m);
-  head.position.y = 0.128;
+  head.position.y = HEAD_BONE_LOCAL_Y;
   root.rotation.y = THREE.MathUtils.lerp(root.rotation.y, rootRotY, kBody);
 
   spine.rotation.x = THREE.MathUtils.lerp(spine.rotation.x, spinePitch, kBody);

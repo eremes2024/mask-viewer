@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, HEAD_SCALE_NORM, HEAD_SCALE_MASK } from './config.js';
 import {
-  HEAD_MORPH_INDEX, HEAD_MORPH_ORDER, HEAD_LANDMARKS, hermite01,
+  HEAD_MORPH_INDEX, HEAD_MORPH_ORDER, HEAD_LANDMARKS, HEAD_BIND_WORLD_Y, evalHeadAnchorOffsetY, hermite01,
   solveNeckRadiusAtAngle, measureBodyNeckCalibration, neckWorldBindToHeadLocal,
   evalEyeballSurfaceZ, evalEyeRimContour, evalBrowCenterY,
   evalAnalyticalHeadPoint, applyAnalyticalExpressionDelta
@@ -145,7 +145,7 @@ function buildBodyNeckNormalSampler(bodyGeo, zCenter) {
         const x0 = posN[a * 3] + f * (posN[b * 3] - posN[a * 3]);
         const z0 = posN[a * 3 + 2] + f * (posN[b * 3 + 2] - posN[a * 3 + 2]);
         const r0 = Math.hypot(x0, z0 - zCenter);
-        if (r0 > 0.058 || r0 < 0.015) continue;
+        if (r0 > 0.064 || r0 < 0.015) continue;
         const nx0 = nrmN[a * 3] + f * (nrmN[b * 3] - nrmN[a * 3]);
         const ny0 = nrmN[a * 3 + 1] + f * (nrmN[b * 3 + 1] - nrmN[a * 3 + 1]);
         const nz0 = nrmN[a * 3 + 2] + f * (nrmN[b * 3 + 2] - nrmN[a * 3 + 2]);
@@ -328,7 +328,7 @@ export function buildHeadSubdivisionData(opts = {}) {
   applyEyelidRimSmoothing(maskVerts, 1.0, 4);
 
   const lockNeckRing = (verts, scale, radScale, isMask) => {
-    const refY = 1.4125 + (0.018 + (1.0 - scale) * 0.120);
+    const refY = HEAD_BIND_WORLD_Y + evalHeadAnchorOffsetY(scale);
     const seamTargetY = isMask ? (neckCal.seamMaskBindY ?? HEAD_LANDMARKS.neckBindSeamY) : HEAD_LANDMARKS.neckBindSeamY;
     const ivStart = Math.round(NV * 0.78);
     for (let iv = ivStart; iv <= NV; iv++) {
@@ -343,7 +343,7 @@ export function buildHeadSubdivisionData(opts = {}) {
         if (lockW <= 1e-4) continue;
         const yB = iv === NV
           ? seamTargetY
-          : clamp(refY + verts[i3 + 1] * scale, seamTargetY, 1.462);
+          : clamp(refY + verts[i3 + 1] * scale, seamTargetY, 1.452);
         let wxT, wyT = yB, wzT;
         if (neckCal.sampleSeamAtAngle && bottomLock > 0.001) {
           const sm = neckCal.sampleSeamAtAngle(az);
@@ -460,8 +460,8 @@ export function createSubdividedHeadGeometry(radius = 0.128, opts = {}) {
 
   const scale0 = HEAD_SCALE_NORM * s;
   const scale1 = HEAD_SCALE_MASK * s;
-  const anchorY0 = 1.4125 + (0.018 + (1.0 - HEAD_SCALE_NORM) * 0.120);
-  const anchorY1 = 1.4125 + (0.018 + (1.0 - HEAD_SCALE_MASK) * 0.120);
+  const anchorY0 = HEAD_BIND_WORLD_Y + evalHeadAnchorOffsetY(HEAD_SCALE_NORM);
+  const anchorY1 = HEAD_BIND_WORLD_Y + evalHeadAnchorOffsetY(HEAD_SCALE_MASK);
 
   // เก็บพิกัดท้องถิ่นดั้งเดิมใน aHeadLocalPos สำหรับ Face Shader (Lip SDF, Face Anatomy, Acne Map, Green Mask)
   const headLocalPos = Float32Array.from(baseLocal, (v) => v * s);
@@ -475,7 +475,7 @@ export function createSubdividedHeadGeometry(radius = 0.128, opts = {}) {
   const skinWeights = new Float32Array(nV * 4);
   const neckCal = data.neckCal;
   const [wCDef, wNDef] = neckCal?.seamWeights || [0.59, 0.40, 0.01];
-  const zNeckC = neckCal?.zCenter ?? -0.00486;
+  const zNeckC = neckCal?.zCenter ?? -0.0061;
 
   for (let iv = 0; iv <= NV; iv++) {
     for (let iu = 0; iu <= NU; iu++) {

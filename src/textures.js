@@ -880,7 +880,7 @@ export function getDetailedIrisTexture() {
 }
 
 // ======================================================
-// 12. ผมสีเข้มรวบตึงแซมผมหงอก (Slicked Hair Texture, 1024x1024)
+// 12. ผมน้ำตาลดำธรรมชาติร่างปกติ (Realistic Multi-Strand Dark Hair Texture, 1024x1024)
 // ======================================================
 export function createSlickedDarkGrayStreakHairTexture() {
   const W = 1024, H = 1024;
@@ -892,12 +892,12 @@ export function createSlickedDarkGrayStreakHairTexture() {
   bumpC.width = W; bumpC.height = H;
   const bCtx = bumpC.getContext('2d');
 
-  // พื้นสีผมน้ำตาลเข้มเกือบดำไล่เฉดแสงเงาอ่อนๆ ตามความยาวเส้นผม
+  // พื้นสีผมน้ำตาลดำธรรมชาติ ไล่ความเข้มโคนผม-กลางเส้น-ปลายผมอย่างสมจริง
   const baseGrad = ctx.createLinearGradient(0, 0, 0, H);
-  baseGrad.addColorStop(0.0, '#171214');
-  baseGrad.addColorStop(0.42, '#221b1e');
-  baseGrad.addColorStop(0.76, '#1c1619');
-  baseGrad.addColorStop(1.0, '#141012');
+  baseGrad.addColorStop(0.00, '#130e0e');
+  baseGrad.addColorStop(0.28, '#1d1616');
+  baseGrad.addColorStop(0.62, '#221a1a');
+  baseGrad.addColorStop(1.00, '#151011');
   ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, W, H);
   bCtx.fillStyle = '#808080';
@@ -909,88 +909,97 @@ export function createSlickedDarkGrayStreakHairTexture() {
     return (s - 1) / 2147483646;
   };
 
-  // แถบช่อผมนุ่มๆ กว้างปานกลางช่วยเกลี่ยแสงเงาให้เป็นธรรมชาติไม่เป็นลายบาร์โค้ด
-  for (let i = 0; i < 110; i++) {
+  // ชั้นที่ 1: เงาช่อผม (Macro Clump Depth) สร้างมิติร่องลึก-สันนูนตามกลุ่มเส้นผมจริง
+  for (let i = 0; i < 160; i++) {
     const x = rnd() * W;
-    const bw = 6.0 + rnd() * 14.0;
-    const sw = (rnd() - 0.5) * 18.0;
-    const isLight = rnd() > 0.45;
+    const bw = 5.0 + rnd() * 14.0;
+    const sw1 = (rnd() - 0.5) * 20.0;
+    const sw2 = (rnd() - 0.5) * 16.0;
+    const isLight = rnd() > 0.48;
     const col = isLight
-      ? `rgba(48, 39, 42, ${0.07 + rnd() * 0.08})`
-      : `rgba(12, 9, 11, ${0.09 + rnd() * 0.09})`;
+      ? `rgba(54, 42, 40, ${0.10 + rnd() * 0.11})`
+      : `rgba(8, 6, 7, ${0.16 + rnd() * 0.16})`;
+    const bCol = isLight ? 'rgba(182,182,182,0.22)' : 'rgba(68,68,68,0.26)';
     for (const ox of [-W, 0, W]) {
       ctx.strokeStyle = col;
       ctx.lineWidth = bw;
       ctx.beginPath();
       ctx.moveTo(x + ox, 0);
-      ctx.bezierCurveTo(x + ox + sw, H * 0.33, x + ox - sw * 0.6, H * 0.67, x + ox + sw * 0.25, H);
+      ctx.bezierCurveTo(x + ox + sw1, H * 0.34, x + ox + sw2, H * 0.68, x + ox + sw1 * 0.25, H);
       ctx.stroke();
+
+      bCtx.strokeStyle = bCol;
+      bCtx.lineWidth = bw * 0.85;
+      bCtx.beginPath();
+      bCtx.moveTo(x + ox, 0);
+      bCtx.bezierCurveTo(x + ox + sw1, H * 0.34, x + ox + sw2, H * 0.68, x + ox + sw1 * 0.25, H);
+      bCtx.stroke();
     }
   }
 
-  // เส้นผมละเอียด 2,100 เส้น ไล่ความหนาและร่องนูนลึกชัดขึ้นเพื่อลดความเรียบเงาเหมือนหมวกว่ายน้ำ
-  for (let i = 0; i < 2100; i++) {
+  // ชั้นที่ 2: เส้นผมละเอียด 4,200 เส้น ไล่ความหนาและน้ำหนักแสงเงาละเอียดระดับเส้นจริง
+  for (let i = 0; i < 4200; i++) {
     const x = rnd() * W;
-    const w = 0.75 + rnd() * 1.55;
+    const w = 0.45 + rnd() * 1.15;
     const sw1 = (rnd() - 0.5) * 14.0;
-    const sw2 = (rnd() - 0.5) * 10.0;
+    const sw2 = (rnd() - 0.5) * 11.0;
     const rPick = rnd();
-    const shade = rPick > 0.60
-      ? `rgba(58, 48, 52, ${0.18 + rnd() * 0.18})`
-      : (rPick > 0.26
-        ? `rgba(34, 27, 30, ${0.18 + rnd() * 0.20})`
-        : `rgba(10, 8, 10, ${0.22 + rnd() * 0.22})`);
-    const bShade = rnd() > 0.5 ? 'rgba(202,202,202,0.34)' : 'rgba(58,58,58,0.34)';
+    const shade = rPick > 0.72
+      ? `rgba(74, 58, 54, ${0.16 + rnd() * 0.18})`
+      : (rPick > 0.32
+        ? `rgba(38, 29, 28, ${0.18 + rnd() * 0.20})`
+        : `rgba(9, 7, 8, ${0.24 + rnd() * 0.24})`);
+    const bShade = rPick > 0.50 ? 'rgba(224,224,224,0.34)' : 'rgba(38,38,38,0.36)';
     for (const ox of [-W, 0, W]) {
       ctx.strokeStyle = shade;
       ctx.lineWidth = w;
       ctx.beginPath();
       ctx.moveTo(x + ox, 0);
-      ctx.bezierCurveTo(x + ox + sw1, H * 0.35, x + ox + sw2, H * 0.70, x + ox + (rnd() - 0.5) * 4.0, H);
+      ctx.bezierCurveTo(x + ox + sw1, H * 0.35, x + ox + sw2, H * 0.70, x + ox + (rnd() - 0.5) * 3.5, H);
       ctx.stroke();
 
       bCtx.strokeStyle = bShade;
       bCtx.lineWidth = w;
       bCtx.beginPath();
       bCtx.moveTo(x + ox, 0);
-      bCtx.quadraticCurveTo(x + ox + sw1 * 0.7, H * 0.5, x + ox, H);
+      bCtx.quadraticCurveTo(x + ox + sw1 * 0.65, H * 0.5, x + ox, H);
       bCtx.stroke();
     }
   }
 
-  // เส้นผมแซมสีเทาอ่อนละเอียดมากและกลมกลืน (ลดความแข็งแบบเส้นขาวบาร์โค้ด)
-  for (let i = 0; i < 42; i++) {
+  // ชั้นที่ 3: เส้นประกายไฮไลต์อ่อนบางและปอยแซมสีเทาอ่อนละเอียดมากตามธรรมชาติ
+  for (let i = 0; i < 36; i++) {
     const x = rnd() * W;
-    const yStart = rnd() * H * 0.28;
-    const yEnd = H * (0.58 + rnd() * 0.36);
-    const sw1 = (rnd() - 0.5) * 16.0;
-    const sw2 = (rnd() - 0.5) * 12.0;
-    const peakAlpha = 0.14 + rnd() * 0.16;
-    const lw = 0.65 + rnd() * 0.65;
+    const yStart = rnd() * H * 0.26;
+    const yEnd = H * (0.60 + rnd() * 0.34);
+    const sw1 = (rnd() - 0.5) * 14.0;
+    const sw2 = (rnd() - 0.5) * 10.0;
+    const peakAlpha = 0.11 + rnd() * 0.12;
+    const lw = 0.50 + rnd() * 0.55;
 
     for (const ox of [-W, 0, W]) {
       const g = ctx.createLinearGradient(0, yStart, 0, yEnd);
-      g.addColorStop(0.0, 'rgba(168, 165, 174, 0.0)');
-      g.addColorStop(0.25, `rgba(168, 165, 174, ${peakAlpha.toFixed(3)})`);
-      g.addColorStop(0.75, `rgba(154, 150, 160, ${(peakAlpha * 0.85).toFixed(3)})`);
-      g.addColorStop(1.0, 'rgba(154, 150, 160, 0.0)');
+      g.addColorStop(0.0, 'rgba(148, 140, 144, 0.0)');
+      g.addColorStop(0.28, `rgba(148, 140, 144, ${peakAlpha.toFixed(3)})`);
+      g.addColorStop(0.74, `rgba(132, 124, 128, ${(peakAlpha * 0.80).toFixed(3)})`);
+      g.addColorStop(1.0, 'rgba(132, 124, 128, 0.0)');
       ctx.strokeStyle = g;
       ctx.lineWidth = lw;
       ctx.beginPath();
       ctx.moveTo(x + ox, yStart);
-      ctx.bezierCurveTo(x + ox + sw1, yStart + (yEnd - yStart) * 0.35, x + ox + sw2, yStart + (yEnd - yStart) * 0.70, x + ox + sw2 * 0.3, yEnd);
+      ctx.bezierCurveTo(x + ox + sw1, yStart + (yEnd - yStart) * 0.35, x + ox + sw2, yStart + (yEnd - yStart) * 0.70, x + ox + sw2 * 0.25, yEnd);
       ctx.stroke();
     }
   }
 
   const colorMap = new THREE.CanvasTexture(colC);
   colorMap.wrapS = THREE.RepeatWrapping;
-  colorMap.wrapT = THREE.ClampToEdgeWrapping;
+  colorMap.wrapT = THREE.RepeatWrapping;
   colorMap.colorSpace = THREE.SRGBColorSpace;
 
   const bumpMap = new THREE.CanvasTexture(bumpC);
   bumpMap.wrapS = THREE.RepeatWrapping;
-  bumpMap.wrapT = THREE.ClampToEdgeWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
   return {
     colorMap: registerProceduralTexture(colorMap),
     bumpMap: registerProceduralTexture(bumpMap)
@@ -998,7 +1007,7 @@ export function createSlickedDarkGrayStreakHairTexture() {
 }
 
 // ======================================================
-// 13. เส้นผมสีน้ำตาลเข้มเงางามร่างหน้ากาก (Rich Hair Texture, 1024x1024)
+// 13. ผมสีน้ำตาลเอสเปรสโซเข้มเงางามร่างหน้ากาก (Rich Silky Espresso Hair Texture, 1024x1024)
 // ======================================================
 export function createRichDarkBrownHairTexture() {
   const W = 1024, H = 1024;
@@ -1010,10 +1019,12 @@ export function createRichDarkBrownHairTexture() {
   bumpC.width = W; bumpC.height = H;
   const bCtx = bumpC.getContext('2d');
 
+  // โทนน้ำตาลเอสเปรสโซเข้มหรูหรามีมิติ (เข้มลึกละมุนไม่ส้มจ้าและไม่เป็นลายขีดแข็ง)
   const grad = ctx.createLinearGradient(0, 0, 0, H);
-  grad.addColorStop(0.0, '#3b2114');
-  grad.addColorStop(0.48, '#4c2c1b');
-  grad.addColorStop(1.0, '#311a0f');
+  grad.addColorStop(0.00, '#1e110b');
+  grad.addColorStop(0.32, '#2d1a11');
+  grad.addColorStop(0.65, '#351f14');
+  grad.addColorStop(1.00, '#1b0f0a');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, H);
 
@@ -1026,27 +1037,60 @@ export function createRichDarkBrownHairTexture() {
     return (s - 1) / 2147483646;
   };
 
-  for (let i = 0; i < 1650; i++) {
+  // ชั้นที่ 1: เงาช่อผมนุ่มลึกแบบซาลอน (Soft Layered Clump Depth)
+  for (let i = 0; i < 160; i++) {
     const x = rnd() * W;
-    const w = 0.85 + rnd() * 2.1;
-    const sw = (rnd() - 0.5) * 9.5;
-    const hi = rnd() > 0.50;
+    const bw = 5.0 + rnd() * 14.0;
+    const sw1 = (rnd() - 0.5) * 18.0;
+    const sw2 = (rnd() - 0.5) * 14.0;
+    const hi = rnd() > 0.46;
     const col = hi
-      ? `rgba(102, 62, 39, ${0.20 + rnd() * 0.22})`
-      : `rgba(30, 15, 8, ${0.26 + rnd() * 0.30})`;
+      ? `rgba(88, 52, 34, ${0.11 + rnd() * 0.12})`
+      : `rgba(14, 7, 4, ${0.18 + rnd() * 0.18})`;
+    const bCol = hi ? 'rgba(186,186,186,0.24)' : 'rgba(64,64,64,0.26)';
+    for (const ox of [-W, 0, W]) {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = bw;
+      ctx.beginPath();
+      ctx.moveTo(x + ox, 0);
+      ctx.bezierCurveTo(x + ox + sw1, H * 0.34, x + ox + sw2, H * 0.68, x + ox + sw1 * 0.25, H);
+      ctx.stroke();
+
+      bCtx.strokeStyle = bCol;
+      bCtx.lineWidth = bw * 0.85;
+      bCtx.beginPath();
+      bCtx.moveTo(x + ox, 0);
+      bCtx.bezierCurveTo(x + ox + sw1, H * 0.34, x + ox + sw2, H * 0.68, x + ox + sw1 * 0.25, H);
+      bCtx.stroke();
+    }
+  }
+
+  // ชั้นที่ 2: เส้นผมละเอียด 4,200 เส้นประกายเชสต์นัต-เอสเปรสโซสมจริง
+  for (let i = 0; i < 4200; i++) {
+    const x = rnd() * W;
+    const w = 0.45 + rnd() * 1.15;
+    const sw1 = (rnd() - 0.5) * 12.0;
+    const sw2 = (rnd() - 0.5) * 9.5;
+    const rPick = rnd();
+    const col = rPick > 0.74
+      ? `rgba(116, 70, 44, ${0.16 + rnd() * 0.18})`
+      : (rPick > 0.34
+        ? `rgba(64, 37, 23, ${0.18 + rnd() * 0.20})`
+        : `rgba(16, 8, 5, ${0.24 + rnd() * 0.26})`);
+    const bShade = rPick > 0.50 ? 'rgba(226,226,226,0.36)' : 'rgba(36,36,36,0.38)';
     for (const ox of [-W, 0, W]) {
       ctx.strokeStyle = col;
       ctx.lineWidth = w;
       ctx.beginPath();
       ctx.moveTo(x + ox, 0);
-      ctx.quadraticCurveTo(x + ox + sw, H * 0.5, x + ox, H);
+      ctx.bezierCurveTo(x + ox + sw1, H * 0.35, x + ox + sw2, H * 0.70, x + ox + (rnd() - 0.5) * 3.0, H);
       ctx.stroke();
 
-      bCtx.strokeStyle = hi ? 'rgba(222,222,222,0.40)' : 'rgba(38,38,38,0.40)';
+      bCtx.strokeStyle = bShade;
       bCtx.lineWidth = w;
       bCtx.beginPath();
       bCtx.moveTo(x + ox, 0);
-      bCtx.quadraticCurveTo(x + ox + sw, H * 0.5, x + ox, H);
+      bCtx.quadraticCurveTo(x + ox + sw1 * 0.65, H * 0.5, x + ox, H);
       bCtx.stroke();
     }
   }
