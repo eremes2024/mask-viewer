@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { clamp, smoothstep01, LIPSTICK_PRESETS, KEY_LIGHT_DIR_NORM, weldPeriodicGridNormals } from "./config.js";
-import { antiqueWoodTex } from "./textures.js";
+import { antiqueWoodTex, realisticTongueTex } from "./textures.js";
 import {
   HEAD_MORPH_INDEX,
   HEAD_MORPH_ORDER,
@@ -437,35 +437,35 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float axLip = abs(vBaseFacePos.x);
         float lipRevealClamped = clamp(uLipReveal, 0.0, 1.0);
         float lipMorphW = clamp(uFaceMorph * lipRevealClamped, 0.0, 1.0);
-        float mouthHalfW = mix(0.0205, 0.0222, lipMorphW);
+        float mouthHalfW = mix(0.0205, 0.0258, lipMorphW);
         float uLip = clamp(axLip / mouthHalfW, 0.0, 1.35);
         float cornerLift = mix(0.0007, 0.0010, lipMorphW) * smoothstep(0.44, 1.0, uLip) * exp(-pow((uLip - 0.90) / 0.34, 2.0));
         float yPart = -0.0462 + cornerLift;
-        float bowDip = mix(0.26, 0.28, lipMorphW);
-        float bowLobe = mix(0.18, 0.20, lipMorphW);
-        float lobeW = mix(0.0045, 0.0048, lipMorphW);
-        float upperExp = mix(1.74, 1.80, lipMorphW);
-        float lowerExp = mix(1.84, 1.90, lipMorphW);
-        float upperPow = mix(0.76, 0.72, lipMorphW);
-        float lowerPow = mix(0.72, 0.68, lipMorphW);
+        float bowDip = mix(0.26, 0.22, lipMorphW);
+        float bowLobe = mix(0.18, 0.24, lipMorphW);
+        float lobeW = mix(0.0045, 0.0056, lipMorphW);
+        float upperExp = mix(1.74, 2.25, lipMorphW);
+        float lowerExp = mix(1.84, 2.38, lipMorphW);
+        float upperPow = mix(0.76, 0.56, lipMorphW);
+        float lowerPow = mix(0.72, 0.52, lipMorphW);
         float uLipC = min(1.0, uLip);
         float upperArch = pow(max(0.0, 1.0 - pow(uLipC, upperExp)), upperPow);
         float lowerArch = pow(max(0.0, 1.0 - pow(uLipC, lowerExp)), lowerPow);
-        float upperShape = (1.0 - bowDip * exp(-pow(axLip / 0.0034, 2.0)) + bowLobe * exp(-pow((axLip - 0.0056) / lobeW, 2.0))) * upperArch;
-        float lowerShape = (1.0 + mix(0.09, 0.11, lipMorphW) * exp(-pow((axLip - 0.0052) / 0.0062, 2.0))) * lowerArch;
-        float cupidH = mix(0.0055, 0.0057, lipMorphW) * upperShape;
-        float lowerH = mix(0.0066, 0.0069, lipMorphW) * lowerShape;
+        float upperShape = (1.0 - bowDip * exp(-pow(axLip / 0.0036, 2.0)) + bowLobe * exp(-pow((axLip - mix(0.0056, 0.0068, lipMorphW)) / lobeW, 2.0))) * upperArch;
+        float lowerShape = (1.0 + mix(0.09, 0.14, lipMorphW) * exp(-pow((axLip - mix(0.0052, 0.0064, lipMorphW)) / 0.0072, 2.0))) * lowerArch;
+        float cupidH = mix(0.0055, 0.0092, lipMorphW) * upperShape;
+        float lowerH = mix(0.0066, 0.0114, lipMorphW) * lowerShape;
         float yRelLip = vBaseFacePos.y - yPart;
         float lipFrontGate = smoothstep(0.055, 0.085, vBaseFacePos.z) * isMainHeadMesh;
 
-        // เจาะช่องเปิดปากคมเนียนเฉพาะเมื่ออ้าปากพูด/ยิ้มจริง (uMouthOpenCut > 0.14) เพื่อปิดรอยแยกกลางปากตอนพักแนบสนิทไร้โพรงดำ
+        // เจาะช่องเปิดปากคมเนียนเฉพาะเมื่ออ้าปากพูด/ยิ้ม/แลบลิ้นจริง (uMouthOpenCut > 0.14) เพื่อปิดรอยแยกกลางปากตอนพักแนบสนิทไร้โพรงดำ
         if (uMouthOpenCut > 0.14 && lipFrontGate > 0.5 && vBaseFacePos.z > 0.075) {
-          float openW = mix(0.0145, 0.0172, lipMorphW) * smoothstep(0.14, 0.34, uMouthOpenCut);
+          float openW = mix(0.0155, 0.0205, lipMorphW) * smoothstep(0.14, 0.38, uMouthOpenCut);
           if (axLip < openW) {
             float uOpen = axLip / max(0.001, openW);
             float openArch = pow(max(0.0, 1.0 - uOpen * uOpen), 0.65);
-            float openUp = 0.0018 * smoothstep(0.14, 0.68, uMouthOpenCut) * openArch;
-            float openLo = 0.0026 * smoothstep(0.14, 0.68, uMouthOpenCut) * openArch;
+            float openUp = mix(0.0020, 0.0044, smoothstep(0.35, 0.95, uMouthOpenCut)) * smoothstep(0.14, 0.42, uMouthOpenCut) * openArch;
+            float openLo = mix(0.0030, 0.0072, smoothstep(0.35, 0.95, uMouthOpenCut)) * smoothstep(0.14, 0.42, uMouthOpenCut) * openArch;
             if (yRelLip < openUp && yRelLip > -openLo) discard;
           }
         }
@@ -482,14 +482,13 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float tLipNorm = (yRelLip >= 0.0)
           ? (clamp(yRelLip / max(0.0012, cupidH), 0.0, 1.0) * 2.0 - 1.0)
           : (clamp(-yRelLip / max(0.0012, lowerH), 0.0, 1.0) * 2.0 - 1.0);
-        vLipPlumpBell = pow(max(0.0, 1.0 - tLipNorm * tLipNorm), 1.18);
+        vLipPlumpBell = pow(max(0.0, 1.0 - tLipNorm * tLipNorm), mix(1.18, 0.85, lipMorphW));
 
         vNeckFactor = clamp(vZone.z, 0.0, 1.0);
-        // เส้นขอบหน้ากากยางสีเขียว Per-Pixel C2 ลาดเอียงขึ้นด้านเดียว (Strictly Monotonic Upward, ซิงก์ 100% กับ evalMaskLineY)
-        // โอบใต้คางและแนวกรามเรียบเนียนไร้ติ่งสีเขียวลงคอและไร้เนื้อสีผิวโผล่ใต้แก้ม -> ใต้ติ่งหูสีเขียว -> โคนมวยผมท้ายทอย
-        float tBackM = clamp((0.080 - vBaseFacePos.z) / 0.148, 0.0, 1.0);
-        float sLineM = tBackM * (0.85 + 0.45 * tBackM - 0.30 * tBackM * tBackM);
-        float borderYM = -0.0915 + 0.0695 * sLineM;
+        // เส้นขอบหน้ากากยางสีเขียว Per-Pixel C2 จบคมใต้คาง -> กรามครึ่ง -> ใต้ติ่งหู -> ฐานกะโหลกหลังหูเข้าไรผม (ซิงก์ 100% กับ evalMaskLineY)
+        float tBackM = clamp((0.082 - vBaseFacePos.z) / 0.130, 0.0, 1.0);
+        float sLineM = tBackM * (1.45 - 0.30 * tBackM - 0.15 * tBackM * tBackM);
+        float borderYM = -0.0925 + 0.0725 * sLineM;
         float maskBorderDist = vBaseFacePos.y - borderYM;
         float aaBorder = max(fwidth(maskBorderDist), 0.0007);
         // ใบหู (isMainHeadMesh < 0.5) รับเนื้อยางสีเขียวเต็ม 100% ส่วนหัวหลักจบคมตามเส้นโค้ง maskBorderDist = 0
@@ -578,7 +577,7 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
 
         vec3 skinOrMask = mix(normalFaceSkin, satinMaskCol, maskBaseFactor);
 
-        // สีและมิติริมฝีปากซาตินฉ่ำละมุน (ลดความจ้าแบบพลาสติกให้ดูนุ่มนวลเหมือน 13144_5 / 13145_5)
+        // สีและมิติริมฝีปากซาตินฉ่ำละมุน
         float lipShadeCurve = mix(mix(0.84, 0.92, vLipGlossFactor), mix(1.06, 1.12, vLipGlossFactor), vLipPlumpBell)
                             * mix(1.0, mix(0.76, 0.86, vLipGlossFactor), vLipPartDepth * mix(0.45, 0.62, lipMorphW));
         vec3 lipShaded = uLipCol * lipShadeCurve;
@@ -589,17 +588,17 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         `#include <roughnessmap_fragment>
         float normRoughFace = clamp(mix(roughnessFactor, vFaceRoughTarget, 0.78), 0.44, 0.78);
         float normRoughFinal = mix(normRoughFace, mix(0.56, 0.52, uFaceMorph), vNeckFactor);
-        // หน้ากากยาง: เรียบเนียน Satin-Rubber (0.64) | ลิปสติก: ซาตินฉ่ำละมุน 0.14 เมื่อทาสี / 0.44 เมื่อเป็นปากธรรมชาติ
+        // หน้ากากยาง: เรียบเนียน Satin-Rubber (0.64) | ลิปสติก: ฉ่ำวาว 0.09 เมื่อทาสี / 0.44 เมื่อเป็นปากธรรมชาติ
         float skinMaskRough = mix(normRoughFinal, 0.64, vLocalMaskFactor);
-        float lipRough = mix(0.44, 0.14, vLipGlossFactor);
+        float lipRough = mix(0.44, 0.09, vLipGlossFactor);
         roughnessFactor = mix(skinMaskRough, lipRough, vLipVisible);`
       )
       .replace(
         '#include <lights_physical_fragment>',
         `#include <lights_physical_fragment>
         #ifdef USE_CLEARCOAT
-          material.clearcoat = mix(0.08, 0.72, vLipGlossFactor) * vLipVisible;
-          material.clearcoatRoughness = mix(0.24, 0.08, vLipGlossFactor);
+          material.clearcoat = mix(0.08, 0.92, vLipGlossFactor) * vLipVisible;
+          material.clearcoatRoughness = mix(0.24, 0.06, vLipGlossFactor);
         #endif
         material.specularColor *= mix(1.0, 0.28, vLocalMaskFactor);
         #ifdef USE_SHEEN
@@ -948,9 +947,9 @@ export function buildCranialMaskShell() {
           }
         }
         // ใช้สมการขอบหน้ากาก Per-Pixel C2 ลาดเอียงขึ้นด้านเดียวเส้นเดียวกับ faceMat เป๊ะ 100% ไร้ติ่งกลางใต้คางและไม่ลงคอด้านหลัง
-        float tBackS = clamp((0.080 - vBasePos.z) / 0.148, 0.0, 1.0);
-        float sLineS = tBackS * (0.85 + 0.45 * tBackS - 0.30 * tBackS * tBackS);
-        float borderYS = -0.0915 + 0.0695 * sLineS;
+        float tBackS = clamp((0.082 - vBasePos.z) / 0.130, 0.0, 1.0);
+        float sLineS = tBackS * (1.45 - 0.30 * tBackS - 0.15 * tBackS * tBackS);
+        float borderYS = -0.0925 + 0.0725 * sLineS;
         float shellBorderD = vBasePos.y - borderYS;
         float aaJaw = max(fwidth(shellBorderD), 0.0007);
         float jawMaskGate = smoothstep(-aaJaw, aaJaw, shellBorderD);
@@ -2517,114 +2516,103 @@ export function buildExpressiveMaskGrinGroup(initialLipKey = 'red') {
   const lowerTeethMesh = buildAnatomicalDentalArchGroup(false);
   lowerJawGroup.add(lowerTeethMesh);
 
-  // 3. โมเดลลิ้น 3 มิติทรงออร์แกนิกสมจริง (3D Organic Moist Tongue + Papillae Micro-Bump + Anatomical Depth Shading + SSS)
-  let tongueBumpTex = null;
-  if (typeof document !== 'undefined') {
-    const tw = 128, th = 128;
-    const tCvs = document.createElement('canvas');
-    tCvs.width = tw; tCvs.height = th;
-    const tCtx = tCvs.getContext('2d');
-    tCtx.fillStyle = '#808080';
-    tCtx.fillRect(0, 0, tw, th);
-    let tSeed = 4242;
-    const tRand = () => { tSeed = (tSeed * 16807) % 2147483647; return (tSeed - 1) / 2147483646; };
-    for (let i = 0; i < 650; i++) {
-      const px = tRand() * tw, py = tRand() * th;
-      const r = 0.8 + tRand() * 1.6;
-      const v = Math.round(110 + tRand() * 75);
-      tCtx.fillStyle = `rgb(${v},${v},${v})`;
-      tCtx.beginPath();
-      tCtx.arc(px, py, r, 0, Math.PI * 2);
-      tCtx.fill();
-    }
-    tongueBumpTex = new THREE.CanvasTexture(tCvs);
-    tongueBumpTex.wrapS = tongueBumpTex.wrapT = THREE.RepeatWrapping;
-    tongueBumpTex.repeat.set(3, 3);
-  }
-
-  const tongueSssUniform = { value: 0.90 };
+  // 3. โมเดลลิ้น 3 มิติแบบโค้งงอได้สมจริง (Articulated Deformable 3D Wet Tongue: uSegs=28, vSegs=20, length≈36mm, ร่องกลางลิ้นชัด + เงาเปียกฉ่ำ)
+  const tongueSssUniform = { value: 0.92 };
   const tongueMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
+    map: realisticTongueTex.colorMap,
+    bumpMap: realisticTongueTex.bumpMap,
+    bumpScale: 0.00048,
     vertexColors: true,
-    bumpMap: tongueBumpTex,
-    bumpScale: 0.00045,
-    roughness: 0.28,
+    roughness: 0.14,
     metalness: 0.0,
-    clearcoat: 0.56,
-    clearcoatRoughness: 0.16,
-    sheen: 0.30,
-    sheenRoughness: 0.48,
-    sheenColor: new THREE.Color(0xffadb8),
-    envMapIntensity: 0.42
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.045,
+    sheen: 0.32,
+    sheenRoughness: 0.42,
+    sheenColor: new THREE.Color(0xffb8c6),
+    envMapIntensity: 0.65
   });
-  enhanceSkinMaterialWithSSS(tongueMat, tongueSssUniform, 'organic-tongue-sss-v2');
+  enhanceSkinMaterialWithSSS(tongueMat, tongueSssUniform, 'organic-tongue-sss-v3');
 
-  function buildOrganicTongueGeometry() {
-    const uSegs = 40;
-    const vSegs = 36;
+  const TONGUE_U_SEGS = 28;
+  const TONGUE_V_SEGS = 20;
+  const TONGUE_LEN = 0.036; // ยาว 36 มม. พ้นฟันและริมฝีปากพองใหญ่ได้สมจริง
+  const TONGUE_Z_ROOT = Z_FACE0 - 0.0245;
+  const TONGUE_Y_ROOT = -0.0502;
+
+  function buildArticulatedTongueGeometry() {
+    const uSegs = TONGUE_U_SEGS;
+    const vSegs = TONGUE_V_SEGS;
     const positions = [];
     const colors = [];
     const uvs = [];
+    const uFracArr = [];
+    const localRelArr = []; // [lx, ly, u] relative to spine centerline for clean real-time bending
     const indices = [];
 
-    const colRoot = new THREE.Color(0x872f3d);   // โคนลิ้นด้านในโพรงปากเข้มตามเงาลึก
-    const colMid = new THREE.Color(0xd96676);    // กลางลิ้นสีชมพูเนื้อธรรมชาติ
-    const colTip = new THREE.Color(0xe88390);    // ปลายลิ้นและขอบลิ้นชมพูระเรื่อชุ่มชื้น
-    const colSulcus = new THREE.Color(0xb24a59); // ร่องกลางลิ้นเข้มขึ้นเล็กน้อย
+    const colRoot = new THREE.Color(0xc45a6e);
+    const colMid = new THREE.Color(0xf2a6b5);
+    const colTip = new THREE.Color(0xffccd6);
+    const colSulcus = new THREE.Color(0xa63c52);
     const cTmp = new THREE.Color();
 
-    // จุดโคนลิ้นด้านในสุด (u = 0) และปลายลิ้นมนด้านหน้า (u = 1, อยู่หลังแนวฟันล่างเสมอ ไม่ทะลุริมฝีปากหรือคาง)
-    const zRoot = Z_FACE0 - 0.0175;
-    const zTip = Z_FACE0 - 0.0078;
-    const yRoot = -0.0504;
-    const yTip = -0.0494;
-
-    positions.push(0.0, yRoot, zRoot);
+    // Root cap center vertex
+    positions.push(0.0, TONGUE_Y_ROOT, TONGUE_Z_ROOT);
     colors.push(colRoot.r, colRoot.g, colRoot.b);
     uvs.push(0.5, 0.0);
+    uFracArr.push(0.0);
+    localRelArr.push(0.0, 0.0, 0.0);
 
     for (let iu = 1; iu < uSegs; iu++) {
       const u = iu / uSegs;
-      const cz = THREE.MathUtils.lerp(zRoot, zTip, u);
-      const dorsumArch = 0.0021 * Math.sin(Math.pow(u, 0.80) * Math.PI);
-      const tipLift = 0.0005 * smoothstep01((u - 0.65) / 0.35);
-      const cy = THREE.MathUtils.lerp(yRoot, yTip, u) + dorsumArch + tipLift;
+      const cz = TONGUE_Z_ROOT + TONGUE_LEN * u;
+      const dorsumArch = 0.0014 * Math.sin(Math.pow(u, 0.85) * Math.PI);
+      const cy = TONGUE_Y_ROOT + dorsumArch;
 
-      // รูปทรงกว้างอิ่มช่วงกลางลิ้นและเรียวโค้งมนกลมกลืนที่ปลายลิ้น
-      const rootCap = smoothstep01(u / 0.14);
-      const tipRound = u > 0.34
-        ? Math.sqrt(Math.max(0.004, 1.0 - Math.pow((u - 0.34) / 0.66, 2)))
-        : (0.88 + 0.12 * (u / 0.34));
-      const rx = 0.0128 * rootCap * tipRound;
-      const ry = 0.0036 * rootCap * (0.40 + 0.60 * tipRound);
+      // กว้างโคน 14 มม. (rx = 0.0070) -> เรียวสู่ปลายมน 8 มม. (rx = 0.0040), หนา 6.5 -> 2.8 มม. (ry = 0.00325 -> 0.0014)
+      const rootCap = smoothstep01(u / 0.10);
+      const tipCap = u > 0.72 ? Math.sqrt(Math.max(0.015, 1.0 - Math.pow((u - 0.72) / 0.28, 2))) : 1.0;
+      const rxBase = THREE.MathUtils.lerp(0.0072, 0.0042, Math.pow(u, 0.85));
+      const ryBase = THREE.MathUtils.lerp(0.00325, 0.00140, Math.pow(u, 0.90));
+      const rx = rxBase * rootCap * tipCap;
+      const ry = ryBase * rootCap * (0.45 + 0.55 * tipCap);
 
       for (let iv = 0; iv <= vSegs; iv++) {
         const v = iv / vSegs;
         const a = v * Math.PI * 2;
         const ca = Math.cos(a);
         const sa = Math.sin(a);
-        // ร่องกลางลิ้นธรรมชาติบนแผ่นลิ้นด้านบน (Median Sulcus)
-        const sulcusMask = sa > 0 ? sa * Math.exp(-Math.pow(ca / 0.26, 2)) * Math.sin(u * Math.PI) : 0.0;
-        const sulcus = -0.00062 * sulcusMask;
-        // แผ่นลิ้นด้านบนแบนโค้งอ่อน ด้านล่างนูนกลม
-        const sy = sa > 0 ? Math.pow(sa, 0.88) : sa * 0.85;
-        positions.push(ca * rx, cy + sy * ry + sulcus, cz);
-        uvs.push(v, u);
+        // ร่องกลางลิ้นชัดบนผิวด้านบน (Median Sulcus)
+        const sulcusMask = sa > 0 ? sa * Math.exp(-Math.pow(ca / 0.24, 2)) * Math.sin(Math.min(1.0, u * 1.15) * Math.PI) : 0.0;
+        const sulcus = -0.00085 * sulcusMask;
+        const sy = sa > 0 ? Math.pow(sa, 0.86) : sa * 0.82;
+        const lx = ca * rx;
+        const ly = sy * ry + sulcus;
 
-        const frontT = smoothstep01(u / 0.72);
-        const tipT = smoothstep01((u - 0.52) / 0.48);
-        cTmp.copy(colRoot).lerp(colMid, frontT).lerp(colTip, tipT * 0.65);
-        if (sulcusMask > 0.01) cTmp.lerp(colSulcus, sulcusMask * 0.45);
-        if (sa < 0) cTmp.multiplyScalar(0.76);
+        positions.push(lx, cy + ly, cz);
+        uvs.push(v, u);
+        uFracArr.push(u);
+        localRelArr.push(lx, ly, u);
+
+        const frontT = smoothstep01(u / 0.65);
+        const tipT = smoothstep01((u - 0.55) / 0.45);
+        cTmp.copy(colRoot).lerp(colMid, frontT).lerp(colTip, tipT * 0.55);
+        if (sulcusMask > 0.01) cTmp.lerp(colSulcus, sulcusMask * 0.42);
+        if (sa < 0) cTmp.multiplyScalar(0.78);
         colors.push(cTmp.r, cTmp.g, cTmp.b);
       }
     }
-    positions.push(0.0, yTip + 0.0005, zTip);
+
+    // Rounded tip vertex
+    positions.push(0.0, TONGUE_Y_ROOT, TONGUE_Z_ROOT + TONGUE_LEN);
     colors.push(colTip.r, colTip.g, colTip.b);
     uvs.push(0.5, 1.0);
+    uFracArr.push(1.0);
+    localRelArr.push(0.0, 0.0, 1.0);
+
     const tipIdx = positions.length / 3 - 1;
     const ringStride = vSegs + 1;
-
     for (let iv = 0; iv < vSegs; iv++) {
       indices.push(0, 1 + iv + 1, 1 + iv);
     }
@@ -2646,13 +2634,89 @@ export function buildExpressiveMaskGrinGroup(initialLipKey = 'red') {
     geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geo.setIndex(indices);
-    return ensureOutwardWinding(geo, 0, 1.0, 0.35);
+    ensureOutwardWinding(geo, 0, 1.0, 0.35);
+    return {
+      geo,
+      restPos: new Float32Array(geo.attributes.position.array),
+      localRel: new Float32Array(localRelArr)
+    };
   }
 
+  const tongueBuilt = buildArticulatedTongueGeometry();
+  const tongueGeo = tongueBuilt.geo;
+  const tongueLocalRel = tongueBuilt.localRel;
   const tonguePivot = new THREE.Group();
-  const tongueMesh = new THREE.Mesh(buildOrganicTongueGeometry(), tongueMat);
+  const tongueMesh = new THREE.Mesh(tongueGeo, tongueMat);
+  tongueMesh.frustumCulled = false;
   tonguePivot.add(tongueMesh);
   lowerJawGroup.add(tonguePivot);
+
+  let _curTongueExt = 0.0;
+  let _curTonguePitch = 0.0;
+  let _curTongueYaw = 0.0;
+  let _curTongueTipLift = 0.0;
+  let _curTongueRoll = 0.0;
+  let _curTongueFlat = 0.0;
+  let _tongueDirty = true;
+
+  // ดัดแกนกระดูกสันหลังลิ้นแบบ Real-time (Cubic Bend ตาม u = 0..1) แลบพ้นริมฝีปาก โค้งงอขึ้น/ลง ปัดซ้ายขวา ม้วนปลายเลียขอบปากได้จริง
+  function updateTonguePose(ext = 0.0, pitchCurl = 0.0, yawSweep = 0.0, tipLift = 0.0, rollTwist = 0.0, widthFlatten = 0.0) {
+    const k = 0.24;
+    _curTongueExt = THREE.MathUtils.lerp(_curTongueExt, clamp(ext, 0.0, 1.0), k);
+    _curTonguePitch = THREE.MathUtils.lerp(_curTonguePitch, clamp(pitchCurl, -1.0, 1.0), k);
+    _curTongueYaw = THREE.MathUtils.lerp(_curTongueYaw, clamp(yawSweep, -1.0, 1.0), k);
+    _curTongueTipLift = THREE.MathUtils.lerp(_curTongueTipLift, clamp(tipLift, -1.0, 1.0), k);
+    _curTongueRoll = THREE.MathUtils.lerp(_curTongueRoll, clamp(rollTwist, -1.0, 1.0), k);
+    _curTongueFlat = THREE.MathUtils.lerp(_curTongueFlat, clamp(widthFlatten, 0.0, 1.0), k);
+
+    const isResting = _curTongueExt < 0.005 && Math.abs(_curTonguePitch) < 0.005 && Math.abs(_curTongueYaw) < 0.005;
+    if (isResting && !_tongueDirty) return;
+    _tongueDirty = !isResting;
+
+    const posAttr = tongueGeo.attributes.position;
+    const arr = posAttr.array;
+    const nV = posAttr.count;
+    // ยืดความยาวลิ้นจากหดเก็บในปาก (0.50x = 18 มม. อยู่หลังฟันล่าง 100%) -> แลบพ้นริมฝีปากพองใหญ่เต็มที่ (1.16x = ~41.8 มม.)
+    const lenScale = THREE.MathUtils.lerp(0.50, 1.16, _curTongueExt);
+    const zPush = THREE.MathUtils.lerp(0.0, 0.0075, _curTongueExt);
+    const yLiftBase = THREE.MathUtils.lerp(0.0, 0.0032, _curTongueExt);
+    const wScale = 1.0 + 0.16 * _curTongueFlat;
+    const hScale = 1.0 - 0.18 * _curTongueFlat;
+
+    for (let i = 0; i < nV; i++) {
+      const i3 = i * 3;
+      const lx0 = tongueLocalRel[i3] * wScale;
+      const ly0 = tongueLocalRel[i3 + 1] * hScale;
+      const u = tongueLocalRel[i3 + 2];
+      const u2 = u * u;
+      const u3 = u2 * u;
+
+      // แกนกลางลิ้นตามความยาว u = 0..1 (โคนยึดแน่นกับพื้นปาก u=0, ช่วงกลาง-ปลายโค้งงอแบบ Cubic Spline)
+      const sLen = TONGUE_LEN * lenScale * u;
+      const bendPitch = _curTonguePitch * (0.0085 * u2 + 0.0045 * u3) + _curTongueTipLift * 0.0105 * u3;
+      const bendYaw = _curTongueYaw * (0.0105 * u2 + 0.0065 * u3);
+      const dorsumArch = 0.0014 * Math.sin(Math.pow(u, 0.85) * Math.PI) * (1.0 - 0.35 * _curTongueExt);
+      // หดระยะ Z เล็กน้อยตามมุมโค้งเพื่อคงความยาวส่วนโค้งจริงไม่ยืดผิดรูป
+      const arcShorten = 0.28 * (bendPitch * bendPitch + bendYaw * bendYaw) / Math.max(0.012, TONGUE_LEN * lenScale);
+
+      const cx = bendYaw;
+      const cy = TONGUE_Y_ROOT + yLiftBase * u + dorsumArch + bendPitch;
+      const cz = TONGUE_Z_ROOT + zPush * u + sLen - arcShorten;
+
+      // หมุนหน้าตัดตาม Roll Twist ของปลายลิ้น
+      const rollA = _curTongueRoll * 0.42 * u2;
+      const cr = Math.cos(rollA);
+      const sr = Math.sin(rollA);
+      const rx = lx0 * cr - ly0 * sr;
+      const ry = lx0 * sr + ly0 * cr;
+
+      arr[i3] = cx + rx;
+      arr[i3 + 1] = cy + ry;
+      arr[i3 + 2] = cz;
+    }
+    posAttr.needsUpdate = true;
+    tongueGeo.computeVertexNormals();
+  }
 
   // 4. วัสดุลิปสติกเงาฉ่ำ (ซิงก์สีและประกาย Sheen เข้ากับ Vermilion Lip Loop บนเมชหัว SubD โดยตรง 100% ไร้แถบลอยซ้อน)
   const initPreset = LIPSTICK_PRESETS[initialLipKey] || LIPSTICK_PRESETS.red;
@@ -2671,28 +2735,29 @@ export function buildExpressiveMaskGrinGroup(initialLipKey = 'red') {
 
   function updateMouthState(jawOpen = 0.0, smileExtra = 0.0, talkPulse = 0.0, lipMorph = 0.0) {
     const mLip = clamp(lipMorph, 0.0, 1.0);
-    // ถอยชุดโพรงปาก ฟันบน-ล่าง และลิ้น 3 มิติอ้างอิงผิวริมฝีปากจริง (ลึกหลังผิวปาก 4.6–7.8 มม.) และซ่อนสนิทเมื่อปากปิด
+    // ถอยชุดโพรงปาก ฟันบน-ล่าง และลิ้น 3 มิติอ้างอิงผิวริมฝีปากจริง และซ่อนสนิทเมื่อปากปิดและไม่ได้แลบลิ้น
     const zMouthRef = THREE.MathUtils.lerp(Z_FACE0_NORM, Z_FACE0_MASK, mLip);
-    oralInnerGroup.visible = jawOpen > 0.0018;
+    oralInnerGroup.visible = jawOpen > 0.0018 || _curTongueExt > 0.02;
     oralInnerGroup.scale.set(
-      THREE.MathUtils.lerp(0.78, 0.90, mLip) * (1.0 + 0.04 * smileExtra),
-      THREE.MathUtils.lerp(0.76, 0.90, mLip),
+      THREE.MathUtils.lerp(0.78, 0.92, mLip) * (1.0 + 0.04 * smileExtra),
+      THREE.MathUtils.lerp(0.76, 0.92, mLip),
       1.0
     );
     oralInnerGroup.position.set(0.0, -0.0462, zMouthRef);
 
-    // ขยับขากรรไกรล่าง ฟันล่าง และลิ้น 3 มิติสัมพันธ์กับ openMouth Morph Target ของใบหน้าโดยไม่ทะลุคางหรือริมฝีปาก
-    const safeJaw = clamp(jawOpen, -0.0018, 0.0088);
+    // ขยับขากรรไกรล่าง ฟันล่าง และลิ้น 3 มิติรองรับ jawOpen สูงสุด 0.0135 เมื่อแลบลิ้น
+    const safeJaw = clamp(jawOpen, -0.0018, 0.0135);
     const openPos = Math.max(0.0, safeJaw);
     lowerJawGroup.position.y = 0.0466 - safeJaw * 0.85;
-    lowerJawGroup.position.z = -Z_FACE0 - openPos * 0.28;
+    lowerJawGroup.position.z = -Z_FACE0 - openPos * 0.24;
 
-    const openRatio = clamp((safeJaw + 0.0015) / 0.0095, 0.0, 1.0);
-    tonguePivot.position.y = 0.0006 * openRatio + 0.0005 * talkPulse * openRatio;
-    tonguePivot.position.z = -0.0010 * (1.0 - openRatio) + 0.0010 * openRatio * (0.4 + 0.6 * talkPulse);
-    tonguePivot.rotation.x = -0.07 * openRatio * talkPulse;
+    const openRatio = clamp((safeJaw + 0.0015) / 0.0120, 0.0, 1.0);
+    tonguePivot.position.y = 0.0006 * openRatio + 0.0005 * talkPulse * openRatio + 0.0018 * _curTongueExt;
+    tonguePivot.position.z = -0.0010 * (1.0 - openRatio) + 0.0012 * openRatio * (0.4 + 0.6 * talkPulse);
+    tonguePivot.rotation.x = -0.06 * openRatio * talkPulse * (1.0 - _curTongueExt);
   }
 
+  updateTonguePose(0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
   updateMouthState(0.0, 0.0, 0.0, 0.0);
-  return { group: grinGroup, maskLipstickMat, updateMouthState };
+  return { group: grinGroup, maskLipstickMat, updateMouthState, updateTonguePose };
 }

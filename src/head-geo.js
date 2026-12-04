@@ -3,7 +3,7 @@ import { clamp, HEAD_SCALE_NORM, HEAD_SCALE_MASK } from './config.js';
 import {
   HEAD_MORPH_INDEX, HEAD_MORPH_ORDER, HEAD_LANDMARKS, HEAD_BIND_WORLD_Y, evalHeadAnchorOffsetY, hermite01,
   solveNeckRadiusAtAngle, measureBodyNeckCalibration, neckWorldBindToHeadLocal,
-  evalEyeballSurfaceZ, evalEyeRimContour, evalBrowCenterY,
+  jawLineCurveFn, evalEyeballSurfaceZ, evalEyeRimContour, evalBrowCenterY,
   evalAnalyticalHeadPoint, applyAnalyticalExpressionDelta
 } from './head-sculpt.js';
 
@@ -24,16 +24,16 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
       const cheekBand = hermite01((ax - 0.0155) / 0.0075) * (1.0 - hermite01((y - 0.014) / 0.014)) * (1.0 - hermite01((-0.098 - y) / 0.014));
       // ขยายโซนเกลี่ยพื้นใต้คางและแนวเปลี่ยนผ่านใต้กราม-คอทั้งหมดให้ผิวโค้งมนเนียน 100% ไร้สันพับสามเหลี่ยม
       const submentalBand = (1.0 - hermite01((y + 0.068) / 0.022)) * seamFade;
-      const eyeKeep = Math.exp(-Math.pow((ax - HEAD_LANDMARKS.eyeX) / 0.020, 2) - Math.pow((y - HEAD_LANDMARKS.eyeY) / 0.0080, 2));
+      const eyeKeep = Math.exp(-Math.pow((ax - HEAD_LANDMARKS.eyeX) / 0.020, 2) - Math.pow((y - HEAD_LANDMARKS.eyeY) / 0.0085, 2));
       const noseKeep = Math.exp(-Math.pow(ax / 0.0165, 2) - Math.pow((y + 0.006) / 0.026, 2));
       const lipKeep = clamp(
-        zones[i3 + 1] * (isMaskSurface ? 0.92 : 0.80)
-          + (isMaskSurface ? 0.68 : 0.52) * Math.exp(-Math.pow(ax / 0.027, 2) - Math.pow((y - HEAD_LANDMARKS.mouthY) / 0.014, 2)),
+        zones[i3 + 1] * (isMaskSurface ? 0.97 : 0.80)
+          + (isMaskSurface ? 0.85 : 0.52) * Math.exp(-Math.pow(ax / (isMaskSurface ? 0.034 : 0.027), 2) - Math.pow((y - HEAD_LANDMARKS.mouthY) / (isMaskSurface ? 0.022 : 0.014), 2)),
         0.0,
-        isMaskSurface ? 0.94 : 0.82
+        isMaskSurface ? 0.97 : 0.82
       );
       const baseSmooth = isMaskSurface ? 0.30 : 0.24;
-      const featureKeep = Math.max(0.88 * eyeKeep, 0.97 * noseKeep, 0.90 * lipKeep);
+      const featureKeep = Math.max(0.98 * eyeKeep, 0.97 * noseKeep, (isMaskSurface ? 0.97 : 0.90) * lipKeep);
       const faceW = frontRegion * (baseSmooth + 0.54 * cheekBand) * (1.0 - featureKeep);
       const subW = 0.86 * submentalBand * (1.0 - 0.95 * lipKeep);
       wMask[idx] = clamp(Math.max(faceW, subW) * seamFade, 0.0, 0.92);
@@ -106,9 +106,9 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4) {
         const halfOpen = Math.max(0.0012, 0.5 * (rim.yUpper - rim.yLower));
         const inSpanX = ax > HEAD_LANDMARKS.eyeInnerX && ax < HEAD_LANDMARKS.eyeOuterX;
         const dNorm = Math.abs(newY - eyeOpenMid) / halfOpen;
-        const overEyeball = Math.hypot((ax - HEAD_LANDMARKS.eyeX) / 1.02, (newY - HEAD_LANDMARKS.eyeY) / 0.98) < 0.0131;
-        if (overEyeball && (!inSpanX || dNorm > 1.02)) {
-          const minZ = evalEyeballSurfaceZ(ax, newY) + 0.0013;
+        const overEyeball = Math.hypot((ax - HEAD_LANDMARKS.eyeX) / 1.02, (newY - HEAD_LANDMARKS.eyeY) / 0.98) < 0.0135;
+        if (overEyeball && (!inSpanX || dNorm > 0.96)) {
+          const minZ = evalEyeballSurfaceZ(ax, newY) + 0.0023;
           if (newZ < minZ) newZ = minZ;
         }
         tmp[i3 + 1] = newY;
@@ -116,6 +116,41 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4) {
       }
     }
     verts.set(tmp);
+  }
+}
+
+// บังคับระยะปลอดภัยเหนือผิวลูกตาและกระจกตา 100% หลัง Smoothing และในทุก Morph Target (ป้องกันลูกตาทะลุเปลือกตาทุกมุมมอง)
+export function enforceEyeballClearance(verts, m = 0.0, isBlink = false, blinkSide = 0) {
+  const nV = verts.length / 3;
+  const clearance = isBlink ? 0.0028 : 0.0023;
+  for (let i = 0; i < nV; i++) {
+    const i3 = i * 3;
+    const x = verts[i3], y = verts[i3 + 1], z = verts[i3 + 2];
+    if (z <= HEAD_LANDMARKS.eyeZ) continue;
+    const ax = Math.abs(x);
+    const dx = (ax - HEAD_LANDMARKS.eyeX) / 0.0156;
+    const dy = (y - HEAD_LANDMARKS.eyeY) / 0.0150;
+    const r2 = dx * dx + dy * dy;
+    if (r2 >= 1.35) continue;
+
+    const activeBlinkHere = isBlink && (blinkSide === 0 || (x * blinkSide > 0.0));
+    if (!activeBlinkHere) {
+      const rim = evalEyeRimContour(ax, m);
+      const eyeOpenMid = 0.5 * (rim.yUpper + rim.yLower);
+      const halfOpen = Math.max(0.0010, 0.5 * (rim.yUpper - rim.yLower));
+      const dNormEye = Math.abs(y - eyeOpenMid) / halfOpen;
+      const xAperture = hermite01((ax - HEAD_LANDMARKS.eyeInnerX) / 0.0024)
+        * (1.0 - hermite01((ax - HEAD_LANDMARKS.eyeOuterX) / 0.0024));
+      const yAperture = 1.0 - hermite01((dNormEye - 0.82) / 0.22);
+      const apertureMask = xAperture * yAperture;
+      if (apertureMask > 0.35) continue;
+    }
+
+    const edgeSoft = hermite01((1.35 - r2) / 0.45);
+    const minZ = evalEyeballSurfaceZ(ax, y) + clearance * edgeSoft;
+    if (z < minZ) {
+      verts[i3 + 2] = minZ;
+    }
   }
 }
 
@@ -216,7 +251,7 @@ function computeWeldedHeadNormals(verts, indices, neckCal, isMask, sampleBodyNrm
   }
   const scale = isMask ? HEAD_SCALE_MASK : HEAD_SCALE_NORM;
   for (let iv = 0; iv <= NV; iv++) {
-    const seamBlend = hermite01((iv / NV - 0.88) / 0.12);
+    const seamBlend = hermite01((iv / NV - 0.85) / 0.15);
     for (let iu = 0; iu <= NU; iu++) {
       const i3 = (iv * STRIDE + iu) * 3;
       let len = Math.hypot(nrm[i3], nrm[i3 + 1], nrm[i3 + 2]) || 1.0;
@@ -326,24 +361,26 @@ export function buildHeadSubdivisionData(opts = {}) {
   applySelectiveTaubinSmoothing(maskVerts, zones, 18, true);
   applyEyelidRimSmoothing(baseVerts, 0.0, 4);
   applyEyelidRimSmoothing(maskVerts, 1.0, 4);
+  enforceEyeballClearance(baseVerts, 0.0, false);
+  enforceEyeballClearance(maskVerts, 1.0, false);
 
   const lockNeckRing = (verts, scale, radScale, isMask) => {
     const refY = HEAD_BIND_WORLD_Y + evalHeadAnchorOffsetY(scale);
     const seamTargetY = isMask ? (neckCal.seamMaskBindY ?? HEAD_LANDMARKS.neckBindSeamY) : HEAD_LANDMARKS.neckBindSeamY;
-    const ivStart = Math.round(NV * 0.78);
+    const ivStart = Math.round(NV * 0.72);
     for (let iv = ivStart; iv <= NV; iv++) {
       const vFrac = iv / NV;
-      const bottomLock = hermite01((iv - (NV - 9)) / 9.0);
-      const rearBlend = hermite01((vFrac - 0.78) / 0.16);
+      const bottomLock = hermite01((iv - (NV - 10)) / 10.0);
+      const rearBlend = hermite01((vFrac - 0.72) / 0.18);
       for (let iu = 0; iu <= NU; iu++) {
         const i3 = (iv * STRIDE + iu) * 3, isMid = iu === 0 || iu === NU || iu === NU / 2;
         const az = Math.atan2(verts[i3] * scale, verts[i3 + 2] * scale - neckCal.zCenter);
-        const rearSideGate = hermite01((Math.abs(az) - 1.15) / 0.55) * hermite01((zones[i3 + 2] - 0.55) / 0.35);
+        const rearSideGate = hermite01((Math.abs(az) - 1.10) / 0.55) * hermite01((zones[i3 + 2] - 0.50) / 0.35);
         const lockW = Math.max(bottomLock, rearBlend * rearSideGate);
         if (lockW <= 1e-4) continue;
         const yB = iv === NV
           ? seamTargetY
-          : clamp(refY + verts[i3 + 1] * scale, seamTargetY, 1.452);
+          : clamp(refY + verts[i3 + 1] * scale, seamTargetY, 1.445);
         let wxT, wyT = yB, wzT;
         if (neckCal.sampleSeamAtAngle && bottomLock > 0.001) {
           const sm = neckCal.sampleSeamAtAngle(az);
@@ -395,6 +432,9 @@ export function buildHeadSubdivisionData(opts = {}) {
       applyAnalyticalExpressionDelta(baseVerts[i3], baseVerts[i3 + 1], baseVerts[i3 + 2], zTmp, mKey, dTmp);
       mArr[i3] += dTmp[0]; mArr[i3 + 1] += dTmp[1]; mArr[i3 + 2] += dTmp[2];
     }
+    const isBlinkKey = mKey === 'blinkL' || mKey === 'blinkR';
+    const blinkSide = mKey === 'blinkL' ? -1 : (mKey === 'blinkR' ? 1 : 0);
+    enforceEyeballClearance(mArr, 0.0, isBlinkKey, blinkSide);
     morphTargets[mKey] = mArr;
     morphNormals[mKey] = computeWeldedHeadNormals(mArr, indices, neckCal, false, sampleBodyNrm).normals;
   }
@@ -467,8 +507,8 @@ export function createSubdividedHeadGeometry(radius = 0.128, opts = {}) {
   const headLocalPos = Float32Array.from(baseLocal, (v) => v * s);
 
   // แปลงจุดยอดเข้า Bind Space ของ root และคำนวณน้ำหนักกระดูก (chest=2, neck=3, head=4)
-  // - เหนือแนวรอยพับคอ-คาง (กะโหลก ใบหน้า คาง แนวกราม ใต้คางส่วนหน้า): head = 1.0 เพื่อล็อกตรงกับ headAnchor 0.000 มม.
-  // - ท่อคอลงจนถึงขอบล่างสุด iv = NV ที่ neckBindSeamY: ไล่น้ำหนักนุ่มนวลสู่ seamWeights ของ bodySkinnedMesh 100%
+  // - โซนใบหน้าและกะโหลกเหนือแนวกรามกายวิภาค: ล็อก head = 1.0 เพื่อล็อกตรงกับ headAnchor (ตา ผม แว่น หู ปาก) 0.000 มม.
+  // - โซนลำคอลงถึง iv = NV (neckBindSeamY = 1.298): ถ่ายน้ำหนักต่อเนื่องผ่าน head -> neck (พีคกลางคอ 0.45..0.55) -> seamWeights ไร้คอหักเป็นปล้อง
   const posBind0 = new Float32Array(nV * 3);
   const posBind1 = new Float32Array(nV * 3);
   const skinIndices = new Uint16Array(nV * 4);
@@ -483,38 +523,55 @@ export function createSubdividedHeadGeometry(radius = 0.128, opts = {}) {
       const i3 = idx * 3;
       const i4 = idx * 4;
 
-      const bx0 = baseLocal[i3] * scale0;
-      const by0 = anchorY0 + baseLocal[i3 + 1] * scale0;
-      const bz0 = baseLocal[i3 + 2] * scale0;
+      const lx0 = baseLocal[i3];
+      const ly0 = baseLocal[i3 + 1];
+      const lz0 = baseLocal[i3 + 2];
+      const bx0 = lx0 * scale0;
+      const by0 = anchorY0 + ly0 * scale0;
+      const bz0 = lz0 * scale0;
       posBind0[i3] = bx0;
       posBind0[i3 + 1] = by0;
       posBind0[i3 + 2] = bz0;
 
       // กระดูก chest (2), neck (3), head (4) มี boneDelta = (0, TOTAL_HEIGHT_GROWTH, 0) เท่ากันทุกชิ้น
-      // ดังนั้นพิกัด Bind Space ร่างหน้ากากหลังชดเชย boneDelta คือ (mx * scale1, anchorY1 + my * scale1, mz * scale1)
       posBind1[i3] = maskLocal[i3] * scale1;
       posBind1[i3 + 1] = anchorY1 + maskLocal[i3 + 1] * scale1;
       posBind1[i3 + 2] = maskLocal[i3 + 2] * scale1;
 
-      const nZone = zones[i3 + 2];
-      let neckBlend = 0.0;
+      const u = iu / NU;
+      const aTheta = Math.abs((u - 0.5) * Math.PI * 2.0);
+      const th = aTheta - 0.24 * Math.sin(aTheta) * Math.exp(-0.55 * aTheta * aTheta);
+      const yJawLocal = jawLineCurveFn(th, 0.0) - 0.004;
+      const yNeckTopWorld = anchorY0 + yJawLocal * scale0;
+
+      let wHead = 1.0, wNeck = 0.0, wChest = 0.0;
       if (iv === NV) {
-        neckBlend = 1.0;
-      } else if (nZone > 0.001) {
-        const yFrac = clamp((by0 - HEAD_LANDMARKS.neckBindSeamY) / 0.056, 0.0, 1.0);
-        neckBlend = nZone * (1.0 - hermite01(yFrac));
+        let wCSeam = wCDef, wNSeam = wNDef;
+        if (neckCal?.sampleSeamAtAngle) {
+          const sm = neckCal.sampleSeamAtAngle(Math.atan2(bx0, bz0 - zNeckC));
+          wCSeam = sm.wC;
+          wNSeam = sm.wN;
+        }
+        wChest = wCSeam;
+        wNeck = wNSeam;
+        wHead = clamp(1.0 - wChest - wNeck, 0.0, 1.0);
+      } else if (ly0 < yJawLocal) {
+        const span = Math.max(0.036, Math.min(0.072, yNeckTopWorld - HEAD_LANDMARKS.neckBindSeamY));
+        const tNeck = clamp((yNeckTopWorld - by0) / span, 0.0, 1.0);
+        const sNeck = hermite01(tNeck);
+        let wCSeam = wCDef, wNSeam = wNDef;
+        if (neckCal?.sampleSeamAtAngle) {
+          const sm = neckCal.sampleSeamAtAngle(Math.atan2(bx0, bz0 - zNeckC));
+          wCSeam = sm.wC;
+          wNSeam = sm.wN;
+        }
+        // พีคน้ำหนักกระดูก neck (3) ช่วงกลางลำคอ (~0.45..0.55) แล้วค่อยถ่ายสู่ seamWeights ที่ขอบล่างสุด
+        const midNeckPeak = Math.sin(sNeck * Math.PI) * 0.48;
+        const seamPull = sNeck * sNeck;
+        wChest = wCSeam * seamPull;
+        wNeck = clamp(wNSeam * sNeck + midNeckPeak * (1.0 - 0.55 * seamPull), 0.0, 1.0 - wChest);
+        wHead = clamp(1.0 - wChest - wNeck, 0.0, 1.0);
       }
-
-      let wCSeam = wCDef, wNSeam = wNDef;
-      if (neckBlend > 0.001 && neckCal?.sampleSeamAtAngle) {
-        const sm = neckCal.sampleSeamAtAngle(Math.atan2(bx0, bz0 - zNeckC));
-        wCSeam = sm.wC;
-        wNSeam = sm.wN;
-      }
-
-      const wChest = wCSeam * neckBlend;
-      const wNeck = wNSeam * neckBlend;
-      const wHead = clamp(1.0 - wChest - wNeck, 0.0, 1.0);
 
       skinIndices[i4] = 4;     // head
       skinIndices[i4 + 1] = 3; // neck
@@ -640,7 +697,7 @@ export function create3DEyelashStripMesh(side, lashMat) {
       posMask.push(xPos, yPosM, zPosM);
 
       const yClosed = rM.yLower + 0.0006 + wingLiftY * 0.35 + bandH * 0.45 * v;
-      const zClosed = evalEyeballSurfaceZ(axLid, rM.yLower + 0.0006) + 0.0020 + wingBackZ;
+      const zClosed = evalEyeballSurfaceZ(axLid, rM.yLower + 0.0006) + 0.0028 + wingBackZ;
       posBlink.push(xPos, yClosed, zClosed);
       uvs.push(u, v);
     }

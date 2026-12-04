@@ -337,6 +337,26 @@ body {
   width: 100%;
 }
 
+.cam-tongue-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+}
+
+.cam-tongue-grid .btn-tongue {
+  font-size: 10.5px;
+  padding: 5px 2px;
+  white-space: nowrap;
+}
+
+.cam-tongue-grid .btn-tongue.is-active {
+  background: linear-gradient(135deg, rgba(236, 72, 153, 0.88), rgba(225, 29, 72, 0.88));
+  border-color: rgba(251, 182, 206, 0.88);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(236, 72, 153, 0.36);
+}
+
 .cam-section-label {
   font-size: 10.5px;
   font-weight: 700;

@@ -93,6 +93,7 @@ export const charStates = Object.fromEntries(
     lipstick: 'red',
     lipstickNormal: 'none',
     lipstickMask: 'red',
+    tongueMode: 'none',
     outfitPieces: createDefaultOutfitPieces()
   }])
 );
@@ -110,6 +111,7 @@ export const state = {
   actionsOpen: false,       // สถานะพับเก็บ/กางออกของแผงปุ่มโพสและตัวเลือกเสริม
   sceneDrawerOpen: false,   // สถานะเปิด/ปิดเมนูเลือกฉากละคร
   activePose: null,         // ท่าโพสที่กำลังค้างไว้ (null = ท่าพัก idle)
+  tongueMode: 'none',       // โหมดแลบลิ้น 3 มิติ ('none' | 'playful' | 'seductive' | 'hungry')
   morphCurrent: 0,          // 0 = ร่างปกติ, 1 = ร่างหน้ากาก
   faceMorphCurrent: 0,      // 0 = ผิวปกติ+ตาน้ำตาล, 1 = หน้ากากเขียวด้านเนียน+ลิปฉ่ำ+ตาแดงสดใส
   browsHidden: false,       // true ทันทีที่หน้ากากไม้ประกบและเข้าช่วงหน้าเขียว จนกว่าจะถอดกลับหน้าปกติเสร็จ

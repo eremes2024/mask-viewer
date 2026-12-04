@@ -1279,9 +1279,9 @@ function buildCharacter(charId) {
     pupil.add(white, irisDisc, darkCore);
 
     const hiMain = new THREE.Mesh(new THREE.CircleGeometry(0.0016, 16), hiMat);
-    hiMain.position.set(0.0022, 0.0022, 0.01448);
+    hiMain.position.set(0.0022, 0.0022, 0.01438);
     const hiSub = new THREE.Mesh(new THREE.CircleGeometry(0.0008, 12), hiSoftMat);
-    hiSub.position.set(-0.0018, -0.0015, 0.01446);
+    hiSub.position.set(-0.0018, -0.0015, 0.01436);
 
 // คง dummy Group สำหรับ lid / lowerLid / eyeliner เพื่อความเข้ากันได้ 100% (เปลือกตาจริงถูกปั้นอยู่ใน headMesh SubD แล้ว)
     const lid = new THREE.Group();
@@ -1439,6 +1439,7 @@ function buildCharacter(charId) {
     maskGrinGroup,
     maskLipstickMat: maskMouthRig.maskLipstickMat,
     updateMaskMouthState: maskMouthRig.updateMouthState,
+    updateTonguePose: maskMouthRig.updateTonguePose,
     handMaskSocket,
     leftGrabSocket,
     rightGrabSocket,
@@ -1510,6 +1511,7 @@ const ui = {
   camAngleBtns: document.querySelectorAll('.cam-angle-btn'),
   camFocusBtns: document.querySelectorAll('.cam-focus-btn'),
   actionBtns: document.querySelectorAll('.btn-action'),
+  tongueBtns: document.querySelectorAll('.btn-tongue'),
   charBtns: document.querySelectorAll('.char-btn'),
   storyOverlay: document.getElementById('story-overlay'),
   storyTitle: document.getElementById('story-title'),
@@ -2523,8 +2525,14 @@ function updateHUD(delta = 0) {
     b.disabled = state.isTransforming;
     b.classList.toggle('is-active', !!state.activePose && b.dataset.action === state.activePose);
   });
+  if (ui.tongueBtns) {
+    ui.tongueBtns.forEach((b) => {
+      b.disabled = state.isTransforming;
+      b.classList.toggle('is-active', state.tongueMode !== 'none' && b.dataset.tongue === state.tongueMode);
+    });
+  }
   if (ui.btnPoseReset) {
-    ui.btnPoseReset.disabled = state.isTransforming || !state.activePose;
+    ui.btnPoseReset.disabled = state.isTransforming || (!state.activePose && state.tongueMode === 'none');
   }
   if (ui.btnScene) {
     ui.btnScene.disabled = state.isTransforming;
@@ -2887,12 +2895,35 @@ if (ui.btnCameraReset) {
 
 if (ui.btnPoseReset) {
   ui.btnPoseReset.addEventListener('click', () => {
-    if (state.isTransforming || !state.activePose) return;
+    if (state.isTransforming || (!state.activePose && state.tongueMode === 'none')) return;
     state.activePose = null;
+    state.tongueMode = 'none';
+    if (charStates[state.activeChar]) charStates[state.activeChar].tongueMode = 'none';
     state.currentAnim = 'idle';
     state.expression = state.form === 'mask' ? 'smirk' : 'neutral';
     spawnFloatingSFX('พักท่า~ ✨', state.form === 'mask' ? 'sfx-mask' : '');
     updateHUD(0);
+  });
+}
+
+if (ui.tongueBtns) {
+  const TONGUE_SFX = {
+    playful: 'แบร่~ 😛',
+    seductive: 'แผล็บ~ 👅',
+    hungry: 'แผล็บๆ~ 🤤'
+  };
+  ui.tongueBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (state.isTransforming) return;
+      const modeKey = btn.dataset.tongue;
+      if (!modeKey) return;
+      const nextMode = state.tongueMode === modeKey ? 'none' : modeKey;
+      state.tongueMode = nextMode;
+      if (charStates[state.activeChar]) charStates[state.activeChar].tongueMode = nextMode;
+      const sfxVariant = state.form === 'mask' ? 'sfx-mask' : '';
+      spawnFloatingSFX(nextMode === 'none' ? 'เก็บลิ้น~ ✨' : (TONGUE_SFX[nextMode] || 'แผล็บ~ 👅'), sfxVariant);
+      updateHUD(0);
+    });
   });
 }
 

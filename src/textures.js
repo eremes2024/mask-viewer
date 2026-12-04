@@ -1109,6 +1109,81 @@ export function createRichDarkBrownHairTexture() {
   };
 }
 
+// เท็กซ์เจอร์ลิ้น 3 มิติสมจริง 512x512 (โคนแดงเข้ม -> กลางชมพูสด -> ปลายชมพูชุ่มฉ่ำ + ร่องกลางลิ้น + ปุ่มลิ้น papillae)
+export function createRealisticTongueTexture() {
+  const W = 512, H = 512;
+  const colC = document.createElement('canvas');
+  colC.width = W; colC.height = H;
+  const ctx = colC.getContext('2d');
+
+  const bumpC = document.createElement('canvas');
+  bumpC.width = W; bumpC.height = H;
+  const bCtx = bumpC.getContext('2d');
+
+  // ไล่สีตามความยาวลิ้น (y=0 โคนลิ้น -> y=H ปลายลิ้น)
+  const baseGrad = ctx.createLinearGradient(0, 0, 0, H);
+  baseGrad.addColorStop(0.00, '#a82c42');
+  baseGrad.addColorStop(0.45, '#de5872');
+  baseGrad.addColorStop(0.82, '#ee738b');
+  baseGrad.addColorStop(1.00, '#f48398');
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // เงาร่องกลางลิ้น (Median Sulcus) บนผิวด้านบน (u ≈ 0.25 ของรอบวง v=0..1 ที่ sin(a)=+1)
+  // และรองรับทั้งแกนกลาง x = W * 0.5 สำหรับ UV แบบแผ่นลิ้น
+  for (const cx of [W * 0.25, W * 0.5]) {
+    const sulGrad = ctx.createLinearGradient(cx - 28, 0, cx + 28, 0);
+    sulGrad.addColorStop(0.00, 'rgba(130, 24, 44, 0.0)');
+    sulGrad.addColorStop(0.50, 'rgba(130, 24, 44, 0.34)');
+    sulGrad.addColorStop(1.00, 'rgba(130, 24, 44, 0.0)');
+    ctx.fillStyle = sulGrad;
+    ctx.fillRect(cx - 28, H * 0.08, 56, H * 0.78);
+  }
+
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, W, H);
+
+  // ปุ่มลิ้นละเอียดระดับไมโคร (Filiform & Fungiform Papillae)
+  let seed = 88421;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < 4200; i++) {
+    const px = rand() * W;
+    const py = rand() * H;
+    const tipFade = 1.0 - 0.45 * (py / H);
+    const r = (0.7 + rand() * 1.9) * tipFade;
+    const isBright = rand() > 0.42;
+    ctx.fillStyle = isBright
+      ? `rgba(255, 198, 210, ${(0.04 + rand() * 0.08).toFixed(3)})`
+      : `rgba(148, 36, 58, ${(0.04 + rand() * 0.09).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(px, py, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    const bv = Math.round(112 + rand() * 72);
+    bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+    bCtx.beginPath();
+    bCtx.arc(px, py, r * 1.05, 0, Math.PI * 2);
+    bCtx.fill();
+  }
+
+  const colorMap = new THREE.CanvasTexture(colC);
+  colorMap.wrapS = THREE.RepeatWrapping;
+  colorMap.wrapT = THREE.ClampToEdgeWrapping;
+  colorMap.colorSpace = THREE.SRGBColorSpace;
+
+  const bumpMap = new THREE.CanvasTexture(bumpC);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.ClampToEdgeWrapping;
+
+  return {
+    colorMap: registerProceduralTexture(colorMap),
+    bumpMap: registerProceduralTexture(bumpMap)
+  };
+}
+
 // Singletons / Shared procedural texture instances
 export const skinMicroTex = createSkinMicroGrainTexture();
 export const faceAnatomyTex = createFaceAnatomyTextures();
@@ -1119,3 +1194,4 @@ export const feminineArmHairTex = createFeminineArmHairTexture();
 export const feminineUnderarmHairTex = createFeminineUnderarmHairTexture();
 export const pubicHairTex = createPubicHairTextures();
 export const antiqueWoodTex = createAntiqueWoodTextures();
+export const realisticTongueTex = createRealisticTongueTexture();

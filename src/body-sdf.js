@@ -178,8 +178,8 @@ export function createBodyRigHierarchy(morphAmount = 0) {
 
   const head = new THREE.Bone();
   head.name = 'head';
-  // ปรับความยาวช่วงคอให้สมส่วนมนุษย์หญิงจริง (~33% ของความสูงศีรษะ) ซิงก์ Bind Pose และ Runtime 0.000 มม.
-  head.position.set(0, 0.126, 0.004);
+  // ปรับความยาวช่วงคอให้สมส่วนมนุษย์หญิงจริง (ลด 8 มม. ซิงก์ Bind Pose และ Runtime 0.000 มม.)
+  head.position.set(0, 0.118, 0.004);
   neck.add(head);
 
   const breastL = new THREE.Bone();
@@ -677,10 +677,10 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
       d = smin(d, dPelvicFloor, isMask ? 0.038 : 0.030);
     }
 
-    // 2. ลำคอมนุษย์หญิงสมส่วนธรรมชาติ (r1 = 0.0402 -> r2 = 0.0368, เอียงหน้านุ่ม ~1°, smin = 0.024 ซิงก์ evalBodyNeckSDF 100%)
+    // 2. ลำคอมนุษย์หญิงสมส่วนธรรมชาติ (ฐานคอผายรับไหปลาร้า-บ่า r1 = 0.0420 -> ช่วงบนเพรียว r2 = 0.0348, smin = 0.030 ซิงก์ evalBodyNeckSDF 100%)
     if (yt > 1.19) {
-      const dNeck = sdRoundCone(ax, yt, z, 0.0, 1.256, -0.0070, 0.0, 1.455, -0.0038, 0.0402, 0.0368);
-      d = smin(d, dNeck, 0.024);
+      const dNeck = sdRoundCone(ax, yt, z, 0.0, 1.248, -0.0090, 0.0, 1.445, -0.0032, 0.0420, 0.0348);
+      d = smin(d, dNeck, 0.030);
     }
 
     // 3. หน้าอกทรงหยดน้ำธรรมชาติทั้ง 2 ร่าง (Natural Unpinched Teardrop Bust):
@@ -2039,12 +2039,12 @@ export function getOrBuildSeamlessBodyData(def) {
     posMaskBind[i3c + 2] = posMaskWorld[i3c + 2] - dz;
   }
 
-  // หดรัศมีเฉพาะส่วนปลายสามเหลี่ยมที่เลย neckBindSeamY (1.3022) เล็กน้อย 0.5 มม. เพื่อป้องกัน Z-fighting โดยไม่ขยับจุดบนเส้นรอยต่อ 1.302
+  // หดรัศมีเฉพาะส่วนปลายสามเหลี่ยมที่เลย neckBindSeamY (1.2982) เล็กน้อย 0.5 มม. เพื่อป้องกัน Z-fighting โดยไม่ขยับจุดบนเส้นรอยต่อ 1.298
   {
     let sumZN = 0.0, cntZN = 0;
     for (let i = 0; i < nV; i++) {
       const i3 = i * 3;
-      if (Math.abs(posNorm[i3 + 1] - 1.302) < 0.009 && Math.hypot(posNorm[i3], posNorm[i3 + 2] + 0.0061) < 0.068) {
+      if (Math.abs(posNorm[i3 + 1] - 1.298) < 0.009 && Math.hypot(posNorm[i3], posNorm[i3 + 2] + 0.0061) < 0.068) {
         sumZN += posNorm[i3 + 2];
         cntZN++;
       }
@@ -2053,12 +2053,12 @@ export function getOrBuildSeamlessBodyData(def) {
     for (let i = 0; i < nV; i++) {
       const i3 = i * 3;
       const yN = posNorm[i3 + 1];
-      if (yN <= 1.3022) continue;
+      if (yN <= 1.2982) continue;
       const dx0 = posNorm[i3];
       const dz0 = posNorm[i3 + 2] - zNeckC;
       const r0 = Math.hypot(dx0, dz0);
       if (r0 > 0.072 || r0 < 1e-4) continue;
-      const tuck = 0.0005 * smoothstep01((yN - 1.3022) / 0.0018);
+      const tuck = 0.0005 * smoothstep01((yN - 1.2982) / 0.0018);
       if (tuck <= 1e-6) continue;
       const invR0 = 1.0 / r0;
       posNorm[i3] -= dx0 * invR0 * tuck;
@@ -2074,10 +2074,10 @@ export function getOrBuildSeamlessBodyData(def) {
     }
   }
 
-  // ใช้แนวตัดคอนทัวร์เดียวกับขอบล่าง headMesh (posNorm.y = 1.302) ทั้งสองร่างเพื่อปิดช่องว่าง 0.00 มม. ไร้รอยร้าวสีดำในร่างหน้ากาก
+  // ใช้แนวตัดคอนทัวร์เดียวกับขอบล่าง headMesh (posNorm.y = 1.298) ทั้งสองร่างเพื่อปิดช่องว่าง 0.00 มม. ไร้รอยร้าวสีดำในร่างหน้ากาก
   const neckSeamHAttr = new Float32Array(nV * 2);
   for (let i = 0; i < nV; i++) {
-    const seamH = posNorm[i * 3 + 1] - 1.302;
+    const seamH = posNorm[i * 3 + 1] - 1.298;
     neckSeamHAttr[i * 2] = seamH;
     neckSeamHAttr[i * 2 + 1] = seamH;
   }
@@ -2136,8 +2136,8 @@ export function getOrBuildSeamlessBodyData(def) {
 
     // ลด aDqsWeight โซนรอยต่อคอ (yNorm >= neckBindSeamY - 0.034) ลงเป็น 0.0 (Standard LBS) ณ เส้นรอยต่อคอ
     const yNormDqs = posNorm[i * 3 + 1];
-    if (yNormDqs >= 1.268) {
-      w *= (1.0 - smoothstep01((yNormDqs - 1.268) / 0.024));
+    if (yNormDqs >= 1.264) {
+      w *= (1.0 - smoothstep01((yNormDqs - 1.264) / 0.024));
     }
 
     dqsWeights[i] = w;
@@ -2779,12 +2779,12 @@ export function getOrBuildSeamlessBodyData(def) {
   geom.setAttribute('skinWeight', new THREE.BufferAttribute(skinWeights, 4));
   geom.morphAttributes.position = [new THREE.BufferAttribute(posMaskBind, 3)];
   geom.morphAttributes.normal = [new THREE.BufferAttribute(maskNormals, 3)];
-  // ตัดสามเหลี่ยมตอคอส่วนบนที่ลอยอยู่เหนือเส้นรอยต่อคอ (y > 1.3045) ออกจาก bodyGeo โดยคงสามเหลี่ยมที่คร่อมระนาบ 1.302 ไว้ครบ 100%
+  // ตัดสามเหลี่ยมตอคอส่วนบนที่ลอยอยู่เหนือเส้นรอยต่อคอ (y > 1.3005) ออกจาก bodyGeo โดยคงสามเหลี่ยมที่คร่อมระนาบ 1.298 ไว้ครบ 100%
   // เพื่อป้องกันตอคอซ้อนทอดเงาใส่ลำคอของ headMesh ใน Shadow Map และให้คอเชื่อมต่อเป็นเนื้อเดียวกันสนิท
   const trimmedBodyIndices = [];
   for (let t = 0; t < indices.length; t += 3) {
     const a = indices[t], b = indices[t + 1], c = indices[t + 2];
-    if (posNorm[a * 3 + 1] > 1.3045 && posNorm[b * 3 + 1] > 1.3045 && posNorm[c * 3 + 1] > 1.3045) continue;
+    if (posNorm[a * 3 + 1] > 1.3005 && posNorm[b * 3 + 1] > 1.3005 && posNorm[c * 3 + 1] > 1.3005) continue;
     trimmedBodyIndices.push(a, b, c);
   }
   geom.setIndex(trimmedBodyIndices);
@@ -3105,7 +3105,7 @@ export function createSeamlessBodyMaterial(def, bodyData) {
         vec2 grainUV1 = vRestPos.xy * 13.5;
         vec2 grainUV2 = vRestPos.zy * 13.5;
         float microGrain = 0.5 * (texture2D(uMicroGrainMap, grainUV1).r + texture2D(uMicroGrainMap, grainUV2).r) - 0.92;
-        float neckGrainFade = 1.0 - smoothstep(1.272, 1.301, vNormPos.y);
+        float neckGrainFade = 1.0 - smoothstep(1.268, 1.297, vNormPos.y);
         float grainMaskFade = (1.0 - 0.90 * uSuitMorph) * neckGrainFade;
         vec3 baseCol = uSkinColor * (1.0 + microGrain * 0.042 * grainMaskFade);
         vExtraSkinRough = 0.0;
@@ -3136,8 +3136,8 @@ export function createSeamlessBodyMaterial(def, bodyData) {
         float latexPantiesMask = latexPantiesRaw * uLatexPantiesOn * latexAllow;
         float latexMask = clamp(max(latexTopMask, latexPantiesMask), 0.0, 1.0);
 
-        // หน้ากากชุด Full Catsuit รัดแนบทุกสัดส่วนเหมือนผิวชั้นที่สอง (คอเต่าจบคมที่กลางลำคอ vNormPos.y = 1.294 ไม่ล้นขึ้นคางหรือหน้ากาก)
-        float yCollar = 1.294; // กลางลำคอ
+        // หน้ากากชุด Full Catsuit รัดแนบทุกสัดส่วนเหมือนผิวชั้นที่สอง (คอเต่าจบคมที่กลางลำคอ vNormPos.y = 1.290 ไม่ล้นขึ้นคางหรือหน้ากาก)
+        float yCollar = 1.290; // กลางลำคอ
         float aaCollar = max(fwidth(vNormPos.y - yCollar), 0.0018);
         float catMask = smoothstep(yCollar + aaCollar, yCollar - aaCollar, vNormPos.y) * uCatsuitOn;
 

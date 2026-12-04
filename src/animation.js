@@ -83,6 +83,8 @@ export function startMaskTransformation(dir, opts = {}) {
   } = opts;
 
   state.activePose = null;
+  state.tongueMode = 'none';
+  if (charStates[state.activeChar]) charStates[state.activeChar].tongueMode = 'none';
   state.currentAnim = 'idle';
   state.isTransforming = true;
   state.transformTimer = 0;
@@ -1004,6 +1006,48 @@ export function applyExpression(t) {
     browOffsetY = 0.0008;
   }
 
+  let wMouthCutOverride = null;
+  let tongueExt = 0.0, tonguePitchCurl = 0.0, tongueYawSweep = 0.0, tongueTipLift = 0.0, tongueRoll = 0.0, tongueFlatten = 0.0;
+  const activeTongue = !state.isTransforming ? (state.tongueMode || 'none') : 'none';
+
+  if (activeTongue === 'playful') {
+    wOpenMouth = Math.max(wOpenMouth, 0.52);
+    wMouthCutOverride = 0.62;
+    wSmile = Math.max(wSmile, 0.36);
+    wBlinkL = Math.max(wBlinkL, 0.78); // ขยิบตาข้างซ้ายขี้เล่น
+    tongueExt = 0.58 + 0.05 * Math.sin(t * 4.5);
+    tongueYawSweep = 0.42 + 0.08 * Math.sin(t * 3.8);
+    tonguePitchCurl = -0.28 + 0.06 * Math.sin(t * 5.2);
+    tongueTipLift = 0.14 + 0.10 * Math.sin(t * 6.0);
+    tongueRoll = 0.12;
+  } else if (activeTongue === 'seductive') {
+    wOpenMouth = Math.max(wOpenMouth, 0.62);
+    wMouthCutOverride = 0.72;
+    wSmirk = Math.max(wSmirk, 0.52);
+    wBlinkL = Math.max(wBlinkL, 0.24);
+    wBlinkR = Math.max(wBlinkR, 0.24);
+    const sweep = Math.sin(t * 1.45);
+    tongueExt = 0.68 + 0.06 * Math.cos(t * 1.45);
+    tongueYawSweep = sweep * 0.62;
+    tonguePitchCurl = 0.22 + 0.18 * Math.cos(t * 1.45);
+    tongueTipLift = 0.36 + 0.22 * (0.5 + 0.5 * Math.cos(t * 2.9));
+    tongueRoll = sweep * 0.18;
+    tongueFlatten = 0.15;
+  } else if (activeTongue === 'hungry') {
+    const lickWave = Math.sin(t * 4.2);
+    const lickPulse = 0.5 + 0.5 * lickWave;
+    wOpenMouth = Math.max(wOpenMouth, 0.84 + 0.08 * lickPulse);
+    wMouthCutOverride = 0.94;
+    wSmirk = Math.max(wSmirk, 0.30);
+    tongueExt = 0.72 + 0.28 * lickWave;
+    tongueYawSweep = 0.22 * Math.sin(t * 2.6);
+    tonguePitchCurl = -0.35 + 0.72 * lickPulse;
+    tongueTipLift = 0.25 + 0.52 * lickPulse;
+    tongueRoll = 0.16 * Math.sin(t * 3.1);
+    tongueFlatten = 0.22 * lickPulse;
+    talkPulse = Math.max(talkPulse, lickPulse);
+  }
+
   wOpenMouth = clamp(wOpenMouth, 0.0, 0.95);
 
   const kBlink = autoBlink > 0.2 ? 0.55 : 0.22;
@@ -1016,7 +1060,14 @@ export function applyExpression(t) {
   inf[HEAD_MORPH_INDEX.angry] = THREE.MathUtils.lerp(inf[HEAD_MORPH_INDEX.angry] || 0, wAngry, kExpr);
   inf[HEAD_MORPH_INDEX.openMouth] = THREE.MathUtils.lerp(inf[HEAD_MORPH_INDEX.openMouth] || 0, wOpenMouth, 0.24);
   if (mannequin.faceUniforms?.uMouthOpenCut) {
-    mannequin.faceUniforms.uMouthOpenCut.value = inf[HEAD_MORPH_INDEX.openMouth];
+    const cutTarget = wMouthCutOverride !== null
+      ? Math.max(inf[HEAD_MORPH_INDEX.openMouth], wMouthCutOverride)
+      : inf[HEAD_MORPH_INDEX.openMouth];
+    mannequin.faceUniforms.uMouthOpenCut.value = THREE.MathUtils.lerp(
+      mannequin.faceUniforms.uMouthOpenCut.value || 0,
+      cutTarget,
+      0.30
+    );
   }
 
   // ซิงก์แถบขนตา 3 มิติให้พับลงตามน้ำหนักกระพริบตาจริงแบบ 1-ต่อ-1
@@ -1035,11 +1086,15 @@ export function applyExpression(t) {
   }
 
   if (updateMaskMouthState) {
-    const targetJawOpen = inf[HEAD_MORPH_INDEX.openMouth] * 0.0086 - inf[HEAD_MORPH_INDEX.shy] * 0.0012;
+    const jawGain = activeTongue !== 'none' ? 0.0138 : 0.0086;
+    const targetJawOpen = inf[HEAD_MORPH_INDEX.openMouth] * jawGain - inf[HEAD_MORPH_INDEX.shy] * 0.0012;
     const targetSmileExtra = inf[HEAD_MORPH_INDEX.smile] * 0.30 + inf[HEAD_MORPH_INDEX.smirk] * 0.24;
     _smoothJawOpen = THREE.MathUtils.lerp(_smoothJawOpen, targetJawOpen, 0.35);
     _smoothSmileExtra = THREE.MathUtils.lerp(_smoothSmileExtra, targetSmileExtra, 0.25);
     updateMaskMouthState(_smoothJawOpen, _smoothSmileExtra, talkPulse, fm);
+  }
+  if (mannequin.updateTonguePose) {
+    mannequin.updateTonguePose(tongueExt, tonguePitchCurl, tongueYawSweep, tongueTipLift, tongueRoll, tongueFlatten);
   }
 }
 
@@ -1861,12 +1916,15 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
     ? headYawOverride
     : clamp(state.mouseNDC.x * 0.38, -0.38, 0.38);
   const targetPitch = clamp(-state.mouseNDC.y * 0.20, -0.20, 0.20) + headPitchOffset;
+  const targetRoll = headRoll + (!state.isTransforming && state.tongueMode === 'playful' ? 0.11 : 0.0);
 
-  neck.rotation.y = THREE.MathUtils.lerp(neck.rotation.y, targetYaw * 0.35, kBody);
-  neck.rotation.x = THREE.MathUtils.lerp(neck.rotation.x, targetPitch * 0.30, kBody);
-  head.rotation.y = THREE.MathUtils.lerp(head.rotation.y, targetYaw * 0.65, kBody);
-  head.rotation.x = THREE.MathUtils.lerp(head.rotation.x, targetPitch * 0.70, kBody);
-  head.rotation.z = THREE.MathUtils.lerp(head.rotation.z, headRoll, kBody);
+  // แบ่งการหมุนศีรษะระหว่างกระดูกคอ (40%) และศีรษะ (60%) เพื่อให้ลำคอโค้งตามอย่างอ่อนช้อยไม่หักเป็นปล้อง
+  neck.rotation.y = THREE.MathUtils.lerp(neck.rotation.y, targetYaw * 0.40, kBody);
+  neck.rotation.x = THREE.MathUtils.lerp(neck.rotation.x, targetPitch * 0.40, kBody);
+  neck.rotation.z = THREE.MathUtils.lerp(neck.rotation.z, targetRoll * 0.40, kBody);
+  head.rotation.y = THREE.MathUtils.lerp(head.rotation.y, targetYaw * 0.60, kBody);
+  head.rotation.x = THREE.MathUtils.lerp(head.rotation.x, targetPitch * 0.60, kBody);
+  head.rotation.z = THREE.MathUtils.lerp(head.rotation.z, targetRoll * 0.60, kBody);
 
   // หมุนลูกตาร่วมศูนย์ตามเมาส์/สัมผัสภายในระยะปลอดภัยของเบ้าตาอัลมอนด์
   const eyeYaw = clamp(targetYaw * 0.22, -0.15, 0.15);
