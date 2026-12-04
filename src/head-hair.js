@@ -487,9 +487,9 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         vNeckFactor = clamp(vZone.z, 0.0, 1.0);
         // เส้นขอบหน้ากากยางสีเขียว Per-Pixel C2 ลาดเอียงขึ้นด้านเดียว (Strictly Monotonic Upward, ซิงก์ 100% กับ evalMaskLineY)
         // โอบใต้คางและแนวกรามเรียบเนียนไร้ติ่งสีเขียวลงคอและไร้เนื้อสีผิวโผล่ใต้แก้ม -> ใต้ติ่งหูสีเขียว -> โคนมวยผมท้ายทอย
-        float tBackM = clamp((0.078 - vBaseFacePos.z) / 0.145, 0.0, 1.0);
-        float sLineM = tBackM * tBackM * (0.45 + 0.55 * tBackM);
-        float borderYM = -0.0940 + 0.0680 * sLineM;
+        float tBackM = clamp((0.080 - vBaseFacePos.z) / 0.148, 0.0, 1.0);
+        float sLineM = tBackM * (0.85 + 0.45 * tBackM - 0.30 * tBackM * tBackM);
+        float borderYM = -0.0915 + 0.0695 * sLineM;
         float maskBorderDist = vBaseFacePos.y - borderYM;
         float aaBorder = max(fwidth(maskBorderDist), 0.0007);
         // ใบหู (isMainHeadMesh < 0.5) รับเนื้อยางสีเขียวเต็ม 100% ส่วนหัวหลักจบคมตามเส้นโค้ง maskBorderDist = 0
@@ -948,9 +948,9 @@ export function buildCranialMaskShell() {
           }
         }
         // ใช้สมการขอบหน้ากาก Per-Pixel C2 ลาดเอียงขึ้นด้านเดียวเส้นเดียวกับ faceMat เป๊ะ 100% ไร้ติ่งกลางใต้คางและไม่ลงคอด้านหลัง
-        float tBackS = clamp((0.078 - vBasePos.z) / 0.145, 0.0, 1.0);
-        float sLineS = tBackS * tBackS * (0.45 + 0.55 * tBackS);
-        float borderYS = -0.0940 + 0.0680 * sLineS;
+        float tBackS = clamp((0.080 - vBasePos.z) / 0.148, 0.0, 1.0);
+        float sLineS = tBackS * (0.85 + 0.45 * tBackS - 0.30 * tBackS * tBackS);
+        float borderYS = -0.0915 + 0.0695 * sLineS;
         float shellBorderD = vBasePos.y - borderYS;
         float aaJaw = max(fwidth(shellBorderD), 0.0007);
         float jawMaskGate = smoothstep(-aaJaw, aaJaw, shellBorderD);

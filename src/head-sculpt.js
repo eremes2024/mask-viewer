@@ -282,9 +282,9 @@ export function neckWorldBindToHeadLocal(wx, yBind, wz, isMask, outVec) {
 // ฟังก์ชันเส้นขอบหน้ากากยางสีเขียว Per-Pixel C2 ลาดเอียงขึ้นด้านเดียว (Strictly Monotonic Upward):
 // โอบใต้คางและแนวกรามเรียบเนียนไร้ติ่งสีเขียวลงคอและไร้เนื้อสีผิวโผล่ใต้แก้ม -> ใต้ติ่งหูสีเขียว -> โคนมวยผมท้ายทอย (คอด้านหลังสีเนื้อ 100%)
 export function evalMaskLineY(z) {
-  const tBack = clamp((0.078 - z) / 0.145, 0.0, 1.0);
-  const sLine = tBack * tBack * (0.45 + 0.55 * tBack);
-  return -0.0940 + 0.0680 * sLine;
+  const tBack = clamp((0.080 - z) / 0.148, 0.0, 1.0);
+  const sLine = tBack * (0.85 + 0.45 * tBack - 0.30 * tBack * tBack);
+  return -0.0915 + 0.0695 * sLine;
 }
 
 export function evalMaskBorderDist(ax, y, z) {

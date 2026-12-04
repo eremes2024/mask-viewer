@@ -139,6 +139,8 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   const pieces = state.outfitPieces;
   const suitOn = !!pieces.suit;
   const catsuitOn = !!pieces.catsuit;
+  const latexTopOn = !!pieces.latexTop;
+  const latexPantiesOn = !!pieces.latexPanties;
   const pastiesOn = !!pieces.pasties;
   const pantiesOn = !!pieces.panties;
   const stockingsOn = !!pieces.stockings;
@@ -160,9 +162,14 @@ export function applyBodyAndAppearance(bodyM, faceM) {
     mannequin.headAnchor.position.y = evalHeadAnchorOffsetY(curHeadScale);
   }
 
+  const showLatexTop = latexTopOn && !suitOn && !catsuitOn;
+  const showLatexPanties = latexPantiesOn && !suitOn && !catsuitOn;
+
   bodyUniforms.uSuitMorph.value = bodyM;
   bodyUniforms.uSuitOn.value = suitOn ? 1.0 : 0.0;
   bodyUniforms.uCatsuitOn.value = catsuitOn ? 1.0 : 0.0;
+  if (bodyUniforms.uLatexTopOn) bodyUniforms.uLatexTopOn.value = showLatexTop ? 1.0 : 0.0;
+  if (bodyUniforms.uLatexPantiesOn) bodyUniforms.uLatexPantiesOn.value = showLatexPanties ? 1.0 : 0.0;
 
   // ถุงน่องโปร่งแสงควบคุมแยกอิสระได้ทั้ง 2 ร่าง (ซ่อนอัตโนมัติเมื่อสวม Full Catsuit เพื่อไม่ให้บดบังความเงาของ Latex)
   const showStockings = stockingsOn && !catsuitOn;
@@ -171,13 +178,13 @@ export function applyBodyAndAppearance(bodyM, faceM) {
     fm.visible = showStockings;
   }
   // แผ่นแปะจุก 3 มิติ และกางเกงในโปร่งใส: แสดงเฉพาะเมื่อไม่สวมชุดหลัก/Catsuit และซ่อนหัวนม 3D สนิทเมื่อติดแปะจุก (Zero Clipping 100%)
-  const showPasties = pastiesOn && !suitOn && !catsuitOn;
-  const showPanties = pantiesOn && !suitOn && !catsuitOn;
+  const showPasties = pastiesOn && !suitOn && !catsuitOn && !showLatexTop;
+  const showPanties = pantiesOn && !suitOn && !catsuitOn && !showLatexPanties;
   if (pastiesSkinnedMesh) pastiesSkinnedMesh.visible = showPasties;
   if (pantiesOverlayMesh) pantiesOverlayMesh.visible = showPanties;
-  // หัวนม 3D แสดงเมื่อถอดชุด (และไม่ติดแปะจุก) หรือขึ้นรูปเงารัดแนบใต้ชุด Full Catsuit ส่วนขนลับ 3D แสดงเฉพาะเมื่อเปลือยร่างปกติ (ลอดผ่านกกน.ใสได้)
-  nippleSkinnedMesh.visible = (!suitOn || catsuitOn) && !showPasties;
-  pubicHairShellMesh.visible = !suitOn && !catsuitOn && bodyM < 0.78;
+  // หัวนม 3D แสดงเมื่อถอดชุด (และไม่ติดแปะจุก) หรือขึ้นรูปเงารัดแนบใต้ชุด Full Catsuit / เกาะอกลาเท็กซ์ ส่วนขนลับ 3D ซ่อนเมื่อใส่กกน.ลาเท็กซ์
+  nippleSkinnedMesh.visible = (!suitOn || catsuitOn || showLatexTop) && !showPasties;
+  pubicHairShellMesh.visible = !suitOn && !catsuitOn && !showLatexPanties && bodyM < 0.78;
   if (mannequin.allToeNails) {
     for (const tn of mannequin.allToeNails) {
       tn.visible = !catsuitOn;
@@ -1724,9 +1731,9 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
       // ท่าพักร่างหน้ากาก: แขนปล่อยลงอย่างผ่อนคลายรับแนวไหล่ลาดและสะโพกทรงลูกแพร์ ให้ฝ่ามือและเล็บดำห่างพ้นผิวสะโพก 100%
       hipsX = 0.008;
       spineRoll = -0.015;
-      lUpX = -0.04; lUpY = 0.08; lUpZ = -0.215; lFoZ = 0.0; lFoX = -0.18;
+      lUpX = -0.04; lUpY = 0.08; lUpZ = -0.230; lFoZ = 0.0; lFoX = -0.18;
       lHandY = 0.16; lHandZ = -0.05;
-      rUpX = -0.05; rUpY = -0.08; rUpZ = 0.215; rFoZ = 0.0; rFoX = -0.18;
+      rUpX = -0.05; rUpY = -0.08; rUpZ = 0.230; rFoZ = 0.0; rFoX = -0.18;
       rHandY = -0.16; rHandZ = 0.05;
     }
   }
@@ -1798,7 +1805,7 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
   // ระบบกันชนผิวหนังแบบ Real-time สำหรับฝ่ามือ นิ้วทั้ง 5 และเล็บยาว (ยกเว้นท่าคุกเข่าวางมือบนพื้น)
   if (!state.isTransforming && state.currentAnim !== 'pose_puppy') {
     rig.joints.hips.updateMatrixWorld(true);
-    const hipHalfW = THREE.MathUtils.lerp(0.155, 0.178, m);
+    const hipHalfW = THREE.MathUtils.lerp(0.155, 0.185, m);
     const waistHalfW = THREE.MathUtils.lerp(0.104, 0.108, m);
     const yOffBody = LEG_HEIGHT_GROWTH * m;
     const hipsPosX = rig.joints.hips.position.x;

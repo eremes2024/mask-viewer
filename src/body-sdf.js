@@ -913,12 +913,12 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
 
     // 6B. แก้มก้นทรงหัวใจคว่ำสมส่วนไหลลื่น + แนวโค้งใต้ก้น (Subgluteal Fold) นุ่มสมจริงไม่ตัดเป็นขั้นแบน
     if (yt > 0.44 && yt < 1.06 && z < 0.12) {
-      const gCx = isMask ? 0.063 : 0.056;
-      const gCy = isMask ? 0.766 : 0.755;
-      const gCz = isMask ? -0.048 : -0.047;
-      const gRx = isMask ? 0.081 : 0.073;
-      const gRy = isMask ? 0.106 : 0.102;
-      const gRz = isMask ? 0.088 : 0.084;
+      const gCx = isMask ? 0.065 : 0.056;
+      const gCy = isMask ? 0.762 : 0.755;
+      const gCz = isMask ? -0.053 : -0.047;
+      const gRx = isMask ? 0.086 : 0.073;
+      const gRy = isMask ? 0.111 : 0.102;
+      const gRz = isMask ? 0.095 : 0.084;
       const dGlute = sdEllipsoid(ax, yt, z, gCx, gCy, gCz, gRx, gRy, gRz);
       const gluteMedDrop = (1.0 - smoothstep01(ax / 0.038)) * (1.0 - smoothstep01((yt - 0.625) / 0.045));
       // ลดรัศมี smin เฉพาะใต้ก้นด้านหลังอย่างนุ่มนวล (0.036) ให้ฐานแก้มก้นโค้งช้อนลงรับแนวใต้ก้นไม่ตัดเป็นขั้นแบน
@@ -2853,6 +2853,27 @@ export const SUIT_NECKLINE_GLSL = `
   float suitBaseMask = inTop * inBot * torsoAllow * uSuitOn;
 `;
 
+export const LATEX_PANTIES_MASK_GLSL = `
+  // กางเกงในลาเท็กซ์รัดแน่น (Second-Skin Vacuum-Molded Latex Panties — ซิงก์ 100% ระหว่างผิวกายและถุงน่อง)
+  float x2LP = vSuitPos.x * vSuitPos.x;
+  float dzLP = vSuitPos.z + 0.012;
+  float cosLP = dzLP * inversesqrt(x2LP + dzLP * dzLP + 0.0025);
+  float frontWLP = smoothstep(-0.15, 0.45, cosLP);
+  float sideWLP = max(0.0, 1.0 - cosLP * cosLP);
+  float yLatexWaist = 0.818 - 0.018 * frontWLP * exp(-x2LP / 0.012) + 0.018 * sideWLP;
+  float sLegLP = sqrt(x2LP + 0.000784) - 0.028;
+  float frontLegYLP = 0.642 + 0.98 * sLegLP + 1.18 * x2LP;
+  float backLegYLP = 0.642 + 0.74 * sLegLP + 0.98 * x2LP;
+  float yLatexLeg = mix(backLegYLP, frontLegYLP, smoothstep(-0.35, 0.35, cosLP));
+  float isBelowLP = smoothstep(yLatexLeg + 0.004, yLatexLeg - 0.004, vSuitPos.y);
+  float legExclLP = 1.0 - isBelowLP * smoothstep(0.40, 0.75, vPartMask.y);
+  float aaLatexWaist = clamp(fwidth(vSuitPos.y - yLatexWaist) * 0.85, 0.0008, 0.0028);
+  float aaLatexLeg = clamp(fwidth(vSuitPos.y - yLatexLeg) * 0.85, 0.0008, 0.0028);
+  float inLatexWaist = smoothstep(yLatexWaist + aaLatexWaist, yLatexWaist - aaLatexWaist, vSuitPos.y);
+  float inLatexLeg = smoothstep(yLatexLeg - aaLatexLeg, yLatexLeg + aaLatexLeg, vSuitPos.y);
+  float latexPantiesRaw = inLatexWaist * inLatexLeg * armNeckExcl * legExclLP;
+`;
+
 // Hybrid Dual-Quaternion + Linear Blend Skinning (mix 0.78):
 // ป้องกันข้อศอกและไหล่พับแบนเหมือนกระดาษ (LBS collapse) พร้อมคุมปริมาตรไม่ให้เนื้อข้อพับปูดล้น (anti-bulge)
 const HYBRID_DQS_COMMON_GLSL = `
@@ -2974,6 +2995,8 @@ export function createSeamlessBodyMaterial(def, bodyData) {
     uSuitMorph: { value: 0.0 },
     uSuitOn: { value: 1.0 },
     uCatsuitOn: { value: 0.0 },
+    uLatexTopOn: { value: 0.0 },
+    uLatexPantiesOn: { value: 0.0 },
     uAnkleCutY: { value: bodyData.normAnkleY + 0.012 },
     uAreolaNorm: { value: bodyData.areolaNormCenter.clone() },
     uAreolaMask: { value: bodyData.areolaMaskRestCenter.clone() },
@@ -3043,6 +3066,8 @@ export function createSeamlessBodyMaterial(def, bodyData) {
         uniform float uSuitMorph;
         uniform float uSuitOn;
         uniform float uCatsuitOn;
+        uniform float uLatexTopOn;
+        uniform float uLatexPantiesOn;
         uniform float uAnkleCutY;
         uniform vec3 uAreolaNorm;
         uniform vec3 uAreolaMask;
@@ -3057,6 +3082,7 @@ export function createSeamlessBodyMaterial(def, bodyData) {
         float vSssSkinFactor;
         float vSuitFlag;
         float vCatsuitFlag;
+        float vLatexFlag;
         float vCatsuitZip;
         float vCatsuitTrim;
         float vExtraSkinRough;
@@ -3085,12 +3111,30 @@ export function createSeamlessBodyMaterial(def, bodyData) {
         vExtraSkinRough = 0.0;
         vBackAcneRelief = 0.0;
         vCatsuitFlag = 0.0;
+        vLatexFlag = 0.0;
         vCatsuitZip = 0.0;
         vCatsuitTrim = 0.0;
 
         ${SUIT_NECKLINE_GLSL}
+        ${LATEX_PANTIES_MASK_GLSL}
 
         float suitMask = suitBaseMask * (1.0 - uCatsuitOn);
+
+        // เกาะอกลาเท็กซ์รัดแน่น (Second-Skin Vacuum-Molded Latex Bandeau/Sweetheart Top)
+        float latexCupLift = exp(-pow((dF - 0.072) / 0.056, 2.0)) * mix(0.018, 0.026, uSuitMorph);
+        float latexCenterDip = exp(-pow(dF / 0.038, 2.0)) * mix(0.016, 0.028, uSuitMorph);
+        float latexBackDrop = smoothstep(0.14, 0.55, dF) * mix(0.042, 0.048, uSuitMorph);
+        float yLatexTopHi = mix(1.168, 1.174, uSuitMorph) + latexCupLift - latexCenterDip - latexBackDrop;
+        float latexUnderBust = -exp(-pow((dF - 0.075) / 0.065, 2.0)) * mix(0.010, 0.016, uSuitMorph);
+        float yLatexTopLo = mix(1.032, 1.022, uSuitMorph) + latexUnderBust;
+        float aaLatexTopHi = clamp(fwidth(vSuitPos.y - yLatexTopHi) * 0.85, 0.0008, 0.0028);
+        float aaLatexTopLo = clamp(fwidth(vSuitPos.y - yLatexTopLo) * 0.85, 0.0008, 0.0028);
+        float inLatexTopHi = smoothstep(yLatexTopHi + aaLatexTopHi, yLatexTopHi - aaLatexTopHi, vSuitPos.y);
+        float inLatexTopLo = smoothstep(yLatexTopLo - aaLatexTopLo, yLatexTopLo + aaLatexTopLo, vSuitPos.y);
+        float latexAllow = (1.0 - uCatsuitOn) * (1.0 - uSuitOn);
+        float latexTopMask = inLatexTopHi * inLatexTopLo * armNeckExcl * uLatexTopOn * latexAllow;
+        float latexPantiesMask = latexPantiesRaw * uLatexPantiesOn * latexAllow;
+        float latexMask = clamp(max(latexTopMask, latexPantiesMask), 0.0, 1.0);
 
         // หน้ากากชุด Full Catsuit รัดแนบทุกสัดส่วนเหมือนผิวชั้นที่สอง (คอเต่าจบคมที่กลางลำคอ vNormPos.y = 1.294 ไม่ล้นขึ้นคางหรือหน้ากาก)
         float yCollar = 1.294; // กลางลำคอ
@@ -3102,7 +3146,7 @@ export function createSeamlessBodyMaterial(def, bodyData) {
 
         // 1) รอยสิวและจุดแดง/น้ำตาลบนแผ่นหลังช่วงบนและกลางหลังเฉพาะร่างปกติ (ชัดเจนในมุมด้านหลัง และจางหายหมด 100% เมื่อแปลงร่างเป็นหน้ากากหรือสวมชุด)
         float backZone = smoothstep(-0.008, -0.038, vRestPos.z) * (1.0 - smoothstep(0.158, 0.180, abs(vRestPos.x)));
-        float backFade = normalSkinTraitFade * backZone * (1.0 - suitMask) * (1.0 - catMask);
+        float backFade = normalSkinTraitFade * backZone * (1.0 - suitMask) * (1.0 - catMask) * (1.0 - latexMask);
         if (backFade > 0.004 && vRestPos.y > 0.90 && vRestPos.y < 1.28) {
           vec2 backUV = vec2((vRestPos.x + 0.175) / 0.350, (vRestPos.y - 0.90) / 0.380);
           vec4 bScar = texture2D(uBackAcneMap, backUV);
@@ -3156,7 +3200,7 @@ export function createSeamlessBodyMaterial(def, bodyData) {
         float axRad = length(axRel);
         float axZone = (1.0 - smoothstep(0.46, 1.0, axRad))
                      * smoothstep(1.141, 1.147, vNormPos.y)
-                     * normalSkinTraitFade * (1.0 - suitMask) * (1.0 - catMask);
+                     * normalSkinTraitFade * (1.0 - suitMask) * (1.0 - catMask) * (1.0 - latexMask);
         if (axZone > 0.004) {
           vec2 axUV = clamp(vec2(axRel.z * 0.46 + 0.5, axRel.y * 0.46 + 0.5), 0.0, 1.0);
           vec4 axSample = texture2D(uUnderarmHairMap, axUV);
@@ -3167,8 +3211,8 @@ export function createSeamlessBodyMaterial(def, bodyData) {
         }
 
         // 2C) แรเงานุ่มนวล Ambient Occlusion ในร่องก้นแนวตั้งปิดสนิทตามจริงของมนุษย์ (ช่วยขับมิติความลึกโดยไร้รูโหว่)
-        if (vRestPos.z < -0.014 && vRestPos.y > 0.620 && vRestPos.y < 0.800 && suitMask < 0.99 && catMask < 0.99) {
-          float rearVis = (1.0 - suitMask) * (1.0 - catMask) * smoothstep(-0.018, -0.056, vRestPos.z);
+        if (vRestPos.z < -0.014 && vRestPos.y > 0.620 && vRestPos.y < 0.800 && suitMask < 0.99 && catMask < 0.99 && latexMask < 0.99) {
+          float rearVis = (1.0 - suitMask) * (1.0 - catMask) * (1.0 - latexMask) * smoothstep(-0.018, -0.056, vRestPos.z);
           float gCleftY = smoothstep(0.624, 0.666, vRestPos.y) * (1.0 - smoothstep(0.742, 0.786, vRestPos.y));
           float gCoreAO = exp(-pow(vRestPos.x / 0.0062, 2.0)) * gCleftY * rearVis;
           float gSoftAO = exp(-pow(vRestPos.x / 0.0135, 2.0)) * gCleftY * rearVis;
@@ -3188,7 +3232,7 @@ export function createSeamlessBodyMaterial(def, bodyData) {
           float rAreola = mix(0.0172, 0.0196, uSuitMorph);
           if (dAreola < rAreola * 1.24 && vSuitPos.z > 0.05) {
             float edgeNoise = microGrain * 0.040;
-            float aMask = (1.0 - smoothstep(rAreola * 0.58, rAreola * (1.08 + edgeNoise), dAreola)) * nudeReveal;
+            float aMask = (1.0 - smoothstep(rAreola * 0.58, rAreola * (1.08 + edgeNoise), dAreola)) * nudeReveal * (1.0 - latexTopMask);
             float centerRich = 1.0 - smoothstep(0.0, rAreola * 0.68, dAreola);
             vec3 normAreolaCol = uSkinColor * mix(vec3(0.54, 0.35, 0.29), vec3(0.45, 0.28, 0.23), centerRich);
             vec3 maskAreolaCol = mix(
@@ -3211,7 +3255,7 @@ export function createSeamlessBodyMaterial(def, bodyData) {
               * (1.0 - smoothstep(labYMax - 0.026, labYMax + 0.002, vSuitPos.y))
               * smoothstep(-0.018, -0.002, vSuitPos.z)
               * (1.0 - smoothstep(zLabiaFade0, zLabiaFade1, vSuitPos.z))
-              * nudeReveal;
+              * nudeReveal * (1.0 - latexPantiesMask);
 
             float axLab = abs(vSuitPos.x);
             float tTear = clamp((vSuitPos.y - (labYMin + 0.010)) / (labYMax - labYMin - 0.024), 0.0, 1.0);
@@ -3233,7 +3277,7 @@ export function createSeamlessBodyMaterial(def, bodyData) {
             float monsRimAO = exp(-pow((monsRimR - 0.96) / 0.18, 2.0))
                             * smoothstep(0.716, 0.742, vSuitPos.y)
                             * smoothstep(0.016, 0.045, vSuitPos.z)
-                            * nudeReveal;
+                            * nudeReveal * (1.0 - latexPantiesMask);
 
             vec3 normChafeCol = uSkinColor * vec3(0.78, 0.59, 0.54);
             vec3 normOuterCol = uSkinColor * vec3(0.68, 0.48, 0.45);
@@ -3251,7 +3295,7 @@ export function createSeamlessBodyMaterial(def, bodyData) {
 
           if (vNormPos.y > 0.654 && vNormPos.y < 0.830) {
             // ขนลับผู้หญิงธรรมชาติฟุ้งนุ่มทรงสามเหลี่ยมคว่ำโค้งออร์แกนิก (กว้าง 168 มม. x สูง 164 มม.) เชื่อมกลืนลงสองข้างร่องรัก
-            float pubFade = nudeReveal * normalSkinTraitFade * smoothstep(-0.016, 0.018, vNormPos.z);
+            float pubFade = nudeReveal * normalSkinTraitFade * (1.0 - latexPantiesMask) * smoothstep(-0.016, 0.018, vNormPos.z);
             vec2 pubUV = vec2(vNormPos.x / 0.168 + 0.5, (vNormPos.y - 0.658) / 0.164);
             float pubEdgeFeather = smoothstep(0.02, 0.16, pubUV.x) * smoothstep(0.02, 0.16, 1.0 - pubUV.x)
                                  * smoothstep(0.01, 0.10, pubUV.y) * smoothstep(0.02, 0.16, 1.0 - pubUV.y);
@@ -3316,8 +3360,59 @@ export function createSeamlessBodyMaterial(def, bodyData) {
           vCatsuitFlag = catMask;
         }
 
+        // 5B) ชุดแยกชิ้น Second-Skin Vacuum-Molded Latex (เกาะอกลาเท็กซ์ + กางเกงในลาเท็กซ์สีดำออบซิเดียนเงาวาวรัดแน่น)
+        if ((uLatexTopOn > 0.01 || uLatexPantiesOn > 0.01) && latexAllow > 0.01) {
+          float skinGripAO = 0.0;
+          float latexRim = 0.0;
+          if (uLatexTopOn > 0.01) {
+            float dTopEdge = max(vSuitPos.y - yLatexTopHi, yLatexTopLo - vSuitPos.y);
+            float topRim = smoothstep(-0.0042, -0.0006, dTopEdge) * latexTopMask;
+            float topGrip = smoothstep(0.0032, 0.0002, dTopEdge) * smoothstep(-0.0004, 0.0005, dTopEdge)
+                          * armNeckExcl * uLatexTopOn * latexAllow;
+            latexRim = max(latexRim, topRim);
+            skinGripAO = max(skinGripAO, topGrip);
+          }
+          if (uLatexPantiesOn > 0.01) {
+            float dPantEdge = max(vSuitPos.y - yLatexWaist, yLatexLeg - vSuitPos.y);
+            float pantRim = smoothstep(-0.0042, -0.0006, dPantEdge) * latexPantiesMask;
+            float pantGrip = smoothstep(0.0032, 0.0002, dPantEdge) * smoothstep(-0.0004, 0.0005, dPantEdge)
+                           * armNeckExcl * legExclLP * uLatexPantiesOn * latexAllow;
+            latexRim = max(latexRim, pantRim);
+            skinGripAO = max(skinGripAO, pantGrip);
+          }
+          // เงาเนื้อรัดแน่นรอบขอบยางด้านนอก (ลดความสว่างผิว 13% ในระยะ 2-3 มม.)
+          baseCol *= (1.0 - skinGripAO * (1.0 - latexMask) * 0.13);
+
+          if (latexMask > 0.001) {
+            vec3 latexCol = vec3(0.014, 0.016, 0.021);
+            float latexCrevice = 0.0;
+            if (vRestPos.z < -0.014 && vRestPos.y > 0.630 && vRestPos.y < 0.795) {
+              float gCY = smoothstep(0.636, 0.664, vRestPos.y) * (1.0 - smoothstep(0.742, 0.784, vRestPos.y));
+              latexCrevice = max(latexCrevice, exp(-pow(vRestPos.x / 0.0066, 2.0)) * gCY * smoothstep(-0.018, -0.056, vRestPos.z) * 0.80);
+            }
+            float lLabYMin = mix(0.658, 0.662, uSuitMorph);
+            float lLabYMax = mix(0.752, 0.766, uSuitMorph);
+            float zLFade1 = mix(0.096, 0.118, uSuitMorph);
+            if (vSuitPos.y > lLabYMin - 0.004 && vSuitPos.y < lLabYMax + 0.006 && vSuitPos.z > -0.026 && vSuitPos.z < zLFade1 && abs(vSuitPos.x) < 0.032) {
+              float lEnv = smoothstep(lLabYMin, lLabYMin + 0.018, vSuitPos.y)
+                         * (1.0 - smoothstep(lLabYMax - 0.026, lLabYMax + 0.002, vSuitPos.y))
+                         * smoothstep(-0.022, -0.006, vSuitPos.z) * (1.0 - smoothstep(zLFade1 - 0.022, zLFade1, vSuitPos.z));
+              latexCrevice = max(latexCrevice, exp(-pow(vSuitPos.x / 0.0045, 2.0)) * lEnv * 0.78);
+            }
+            if (vNormPos.y > 1.02 && vNormPos.y < 1.18 && vRestPos.z > 0.05 && abs(vRestPos.x) < 0.030) {
+              float clY = smoothstep(1.025, 1.065, vNormPos.y) * (1.0 - smoothstep(1.135, 1.175, vNormPos.y));
+              latexCrevice = max(latexCrevice, exp(-pow(vRestPos.x / 0.0095, 2.0)) * clY * 0.64);
+            }
+            latexCol *= (1.0 - latexCrevice * 0.34);
+            // ม้วนขอบยางตึงบางๆ (~4 มม.) เพิ่มมิติขอบชิ้นลาเท็กซ์
+            latexCol = mix(latexCol, vec3(0.026, 0.030, 0.038), latexRim * 0.45);
+            baseCol = mix(baseCol, latexCol, latexMask);
+            vLatexFlag = latexMask;
+          }
+        }
+
         vSuitFlag = suitMask;
-        vSssSkinFactor = (1.0 - suitMask) * (1.0 - catMask);
+        vSssSkinFactor = (1.0 - suitMask) * (1.0 - catMask) * (1.0 - vLatexFlag);
         diffuseColor.rgb = baseCol;`
       )
       .replace(
@@ -3331,24 +3426,29 @@ export function createSeamlessBodyMaterial(def, bodyData) {
         float baseRough = mix(skinRough, suitRough, vSuitFlag);
         float catRough = mix(0.240, 0.340, vCatsuitTrim);
         catRough = mix(catRough, 0.250, vCatsuitZip);
-        roughnessFactor = mix(baseRough, catRough, vCatsuitFlag);`
+        float catOrSkinRough = mix(baseRough, catRough, vCatsuitFlag);
+        roughnessFactor = mix(catOrSkinRough, 0.135, vLatexFlag);`
       )
       .replace(
         '#include <metalnessmap_fragment>',
         `#include <metalnessmap_fragment>
         float catMetal = mix(0.06, 0.50, vCatsuitZip) * (1.0 - vCatsuitTrim * 0.6);
-        metalnessFactor = mix(metalnessFactor, catMetal, vCatsuitFlag);`
+        float baseMetal = mix(metalnessFactor, catMetal, vCatsuitFlag);
+        metalnessFactor = mix(baseMetal, 0.08, vLatexFlag);`
       )
       .replace(
         '#include <lights_physical_fragment>',
         `#include <lights_physical_fragment>
         float suitCoat = 0.72 * uSuitMorph * vSuitFlag;
         float catCoat = 0.60 * (1.0 - vCatsuitTrim * 0.65) * vCatsuitFlag;
-        material.clearcoat = max(suitCoat, catCoat);
-        material.clearcoatRoughness = mix(0.10, 0.22, vCatsuitFlag);
+        material.clearcoat = max(max(suitCoat, catCoat), vLatexFlag);
+        float baseCoatRough = mix(0.10, 0.22, vCatsuitFlag);
+        material.clearcoatRoughness = mix(baseCoatRough, 0.055, vLatexFlag);
         #ifdef USE_SHEEN
-        material.sheenColor = mix(material.sheenColor, vec3(0.26, 0.29, 0.36), vCatsuitFlag);
-        material.sheenRoughness = mix(material.sheenRoughness, 0.42, vCatsuitFlag);
+        vec3 baseSheenCol = mix(material.sheenColor, vec3(0.26, 0.29, 0.36), vCatsuitFlag);
+        material.sheenColor = mix(baseSheenCol, vec3(0.32, 0.36, 0.44), vLatexFlag);
+        float baseSheenR = mix(material.sheenRoughness, 0.42, vCatsuitFlag);
+        material.sheenRoughness = mix(baseSheenR, 0.26, vLatexFlag);
         #endif`
       )
       .replace(
@@ -3380,6 +3480,26 @@ export function createSeamlessBodyMaterial(def, bodyData) {
           ) * vCatsuitFlag * (1.0 - vCatsuitTrim * 0.72);
         }
 
+        // Dual-Lobe Wet Latex Specular + Fresnel Contour Rim บนเกาะอกลาเท็กซ์และกางเกงในลาเท็กซ์
+        if (vLatexFlag > 0.01) {
+          vec3 lxViewDir = normalize(vViewPosition);
+          vec3 lxHalfKey = normalize(bodyKeyDir + lxViewDir);
+          float lxNdl = max(bodyNdl, 0.0);
+          float lxNh = max(dot(normal, lxHalfKey), 0.0);
+          float lxSharpSpec = pow(lxNh, 68.0) * lxNdl;
+          float lxBroadSpec = pow(lxNh, 16.0) * lxNdl;
+          vec3 lxFillDir = normalize(vec3(-0.42, 0.36, 0.83));
+          float lxFillNh = max(dot(normal, normalize(lxFillDir + lxViewDir)), 0.0);
+          float lxFillSpec = pow(lxFillNh, 28.0) * max(dot(normal, lxFillDir), 0.0);
+          float lxNdv = clamp(dot(normal, lxViewDir), 0.0, 1.0);
+          float lxRim = pow(1.0 - lxNdv, 2.5);
+          vec3 lxSpecTint = vec3(0.92, 0.95, 1.00);
+          reflectedLight.directSpecular += (
+            lxSpecTint * (0.72 * lxSharpSpec + 0.22 * lxBroadSpec + 0.26 * lxFillSpec)
+            + vec3(0.80, 0.86, 0.96) * (0.36 * lxRim * (0.40 + 0.60 * lxNdl))
+          ) * vLatexFlag;
+        }
+
         // เพิ่มมิติผิวนูนตื้นระดับไมโครบริเวณรอยสิวแผ่นหลังร่างปกติให้รับแสงเงาสมจริง
         if (vBackAcneRelief > 0.02) {
           float reliefGrad = clamp((dFdx(vBackAcneRelief) - dFdy(vBackAcneRelief)) * 2.2, -0.25, 0.25);
@@ -3388,17 +3508,24 @@ export function createSeamlessBodyMaterial(def, bodyData) {
       );
   };
 
-  mat.customProgramCacheKey = () => 'seamless-skin-bodysuit-v23';
+  mat.customProgramCacheKey = () => 'seamless-skin-bodysuit-v24';
   return { mat, uniforms };
 }
 
 // เลเยอร์ถุงน่องเต็มตัวถึงเอวแบบเงาวาว (Shiny Full Pantyhose to Waist + 3D Elastic Waistband + Control-Top, renderOrder = 2):
 // รองรับทั้งร่างปกติ (Shiny Suntan/Caramel Sheer Pantyhose) และร่างหน้ากาก (Shiny Smoky Black Nylon Pantyhose) เต็มตัวถึงเอว y = 0.964
-export function createSheerStockingOverlayMaterial(def, suitMorphUniform, suitOnUniform, ankleCutY = 0.0687) {
+export function createSheerStockingOverlayMaterial(
+  def,
+  suitMorphUniform,
+  suitOnUniform,
+  ankleCutY = 0.0687,
+  latexPantiesOnUniform = { value: 0.0 }
+) {
   const uniforms = {
     uStockingColor: { value: new THREE.Color(def.stockingHex) },
     uSuitMorph: suitMorphUniform,
     uSuitOn: suitOnUniform,
+    uLatexPantiesOn: latexPantiesOnUniform,
     uAnkleCutY: { value: ankleCutY },
     uKeyDirWorld: { value: KEY_LIGHT_DIR_NORM }
   };
@@ -3460,6 +3587,7 @@ export function createSheerStockingOverlayMaterial(def, suitMorphUniform, suitOn
         uniform vec3 uStockingColor;
         uniform float uSuitMorph;
         uniform float uSuitOn;
+        uniform float uLatexPantiesOn;
         uniform float uAnkleCutY;
         uniform vec3 uKeyDirWorld;
         varying vec3 vRestPos;
@@ -3483,15 +3611,17 @@ export function createSheerStockingOverlayMaterial(def, suitMorphUniform, suitOn
         float dF = abs(ang) / 6.28318530718;
 
         ${SUIT_NECKLINE_GLSL}
+        ${LATEX_PANTIES_MASK_GLSL}
 
         float suitMask = suitBaseMask;
+        float latexPantiesCover = latexPantiesRaw * uLatexPantiesOn * (1.0 - uSuitOn);
 
         // ขอบเอวถุงน่องเต็มตัวถึงเอว (Full Pantyhose Elastic Waistband: y = 0.936..0.964) ทั้งสองร่าง
         float yWaistTop = 0.964;
         float yWaistBot = 0.936;
         float aaWaist = max(fwidth(vSuitPos.y - yWaistTop), 0.0018);
         float belowWaistTop = smoothstep(yWaistTop + aaWaist, yWaistTop - aaWaist, vSuitPos.y);
-        float exposedHose = belowWaistTop * armNeckExcl * (1.0 - suitMask);
+        float exposedHose = belowWaistTop * armNeckExcl * (1.0 - suitMask) * (1.0 - latexPantiesCover);
         if (exposedHose < 0.004) discard;
 
         vec3 hNorm = normalize(vHoseNormal);
@@ -3590,7 +3720,7 @@ export function createSheerStockingOverlayMaterial(def, suitMorphUniform, suitOn
       );
   };
 
-  mat.customProgramCacheKey = () => 'shiny-full-pantyhose-v11';
+  mat.customProgramCacheKey = () => 'shiny-full-pantyhose-v12';
   return mat;
 }
 
@@ -3843,8 +3973,8 @@ export function createBodyMatchedFootMaterial(def, suitMorphUniform, catsuitOnUn
   return mat;
 }
 
-// วัสดุเรขาคณิตหัวนม 3 มิติ: Morph สีต่อเนื่อง (ปกติ -> หน้ากาก) และเปลี่ยนเป็นผิวซาตินดำชาร์โคลรัดแนบเหมือนผิวชั้นที่สองเมื่อสวม Full Catsuit
-export function createMorphingNippleMaterial(def, suitMorphUniform, catsuitOnUniform) {
+// วัสดุเรขาคณิตหัวนม 3 มิติ: Morph สีต่อเนื่อง (ปกติ -> หน้ากาก) และเปลี่ยนเป็นผิวซาตินดำชาร์โคลเมื่อสวม Full Catsuit หรือลาเท็กซ์ดำเงาวาวเมื่อสวมเกาะอกลาเท็กซ์
+export function createMorphingNippleMaterial(def, suitMorphUniform, catsuitOnUniform, latexTopOnUniform = { value: 0.0 }) {
   const mat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
     roughness: 0.48,
@@ -3861,6 +3991,7 @@ export function createMorphingNippleMaterial(def, suitMorphUniform, catsuitOnUni
     shader.uniforms.uSkinColor = { value: new THREE.Color(def.skinHex) };
     shader.uniforms.uSuitMorph = suitMorphUniform;
     shader.uniforms.uCatsuitOn = catsuitOnUniform;
+    shader.uniforms.uLatexTopOn = latexTopOnUniform;
     shader.uniforms.uKeyDirWorld = { value: KEY_LIGHT_DIR_NORM };
 
     shader.vertexShader = shader.vertexShader
@@ -3883,6 +4014,7 @@ export function createMorphingNippleMaterial(def, suitMorphUniform, catsuitOnUni
         uniform vec3 uSkinColor;
         uniform float uSuitMorph;
         uniform float uCatsuitOn;
+        uniform float uLatexTopOn;
         uniform vec3 uKeyDirWorld;
         varying float vNippleRadFrac;`
       )
@@ -3898,28 +4030,38 @@ export function createMorphingNippleMaterial(def, suitMorphUniform, catsuitOnUni
         );
         vec3 nipSkinCol = mix(normNipCol, maskNipCol, uSuitMorph);
         vec3 nipCatCol = vec3(0.024, 0.026, 0.032);
-        diffuseColor.rgb = mix(nipSkinCol, nipCatCol, uCatsuitOn);
+        vec3 nipLatexCol = vec3(0.014, 0.016, 0.021);
+        float nipLatexW = uLatexTopOn * (1.0 - uCatsuitOn);
+        vec3 nipBaseCol = mix(nipSkinCol, nipCatCol, uCatsuitOn);
+        diffuseColor.rgb = mix(nipBaseCol, nipLatexCol, nipLatexW);
         diffuseColor.a = 1.0 - smoothstep(0.72, 0.99, vNippleRadFrac);`
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
         float nSkinRough = mix(0.52, 0.40, uSuitMorph);
-        roughnessFactor = mix(nSkinRough, 0.240, uCatsuitOn);`
+        float nCatOrSkin = mix(nSkinRough, 0.240, uCatsuitOn);
+        roughnessFactor = mix(nCatOrSkin, 0.135, uLatexTopOn * (1.0 - uCatsuitOn));`
       )
       .replace(
         '#include <metalnessmap_fragment>',
         `#include <metalnessmap_fragment>
-        metalnessFactor = mix(metalnessFactor, 0.06, uCatsuitOn);`
+        float nBaseMetal = mix(metalnessFactor, 0.06, uCatsuitOn);
+        metalnessFactor = mix(nBaseMetal, 0.08, uLatexTopOn * (1.0 - uCatsuitOn));`
       )
       .replace(
         '#include <lights_physical_fragment>',
         `#include <lights_physical_fragment>
-        material.clearcoat = mix(0.06, 0.60, uCatsuitOn);
-        material.clearcoatRoughness = mix(0.28, 0.22, uCatsuitOn);
+        float nLatexW = uLatexTopOn * (1.0 - uCatsuitOn);
+        float nBaseCoat = mix(0.06, 0.60, uCatsuitOn);
+        material.clearcoat = mix(nBaseCoat, 1.0, nLatexW);
+        float nBaseCoatR = mix(0.28, 0.22, uCatsuitOn);
+        material.clearcoatRoughness = mix(nBaseCoatR, 0.055, nLatexW);
         #ifdef USE_SHEEN
-        material.sheenColor = mix(material.sheenColor, vec3(0.26, 0.29, 0.36), uCatsuitOn);
-        material.sheenRoughness = mix(material.sheenRoughness, 0.42, uCatsuitOn);
+        vec3 nBaseSheenCol = mix(material.sheenColor, vec3(0.26, 0.29, 0.36), uCatsuitOn);
+        material.sheenColor = mix(nBaseSheenCol, vec3(0.32, 0.36, 0.44), nLatexW);
+        float nBaseSheenR = mix(material.sheenRoughness, 0.42, uCatsuitOn);
+        material.sheenRoughness = mix(nBaseSheenR, 0.26, nLatexW);
         #endif`
       )
       .replace(
@@ -3928,7 +4070,8 @@ export function createMorphingNippleMaterial(def, suitMorphUniform, catsuitOnUni
         vec3 nipKeyDir = normalize((viewMatrix * vec4(uKeyDirWorld, 0.0)).xyz);
         float nipNdl = dot(normal, nipKeyDir);
         float nipWrap = clamp((nipNdl + 0.44) / 1.44, 0.0, 1.0) - max(nipNdl, 0.0);
-        reflectedLight.directDiffuse += vec3(1.0, 0.34, 0.30) * diffuseColor.rgb * 0.36 * nipWrap * (1.0 - uCatsuitOn);
+        float nipCover = clamp(max(uCatsuitOn, uLatexTopOn), 0.0, 1.0);
+        reflectedLight.directDiffuse += vec3(1.0, 0.34, 0.30) * diffuseColor.rgb * 0.36 * nipWrap * (1.0 - nipCover);
 
         if (uCatsuitOn > 0.01) {
           vec3 ncViewDir = normalize(vViewPosition);
@@ -3946,11 +4089,27 @@ export function createMorphingNippleMaterial(def, suitMorphUniform, catsuitOnUni
             ncSatinTint * (0.22 * ncSatinSpec + 0.11 * ncBroadSpec + 0.15 * ncFillSpec)
             + vec3(0.76, 0.81, 0.90) * (0.26 * ncRim * (0.35 + 0.65 * ncNdl))
           ) * uCatsuitOn;
+        } else if (uLatexTopOn > 0.01) {
+          vec3 nlViewDir = normalize(vViewPosition);
+          vec3 nlHalfKey = normalize(nipKeyDir + nlViewDir);
+          float nlNdl = max(nipNdl, 0.0);
+          float nlNh = max(dot(normal, nlHalfKey), 0.0);
+          float nlSharpSpec = pow(nlNh, 68.0) * nlNdl;
+          float nlBroadSpec = pow(nlNh, 16.0) * nlNdl;
+          vec3 nlFillDir = normalize(vec3(-0.42, 0.36, 0.83));
+          float nlFillNh = max(dot(normal, normalize(nlFillDir + nlViewDir)), 0.0);
+          float nlFillSpec = pow(nlFillNh, 28.0) * max(dot(normal, nlFillDir), 0.0);
+          float nlRim = pow(1.0 - clamp(dot(normal, nlViewDir), 0.0, 1.0), 2.5);
+          vec3 nlSpecTint = vec3(0.92, 0.95, 1.00);
+          reflectedLight.directSpecular += (
+            nlSpecTint * (0.72 * nlSharpSpec + 0.22 * nlBroadSpec + 0.26 * nlFillSpec)
+            + vec3(0.80, 0.86, 0.96) * (0.36 * nlRim * (0.40 + 0.60 * nlNdl))
+          ) * uLatexTopOn;
         }`
       );
   };
 
-  mat.customProgramCacheKey = () => 'morphing-nipple-sss-v4';
+  mat.customProgramCacheKey = () => 'morphing-nipple-sss-v5';
   return mat;
 }
 
