@@ -753,9 +753,11 @@ export function createAnatomicalFootBodyGeometry(side, offset = 0, ankleProfile 
     const ca = Math.cos(alpha);
 
     const endCapFront = v > 0.94 ? Math.sqrt(Math.max(0.08, 1.0 - Math.pow((v - 0.94) / 0.06, 2.0))) : 1.0;
-    const rx = (spRX(v) * domeCos + offset) * (0.58 + 0.42 * endCapFront);
-    const rF = (spRFront(v) * domeCos + offset) * (0.42 + 0.58 * endCapFront);
-    const rB = (spRBack(v) * domeCos + offset) * (0.42 + 0.58 * endCapFront);
+    // หดรัศมีส่วนโดมข้อเท้าที่สอดอยู่เหนือระนาบตัด (cy > -0.001) เข้าด้านใน 0.5 มม. ป้องกัน Z-fighting และเงาตัดขอบข้อเท้า (ทั้งผิวเปล่าและ Catsuit)
+    const domeTuck = (v < 0.22 && cy > -0.001) ? -0.0005 * smoothstep01((cy + 0.001) / 0.0035) : 0.0;
+    const rx = Math.max(0.0005, spRX(v) * domeCos + offset + domeTuck) * (0.58 + 0.42 * endCapFront);
+    const rF = Math.max(0.0005, spRFront(v) * domeCos + offset + domeTuck) * (0.42 + 0.58 * endCapFront);
+    const rB = Math.max(0.0005, spRBack(v) * domeCos + offset + domeTuck) * (0.42 + 0.58 * endCapFront);
 
     // จัดศูนย์กลางคอข้อเท้าให้ตรงกับแกนหน้าแข้งจริง 0.00 มม. แล้วค่อยๆ เกลี่ยสู่แนวกลางหน้าเท้า (หุ้มโคนนิ้วโป้ง-นิ้วก้อยครบทั้ง 5 นิ้ว)
     const collarAlign = 1.0 - smoothstep01((v - 0.22) / 0.20);

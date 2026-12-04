@@ -164,14 +164,12 @@ export function applyBodyAndAppearance(bodyM, faceM) {
     mannequin.headAnchor.position.y = evalHeadAnchorOffsetY(curHeadScale);
   }
 
-  const showLatexTop = latexTopOn && !suitOn && !catsuitOn;
-  const showLatexPanties = latexPantiesOn && !suitOn && !catsuitOn;
-
   bodyUniforms.uSuitMorph.value = bodyM;
   bodyUniforms.uSuitOn.value = suitOn ? 1.0 : 0.0;
   bodyUniforms.uCatsuitOn.value = catsuitOn ? 1.0 : 0.0;
-  if (bodyUniforms.uLatexTopOn) bodyUniforms.uLatexTopOn.value = showLatexTop ? 1.0 : 0.0;
-  if (bodyUniforms.uLatexPantiesOn) bodyUniforms.uLatexPantiesOn.value = showLatexPanties ? 1.0 : 0.0;
+  if (bodyUniforms.uLatexTopOn) bodyUniforms.uLatexTopOn.value = latexTopOn ? 1.0 : 0.0;
+  if (bodyUniforms.uLatexPantiesOn) bodyUniforms.uLatexPantiesOn.value = latexPantiesOn ? 1.0 : 0.0;
+  if (bodyUniforms.uPantiesOn) bodyUniforms.uPantiesOn.value = pantiesOn ? 1.0 : 0.0;
 
   // ถุงน่องโปร่งแสงควบคุมแยกอิสระได้ทั้ง 2 ร่าง (ซ่อนอัตโนมัติเมื่อสวม Full Catsuit เพื่อไม่ให้บดบังความเงาของ Latex)
   const showStockings = stockingsOn && !catsuitOn;
@@ -179,14 +177,13 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   for (const fm of mannequin.allFootStockingMeshes) {
     fm.visible = showStockings;
   }
-  // แผ่นแปะจุก 3 มิติ และกางเกงในโปร่งใส: แสดงเฉพาะเมื่อไม่สวมชุดหลัก/Catsuit และซ่อนหัวนม 3D สนิทเมื่อติดแปะจุก (Zero Clipping 100%)
-  const showPasties = pastiesOn && !suitOn && !catsuitOn && !showLatexTop;
-  const showPanties = pantiesOn && !suitOn && !catsuitOn && !showLatexPanties;
-  if (pastiesSkinnedMesh) pastiesSkinnedMesh.visible = showPasties;
-  if (pantiesOverlayMesh) pantiesOverlayMesh.visible = showPanties;
-  // หัวนม 3D แสดงเมื่อถอดชุด (และไม่ติดแปะจุก) หรือขึ้นรูปเงารัดแนบใต้ชุด Full Catsuit / เกาะอกลาเท็กซ์ ส่วนขนลับ 3D ซ่อนเมื่อใส่กกน.ลาเท็กซ์
-  nippleSkinnedMesh.visible = (!suitOn || catsuitOn || showLatexTop) && !showPasties;
-  pubicHairShellMesh.visible = !suitOn && !catsuitOn && !showLatexPanties && bodyM < 0.78;
+  // ระบบซ้อนเลเยอร์เสื้อผ้าตามจริง:
+  // - แผ่นแปะจุก (pasties): แสดงตลอดเมื่อเปิด (Shader ปรับผิวตามชั้นนอก bare / latexTop / suit / catsuit และซ่อนหัวนมแหลม 100%)
+  // - กกน.ลูกไม้ (panties): ซ่อนใต้ Catsuit (แสดง Vacuum-Molded Panty Line บน bodyMat แทน), ใต้ suit แพลมเฉพาะขอบที่พ้นขอบชุด
+  if (pastiesSkinnedMesh) pastiesSkinnedMesh.visible = pastiesOn;
+  if (pantiesOverlayMesh) pantiesOverlayMesh.visible = pantiesOn && !catsuitOn && !latexPantiesOn;
+  nippleSkinnedMesh.visible = (!suitOn || catsuitOn || latexTopOn) && !pastiesOn;
+  pubicHairShellMesh.visible = !suitOn && !catsuitOn && !latexPantiesOn && bodyM < 0.78;
   if (mannequin.allToeNails) {
     for (const tn of mannequin.allToeNails) {
       tn.visible = !catsuitOn;
@@ -1011,23 +1008,23 @@ export function applyExpression(t) {
   const activeTongue = !state.isTransforming ? (state.tongueMode || 'none') : 'none';
 
   if (activeTongue === 'playful') {
-    wOpenMouth = Math.max(wOpenMouth, 0.52);
-    wMouthCutOverride = 0.62;
+    wOpenMouth = Math.max(wOpenMouth, 0.62);
+    wMouthCutOverride = 0.68;
     wSmile = Math.max(wSmile, 0.36);
     wBlinkL = Math.max(wBlinkL, 0.78); // ขยิบตาข้างซ้ายขี้เล่น
-    tongueExt = 0.58 + 0.05 * Math.sin(t * 4.5);
+    tongueExt = 0.62 + 0.06 * Math.sin(t * 4.5);
     tongueYawSweep = 0.42 + 0.08 * Math.sin(t * 3.8);
     tonguePitchCurl = -0.28 + 0.06 * Math.sin(t * 5.2);
     tongueTipLift = 0.14 + 0.10 * Math.sin(t * 6.0);
     tongueRoll = 0.12;
   } else if (activeTongue === 'seductive') {
-    wOpenMouth = Math.max(wOpenMouth, 0.62);
-    wMouthCutOverride = 0.72;
+    wOpenMouth = Math.max(wOpenMouth, 0.68);
+    wMouthCutOverride = 0.76;
     wSmirk = Math.max(wSmirk, 0.52);
     wBlinkL = Math.max(wBlinkL, 0.24);
     wBlinkR = Math.max(wBlinkR, 0.24);
     const sweep = Math.sin(t * 1.45);
-    tongueExt = 0.68 + 0.06 * Math.cos(t * 1.45);
+    tongueExt = 0.72 + 0.06 * Math.cos(t * 1.45);
     tongueYawSweep = sweep * 0.62;
     tonguePitchCurl = 0.22 + 0.18 * Math.cos(t * 1.45);
     tongueTipLift = 0.36 + 0.22 * (0.5 + 0.5 * Math.cos(t * 2.9));
@@ -1039,7 +1036,7 @@ export function applyExpression(t) {
     wOpenMouth = Math.max(wOpenMouth, 0.84 + 0.08 * lickPulse);
     wMouthCutOverride = 0.94;
     wSmirk = Math.max(wSmirk, 0.30);
-    tongueExt = 0.72 + 0.28 * lickWave;
+    tongueExt = 0.76 + 0.24 * lickWave;
     tongueYawSweep = 0.22 * Math.sin(t * 2.6);
     tonguePitchCurl = -0.35 + 0.72 * lickPulse;
     tongueTipLift = 0.25 + 0.52 * lickPulse;
@@ -1094,7 +1091,7 @@ export function applyExpression(t) {
     updateMaskMouthState(_smoothJawOpen, _smoothSmileExtra, talkPulse, fm);
   }
   if (mannequin.updateTonguePose) {
-    mannequin.updateTonguePose(tongueExt, tonguePitchCurl, tongueYawSweep, tongueTipLift, tongueRoll, tongueFlatten);
+    mannequin.updateTonguePose(tongueExt, tonguePitchCurl, tongueYawSweep, tongueTipLift, tongueRoll, tongueFlatten, fm);
   }
 }
 
@@ -1918,13 +1915,13 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
   const targetPitch = clamp(-state.mouseNDC.y * 0.20, -0.20, 0.20) + headPitchOffset;
   const targetRoll = headRoll + (!state.isTransforming && state.tongueMode === 'playful' ? 0.11 : 0.0);
 
-  // แบ่งการหมุนศีรษะระหว่างกระดูกคอ (40%) และศีรษะ (60%) เพื่อให้ลำคอโค้งตามอย่างอ่อนช้อยไม่หักเป็นปล้อง
-  neck.rotation.y = THREE.MathUtils.lerp(neck.rotation.y, targetYaw * 0.40, kBody);
-  neck.rotation.x = THREE.MathUtils.lerp(neck.rotation.x, targetPitch * 0.40, kBody);
-  neck.rotation.z = THREE.MathUtils.lerp(neck.rotation.z, targetRoll * 0.40, kBody);
-  head.rotation.y = THREE.MathUtils.lerp(head.rotation.y, targetYaw * 0.60, kBody);
-  head.rotation.x = THREE.MathUtils.lerp(head.rotation.x, targetPitch * 0.60, kBody);
-  head.rotation.z = THREE.MathUtils.lerp(head.rotation.z, targetRoll * 0.60, kBody);
+  // แบ่งการหมุนศีรษะระหว่างกระดูกคอ (45%) และศีรษะ (55%) เพื่อให้ลำคอโค้งตามอย่างอ่อนช้อยไม่หักเป็นปล้อง
+  neck.rotation.y = THREE.MathUtils.lerp(neck.rotation.y, targetYaw * 0.45, kBody);
+  neck.rotation.x = THREE.MathUtils.lerp(neck.rotation.x, targetPitch * 0.45, kBody);
+  neck.rotation.z = THREE.MathUtils.lerp(neck.rotation.z, targetRoll * 0.45, kBody);
+  head.rotation.y = THREE.MathUtils.lerp(head.rotation.y, targetYaw * 0.55, kBody);
+  head.rotation.x = THREE.MathUtils.lerp(head.rotation.x, targetPitch * 0.55, kBody);
+  head.rotation.z = THREE.MathUtils.lerp(head.rotation.z, targetRoll * 0.55, kBody);
 
   // หมุนลูกตาร่วมศูนย์ตามเมาส์/สัมผัสภายในระยะปลอดภัยของเบ้าตาอัลมอนด์
   const eyeYaw = clamp(targetYaw * 0.22, -0.15, 0.15);

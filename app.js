@@ -605,8 +605,8 @@ function buildCharacter(charId) {
   pubicHairShellMesh.morphTargetInfluences[0] = 0;
   root.add(pubicHairShellMesh);
 
-  // แผ่นแปะจุก 3 มิติแนบผิวหน้าอกทั้ง 2 ร่าง (renderOrder = 2, ปิดซ่อนหัวนม 3 มิติอัตโนมัติเมื่อเปิดใช้งาน)
-  const pastiesMat = createPastiesMaterial(bodyUniforms.uSuitMorph);
+  // แผ่นแปะจุก 3 มิติแนบผิวหน้าอกทั้ง 2 ร่าง (renderOrder = 2, ปรับผิวตามชั้นนอก bare/latexTop/suit/catsuit และปิดซ่อนหัวนม 3 มิติอัตโนมัติ)
+  const pastiesMat = createPastiesMaterial(bodyUniforms.uSuitMorph, bodyUniforms);
   const pastiesSkinnedMesh = new THREE.SkinnedMesh(bodyData.pastiesGeo, pastiesMat);
   pastiesSkinnedMesh.frustumCulled = false;
   pastiesSkinnedMesh.castShadow = false;
@@ -617,8 +617,8 @@ function buildCharacter(charId) {
   pastiesSkinnedMesh.morphTargetInfluences[0] = 0;
   root.add(pastiesSkinnedMesh);
 
-  // กางเกงในลูกไม้ตาข่ายโปร่งใสแบบ Skinned Layered Overlay (renderOrder = 4 อยู่เหนือขนลับ 3 และถุงน่อง 2 เพื่อให้เห็นขนลับลอดผ่านผ้าโปร่งใส)
-  const pantiesMat = createSheerPantiesMaterial(bodyUniforms.uSuitMorph);
+  // กางเกงในลูกไม้ตาข่ายโปร่งใสแบบ Skinned Layered Overlay (renderOrder = 4 อยู่เหนือขนลับ 3 และถุงน่อง 2, แพลมเฉพาะขอบนอกชุดวันพีซ)
+  const pantiesMat = createSheerPantiesMaterial(bodyUniforms.uSuitMorph, bodyUniforms.uSuitOn);
   const pantiesOverlayMesh = new THREE.SkinnedMesh(bodyData.pantiesOverlayGeo, pantiesMat);
   pantiesOverlayMesh.frustumCulled = false;
   pantiesOverlayMesh.castShadow = false;
@@ -1076,16 +1076,16 @@ function buildCharacter(charId) {
   ponytailMesh.receiveShadow = true;
   const ponytailBones = ponyData.bones;
 
-  // แกนปิดโคนรัดผมและยางรัดผมแนบสนิทท้ายทอยใหม่เต็มมน
+  // แกนปิดโคนรัดผมและยางรัดผมแนบสนิทท้ายทอยใหม่ไร้ช่องว่าง
   const ponytailRootCore = new THREE.Mesh(new THREE.SphereGeometry(0.017, 18, 14), ponytailMat);
   ponytailRootCore.scale.set(1.00, 0.88, 0.86);
-  ponytailRootCore.position.set(0.0, 0.059, -0.081);
+  ponytailRootCore.position.set(0.0, 0.059, -0.074);
   ponytailRootCore.castShadow = true;
   ponytailRootCore.receiveShadow = true;
 
   const bunTieMat = new THREE.MeshStandardMaterial({ color: 0x151216, roughness: 0.72, transparent: false, opacity: 1.0 });
   const ponytailTie = new THREE.Mesh(new THREE.TorusGeometry(0.020, 0.0044, 12, 28), bunTieMat);
-  ponytailTie.position.set(0.0, 0.060, -0.087);
+  ponytailTie.position.set(0.0, 0.060, -0.080);
   ponytailTie.rotation.x = Math.PI * 0.36;
   ponytailTie.castShadow = true;
   ponytailGroup.add(ponytailMesh, ponytailRootCore, ponytailTie);
@@ -1181,7 +1181,7 @@ function buildCharacter(charId) {
   maskHairGroup.add(maskBangsMesh);
 
   const lowBunGroup = new THREE.Group();
-  lowBunGroup.position.set(0, -0.036, -0.082);
+  lowBunGroup.position.set(0, -0.032, -0.074);
   const lowBunMesh = new THREE.Mesh(createSculptedBunGeometry(0.039, 6, 0.034), maskHairMat);
   lowBunMesh.castShadow = true;
   lowBunMesh.receiveShadow = true;
@@ -2316,40 +2316,18 @@ function setOutfitPiece(pieceKey, isOn, emitReaction = true) {
   if (!(pieceKey in state.outfitPieces)) return;
   const nextVal = !!isOn;
   state.outfitPieces[pieceKey] = nextVal;
-  // สลับชิ้นส่วนแบบไม่ซ้อนทะลุกัน:
-  // - เปิด suit หรือ catsuit -> ปิดชุดหลักอีกตัว + ปิดลาเท็กซ์/แปะจุก/กกน.ใสสนิท (Zero Clipping)
-  // - เปิด latexTop -> ปิด suit, catsuit, pasties (คง latexPanties, panties, stockings, shoes, glasses)
-  // - เปิด latexPanties -> ปิด suit, catsuit, panties (คง latexTop, pasties, stockings, shoes, glasses)
-  // - เปิด pasties -> ปิด suit, catsuit, latexTop
-  // - เปิด panties -> ปิด suit, catsuit, latexPanties
-  // - เปิด eveningMask <-> glasses สลับกันอัตโนมัติเพื่อไม่ให้ซ้อนทะลุบนสันจมูก
+  // ระบบซ้อนเลเยอร์เสื้อผ้าตามจริง: สลับแทนกันเฉพาะชิ้นที่อยู่ชั้นเดียวกันเท่านั้น
+  // - ชั้นนอกเต็มตัว: suit <-> catsuit
+  // - ชั้นในช่วงล่าง: panties <-> latexPanties
+  // - ใบหน้า/ดวงตา: eveningMask <-> glasses
+  // - ห้ามปิด pasties, latexTop, panties, latexPanties เมื่อเปิด suit หรือ catsuit (และกลับกัน) เพื่อให้ซ้อนชั้นได้อิสระ!
   if (pieceKey === 'catsuit' && nextVal) {
     state.outfitPieces.suit = false;
-    state.outfitPieces.latexTop = false;
-    state.outfitPieces.latexPanties = false;
-    state.outfitPieces.pasties = false;
-    state.outfitPieces.panties = false;
   } else if (pieceKey === 'suit' && nextVal) {
     state.outfitPieces.catsuit = false;
-    state.outfitPieces.latexTop = false;
-    state.outfitPieces.latexPanties = false;
-    state.outfitPieces.pasties = false;
-    state.outfitPieces.panties = false;
-  } else if (pieceKey === 'latexTop' && nextVal) {
-    state.outfitPieces.suit = false;
-    state.outfitPieces.catsuit = false;
-    state.outfitPieces.pasties = false;
   } else if (pieceKey === 'latexPanties' && nextVal) {
-    state.outfitPieces.suit = false;
-    state.outfitPieces.catsuit = false;
     state.outfitPieces.panties = false;
-  } else if (pieceKey === 'pasties' && nextVal) {
-    state.outfitPieces.suit = false;
-    state.outfitPieces.catsuit = false;
-    state.outfitPieces.latexTop = false;
   } else if (pieceKey === 'panties' && nextVal) {
-    state.outfitPieces.suit = false;
-    state.outfitPieces.catsuit = false;
     state.outfitPieces.latexPanties = false;
   } else if (pieceKey === 'eveningMask' && nextVal) {
     state.outfitPieces.glasses = false;
@@ -2486,7 +2464,8 @@ function updateHUD(delta = 0) {
   ui.btnMask.classList.toggle('active', isMask);
   ui.btnMask.disabled = state.isTransforming;
 
-  // อัปเดตปุ่มเมนูชุดและสถานะชิ้นส่วนแต่ละชิ้นตามร่างปัจจุบัน
+  // อัปเดตปุ่มเมนูชุดและสถานะชิ้นส่วนแต่ละชิ้นตามร่างปัจจุบัน (รองรับการซ้อนเลเยอร์เสื้อผ้าตามจริง)
+  const suitOn = !!state.outfitPieces.suit;
   const catsuitOn = !!state.outfitPieces.catsuit;
   const latexTopOn = !!state.outfitPieces.latexTop;
   const latexPantiesOn = !!state.outfitPieces.latexPanties;
@@ -2500,24 +2479,31 @@ function updateHUD(delta = 0) {
   const totalPieces = standardPieceDefs.length;
   const onCount = standardPieceDefs.reduce((acc, item) => acc + (state.outfitPieces[item.key] ? 1 : 0), 0);
   if (ui.btnOutfit) {
+    const layers = [];
+    if (catsuitOn) layers.push('Catsuit');
+    else if (suitOn) layers.push(isMask ? 'บอดี้สูท' : 'ชุดวันพีซ');
+    if (latexTopOn && latexPantiesOn) layers.push('ลาเท็กซ์ 2 ชิ้น');
+    else if (latexTopOn) layers.push('เกาะอกลาเท็กซ์');
+    else if (latexPantiesOn) layers.push('กกน.ลาเท็กซ์');
+    if (pastiesOn) layers.push('แปะจุก');
+    if (pantiesOn) layers.push('กกน.ใส');
+
     let outfitTitle = 'ชุด';
-    if (catsuitOn) outfitTitle = 'Catsuit';
-    else if (latexTopOn && latexPantiesOn) outfitTitle = 'ชุดลาเท็กซ์ 2 ชิ้น';
-    else if (latexTopOn) outfitTitle = 'เกาะอกลาเท็กซ์';
-    else if (latexPantiesOn) outfitTitle = 'กกน.ลาเท็กซ์';
-    else if (pastiesOn && pantiesOn) outfitTitle = 'แปะจุก+กกน.';
-    else if (pastiesOn) outfitTitle = 'แปะจุก';
-    else if (pantiesOn) outfitTitle = 'กกน.ใส';
-    else if (onCount === 0) outfitTitle = 'ถอดหมด';
-    else if (onCount < totalPieces) outfitTitle = `ชุด (${onCount}/${totalPieces})`;
+    if (layers.length > 0) {
+      outfitTitle = layers.join(' + ');
+    } else if (onCount === 0) {
+      outfitTitle = 'ถอดหมด';
+    } else if (onCount < totalPieces) {
+      outfitTitle = `ชุด (${onCount}/${totalPieces})`;
+    }
 
     if (ui.outfitBtnLabel) {
-      ui.outfitBtnLabel.textContent = (catsuitOn || latexAnyOn || pastiesOn || pantiesOn) ? '🖤' : '👗';
+      ui.outfitBtnLabel.textContent = (catsuitOn || (!suitOn && (latexAnyOn || pastiesOn || pantiesOn))) ? '🖤' : '👗';
     }
     ui.btnOutfit.setAttribute('aria-label', outfitTitle);
     ui.btnOutfit.title = outfitTitle;
     ui.btnOutfit.classList.toggle('catsuit-active', catsuitOn || latexAnyOn);
-    ui.btnOutfit.classList.toggle('undressed', !catsuitOn && !latexAnyOn && onCount < totalPieces);
+    ui.btnOutfit.classList.toggle('undressed', !catsuitOn && !suitOn && !latexAnyOn && onCount < totalPieces);
   }
   renderOutfitPiecesUI();
 

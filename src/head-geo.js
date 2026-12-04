@@ -367,11 +367,11 @@ export function buildHeadSubdivisionData(opts = {}) {
   const lockNeckRing = (verts, scale, radScale, isMask) => {
     const refY = HEAD_BIND_WORLD_Y + evalHeadAnchorOffsetY(scale);
     const seamTargetY = isMask ? (neckCal.seamMaskBindY ?? HEAD_LANDMARKS.neckBindSeamY) : HEAD_LANDMARKS.neckBindSeamY;
-    const ivStart = Math.round(NV * 0.72);
+    const ivStart = Math.round(NV * 0.66);
     for (let iv = ivStart; iv <= NV; iv++) {
       const vFrac = iv / NV;
-      const bottomLock = hermite01((iv - (NV - 10)) / 10.0);
-      const rearBlend = hermite01((vFrac - 0.72) / 0.18);
+      const bottomLock = hermite01((iv - (NV - 14)) / 14.0);
+      const rearBlend = hermite01((vFrac - 0.66) / 0.22);
       for (let iu = 0; iu <= NU; iu++) {
         const i3 = (iv * STRIDE + iu) * 3, isMid = iu === 0 || iu === NU || iu === NU / 2;
         const az = Math.atan2(verts[i3] * scale, verts[i3 + 2] * scale - neckCal.zCenter);
@@ -380,7 +380,7 @@ export function buildHeadSubdivisionData(opts = {}) {
         if (lockW <= 1e-4) continue;
         const yB = iv === NV
           ? seamTargetY
-          : clamp(refY + verts[i3 + 1] * scale, seamTargetY, 1.445);
+          : clamp(refY + verts[i3 + 1] * scale, seamTargetY, 1.448);
         let wxT, wyT = yB, wzT;
         if (neckCal.sampleSeamAtAngle && bottomLock > 0.001) {
           const sm = neckCal.sampleSeamAtAngle(az);
@@ -508,13 +508,13 @@ export function createSubdividedHeadGeometry(radius = 0.128, opts = {}) {
 
   // แปลงจุดยอดเข้า Bind Space ของ root และคำนวณน้ำหนักกระดูก (chest=2, neck=3, head=4)
   // - โซนใบหน้าและกะโหลกเหนือแนวกรามกายวิภาค: ล็อก head = 1.0 เพื่อล็อกตรงกับ headAnchor (ตา ผม แว่น หู ปาก) 0.000 มม.
-  // - โซนลำคอลงถึง iv = NV (neckBindSeamY = 1.298): ถ่ายน้ำหนักต่อเนื่องผ่าน head -> neck (พีคกลางคอ 0.45..0.55) -> seamWeights ไร้คอหักเป็นปล้อง
+  // - โซนลำคอลงถึง iv = NV (neckBindSeamY = 1.318): ถ่ายน้ำหนักต่อเนื่องผ่าน head -> neck สูงสุดกลางคอ -> seamWeights เกลี่ยข้ามแนว yJawLocal ช่วง 18 มม. ไร้รอยหักปล้อง
   const posBind0 = new Float32Array(nV * 3);
   const posBind1 = new Float32Array(nV * 3);
   const skinIndices = new Uint16Array(nV * 4);
   const skinWeights = new Float32Array(nV * 4);
   const neckCal = data.neckCal;
-  const [wCDef, wNDef] = neckCal?.seamWeights || [0.59, 0.40, 0.01];
+  const [wCDef, wNDef] = neckCal?.seamWeights || [0.34, 0.62, 0.04];
   const zNeckC = neckCal?.zCenter ?? -0.0061;
 
   for (let iv = 0; iv <= NV; iv++) {
@@ -542,7 +542,8 @@ export function createSubdividedHeadGeometry(radius = 0.128, opts = {}) {
       const aTheta = Math.abs((u - 0.5) * Math.PI * 2.0);
       const th = aTheta - 0.24 * Math.sin(aTheta) * Math.exp(-0.55 * aTheta * aTheta);
       const yJawLocal = jawLineCurveFn(th, 0.0) - 0.004;
-      const yNeckTopWorld = anchorY0 + yJawLocal * scale0;
+      const yNeckTopLocal = yJawLocal + 0.008;
+      const yNeckTopWorld = Math.max(HEAD_LANDMARKS.neckBindSeamY + 0.018, anchorY0 + yNeckTopLocal * scale0);
 
       let wHead = 1.0, wNeck = 0.0, wChest = 0.0;
       if (iv === NV) {
@@ -555,21 +556,22 @@ export function createSubdividedHeadGeometry(radius = 0.128, opts = {}) {
         wChest = wCSeam;
         wNeck = wNSeam;
         wHead = clamp(1.0 - wChest - wNeck, 0.0, 1.0);
-      } else if (ly0 < yJawLocal) {
-        const span = Math.max(0.036, Math.min(0.072, yNeckTopWorld - HEAD_LANDMARKS.neckBindSeamY));
+      } else if (by0 < yNeckTopWorld) {
+        const span = Math.max(0.018, Math.min(0.072, yNeckTopWorld - HEAD_LANDMARKS.neckBindSeamY));
         const tNeck = clamp((yNeckTopWorld - by0) / span, 0.0, 1.0);
         const sNeck = hermite01(tNeck);
+        const jawBlend = hermite01((yNeckTopWorld - by0) / Math.min(0.018, span));
         let wCSeam = wCDef, wNSeam = wNDef;
         if (neckCal?.sampleSeamAtAngle) {
           const sm = neckCal.sampleSeamAtAngle(Math.atan2(bx0, bz0 - zNeckC));
           wCSeam = sm.wC;
           wNSeam = sm.wN;
         }
-        // พีคน้ำหนักกระดูก neck (3) ช่วงกลางลำคอ (~0.45..0.55) แล้วค่อยถ่ายสู่ seamWeights ที่ขอบล่างสุด
-        const midNeckPeak = Math.sin(sNeck * Math.PI) * 0.48;
+        // ไล่น้ำหนักต่อเนื่องจาก head(4)=1.0 เหนือ yJawLocal+0.008 ผ่าน neck(3) สูงสุดกลางคอ -> seamWeights ณ 1.318
+        const midNeckPeak = Math.sin(sNeck * Math.PI) * 0.52 * jawBlend;
         const seamPull = sNeck * sNeck;
         wChest = wCSeam * seamPull;
-        wNeck = clamp(wNSeam * sNeck + midNeckPeak * (1.0 - 0.55 * seamPull), 0.0, 1.0 - wChest);
+        wNeck = clamp(wNSeam * sNeck + midNeckPeak * (1.0 - 0.60 * seamPull), 0.0, 1.0 - wChest);
         wHead = clamp(1.0 - wChest - wNeck, 0.0, 1.0);
       }
 
