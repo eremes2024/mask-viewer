@@ -398,7 +398,7 @@ export function applyBodyAndAppearance(bodyM, faceM) {
 
   mannequin.irisMat.color.lerpColors(colors.irisColorNormal, colors.irisColorMask, faceM);
   mannequin.irisMat.emissive.lerpColors(colors.irisEmissiveNormal, colors.irisEmissiveMask, faceM);
-  mannequin.irisMat.emissiveIntensity = THREE.MathUtils.lerp(0.0, 1.08, faceM);
+  mannequin.irisMat.emissiveIntensity = THREE.MathUtils.lerp(0.0, 0.42, faceM);
 
   // เกลี่ยสีและความฉ่ำวาวของริมฝีปากต่อเนื่องจาก lipstickNormal (ค่าเริ่มต้น none) -> lipstickMask (ค่าเริ่มต้น red) ซิงก์กับ uLipReveal
   const normLipPreset = LIPSTICK_PRESETS[state.lipstickNormal] || LIPSTICK_PRESETS.none;
@@ -499,8 +499,8 @@ export function applyBodyAndAppearance(bodyM, faceM) {
     mannequin.glassesGroup.scale.setScalar((0.90 + gOp * 0.10) * THREE.MathUtils.lerp(1.0, 1.025, faceM));
     mannequin.glassesGroup.position.set(
       0,
-      HEAD_LANDMARKS.eyeY - 0.0012,
-      HEAD_LANDMARKS.noseBridgeZ + THREE.MathUtils.lerp(0.0085, 0.0102, faceM)
+      HEAD_LANDMARKS.eyeY - 0.0010,
+      HEAD_LANDMARKS.noseBridgeZ + THREE.MathUtils.lerp(0.0072, 0.0090, faceM)
     );
   } else if (mannequin.glassesGroup) {
     mannequin.glassesGroup.visible = false;
@@ -942,8 +942,8 @@ export function applyExpression(t) {
       browAngle = -0.16;
       browOffsetY = 0.0012;
     } else if (tt >= 5.5 && tt < 8.9) {
-      wBlinkL = Math.max(autoBlink, 0.26);
-      wBlinkR = Math.max(autoBlink, 0.26);
+      wBlinkL = Math.max(autoBlink, 0.14);
+      wBlinkR = Math.max(autoBlink, 0.14);
       wSmile = 0.38;
       wSmirk = 0.52;
       talkPulse = 0.5 + 0.5 * Math.sin(t * 7.5);
@@ -958,8 +958,8 @@ export function applyExpression(t) {
     talkPulse = 0.6;
     browAngle = -0.14;
   } else if (state.expression === 'shy') {
-    wBlinkL = Math.max(autoBlink, 0.20);
-    wBlinkR = Math.max(autoBlink, 0.20);
+    wBlinkL = Math.max(autoBlink, 0.16);
+    wBlinkR = Math.max(autoBlink, 0.16);
     wShy = 0.85;
     wSmile = 0.04;
     wSmirk = 0.0;
@@ -967,15 +967,15 @@ export function applyExpression(t) {
     browAngle = -0.12;
     browOffsetY = 0.0008;
   } else if (state.expression === 'smirk') {
-    wBlinkL = Math.max(autoBlink, 0.08);
-    wBlinkR = Math.max(autoBlink, 0.16);
+    wBlinkL = Math.max(autoBlink, 0.04);
+    wBlinkR = Math.max(autoBlink, 0.08);
     wSmirk = 0.86;
     wSmile = 0.22;
     wOpenMouth += 0.06;
     browAngle = 0.09;
   } else if (state.expression === 'seductive') {
-    wBlinkL = Math.max(autoBlink, 0.28);
-    wBlinkR = Math.max(autoBlink, 0.28);
+    wBlinkL = Math.max(autoBlink, 0.14);
+    wBlinkR = Math.max(autoBlink, 0.14);
     wSmirk = 0.50;
     wSmile = 0.34;
     wOpenMouth += 0.20;
@@ -990,8 +990,8 @@ export function applyExpression(t) {
     browAngle = -0.20;
     browOffsetY = 0.0014;
   } else if (state.expression === 'cold' || state.expression === 'angry') {
-    wBlinkL = Math.max(autoBlink, 0.26);
-    wBlinkR = Math.max(autoBlink, 0.26);
+    wBlinkL = Math.max(autoBlink, 0.15);
+    wBlinkR = Math.max(autoBlink, 0.15);
     wAngry = 0.78;
     wSmile = 0.0;
     wSmirk = 0.18 * fm;

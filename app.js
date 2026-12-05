@@ -541,10 +541,10 @@ function buildCharacter(charId) {
 
   const skinColorNormal = new THREE.Color(def.skinHex);
   const maskColorGreen = new THREE.Color(0x55cf28);
-  const irisColorNormal = new THREE.Color(0x5c3826);
-  const irisColorMask = new THREE.Color(0x1ee07c);     // ดวงตาสีเขียวมรกต (Emerald) ตามข้อมูลตัวละคร
+  const irisColorNormal = new THREE.Color(0x4a2818);
+  const irisColorMask = new THREE.Color(0xc81828);     // ดวงตาสีแดงทับทิมคมสดใส (ไม่ขาวโพลน)
   const irisEmissiveNormal = new THREE.Color(0x000000);
-  const irisEmissiveMask = new THREE.Color(0x087a3c);  // เรืองแสงเส้นใยม่านตาเขียวมรกต
+  const irisEmissiveMask = new THREE.Color(0x520610);  // เรืองแสงเส้นใยม่านตาแดงเข้มละมุนไม่กลบสีม่านตา
   const lipColorNormal = new THREE.Color(0xdf9f93);
   const nailColorNormal = new THREE.Color(0xf2cbbd);
   const nailColorMask = new THREE.Color(0x0a0a0e);
@@ -804,13 +804,13 @@ function buildCharacter(charId) {
   // ใบหู 3 มิติ (Helix / Antihelix / Scapha / Concha + AO / Tragus / Earlobe) กะทัดรัดตั้งตรงแนบกะโหลกสมจริง
   const earL = new THREE.Mesh(createSculptedEarGeometry(-1), faceMat);
   earL.position.set(-HEAD_LANDMARKS.earX, HEAD_LANDMARKS.earY, HEAD_LANDMARKS.earZ);
-  earL.rotation.set(-0.01, 0.06, 0.02);
+  earL.rotation.set(-0.01, 0.14, 0.03);
   earL.castShadow = true;
   earL.receiveShadow = true;
   earL.frustumCulled = false;
   const earR = new THREE.Mesh(createSculptedEarGeometry(1), faceMat);
   earR.position.set(HEAD_LANDMARKS.earX, HEAD_LANDMARKS.earY, HEAD_LANDMARKS.earZ);
-  earR.rotation.set(-0.01, -0.06, -0.02);
+  earR.rotation.set(-0.01, -0.14, -0.03);
   earR.castShadow = true;
   earR.receiveShadow = true;
   earR.frustumCulled = false;
@@ -851,7 +851,7 @@ function buildCharacter(charId) {
   });
 
   const glassesGroup = new THREE.Group();
-  glassesGroup.position.set(0, HEAD_LANDMARKS.eyeY - 0.0012, HEAD_LANDMARKS.noseBridgeZ + 0.0085);
+  glassesGroup.position.set(0, HEAD_LANDMARKS.eyeY - 0.0010, HEAD_LANDMARKS.noseBridgeZ + 0.0072);
 
   const frameGeo = createThickNerdFrameGeometry(0.0222, 0.0190, 0.0035, 48);
   const frameL = new THREE.Mesh(frameGeo, glassFrameMat);
@@ -876,7 +876,7 @@ function buildCharacter(charId) {
   const padGeo = new THREE.SphereGeometry(0.0028, 10, 8);
   const nosePadL = new THREE.Mesh(padGeo, glassFrameMat);
   nosePadL.scale.set(0.60, 1.45, 0.85);
-  nosePadL.position.set(-0.0066, -0.0015, -0.0080);
+  nosePadL.position.set(-0.0066, -0.0015, -0.0070);
   nosePadL.rotation.z = 0.26;
   const nosePadR = nosePadL.clone();
   nosePadR.position.x = 0.0066;
@@ -889,17 +889,17 @@ function buildCharacter(charId) {
   const hingePinR = hingePinL.clone();
   hingePinR.position.x = 0.0522;
 
-  // ขาแว่นทรงหนาโค้งรับขมับพ้นแก้มและเกี่ยวบนยอดใบหู 3 มิติตำแหน่งใหม่พอดีเป๊ะ ไม่ยื่นทะลุหู
+  // ขาแว่นโค้งรับขมับพ้นแก้มและวางพาดบนร่องเหนือโคนใบหูพอดี ไร้การตัดทะลุใบหูหรือปอยผม
   function buildTempleMesh(side) {
     const tCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(side * 0.0522, 0.0056, -0.0012),
-      new THREE.Vector3(side * 0.0715, 0.0054, -0.042),
-      new THREE.Vector3(side * 0.0732, 0.0050, -0.082),
-      new THREE.Vector3(side * 0.0706, 0.0042, -0.107),
-      new THREE.Vector3(side * 0.0692, -0.0015, -0.118),
-      new THREE.Vector3(side * 0.0684, -0.0110, -0.123)
+      new THREE.Vector3(side * 0.0685, 0.0078, -0.042),
+      new THREE.Vector3(side * 0.0695, 0.0102, -0.084),
+      new THREE.Vector3(side * 0.0668, 0.0112, -0.108),
+      new THREE.Vector3(side * 0.0652, 0.0055, -0.118),
+      new THREE.Vector3(side * 0.0642, -0.0045, -0.123)
     ]);
-    return new THREE.Mesh(new THREE.TubeGeometry(tCurve, 26, 0.0024, 10, false), glassFrameMat);
+    return new THREE.Mesh(new THREE.TubeGeometry(tCurve, 26, 0.0022, 10, false), glassFrameMat);
   }
   const templeL = buildTempleMesh(-1);
   const templeR = buildTempleMesh(1);
@@ -927,11 +927,11 @@ function buildCharacter(charId) {
     float sinTH1 = sqrt(max(0.0, 1.0 - dot(t1, hairH) * dot(t1, hairH)));
     float sinTH2 = sqrt(max(0.0, 1.0 - dot(t2, hairH) * dot(t2, hairH)));
     float hairNdl = smoothstep(-0.15, 0.35, dot(normal, hairL));
-    float kkSpec1 = pow(sinTH1, 62.0) * 0.20;
-    float kkSpec2 = pow(sinTH2, 22.0) * 0.16;
-    reflectedLight.directSpecular *= 0.28;
-    reflectedLight.indirectSpecular *= 0.42;
-    reflectedLight.directSpecular += (vec3(0.95, 0.90, 0.86) * kkSpec1 + (diffuseColor.rgb * 1.45 + vec3(0.07, 0.045, 0.035)) * kkSpec2) * hairNdl;
+    float kkSpec1 = pow(sinTH1, 68.0) * 0.11;
+    float kkSpec2 = pow(sinTH2, 24.0) * 0.10;
+    reflectedLight.directSpecular *= 0.24;
+    reflectedLight.indirectSpecular *= 0.34;
+    reflectedLight.directSpecular += (vec3(0.88, 0.78, 0.70) * kkSpec1 + (diffuseColor.rgb * 1.35 + vec3(0.05, 0.032, 0.022)) * kkSpec2) * hairNdl;
   `;
 
   // - ร่างปกติ: ผมน้ำตาลดำธรรมชาติมีช่อปัดหน้าและปอยกรอบหน้า 3 มิติ + หางม้าพริ้วซ้อนชั้น + รองรับการเผยผมตอนลอกหน้ากาก
@@ -947,12 +947,12 @@ function buildCharacter(charId) {
     map: normalHairTex.colorMap,
     bumpMap: normalHairTex.bumpMap,
     bumpScale: 0.0046,
-    roughness: 0.62,
+    roughness: 0.68,
     metalness: 0.0,
     clearcoat: 0.0,
-    sheen: 0.28,
-    sheenRoughness: 0.68,
-    sheenColor: new THREE.Color(0x6e5e5a)
+    sheen: 0.14,
+    sheenRoughness: 0.76,
+    sheenColor: new THREE.Color(0x3a2a24)
   });
   normalHairMat.onBeforeCompile = (shader) => {
     shader.uniforms.uMinPhi = normalHairUniforms.uMinPhi;
@@ -999,7 +999,7 @@ function buildCharacter(charId) {
         ${KAJIYA_KAY_HAIR_GLSL}`
       );
   };
-  normalHairMat.customProgramCacheKey = () => 'normal-slicked-hair-peel-kk-v3';
+  normalHairMat.customProgramCacheKey = () => 'normal-slicked-hair-peel-kk-v4';
 
   // แยกวัสดุหางม้า (ponytailMat) โคลนจาก normalHairMat พร้อม uPonyFade + Kajiya-Kay สำหรับจางหายโปร่งแสงลื่นไหลหลังเนื้อไม้งอกปิดท้ายทอย
   const ponytailUniforms = {
@@ -1162,7 +1162,7 @@ function buildCharacter(charId) {
         ${KAJIYA_KAY_HAIR_GLSL}`
       );
   };
-  maskHairMat.customProgramCacheKey = () => 'mask-hair-magic-dissolve-kk-v4';
+  maskHairMat.customProgramCacheKey = () => 'mask-hair-magic-dissolve-kk-v5';
 
   const maskHairGroup = new THREE.Group();
   const maskCapMesh = new THREE.Mesh(createMaskFullCoverageCapGeometry(), maskHairMat);
@@ -1170,7 +1170,7 @@ function buildCharacter(charId) {
   maskCapMesh.receiveShadow = true;
   maskHairGroup.add(maskCapMesh);
 
-  // ช่อหน้าม้าปัดข้างซาลอนและปอยกรอบหน้า 13 ชั้นรวมในกลุ่ม maskBangsMesh (ซิงก์ animation.js scale 100%)
+  // หน้าม้าปัดข้างโค้งต่อเนื่องซาลอนและปอยกรอบหน้านุ่มละมุนรวมในกลุ่ม maskBangsMesh (ซิงก์ animation.js scale 100%)
   const maskBangsMesh = new THREE.Group();
   for (const bangGeo of createMaskLayeredBangsGeometries()) {
     const bangMesh = new THREE.Mesh(bangGeo, maskHairMat);
@@ -1211,10 +1211,10 @@ function buildCharacter(charId) {
   const maskSideHairR = new THREE.Group();
   maskSideHairGroup.add(maskSideHairL, maskSideHairR);
 
-  // ผมทัดข้างขมับและช่อโอบหลังใบหูแนบกระชับผิวโดมผมใหม่ เผยใบหูสีเขียวเต็มใบ
+  // ผมทัดข้างขมับและช่อโอบหลังใบหูแนบกระชับผิวโดมผมเหนือใบหูไม่ลอยห่าง เผยใบหูสีเขียวเต็มใบ
   const sideLockConfigs = [
-    { azStart: 0.90, azEnd: 1.88, nyTopStart: 0.56, nyTopEnd: 0.44, nyBotStart: 0.29, nyBotEnd: 0.27, earArchAmp: 0.06, thickMax: 0.0032 },
-    { azStart: 1.92, azEnd: 2.66, nyTopStart: 0.34, nyTopEnd: 0.14, nyBotStart: -0.08, nyBotEnd: -0.70, earArchAmp: 0.02, thickMax: 0.0038 }
+    { azStart: 0.90, azEnd: 1.88, nyTopStart: 0.56, nyTopEnd: 0.44, nyBotStart: 0.29, nyBotEnd: 0.27, earArchAmp: 0.055, thickMax: 0.0022 },
+    { azStart: 1.92, azEnd: 2.66, nyTopStart: 0.34, nyTopEnd: 0.14, nyBotStart: -0.08, nyBotEnd: -0.70, earArchAmp: 0.02, thickMax: 0.0026 }
   ];
   for (const s of [-1, 1]) {
     const grp = s < 0 ? maskSideHairL : maskSideHairR;
@@ -1230,12 +1230,13 @@ function buildCharacter(charId) {
   maskHairGroup.visible = false;
   headAnchor.add(maskHairGroup);
 
-  // 2D. ดวงตาทรงอัลมอนด์ฝังลึกในเบ้าตา SubD จริง + แถบขนตา 3 มิติ (3D Eyelash Strips) ที่พับลงตามการกระพริบตาจริง
+  // 2D. ดวงตาทรงอัลมอนด์ฝังลึกในเบ้าตา SubD จริง + แถบขนตา 3 มิติ (ลดแสงสะท้อนจ้าให้เห็นม่านตาแดง/น้ำตาลและรูม่านตาดำคมชัด)
   const eyeWhiteMat = new THREE.MeshPhysicalMaterial({
-    color: 0xfbf9f8,
-    roughness: 0.15,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.06
+    color: 0xf7f5f3,
+    roughness: 0.24,
+    clearcoat: 0.42,
+    clearcoatRoughness: 0.12,
+    envMapIntensity: 0.35
   });
   const irisTex = getDetailedIrisTexture();
   const irisMat = new THREE.MeshPhysicalMaterial({
@@ -1243,16 +1244,17 @@ function buildCharacter(charId) {
     map: irisTex,
     emissive: irisEmissiveNormal.clone(),
     emissiveMap: irisTex,
-    roughness: 0.12,
+    roughness: 0.22,
     metalness: 0.0,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.035,
-    reflectivity: 0.96,
-    ior: 1.38
+    clearcoat: 0.55,
+    clearcoatRoughness: 0.09,
+    reflectivity: 0.65,
+    ior: 1.38,
+    envMapIntensity: 0.35
   });
   const pupilCoreMat = new THREE.MeshBasicMaterial({ color: 0x050608 });
   const hiMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const hiSoftMat = new THREE.MeshBasicMaterial({ color: 0xfff5f7, transparent: true, opacity: 0.72 });
+  const hiSoftMat = new THREE.MeshBasicMaterial({ color: 0xfff5f7, transparent: true, opacity: 0.65 });
   const caruncleMat = new THREE.MeshPhysicalMaterial({ color: 0xd97d82, roughness: 0.28, clearcoat: 0.65 });
   const lashStripMat = createEyelashMaterial();
   const browMat = new THREE.MeshStandardMaterial({ color: 0x2c1e18, roughness: 0.60 });
@@ -1269,19 +1271,19 @@ function buildCharacter(charId) {
     const pupil = new THREE.Group();
     const white = new THREE.Mesh(new THREE.SphereGeometry(0.0141, 28, 22), eyeWhiteMat);
 
-    const irisCapGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.48);
+    const irisCapGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.46);
     irisCapGeo.rotateX(Math.PI / 2);
     const irisDisc = new THREE.Mesh(irisCapGeo, irisMat);
 
-    const darkCoreGeo = new THREE.SphereGeometry(0.01438, 26, 12, 0, Math.PI * 2, 0, 0.20);
+    const darkCoreGeo = new THREE.SphereGeometry(0.01438, 26, 12, 0, Math.PI * 2, 0, 0.23);
     darkCoreGeo.rotateX(Math.PI / 2);
     const darkCore = new THREE.Mesh(darkCoreGeo, pupilCoreMat);
     pupil.add(white, irisDisc, darkCore);
 
-    const hiMain = new THREE.Mesh(new THREE.CircleGeometry(0.0016, 16), hiMat);
-    hiMain.position.set(0.0022, 0.0022, 0.01438);
-    const hiSub = new THREE.Mesh(new THREE.CircleGeometry(0.0008, 12), hiSoftMat);
-    hiSub.position.set(-0.0018, -0.0015, 0.01436);
+    const hiMain = new THREE.Mesh(new THREE.CircleGeometry(0.0012, 16), hiMat);
+    hiMain.position.set(0.0020, 0.0020, 0.01440);
+    const hiSub = new THREE.Mesh(new THREE.CircleGeometry(0.0006, 12), hiSoftMat);
+    hiSub.position.set(-0.0017, -0.0014, 0.01438);
 
 // คง dummy Group สำหรับ lid / lowerLid / eyeliner เพื่อความเข้ากันได้ 100% (เปลือกตาจริงถูกปั้นอยู่ใน headMesh SubD แล้ว)
     const lid = new THREE.Group();
