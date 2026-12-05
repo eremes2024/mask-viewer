@@ -16,7 +16,7 @@ export function evalHeadAnchorOffsetY(scale) {
 }
 
 export const HEAD_LANDMARKS = {
-  crownY: 0.1195,
+  crownY: 0.1215,
   eyeX: 0.0303,
   eyeInnerX: 0.0156,
   eyeOuterX: 0.0450,
@@ -36,9 +36,9 @@ export const HEAD_LANDMARKS = {
   mouthZNorm: 0.1036,
   mouthZMask: 0.1044,
   chinY: -0.0900,
-  earX: 0.0636,
-  earY: 0.0015,
-  earZ: -0.0065,
+  earX: 0.0655,
+  earY: 0.0005,
+  earZ: -0.0045,
   neckBindSeamY: 1.318
 };
 
@@ -57,55 +57,55 @@ export function evalBrowCenterY(ax) {
     - 0.0015 * Math.pow(Math.max(0.0, u - 0.64) / 0.36, 1.45);
 }
 
-// เส้นขอบริมฝีปาก C2 Cupid's Bow: ร่างปกติธรรมชาติ, ร่างหน้ากากอวบอิ่มพองโค้งนูนชันน่าจูบ (ซิงก์ 100% กับ Per-Pixel Lip SDF ใน src/head-hair.js)
+// เส้นขอบริมฝีปาก C2 Cupid's Bow: ร่างปกติธรรมชาติไม่พอง -> ร่างหน้ากากอวบอิ่มพองเงาฉ่ำ (ซิงก์ 100% กับ Per-Pixel Lip SDF ใน src/head-hair.js)
 export function evalLipContour(ax, m = 0.0) {
-  const mouthHalfW = THREE.MathUtils.lerp(0.0205, 0.0246, m);
+  const mouthHalfW = THREE.MathUtils.lerp(0.0202, 0.0230, m);
   const uLip = clamp(ax / mouthHalfW, 0.0, 1.35);
-  const cornerLift = THREE.MathUtils.lerp(0.0007, 0.0010, m)
+  const cornerLift = THREE.MathUtils.lerp(0.0007, 0.0011, m)
     * hermite01((uLip - 0.44) / 0.56)
     * gauss(uLip - 0.90, 0.34);
   const yPart = HEAD_LANDMARKS.lipCenterY + cornerLift;
 
-  const bowDip = THREE.MathUtils.lerp(0.26, 0.24, m);
-  const bowLobe = THREE.MathUtils.lerp(0.18, 0.26, m);
+  const bowDip = THREE.MathUtils.lerp(0.26, 0.30, m);
+  const bowLobe = THREE.MathUtils.lerp(0.20, 0.32, m);
   const lobeW = THREE.MathUtils.lerp(0.0045, 0.0056, m);
-  const upperExp = THREE.MathUtils.lerp(1.74, 2.18, m);
-  const lowerExp = THREE.MathUtils.lerp(1.84, 2.32, m);
-  const upperPow = THREE.MathUtils.lerp(0.76, 0.54, m);
-  const lowerPow = THREE.MathUtils.lerp(0.72, 0.50, m);
+  const upperExp = THREE.MathUtils.lerp(1.74, 2.24, m);
+  const lowerExp = THREE.MathUtils.lerp(1.84, 2.38, m);
+  const upperPow = THREE.MathUtils.lerp(0.76, 0.52, m);
+  const lowerPow = THREE.MathUtils.lerp(0.72, 0.48, m);
   const uClamped = Math.min(1.0, uLip);
   const upperArch = Math.pow(Math.max(0.0, 1.0 - Math.pow(uClamped, upperExp)), upperPow);
   const lowerArch = Math.pow(Math.max(0.0, 1.0 - Math.pow(uClamped, lowerExp)), lowerPow);
-  const upperShape = (1.0 - bowDip * gauss(ax, 0.0036) + bowLobe * gauss(ax - THREE.MathUtils.lerp(0.0056, 0.0068, m), lobeW)) * upperArch;
-  const lowerShape = (1.0 + THREE.MathUtils.lerp(0.09, 0.14, m) * gauss(ax - THREE.MathUtils.lerp(0.0052, 0.0064, m), 0.0072)) * lowerArch;
+  const upperShape = (1.0 - bowDip * gauss(ax, 0.0036) + bowLobe * gauss(ax - THREE.MathUtils.lerp(0.0056, 0.0066, m), lobeW)) * upperArch;
+  const lowerShape = (1.0 + THREE.MathUtils.lerp(0.09, 0.16, m) * gauss(ax - THREE.MathUtils.lerp(0.0052, 0.0062, m), 0.0072)) * lowerArch;
 
-  const cupidPeak = THREE.MathUtils.lerp(0.0055, 0.0082, m) * upperShape;
-  const lowerThick = THREE.MathUtils.lerp(0.0066, 0.0102, m) * lowerShape;
+  const cupidPeak = THREE.MathUtils.lerp(0.0052, 0.0088, m) * upperShape;
+  const lowerThick = THREE.MathUtils.lerp(0.0064, 0.0114, m) * lowerShape;
   return { mouthHalfW, uLip, yPart, cupidPeak, lowerThick };
 }
 
-// โปรไฟล์ฐานใบหน้าด้านข้าง (สัดส่วนจริงผู้หญิงเอเชีย: หน้าผากตั้งมน แก้มเรียวละมุน ใต้คางลาดโค้งเนียนไร้รอยยับ)
+// โปรไฟล์ฐานใบหน้าด้านข้าง (ดึงหน้าผากบนตั้งมน +2.5..3.5 มม. ถอยฐานปากล่าง-คาง 3..4 มม. ให้สมดุลแบบคนจริง)
 const _spCheekBaseZNorm = createMonotoneSpline(
-  [-0.112, -0.102, -0.092, -0.084, -0.074, -0.061, -0.046, -0.019, 0.014, 0.036, 0.064, 0.088, 0.1195],
-  [0.0315, 0.0395, 0.0585, 0.0810, 0.0930, 0.0968, 0.0998, 0.1022, 0.1014, 0.1028, 0.1034, 0.1004, 0.0938]
+  [-0.112, -0.102, -0.092, -0.084, -0.074, -0.061, -0.046, -0.019, 0.014, 0.036, 0.064, 0.090, 0.1215],
+  [0.0335, 0.0405, 0.0550, 0.0775, 0.0895, 0.0938, 0.0978, 0.1016, 0.1014, 0.1055, 0.1065, 0.1035, 0.0965]
 );
 const _spCheekBaseZMask = createMonotoneSpline(
-  [-0.112, -0.102, -0.092, -0.084, -0.074, -0.061, -0.046, -0.019, 0.014, 0.036, 0.064, 0.088, 0.1188],
-  [0.0320, 0.0400, 0.0590, 0.0815, 0.0935, 0.0972, 0.1000, 0.1024, 0.1014, 0.1028, 0.1034, 0.1004, 0.0938]
+  [-0.112, -0.102, -0.092, -0.084, -0.074, -0.061, -0.046, -0.019, 0.014, 0.036, 0.064, 0.090, 0.1205],
+  [0.0340, 0.0410, 0.0555, 0.0780, 0.0900, 0.0942, 0.0980, 0.1018, 0.1014, 0.1055, 0.1065, 0.1035, 0.0965]
 );
 
-// โปรไฟล์กึ่งกลางใบหน้า (หน้าผากโค้งมนตั้งตรงตามธรรมชาติ ร่องหัวตาเว้าอ่อน ดั้งจมูกเรียวคม ปลายจมูกมน ริมฝีปากรับ E-Line ใต้คางลาดโค้งเนียนไร้รอยพับ)
+// โปรไฟล์กึ่งกลางใบหน้า (หน้าผากตั้งมน ดั้งจมูกเรียว ริมฝีปาก-คางสมดุลไม่ยื่นอูม ใต้คางตึงเรียบ)
 const _spMidZNorm = createMonotoneSpline(
-  [-0.112, -0.102, -0.092, -0.084, -0.074, -0.062, -0.0520, -0.0462, -0.0406, -0.0325, -0.0235, -0.0142, 0.0020, 0.0145, 0.0240, 0.0350, 0.0640, 0.088, 0.1195],
-  [0.0320, 0.0405, 0.0610, 0.0850, 0.0974, 0.0990, 0.1018, 0.1032, 0.1040, 0.1026, 0.1036, 0.1152, 0.1066, 0.1010, 0.1014, 0.1028, 0.1034, 0.1004, 0.0938]
+  [-0.112, -0.102, -0.092, -0.084, -0.074, -0.062, -0.0520, -0.0462, -0.0406, -0.0325, -0.0235, -0.0142, 0.0020, 0.0145, 0.0240, 0.0350, 0.0640, 0.090, 0.1215],
+  [0.0340, 0.0415, 0.0575, 0.0815, 0.0938, 0.0958, 0.0988, 0.1012, 0.1022, 0.1014, 0.1028, 0.1146, 0.1064, 0.1010, 0.1022, 0.1055, 0.1065, 0.1035, 0.0965]
 );
 const _spMidZMask = createMonotoneSpline(
-  [-0.112, -0.102, -0.092, -0.084, -0.074, -0.062, -0.0520, -0.0462, -0.0406, -0.0322, -0.0235, -0.0140, 0.0022, 0.0145, 0.0240, 0.0350, 0.0640, 0.088, 0.1188],
-  [0.0325, 0.0410, 0.0615, 0.0855, 0.0979, 0.0994, 0.1020, 0.1034, 0.1042, 0.1028, 0.1038, 0.1148, 0.1064, 0.1010, 0.1014, 0.1028, 0.1034, 0.1004, 0.0938]
+  [-0.112, -0.102, -0.092, -0.084, -0.074, -0.062, -0.0520, -0.0462, -0.0406, -0.0322, -0.0235, -0.0140, 0.0022, 0.0145, 0.0240, 0.0350, 0.0640, 0.090, 0.1205],
+  [0.0345, 0.0420, 0.0580, 0.0820, 0.0942, 0.0962, 0.0990, 0.1014, 0.1024, 0.1016, 0.1030, 0.1144, 0.1062, 0.1010, 0.1022, 0.1055, 0.1065, 0.1035, 0.0965]
 );
 
 export function evalBodyNeckSDF(ax, yt, z) {
-  const ay0 = 1.248, az0 = -0.0095, by0 = 1.446, bz0 = -0.0068, r1 = 0.0398, r2 = 0.0314;
+  const ay0 = 1.248, az0 = -0.0070, by0 = 1.446, bz0 = -0.0020, r1 = 0.0442, r2 = 0.0392;
   const bay = by0 - ay0, baz = bz0 - az0, l2 = bay * bay + baz * baz;
   const rr = r1 - r2, a2 = l2 - rr * rr, il2 = 1.0 / l2;
   const pax = ax, pay = yt - ay0, paz = z - az0;
@@ -279,14 +279,11 @@ export function neckWorldBindToHeadLocal(wx, yBind, wz, isMask, outVec) {
   outVec[2] = wz / scale;
 }
 
-// ฟังก์ชันเส้นขอบหน้ากากยางสีเขียว Per-Pixel C2 อิงทั้ง z และ ax ตามแนวสันกรามจริง 100%:
-// โอบใต้คางด้านหน้า -> ไล่ขึ้นแนบสันกรามล่าง -> ใต้ฐานติ่งหู -> ยกเก็บมิดเข้าแนวไรผมหลังใบหูทันที ไร้ติ่งลงคอ/หลังหู
+// ฟังก์ชันเส้นขอบหน้ากากยางสีเขียว Per-Pixel C2 เส้นเดียวลาดขึ้นต่อเนื่องตามแนวสันกรามจริง (ไร้หน้าผาตัดตรงหน้าหู ซิงก์ 3 จุด 100%)
 export function evalMaskLineY(z, ax = 0.0) {
-  const tJaw = clamp((0.082 - z) / 0.115, 0.0, 1.0);
-  const sJaw = 1.0 - Math.pow(1.0 - tJaw, 1.95);
-  const sideLift = hermite01((ax - 0.022) / 0.040) * hermite01((0.055 - z) / 0.070) * 0.0080;
-  const backEarLift = hermite01((-0.012 - z) / 0.043) * 0.0320;
-  return -0.0885 + 0.0580 * sJaw + sideLift + backEarLift;
+  const tJaw = clamp((0.072 - z) / 0.132, 0.0, 1.0);
+  const sJaw = 1.0 - Math.pow(1.0 - tJaw, 1.85);
+  return -0.0880 + 0.0840 * sJaw;
 }
 
 export function evalMaskBorderDist(ax, y, z) {
@@ -317,14 +314,14 @@ export function evalEyeballSurfaceZ(x, y) {
   return r2 <= 0.0 ? HEAD_LANDMARKS.eyeZ : HEAD_LANDMARKS.eyeZ + Math.sqrt(r2) * 0.94;
 }
 
-// เส้นขอบดวงตาอัลมอนด์สาวเอเชียสดใส (เปิดช่องตาพอดีให้เห็นม่านตาและรูม่านตาชัดเจน พร้อมระยะเผื่อเหนือผิวลูกตา 100%)
+// เส้นขอบดวงตาอัลมอนด์สาวเอเชียสดใส (ขยายความสูงช่องตาร่างหน้ากากให้ตาโตสวยไม่ตี่หรี่ พร้อมระยะเผื่อเหนือผิวลูกตา 100%)
 export function evalEyeRimContour(ax, m = 0.0) {
   const u = clamp((ax - HEAD_LANDMARKS.eyeInnerX) / (HEAD_LANDMARKS.eyeOuterX - HEAD_LANDMARKS.eyeInnerX), 0.0, 1.0);
   const sinUpper = Math.sin(Math.PI * Math.pow(u, 0.78));
   const sinLower = Math.sin(Math.PI * Math.pow(u, 1.08));
-  const yBase = HEAD_LANDMARKS.eyeY - 0.0007 + THREE.MathUtils.lerp(0.0022, 0.0026, m) * hermite01(u);
-  const yUpper = yBase + THREE.MathUtils.lerp(0.0076, 0.0078, m) * Math.pow(sinUpper, 0.84);
-  const yLower = yBase - THREE.MathUtils.lerp(0.0044, 0.0045, m) * Math.pow(sinLower, 0.94);
+  const yBase = HEAD_LANDMARKS.eyeY - 0.0006 + THREE.MathUtils.lerp(0.0022, 0.0025, m) * hermite01(u);
+  const yUpper = yBase + THREE.MathUtils.lerp(0.0076, 0.0086, m) * Math.pow(sinUpper, 0.84);
+  const yLower = yBase - THREE.MathUtils.lerp(0.0044, 0.0049, m) * Math.pow(sinLower, 0.94);
   const zRim = evalEyeballSurfaceZ(ax, 0.5 * (yUpper + yLower)) + 0.0024;
   return { u, yBase, yUpper, yLower, zRim };
 }
@@ -338,7 +335,7 @@ function warpFaceY(yLin, yMin, yMax) {
   return yMin + t * (yMax - yMin);
 }
 
-// โครงสร้างกะโหลกมนุษย์ผู้หญิงสัดส่วนจริง (m=0 หน้ารูปไข่ Oval + Soft Jawline, m=1 รัดกระชับทรงหัวใจธรรมชาติ Skin-Tight Heart)
+// โครงสร้างกะโหลกมนุษย์ผู้หญิงสัดส่วนจริง (m=0 หน้ารูปไข่ Oval + Soft Jawline, m=1 รัดกระชับทรงหัวใจชัดเจน Skin-Tight Heart)
 export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
   const signX = theta < 0.0 ? -1.0 : (theta > 0.0 ? 1.0 : 0.0);
   const aTheta = Math.abs(theta);
@@ -348,7 +345,7 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
 
   const scaleCur = THREE.MathUtils.lerp(HEAD_SCALE_NORM, HEAD_SCALE_MASK, m);
   const anchorY = HEAD_BIND_WORLD_Y + evalHeadAnchorOffsetY(scaleCur);
-  const yCrown = THREE.MathUtils.lerp(HEAD_LANDMARKS.crownY, 0.1188, m);
+  const yCrown = THREE.MathUtils.lerp(HEAD_LANDMARKS.crownY, 0.1205, m);
   const yC = 0.026;
   const zC = -0.003;
   const ryCranium = yCrown - yC;
@@ -372,31 +369,31 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
   const neckFoldSpan = evalNeckFoldSpan(th);
   const neckColumnBlend = hermite01((yJawLine - y) / neckFoldSpan);
 
-  // 1. กะโหลกและกรอบหน้าสัดส่วนมนุษย์หญิงจริง (m=0 รูปไข่ Oval ละมุน, m=1 ทรงหัวใจธรรมชาติโหนกแก้มชัดแก้มล่าง-คางเรียวกระชับ)
+  // 1. กะโหลกและกรอบหน้าสัดส่วนมนุษย์หญิงจริง (m=0 รูปไข่ Oval เรียวละมุน, m=1 ทรงหัวใจชัดเจนหน้าผากกว้างโหนกแก้มเด่นคางเรียวสอบ)
   const ellipU = clamp((y - yC) / ryCranium, 0.0, 1.0);
   const domeSin = Math.sqrt(Math.max(0.0, 1.0 - ellipU * ellipU));
-  const cranBlend = hermite01((y - 0.048) / 0.044);
-  const cranBackBlend = hermite01((y - 0.030) / 0.050);
+  const cranBlend = hermite01((y - 0.056) / 0.044);
+  const cranBackBlend = hermite01((y - 0.032) / 0.050);
 
-  const rxBase = THREE.MathUtils.lerp(0.0706, 0.0702, m);
-  const parietalFull = 0.0014 * gauss(y - 0.046, 0.024) * (1.0 - 0.45 * frontW);
-  const templeTaper = -0.0020 * gauss(y - 0.028, 0.020) * (0.40 + 0.60 * frontW);
-  const cheekOval = THREE.MathUtils.lerp(0.0018, 0.0026, m) * gauss(y - 0.003, 0.020) * (0.35 + 0.65 * frontW);
+  const rxBase = THREE.MathUtils.lerp(0.0692, 0.0694, m);
+  const parietalFull = 0.0014 * gauss(y - 0.048, 0.024) * (1.0 - 0.45 * frontW);
+  const templeTaper = -0.0016 * gauss(y - 0.028, 0.020) * (0.40 + 0.60 * frontW);
+  const cheekOval = THREE.MathUtils.lerp(0.0018, 0.0032, m) * gauss(y - 0.003, 0.020) * (0.35 + 0.65 * frontW);
 
   const lowerT = hermite01((0.002 - y) / 0.092);
-  const jawOvalTaper = THREE.MathUtils.lerp(0.0265, 0.0320, m) * Math.pow(lowerT, THREE.MathUtils.lerp(1.52, 1.40, m));
-  const frontCheekSlim = THREE.MathUtils.lerp(0.0020, 0.0038, m) * gauss(y + 0.042, 0.028) * frontW;
-  const gonionAngle = THREE.MathUtils.lerp(0.0015, 0.0008, m) * gauss(y + 0.046, 0.024) * Math.pow(sinA, 1.35) * (1.0 - 0.55 * frontW);
-  const chinRoundTaper = THREE.MathUtils.lerp(0.0052, 0.0078, m) * Math.pow(hermite01((-0.062 - y) / 0.030), 1.32) * (0.55 + 0.45 * frontW);
-  const rxMinFace = THREE.MathUtils.lerp(0.0258, 0.0222, m);
+  const jawOvalTaper = THREE.MathUtils.lerp(0.0335, 0.0435, m) * Math.pow(lowerT, THREE.MathUtils.lerp(1.22, 1.12, m));
+  const frontCheekSlim = THREE.MathUtils.lerp(0.0022, 0.0058, m) * gauss(y + 0.042, 0.028) * frontW;
+  const gonionAngle = THREE.MathUtils.lerp(0.0008, 0.0003, m) * gauss(y + 0.046, 0.024) * Math.pow(sinA, 1.35) * (1.0 - 0.55 * frontW);
+  const chinRoundTaper = THREE.MathUtils.lerp(0.0052, 0.0105, m) * Math.pow(hermite01((-0.062 - y) / 0.030), 1.30) * (0.55 + 0.45 * frontW);
+  const rxMinFace = THREE.MathUtils.lerp(0.0215, 0.0168, m);
   const rxFace = Math.max(rxMinFace, rxBase + parietalFull + templeTaper + cheekOval + gonionAngle - jawOvalTaper - frontCheekSlim - chinRoundTaper);
-  const rxCran = (rxBase + 0.0010) * domeSin;
+  const rxCran = (rxBase + 0.0012) * domeSin;
   const rxHead = THREE.MathUtils.lerp(rxFace, rxCran, cranBlend);
 
-  // ท้ายทอยมนกลืนลงแนวหลังคอเพรียวไร้ขั้นหัก (ทั้งร่างปกติและร่างหน้ากาก)
+  // ท้ายทอยมนกลืนลงแนวหลังคอสมส่วนไร้ขั้นหัก (ทั้งร่างปกติและร่างหน้ากาก)
   const occiputBase = THREE.MathUtils.lerp(0.0736, 0.0728, m) + 0.0020 * gauss(y - 0.036, 0.036);
   const napeIn = hermite01((0.036 - y) / 0.092);
-  const rzBackLower = THREE.MathUtils.lerp(occiputBase, 0.0342 / scaleCur, napeIn);
+  const rzBackLower = THREE.MathUtils.lerp(occiputBase, 0.0385 / scaleCur, napeIn);
   const rzCranBack = occiputBase * Math.pow(domeSin, 1.02);
   const rzBack = THREE.MathUtils.lerp(rzBackLower, rzCranBack, cranBackBlend);
 
@@ -404,7 +401,7 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
   const midZ = m < 0.001 ? _spMidZNorm(y) : (m > 0.999 ? _spMidZMask(y) : THREE.MathUtils.lerp(_spMidZNorm(y), _spMidZMask(y), m));
   const sideJawRecess = 0.0085 * Math.pow(hermite01((-0.020 - y) / 0.064), 1.25) * Math.pow(sinA, 1.40) * Math.max(0.0, cosA + 0.15);
   const rzFrontFace = Math.max(0.028, (cheekBaseZ - zC) * 0.992 - sideJawRecess);
-  const rzCranFront = THREE.MathUtils.lerp(0.1014, 0.1008, m) * domeSin;
+  const rzCranFront = THREE.MathUtils.lerp(0.1045, 0.1040, m) * domeSin;
   const rzFront = THREE.MathUtils.lerp(rzFrontFace, rzCranFront, cranBlend);
 
   // ท่อลำคอบนหัวคำนวณรัศมีจาก solveNeckRadiusAtAngle ตามความสูงจริงตลอดลำคอ เชื่อมกับ dNeck สนิท 0.00 มม.
@@ -421,20 +418,20 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
   let z = zC + cosA * (cosA >= 0.0 ? rzFront : rzBack);
 
   const ax = Math.abs(x);
-  const faceMaskW = frontW * (1.0 - hermite01((y - 0.062) / 0.026)) * (1.0 - neckColumnBlend);
+  const faceMaskW = frontW * (1.0 - hermite01((y - 0.066) / 0.026)) * (1.0 - neckColumnBlend);
 
   if (faceMaskW > 0.0005) {
-    // 2. หน้าผากตั้งมน โหนกแก้มละมุน (ชัดขึ้นเล็กน้อยในทรงหัวใจร่างหน้ากาก) และร่องหัวตา Nasion เว้าอ่อน
-    const foreheadDome = 0.0026 * gauss2(ax, 0.044, y - 0.058, 0.024);
+    // 2. หน้าผากตั้งมน โหนกแก้มละมุน (เด่นขึ้นในทรงหัวใจร่างหน้ากาก) และร่องหัวตา Nasion เว้าอ่อน
+    const foreheadDome = 0.0028 * gauss2(ax, 0.044, y - 0.060, 0.024);
     const browYAtX = evalBrowCenterY(ax);
     const browSpan = hermite01((ax - 0.0125) / 0.0045) * (1.0 - hermite01((ax - 0.0475) / 0.0055));
     const browBone = THREE.MathUtils.lerp(0.0012, 0.0010, m) * gauss2(ax - 0.030, 0.024, y - 0.0335, 0.010);
     const maskBrowFilm = m * 0.0007 * gauss(y - browYAtX, 0.0036) * browSpan;
     const glabella = 0.0006 * gauss2(ax, 0.013, y - 0.033, 0.010) - 0.0022 * gauss2(ax, 0.012, y - 0.0155, 0.0085);
-    const cheekApple = THREE.MathUtils.lerp(0.0048, 0.0046, m) * gauss2(ax - 0.031, 0.022, y + 0.005, 0.022);
-    const malarHigh = THREE.MathUtils.lerp(0.0020, 0.0030, m) * gauss2(ax - 0.044, 0.017, y - 0.004, 0.017);
+    const cheekApple = THREE.MathUtils.lerp(0.0048, 0.0048, m) * gauss2(ax - 0.031, 0.022, y + 0.005, 0.022);
+    const malarHigh = THREE.MathUtils.lerp(0.0020, 0.0038, m) * gauss2(ax - 0.044, 0.017, y - 0.004, 0.017);
     z += (foreheadDome + browBone + maskBrowFilm + glabella + cheekApple + malarHigh) * faceMaskW;
-    x += signX * (THREE.MathUtils.lerp(0.0010, 0.0016, m) * gauss2(ax - 0.048, 0.018, y - 0.002, 0.020)) * faceMaskW;
+    x += signX * (THREE.MathUtils.lerp(0.0010, 0.0020, m) * gauss2(ax - 0.048, 0.018, y - 0.002, 0.020)) * faceMaskW;
 
     // 3. สันดั้งจมูกโค้งเว้านุ่มๆ ปลายจมูกมนละมุนไม่แหลมพุ่งเป็นกรวย ปีกจมูกเรียว และรูจมูกตื้นธรรมชาติ
     const bridgeHalfW = 0.0044 + 0.0020 * gauss(y + 0.0146, 0.0095) + 0.0008 * hermite01((0.016 - y) / 0.032);
@@ -489,43 +486,43 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
       }
     }
 
-    // 5. ร่องเหนือปาก + ริมฝีปากกระจับ Cupid's Bow รับ E-Line (ลดความชันแกน Z ร่างหน้ากากไม่เป็นจะงอย คงความอวบอิ่ม) + ร่องใต้ปากและคางมน
+    // 5. ร่องเหนือปาก + ริมฝีปาก 2 ร่าง (m=0 ธรรมชาติไม่พอง -> m=1 ทรงหมอนอวบอิ่มพองเงาฉ่ำไม่เป็นจะงอยปากเป็ด) + ร่องใต้ปากและคางมน
     const { mouthHalfW, uLip, yPart, cupidPeak, lowerThick } = evalLipContour(ax, m);
-    const perioralMuzzle = THREE.MathUtils.lerp(0.0014, 0.0014, m)
-      * gauss2(ax, 0.032, y - (HEAD_LANDMARKS.lipCenterY + 0.0015), 0.022)
+    const perioralMuzzle = THREE.MathUtils.lerp(0.0011, 0.0008, m)
+      * gauss2(ax, 0.030, y - (HEAD_LANDMARKS.lipCenterY + 0.0015), 0.020)
       * hermite01((y - (HEAD_LANDMARKS.chinY + 0.004)) / 0.022);
-    const lipBaseApron = THREE.MathUtils.lerp(0.0007, 0.0008, m)
-      * gauss2(ax, mouthHalfW * 1.15, y - (yPart - 0.0004), 0.0115);
-    const philtrum = THREE.MathUtils.lerp(-0.0011, -0.0010, m) * gauss2(ax, 0.0032, y - (yPart + 0.0100), 0.0054)
+    const lipBaseApron = THREE.MathUtils.lerp(0.0006, 0.0007, m)
+      * gauss2(ax, mouthHalfW * 1.12, y - (yPart - 0.0004), 0.0110);
+    const philtrum = THREE.MathUtils.lerp(-0.0011, -0.0011, m) * gauss2(ax, 0.0032, y - (yPart + 0.0100), 0.0054)
       + 0.00065 * gauss2(ax - 0.0044, 0.0026, y - (yPart + 0.0102), 0.0054);
 
     const upperSpan = cupidPeak * 1.12;
     const lowerSpan = lowerThick * 1.12;
     const tUpper = upperSpan > 0.0005 ? (((y - yPart) / upperSpan) * 2.0 - 1.0) : 2.0;
     const tLower = lowerSpan > 0.0005 ? (((yPart - y) / lowerSpan) * 2.0 - 1.0) : 2.0;
-    const pillowExp = THREE.MathUtils.lerp(1.18, 0.72, m);
+    const pillowExp = THREE.MathUtils.lerp(1.18, 0.54, m);
     const upperPillow = Math.abs(tUpper) < 1.0 ? Math.pow(Math.max(0.0, 1.0 - tUpper * tUpper), pillowExp) : 0.0;
     const lowerPillow = Math.abs(tLower) < 1.0 ? Math.pow(Math.max(0.0, 1.0 - tLower * tLower), pillowExp) : 0.0;
 
     const uClampedLip = Math.min(1.0, uLip);
     const lipRoundFalloff = Math.pow(
-      Math.max(0.0, 1.0 - Math.pow(uClampedLip, THREE.MathUtils.lerp(1.78, 2.20, m))),
-      THREE.MathUtils.lerp(0.74, 0.54, m)
+      Math.max(0.0, 1.0 - Math.pow(uClampedLip, THREE.MathUtils.lerp(1.78, 2.24, m))),
+      THREE.MathUtils.lerp(0.74, 0.52, m)
     );
-    const upperTubercle = 1.0 + THREE.MathUtils.lerp(0.12, 0.16, m) * gauss(ax, 0.0042);
-    const lowerPillows = 1.0 + THREE.MathUtils.lerp(0.08, 0.13, m) * gauss(ax - THREE.MathUtils.lerp(0.0052, 0.0064, m), 0.0072);
+    const upperTubercle = 1.0 + THREE.MathUtils.lerp(0.12, 0.18, m) * gauss(ax, 0.0042);
+    const lowerPillows = 1.0 + THREE.MathUtils.lerp(0.08, 0.15, m) * gauss(ax - THREE.MathUtils.lerp(0.0052, 0.0062, m), 0.0072);
 
-    const upperPuff = THREE.MathUtils.lerp(0.0022, 0.0033, m) * upperPillow * upperTubercle * lipRoundFalloff;
-    const lowerPuff = THREE.MathUtils.lerp(0.0020, 0.0038, m) * lowerPillow * lowerPillows * lipRoundFalloff;
-    const vermilionRoll = 0.0006 * m * (
+    const upperPuff = THREE.MathUtils.lerp(0.0020, 0.0046, m) * upperPillow * upperTubercle * lipRoundFalloff;
+    const lowerPuff = THREE.MathUtils.lerp(0.0021, 0.0056, m) * lowerPillow * lowerPillows * lipRoundFalloff;
+    const vermilionRoll = 0.0010 * m * (
       (cupidPeak > 0.0006 ? gauss(y - (yPart + cupidPeak), 0.0018) : 0.0)
       + (lowerThick > 0.0006 ? gauss(y - (yPart - lowerThick), 0.0020) : 0.0)
     ) * lipRoundFalloff;
 
-    const partCrease = THREE.MathUtils.lerp(-0.0011, -0.0015, m) * gauss(y - yPart, 0.0016) * hermite01((0.95 - uLip) / 0.22)
+    const partCrease = THREE.MathUtils.lerp(-0.0011, -0.0018, m) * gauss(y - yPart, 0.0016) * hermite01((0.95 - uLip) / 0.22)
       - 0.00050 * gauss2(ax - mouthHalfW, 0.0048, y - yPart, 0.0046);
-    const labiomentalFold = THREE.MathUtils.lerp(-0.0019, -0.0021, m) * gauss2(ax, 0.018, y - (yPart - lowerThick - 0.0068), 0.0068);
-    const chinSculpt = THREE.MathUtils.lerp(0.0034, 0.0035, m) * gauss2(ax, 0.0125, y - (HEAD_LANDMARKS.chinY + 0.0115), 0.0110);
+    const labiomentalFold = THREE.MathUtils.lerp(-0.0019, -0.0026, m) * gauss2(ax, 0.018, y - (yPart - lowerThick - 0.0064), 0.0064);
+    const chinSculpt = THREE.MathUtils.lerp(0.0026, 0.0028, m) * gauss2(ax, 0.0120, y - (HEAD_LANDMARKS.chinY + 0.0115), 0.0105);
 
     const dentalArchBlend = gauss(ax, 0.024) * hermite01((-0.026 - y) / 0.018);
     z = THREE.MathUtils.lerp(z, midZ, dentalArchBlend * 0.48 * faceMaskW);
@@ -540,10 +537,10 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
     outZone[1] = 0.0;
   }
 
-  // พื้นใต้คางตึงเรียบเป็นระนาบโค้งสะอาดเข้าลำคอมุม ~105–115° ไร้ลอนคลื่นเมื่อมองมุมเสย
-  const submentalConcave = 4.0 * neckColumnBlend * (1.0 - neckColumnBlend) * hermite01((cosA - 0.42) / 0.52) * (1.0 - seamLock);
+  // พื้นใต้คางตึงเรียบไม่ห้อยอูมก่อนหักมุมละมุนเข้าลำคอสมส่วน
+  const submentalConcave = 4.0 * neckColumnBlend * (1.0 - neckColumnBlend) * hermite01((cosA - 0.38) / 0.52) * (1.0 - seamLock);
   x = THREE.MathUtils.lerp(x, lxNeck, neckColumnBlend);
-  z = THREE.MathUtils.lerp(z, lzNeck, neckColumnBlend) - 0.0016 * submentalConcave;
+  z = THREE.MathUtils.lerp(z, lzNeck, neckColumnBlend) - 0.0022 * submentalConcave;
 
   if (Math.abs(aTheta) < 1e-6 || Math.abs(aTheta - Math.PI) < 1e-6) x = 0.0;
   outPos[0] = x; outPos[1] = y; outPos[2] = z;
@@ -603,12 +600,14 @@ export function applyAnalyticalExpressionDelta(px, py, pz, zone, mKey, outDelta)
     outDelta[2] = 0.0010 * browDown * neckLock;
   } else if (mKey === 'openMouth') {
     const jawX = gauss(ax, 0.044);
-    const jawY = hermite01((HEAD_LANDMARKS.mouthY + 0.0020 - py) / 0.0155);
+    const jawY = hermite01((HEAD_LANDMARKS.mouthY + 0.0016 - py) / 0.0150);
     const jawZ = 1.0 - hermite01((0.045 - pz) / 0.055);
     const jawW = jawX * jawY * jawZ;
-    const upperLift = gauss2(ax, 0.020, py - (HEAD_LANDMARKS.mouthY + 0.0046), 0.0065);
-    const slitSpan = hermite01((0.0205 - ax) / 0.0065) * gauss(dyM, 0.0034);
-    outDelta[1] = (-0.0085 * jawW + 0.0020 * upperLift) * neckLock;
-    outDelta[2] = (-0.0020 * jawW - 0.0052 * slitSpan) * neckLock;
+    const upperLift = gauss2(ax, 0.021, py - (HEAD_LANDMARKS.mouthY + 0.0048), 0.0068);
+    // ม้วนขอบในของริมฝีปากเข้าด้านใน (-Z) เพื่อความหนาอวบธรรมชาติไม่ดูเหมือนแผ่นบางถูกเจาะรู
+    const innerRimRoll = hermite01((0.0215 - ax) / 0.0065) * gauss(dyM, 0.0044);
+    const slitSpan = hermite01((0.0195 - ax) / 0.0060) * gauss(dyM, 0.0028);
+    outDelta[1] = (-0.0115 * jawW + 0.0030 * upperLift) * neckLock;
+    outDelta[2] = (-0.0024 * jawW - 0.0042 * innerRimRoll - 0.0058 * slitSpan) * neckLock;
   }
 }

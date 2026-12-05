@@ -1009,40 +1009,40 @@ export function applyExpression(t) {
   const activeTongue = !state.isTransforming ? (state.tongueMode || 'none') : 'none';
 
   if (activeTongue === 'playful') {
-    wOpenMouth = Math.max(wOpenMouth, 0.68);
-    wMouthCutOverride = 0.72;
+    wOpenMouth = Math.max(wOpenMouth, 0.72);
+    wMouthCutOverride = 0.76;
     wSmile = Math.max(wSmile, 0.36);
     wBlinkL = Math.max(wBlinkL, 0.78); // ขยิบตาข้างซ้ายขี้เล่น
-    tongueExt = 0.56 + 0.04 * Math.sin(t * 4.5);
-    tongueYawSweep = 0.45;
-    tonguePitchCurl = -0.42;
-    tongueTipLift = -0.15;
+    tongueExt = 0.62 + 0.04 * Math.sin(t * 4.5);
+    tongueYawSweep = 0.42;
+    tonguePitchCurl = -0.58;
+    tongueTipLift = -0.28;
     tongueRoll = 0.10;
   } else if (activeTongue === 'seductive') {
-    wOpenMouth = Math.max(wOpenMouth, 0.72);
-    wMouthCutOverride = 0.78;
-    wSmirk = Math.max(wSmirk, 0.52);
-    wBlinkL = Math.max(wBlinkL, 0.24);
-    wBlinkR = Math.max(wBlinkR, 0.24);
+    wOpenMouth = Math.max(wOpenMouth, 0.78);
+    wMouthCutOverride = 0.82;
+    wSmirk = Math.max(wSmirk, 0.48);
+    wBlinkL = Math.max(autoBlink, 0.10);
+    wBlinkR = Math.max(autoBlink, 0.10);
     const sweep = Math.sin(t * 1.4);
-    tongueExt = 0.68;
-    tongueYawSweep = sweep * 0.68;
-    tonguePitchCurl = 0.28;
-    tongueTipLift = 0.25 + 0.23 * (0.5 + 0.5 * Math.cos(t * 2.8));
-    tongueRoll = sweep * 0.16;
-    tongueFlatten = 0.15;
+    tongueExt = 0.74;
+    tongueYawSweep = sweep * 0.65;
+    tonguePitchCurl = -0.32 + 0.24 * Math.cos(t * 1.4);
+    tongueTipLift = -0.10 + 0.26 * (0.5 + 0.5 * Math.cos(t * 2.8));
+    tongueRoll = sweep * 0.14;
+    tongueFlatten = 0.18;
   } else if (activeTongue === 'hungry') {
     const lickWave = Math.sin(t * 3.8);
     const lickPulse = 0.5 + 0.5 * lickWave;
-    wOpenMouth = Math.max(wOpenMouth, 0.88);
-    wMouthCutOverride = 0.92;
+    wOpenMouth = Math.max(wOpenMouth, 0.90);
+    wMouthCutOverride = 0.94;
     wSmirk = Math.max(wSmirk, 0.30);
-    tongueExt = 0.78 + 0.18 * lickWave;
-    tongueYawSweep = 0.22 * Math.sin(t * 2.6);
-    tonguePitchCurl = -0.35 + 0.80 * lickPulse;
-    tongueTipLift = 0.15 + 0.40 * lickPulse;
+    tongueExt = 0.80 + 0.16 * lickWave;
+    tongueYawSweep = 0.24 * Math.sin(t * 2.6);
+    tonguePitchCurl = -0.52 + 0.76 * lickPulse;
+    tongueTipLift = -0.18 + 0.48 * lickPulse;
     tongueRoll = 0.14 * Math.sin(t * 3.1);
-    tongueFlatten = 0.18;
+    tongueFlatten = 0.20;
     talkPulse = Math.max(talkPulse, lickPulse);
   }
 
