@@ -1859,7 +1859,7 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
   if (!state.isTransforming && state.currentAnim !== 'pose_puppy') {
     rig.joints.hips.updateMatrixWorld(true);
     const hipHalfW = THREE.MathUtils.lerp(0.155, 0.226, m);
-    const waistHalfW = THREE.MathUtils.lerp(0.104, 0.120, m);
+    const waistHalfW = THREE.MathUtils.lerp(0.110, 0.128, m);
     const yOffBody = LEG_HEIGHT_GROWTH * m;
     const hipsPosX = rig.joints.hips.position.x;
     const probePt = new THREE.Vector3();

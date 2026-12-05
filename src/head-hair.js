@@ -2271,8 +2271,8 @@ function tagHitZone(mesh, zoneName) {
 export function buildExpressiveMaskGrinGroup(initialLipKey = 'red') {
   const grinGroup = new THREE.Group();
   const W_HALF = 0.0232;
-  const Z_FACE0_NORM = evalSubdivFaceZ(0, -0.0462, 0.0);
-  const Z_FACE0_MASK = evalSubdivFaceZ(0, -0.0462, 1.0);
+  const Z_FACE0_NORM = baseEvalSubdivFaceZ(0, -0.0462, 0.0);
+  const Z_FACE0_MASK = baseEvalSubdivFaceZ(0, -0.0462, 1.0);
   const Z_FACE0 = Z_FACE0_MASK;
 
   // ช่วยกลับทิศทางสามเหลี่ยมอัตโนมัติหาก Normal เฉลี่ยไม่ชี้ไปตามทิศเป้าหมาย
@@ -2313,7 +2313,7 @@ export function buildExpressiveMaskGrinGroup(initialLipKey = 'red') {
       const x = Math.cos(a) * rx;
       const smileLift = 0.0014 * Math.pow(x / 0.025, 2);
       const y = -0.0466 + smileLift + Math.sin(a) * ry;
-      const zSurf = evalSubdivFaceZ(x, y, 1.0);
+      const zSurf = baseEvalSubdivFaceZ(x, y, 1.0);
       const depth = 0.0048 + 0.0192 * (1.0 - rf * rf);
       cavPos.push(x, y, zSurf - depth);
     }
@@ -2688,7 +2688,10 @@ export function buildExpressiveMaskGrinGroup(initialLipKey = 'red') {
 
       // แกนกลางลิ้นตามความยาว u = 0..1 (โคนยึดแน่นกับพื้นปาก u=0, ช่วงกลาง-ปลายโค้งงอแบบ Cubic Spline)
       const sLen = TONGUE_LEN * lenScale * u;
-      const bendPitch = _curTonguePitch * (0.0090 * u2 + 0.0050 * u3) + _curTongueTipLift * 0.0110 * u3;
+      // ชะลอการม้วนปลายขึ้น: เริ่มโค้งหลัง u > 0.35 กันลิ้นทะลุริมฝีปากบน
+      const ub = Math.max(0.0, (u - 0.35) / 0.65);
+      const ub2 = ub * ub, ub3 = ub2 * ub;
+      const bendPitch = _curTonguePitch * (0.0090 * ub2 + 0.0050 * ub3) + _curTongueTipLift * 0.0110 * ub3;
       const bendYaw = _curTongueYaw * (0.0115 * u2 + 0.0070 * u3);
       const dorsumArch = 0.0014 * Math.sin(Math.pow(u, 0.85) * Math.PI) * (1.0 - 0.35 * _curTongueExt);
       // หดระยะ Z เล็กน้อยตามมุมโค้งเพื่อคงความยาวส่วนโค้งจริงไม่ยืดผิดรูป

@@ -91,7 +91,7 @@ const _spCheekBaseZNorm = createMonotoneSpline(
 );
 const _spCheekBaseZMask = createMonotoneSpline(
   [-0.112, -0.102, -0.094, -0.086, -0.075, -0.061, -0.046, -0.019, 0.014, 0.036, 0.064, 0.1148],
-  [ 0.0360, 0.0450,  0.0625, 0.0825, 0.0940, 0.0972, 0.1000, 0.1024, 0.1014, 0.1018, 0.1010, 0.0976]
+  [ 0.0360, 0.0450,  0.0635, 0.0832, 0.0942, 0.0972, 0.1000, 0.1024, 0.1014, 0.1018, 0.1010, 0.0976]
 );
 
 // โปรไฟล์กึ่งกลางใบหน้า (หน้าผากโค้งมนตั้งตรงตามธรรมชาติ ดั้งจมูกเรียวคม ปลายจมูกมน ริมฝีปากรับ E-Line ใต้คางลาดโค้งเนียนไร้รอยพับ)
@@ -383,11 +383,11 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
 
   // กรอบหน้ารูปไข่ละมุน คงความอิ่มมนของแก้มล่างและขากรรไกร ไม่บีบเป็นสามเหลี่ยม
   const lowerT = hermite01((0.002 - y) / 0.092);
-  const jawOvalTaper = THREE.MathUtils.lerp(0.0225, 0.0240, m) * Math.pow(lowerT, 1.75);
-  const frontCheekSlim = THREE.MathUtils.lerp(0.0012, 0.0015, m) * gauss(y + 0.044, 0.026) * frontW;
-  const gonionAngle = THREE.MathUtils.lerp(0.0034, 0.0030, m) * gauss(y + 0.050, 0.019) * Math.pow(sinA, 1.35) * (1.0 - 0.45 * frontW);
-  const chinRoundTaper = THREE.MathUtils.lerp(0.0045, 0.0050, m) * Math.pow(hermite01((-0.064 - y) / 0.028), 1.35) * (0.55 + 0.45 * frontW);
-  const rxFace = Math.max(0.0285, rxBase + parietalFull + templeTaper + cheekOval + gonionAngle - jawOvalTaper - frontCheekSlim - chinRoundTaper);
+  const jawOvalTaper = THREE.MathUtils.lerp(0.0295, 0.0305, m) * Math.pow(lowerT, 1.48);
+  const frontCheekSlim = THREE.MathUtils.lerp(0.0028, 0.0032, m) * gauss(y + 0.044, 0.026) * frontW;
+  const gonionAngle = THREE.MathUtils.lerp(0.0016, 0.0014, m) * gauss(y + 0.050, 0.024) * Math.pow(sinA, 1.35) * (1.0 - 0.45 * frontW);
+  const chinRoundTaper = THREE.MathUtils.lerp(0.0062, 0.0068, m) * Math.pow(hermite01((-0.064 - y) / 0.028), 1.35) * (0.55 + 0.45 * frontW);
+  const rxFace = Math.max(0.0255, rxBase + parietalFull + templeTaper + cheekOval + gonionAngle - jawOvalTaper - frontCheekSlim - chinRoundTaper);
   const rxCran = (rxBase + 0.0010) * domeSin;
   const rxHead = THREE.MathUtils.lerp(rxFace, rxCran, cranBlend);
 

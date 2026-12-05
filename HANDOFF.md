@@ -8,14 +8,14 @@
 - **Curvy Heavy Pear Mask Body Proportions (`src/config.js`, `src/body-sdf.js`, `src/animation.js`)**:
   - **สัดส่วน Curvy Heavy Pear เฉพาะร่างหน้ากาก (`maskBody` / `isMask`)**:
     * `lowerHipX: 0.206, lowerHipZ: 0.108, pelvisBackZ: 0.148` (สะโพกผายกว้าง ก้นกลมแน่น)
-    * `waistX: 0.114, waistZ: 0.084, waistBackZ: 0.068, chestBackZ: 0.090` (เอวคอดนุ่ม แผ่นหลังบนอิ่ม)
+    * `waistX: 0.123, waistZ: 0.088, waistBackZ: 0.072, chestBackZ: 0.090` (เอวคอดนุ่ม แผ่นหลังบนอิ่ม)
     * `chestX: 0.130, chestZ: 0.083` (คง `chestZ` เดิม ล็อกฐานและระยะยื่นหน้าอก 100%)
     * `bellyDepth: 0.014, bellyWidth: 0.004, bellyY: 0.886` (ท้องน้อยละมุนเป็นธรรมชาติ)
-    * `bustSize: 0.066, bustY: 1.132, bustDroop: 0.18` (หน้าอกทรงหยดน้ำอวบอิ่ม; `dBust` bT=(bustSize-0.034)/0.032, bCx 0.064, ร่างปกติ bT=0 คงเดิม)
+    * `bustSize: 0.062, bustY: 1.136, bustDroop: 0.13` (กลมอิ่มกระชับไม่แหลม; `bRz` 0.036+bustMag*0.44; ร่างปกติ bT=0 คงเดิม)
     * `gluteDepth: 0.068, backArch: 0.036`
     * `thighOuter: 0.116, thighInner: 0.098, thighFront: 0.108, thighBack: 0.122`
     * `armScale: 1.14, legScale: 1.18`
-    * `MORPH_GROWTH.shoulderExtend: 0.015`
+    * `MORPH_GROWTH.shoulderExtend: 0.011`, `rxs[10]` mask 0.105, smin บ่า/ไหล่ 0.036/0.038
   - **SDF ก้นกลมใหญ่ โค้งใต้ก้น แขนอวบนุ่ม น่อง และข้อเท้า (`src/body-sdf.js`)**:
     * `6B. dGlute`: `gCx = 0.075, gCy = 0.750, gCz = -0.064, gRx = 0.106, gRy = 0.124, gRz = 0.116`
     * Subgluteal Fold: `ax < 0.170`, `foldLatSpan = 0.126`, `yFoldCenter = 0.648 + 0.022 * foldU * foldU`, `foldXEnv` ปลายนอก `0.122`, ความลึก `0.0054`
@@ -36,12 +36,13 @@
   - ระบบซ้อนเลเยอร์เสื้อผ้า (ชุดลายเสือดาว, Catsuit, เกาะอก/กกน.ลาเท็กซ์, แปะจุก, กกน.ใส, ถุงน่อง), แสง PBR/SSS, กล้อง 360°, แอนิเมชันแปลงร่าง/ถอดหน้ากาก, หลอดอารมณ์ซ้าย, PWA `LIFE 3D`, ปุ่มขวา 3 ปุ่มไอคอนล้วน และ Multi-Character Switcher.
 
 ## Fixes Applied (ตรวจ syntax ผ่าน ยังไม่ได้ทดสอบภาพ)
-- ถุงน่องเท้า: ลบ `vFootFade` ที่ทำ shader พัง; ตัดโดมข้อเท้าด้วย attribute `aFootCutY` (นิ้วเท้าชดเชย soleY) `> -0.0019`; cache key `shiny-foot-pantyhose-v9`
-- ถุงน่องขา: offset 0.35..0.52 มม. (เอว ≤ 0.65), ขอบตัดทับชุดลายเสือขยาย 2.2 มม. + discard `suitMask > 0.06`; key `v13`
-- บทพูด: `showSpeech` ลบบับเบิลเก่าทั้งหมดทันที; แว่นหายสนิทที่ p=0.34 ของจังหวะสวมหน้ากากแรก
+- ถุงน่องเท้า: ทุก offset 0.00045 = HOSE_OFFSET, `domeTuck` ในเท้าส้นสูง, cut `aFootCutY > -0.0020`, key `foot-v10`; ถุงน่องขา key `v13`
+- ลิ้น/ปาก: `buildExpressiveMaskGrinGroup` ใช้ `baseEvalSubdivFaceZ` (กัน NaN), ลิ้นม้วนปลายหลัง u>0.35
+- กราม: `jawOvalTaper` 0.0295/0.0305 pow 1.48 ฯลฯ ใน `evalAnalyticalHeadPoint`; `waistHalfW` 0.110..0.128
+- บทพูดลบเก่าทันที; แว่นหายที่ p=0.34
 
 ## Active Files
 - `src/config.js`, `src/body-sdf.js`, `src/limbs-shoes.js`, `src/animation.js`, `app.js`, `HANDOFF.md`
 
 ## Current Focus
-- รอผู้ใช้ตรวจภาพจริง: หน้าอก/คัพชุดลายเสือ, ถุงน่องเท้า, ขอบถุงน่องมุมเฉียง
+- รอผู้ใช้ตรวจภาพจริง: หน้าอก, เอว, ลิ้น/โพรงปาก, รอยต่อข้อเท้า, กราม, หัวไหล่

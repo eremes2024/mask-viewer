@@ -312,7 +312,7 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
     THREE.MathUtils.lerp(p.waistX, p.chestX, 0.60),
     p.chestX,
     p.chestX * 0.99,
-    isMask ? 0.112 : 0.090,
+    isMask ? 0.105 : 0.090,
     isMask ? 0.050 : 0.045,
     0.036
   ];
@@ -694,17 +694,17 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
       const bCy = p.bustY - p.bustSize * (p.bustDroop ?? THREE.MathUtils.lerp(0.16, 0.18, bT));
       const bCzBase = THREE.MathUtils.lerp(p.chestZ * 0.56 + 0.010, p.chestZ * 0.44 + bustMag * 0.66, bT);
 
-      const bRxIn = THREE.MathUtils.lerp(0.045, 0.048 + bustMag * 0.28, bT);
-      const bRxOut = THREE.MathUtils.lerp(0.049, 0.052 + bustMag * 0.36, bT);
+      const bRxIn = THREE.MathUtils.lerp(0.045, 0.050 + bustMag * 0.30, bT);
+      const bRxOut = THREE.MathUtils.lerp(0.049, 0.054 + bustMag * 0.38, bT);
       const bRyUp = THREE.MathUtils.lerp(0.056, 0.064 + bustMag * 0.42, bT); // เคิร์ฟบนลาดสโลปต่อเนื่องจากไหปลาร้า
-      const bRyDown = THREE.MathUtils.lerp(0.042, 0.046 + bustMag * 0.38, bT); // กระชับไม่ห้อยเป็นชั้นใต้ราวนม
-      const bRz = THREE.MathUtils.lerp(0.0405, 0.040 + bustMag * 0.56, bT);
+      const bRyDown = THREE.MathUtils.lerp(0.042, 0.050 + bustMag * 0.42, bT); // กระชับไม่ห้อยเป็นชั้นใต้ราวนม
+      const bRz = THREE.MathUtils.lerp(0.0405, 0.036 + bustMag * 0.44, bT);
 
       const bdy = yt - bCy;
       const normTeardropShiftZ = 0.0036 * Math.exp(-Math.pow((bdy + 0.011) / 0.034, 2))
         - 0.0060 * Math.pow(clamp(bdy / bRyUp, 0.0, 1.0), 1.25);
-      const maskTeardropShiftZ = p.bustSize * 0.24 * Math.exp(-Math.pow((bdy + 0.020) / 0.040, 2))
-        - p.bustSize * 0.48 * Math.pow(clamp(bdy / bRyUp, 0.0, 1.0), 1.12);
+      const maskTeardropShiftZ = p.bustSize * 0.14 * Math.exp(-Math.pow((bdy + 0.016) / 0.048, 2))
+        - p.bustSize * 0.24 * Math.pow(clamp(bdy / bRyUp, 0.0, 1.0), 1.12);
       const lowerFullShiftZ = THREE.MathUtils.lerp(normTeardropShiftZ, maskTeardropShiftZ, bT);
       const bdx = ax - bCx;
       const bdz = z - (bCzBase + lowerFullShiftZ);
@@ -742,7 +742,7 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
       // ร่องใต้ราวนม (Inframammary Fold) โค้งรับฐานอกนุ่มสมจริง เชื่อมซี่โครงเป็นเนื้อเดียวกันไม่บิดเบี้ยวเมื่อยกแขน
       const infraFoldT = smoothstep01((-bdy - 0.018) / 0.038) * smoothstep01((z - (p.chestZ - 0.012)) / 0.034);
       const baseRibBlend = THREE.MathUtils.lerp(0.048, 0.052, bT) + upperBlendExtra;
-      const foldedRibBlend = THREE.MathUtils.lerp(baseRibBlend, THREE.MathUtils.lerp(0.034, 0.022, bT), infraFoldT);
+      const foldedRibBlend = THREE.MathUtils.lerp(baseRibBlend, THREE.MathUtils.lerp(0.034, 0.026, bT), infraFoldT);
       const kRibBlend = THREE.MathUtils.lerp(foldedRibBlend, 0.024, medialCleavMask);
       d = smin(d, dBust, kRibBlend);
     }
@@ -819,15 +819,15 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
         shPos.x - 0.008, shPos.y - 0.006, shPos.z - 0.002,
         0.019, 0.0235 * armS
       );
-      d = smin(d, dTrap, 0.030);
+      d = smin(d, dTrap, 0.036);
 
       // โดมหัวไหล่ผู้หญิงโค้งมนเรียวละมุน (Soft Feminine Deltoid Dome) ลาดต่อเนื่องลงต้นแขนไร้สันเหลี่ยม 90°
       const dDeltoid = sdEllipsoid(
         ax, y, z,
         shPos.x - 0.004, shPos.y - 0.014, shPos.z,
-        0.0295 * armS, 0.0335 * armS, 0.0305 * armS
+        0.0295 * armS, 0.0320 * armS, 0.0305 * armS
       );
-      d = smin(d, dDeltoid, 0.032);
+      d = smin(d, dDeltoid, 0.038);
 
       // เชื่อมรอยพับรักแร้แนบลำตัวเป็นธรรมชาติ ไม่สร้างพังผืดส่วนเกินใต้รักแร้
       const dAxillaWeb = sdRoundCone(
@@ -2851,7 +2851,7 @@ export const SUIT_NECKLINE_GLSL = `
   float cupLift = exp(-pow((dF - 0.080) / 0.058, 2.0)) * 0.030;
   float sideBackT = smoothstep(0.108, 0.50, dF);
   float backDrop = pow(sideBackT, 1.12) * 0.120;
-  float yTopMask = 1.132 + cupLift - plunge - backDrop;
+  float yTopMask = 1.136 + cupLift - plunge - backDrop;
   float yTop = mix(yTopNorm, yTopMask, uSuitMorph);
 
   // ขอบล่างชุด Leotard แบบสมการเดียวต่อเนื่องระดับ C2/C∞ ตลอด 360° รอบสะโพก (Cosine + Smooth Hyperbolic-Polynomial ไร้ if / clamp / fractional pow)
@@ -3841,8 +3841,8 @@ export function createFootStockingMaterial(def, suitMorphUniform, usePolygonOffs
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        // ตัดขอบบนถุงน่องเท้าคมสะอาด ณ vFootStockLocalY > -0.0019 ชน Edge-to-Edge กับถุงน่องขา (ankleH < -0.002) ไร้การทับซ้อน Double-Alpha 100%
-        if (vFootStockLocalY > -0.0019) discard;
+        // ตัดขอบบนถุงน่องเท้าคมสะอาด ณ vFootStockLocalY > -0.0020 ชน Edge-to-Edge กับถุงน่องขา (ankleH < -0.002) ไร้การทับซ้อน Double-Alpha 100%
+        if (vFootStockLocalY > -0.0020) discard;
 
         vec3 fNorm = normalize(vFootHoseNormal);
         vec3 fView = normalize(vViewPosition);
@@ -3909,7 +3909,7 @@ export function createFootStockingMaterial(def, suitMorphUniform, usePolygonOffs
       );
   };
 
-  mat.customProgramCacheKey = () => 'shiny-foot-pantyhose-v9';
+  mat.customProgramCacheKey = () => 'shiny-foot-pantyhose-v10';
   return mat;
 }
 
