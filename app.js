@@ -545,7 +545,7 @@ function buildCharacter(charId) {
   const irisColorMask = new THREE.Color(0xd41428);     // ดวงตาสีแดงทับทิมสดใสคมชัด
   const irisEmissiveNormal = new THREE.Color(0x000000);
   const irisEmissiveMask = new THREE.Color(0x580612);  // เรืองแสงเส้นใยม่านตาแดงเข้มละมุนไม่กลบสีม่านตา
-  const lipColorNormal = new THREE.Color(0xdf9f93);
+  const lipColorNormal = new THREE.Color(0xd98a82);
   const nailColorNormal = new THREE.Color(0xf2cbbd);
   const nailColorMask = new THREE.Color(0x0a0a0e);
 
@@ -827,14 +827,14 @@ function buildCharacter(charId) {
   });
   const glassLensMat = new THREE.MeshPhysicalMaterial({
     color: 0xeef9ff,
-    roughness: 0.03,
+    roughness: 0.05,
     metalness: 0.0,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.025,
+    clearcoat: 0.30,
+    clearcoatRoughness: 0.05,
     ior: 1.54,
     reflectivity: 0.96,
     transparent: true,
-    opacity: 0.22,
+    opacity: 0.13,
     depthWrite: false
   });
   const glassEdgeMat = new THREE.MeshPhysicalMaterial({

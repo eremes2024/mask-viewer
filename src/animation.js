@@ -494,7 +494,7 @@ export function applyBodyAndAppearance(bodyM, faceM) {
       : glassesOn;
     mannequin.glassesGroup.visible = showGlasses;
     mannequin.glassFrameMat.opacity = gOp;
-    mannequin.glassLensMat.opacity = gOp * 0.22;
+    mannequin.glassLensMat.opacity = gOp * 0.13;
     mannequin.glassEdgeMat.opacity = gOp * 0.74;
     mannequin.glassesGroup.scale.setScalar((0.90 + gOp * 0.10) * THREE.MathUtils.lerp(1.0, 1.025, faceM));
     mannequin.glassesGroup.position.set(
@@ -967,8 +967,8 @@ export function applyExpression(t) {
     browAngle = -0.12;
     browOffsetY = 0.0008;
   } else if (state.expression === 'smirk') {
-    wBlinkL = Math.max(autoBlink, 0.04);
-    wBlinkR = Math.max(autoBlink, 0.08);
+    wBlinkL = Math.max(autoBlink * (1.0 - fm), 0.04 * (1.0 - fm));
+    wBlinkR = Math.max(autoBlink * (1.0 - fm), 0.08 * (1.0 - fm));
     wSmirk = 0.86;
     wSmile = 0.22;
     wOpenMouth += 0.06;
@@ -1028,7 +1028,7 @@ export function applyExpression(t) {
     tongueExt = 0.74;
     tongueYawSweep = sweep * 0.65;
     tonguePitchCurl = -0.32 + 0.24 * Math.cos(t * 1.4);
-    tongueTipLift = -0.10 + 0.26 * (0.5 + 0.5 * Math.cos(t * 2.8));
+    tongueTipLift = -0.16 + 0.10 * (0.5 + 0.5 * Math.cos(t * 2.8));
     tongueRoll = sweep * 0.14;
     tongueFlatten = 0.18;
   } else if (activeTongue === 'hungry') {
@@ -1040,7 +1040,7 @@ export function applyExpression(t) {
     tongueExt = 0.80 + 0.16 * lickWave;
     tongueYawSweep = 0.24 * Math.sin(t * 2.6);
     tonguePitchCurl = -0.52 + 0.76 * lickPulse;
-    tongueTipLift = -0.18 + 0.48 * lickPulse;
+    tongueTipLift = -0.20 + 0.20 * lickPulse;
     tongueRoll = 0.14 * Math.sin(t * 3.1);
     tongueFlatten = 0.20;
     talkPulse = Math.max(talkPulse, lickPulse);
