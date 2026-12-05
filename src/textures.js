@@ -1122,10 +1122,10 @@ export function createRealisticTongueTexture() {
 
   // ไล่สีตามความยาวลิ้นชมพูพีชอมกุหลาบชุ่มฉ่ำ (y=0 โคนลิ้น -> y=H ปลายลิ้น)
   const baseGrad = ctx.createLinearGradient(0, 0, 0, H);
-  baseGrad.addColorStop(0.00, '#c85a6c');
-  baseGrad.addColorStop(0.45, '#ef99a8');
-  baseGrad.addColorStop(0.82, '#f4a8b6');
-  baseGrad.addColorStop(1.00, '#f7b4c0');
+  baseGrad.addColorStop(0.00, '#e68ca0');
+  baseGrad.addColorStop(0.45, '#f5aebd');
+  baseGrad.addColorStop(0.82, '#fbbac8');
+  baseGrad.addColorStop(1.00, '#ffc4d2');
   ctx.fillStyle = baseGrad;
   ctx.fillRect(0, 0, W, H);
 

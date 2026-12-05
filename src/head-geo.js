@@ -11,6 +11,15 @@ export { HEAD_MORPH_INDEX, HEAD_MORPH_ORDER, HEAD_LANDMARKS, evalEyeballSurfaceZ
 
 const NU = 180, NV = 144, STRIDE = NU + 1;
 
+// ช่องเปิดตา (inSpanX && dNorm < 0.90): ห้ามเกลี่ย/ดันผิวออกมาทับลูกตา
+function isEyeAperture(ax, y, m = 0.0) {
+  if (ax <= HEAD_LANDMARKS.eyeInnerX || ax >= HEAD_LANDMARKS.eyeOuterX) return false;
+  const rim = evalEyeRimContour(ax, m);
+  const mid = 0.5 * (rim.yUpper + rim.yLower);
+  const half = Math.max(0.0010, 0.5 * (rim.yUpper - rim.yLower));
+  return Math.abs(y - mid) / half < 0.90;
+}
+
 // Selective volume-preserving Taubin smoothing (lambda > 0, mu < -lambda) strictly on cheek & jawline
 function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface = false) {
   const nV = verts.length / 3, tmp = new Float32Array(verts.length), wMask = new Float32Array(nV);
@@ -19,6 +28,7 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
       const idx = iv * STRIDE + iu, i3 = idx * 3;
       if (iv <= 2 || iv >= NV - 4) { wMask[idx] = 0.0; continue; }
       const ax = Math.abs(verts[i3]), y = verts[i3 + 1], z = verts[i3 + 2];
+      if (z > 0.055 && isEyeAperture(ax, y, isMaskSurface ? 1.0 : 0.0)) { wMask[idx] = 0.0; continue; }
       const seamFade = 1.0 - hermite01((iv - (NV - 10)) / 6.0);
       const frontRegion = hermite01((z + 0.035) / 0.055);
       const cheekBand = hermite01((ax - 0.0155) / 0.0075) * (1.0 - hermite01((y - 0.014) / 0.014)) * (1.0 - hermite01((-0.098 - y) / 0.014));
@@ -76,10 +86,11 @@ function applyJawZoneSmoothing(verts, passes = 5) {
     for (let iu = 1; iu < NU; iu++) {
       const idx = iv * STRIDE + iu, i3 = idx * 3;
       const x = Math.abs(verts[i3]), y = verts[i3 + 1], z = verts[i3 + 2];
-      if (z < 0.0) continue;
+      const zFall = hermite01((z + 0.065) / 0.045);
+      if (zFall <= 0.0) continue;
       const lower = hermite01((-0.064 - y) / 0.020) * (1.0 - hermite01((-0.118 - y) / 0.020));
       const side = hermite01((x - 0.038) / 0.012) * hermite01((-0.008 - y) / 0.022) * (1.0 - hermite01((-0.118 - y) / 0.020));
-      wJ[idx] = Math.max(lower, side);
+      wJ[idx] = Math.max(lower, side) * zFall;
     }
   }
   const tmp = new Float32Array(verts.length);
@@ -114,7 +125,7 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4) {
       const dx = (ax - HEAD_LANDMARKS.eyeX) / 0.019;
       const dy = (y - HEAD_LANDMARKS.eyeY) / 0.013;
       const r2 = dx * dx + dy * dy;
-      if (r2 < 1.85) {
+      if (r2 < 1.85 && !isEyeAperture(ax, y, m)) {
         wEye[idx] = Math.exp(-r2 * 0.95) * hermite01((1.85 - r2) / 0.75);
       }
     }
@@ -167,6 +178,7 @@ export function enforceEyeballClearance(verts, m = 0.0, isBlink = false, blinkSi
     const r2 = dx * dx + dy * dy;
     if (r2 >= 1.35) continue;
 
+    if (!isBlink && isEyeAperture(ax, y, m)) continue;
     const activeBlinkHere = isBlink && (blinkSide === 0 || (x * blinkSide > 0.0));
     if (!activeBlinkHere) {
       const rim = evalEyeRimContour(ax, m);
