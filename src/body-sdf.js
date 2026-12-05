@@ -680,8 +680,8 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
 
     // 2. ลำคอมนุษย์หญิงสมส่วนธรรมชาติ (ฐานคอผายรับไหปลาร้า-บ่า r1 = 0.0420 -> ช่วงบนเพรียว r2 = 0.0348, smin = 0.030 ซิงก์ evalBodyNeckSDF 100%)
     if (yt > 1.19) {
-      const dNeck = sdRoundCone(ax * 0.96, yt, z, 0.0, 1.248, -0.0155, 0.0, 1.446, -0.0055, 0.0455, 0.0372);
-      d = smin(d, dNeck, 0.040);
+      const dNeck = sdRoundCone(ax * 0.94, yt, z, 0.0, 1.248, -0.0140, 0.0, 1.446, -0.0060, 0.0435, 0.0342);
+      d = smin(d, dNeck, 0.036);
     }
 
     // 3. หน้าอกทรงหยดน้ำธรรมชาติทั้ง 2 ร่าง (Natural Unpinched Teardrop Bust):

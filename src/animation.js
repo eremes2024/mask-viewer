@@ -1015,8 +1015,8 @@ export function applyExpression(t) {
     wBlinkL = Math.max(wBlinkL, 0.78); // ขยิบตาข้างซ้ายขี้เล่น
     tongueExt = 0.62 + 0.04 * Math.sin(t * 4.5);
     tongueYawSweep = 0.42;
-    tonguePitchCurl = -0.58;
-    tongueTipLift = -0.28;
+    tonguePitchCurl = -0.68;
+    tongueTipLift = -0.34;
     tongueRoll = 0.10;
   } else if (activeTongue === 'seductive') {
     wOpenMouth = Math.max(wOpenMouth, 0.78);
@@ -1027,8 +1027,8 @@ export function applyExpression(t) {
     const sweep = Math.sin(t * 1.4);
     tongueExt = 0.74;
     tongueYawSweep = sweep * 0.65;
-    tonguePitchCurl = -0.32 + 0.24 * Math.cos(t * 1.4);
-    tongueTipLift = -0.16 + 0.10 * (0.5 + 0.5 * Math.cos(t * 2.8));
+    tonguePitchCurl = -0.56 + 0.16 * Math.cos(t * 1.4);
+    tongueTipLift = -0.28 + 0.08 * (0.5 + 0.5 * Math.cos(t * 2.8));
     tongueRoll = sweep * 0.14;
     tongueFlatten = 0.18;
   } else if (activeTongue === 'hungry') {
@@ -1037,10 +1037,10 @@ export function applyExpression(t) {
     wOpenMouth = Math.max(wOpenMouth, 0.90);
     wMouthCutOverride = 0.94;
     wSmirk = Math.max(wSmirk, 0.30);
-    tongueExt = 0.80 + 0.16 * lickWave;
+    tongueExt = 0.80 + 0.14 * lickWave;
     tongueYawSweep = 0.24 * Math.sin(t * 2.6);
-    tonguePitchCurl = -0.52 + 0.76 * lickPulse;
-    tongueTipLift = -0.20 + 0.20 * lickPulse;
+    tonguePitchCurl = -0.66 + 0.28 * lickPulse;
+    tongueTipLift = -0.30 + 0.12 * lickPulse;
     tongueRoll = 0.14 * Math.sin(t * 3.1);
     tongueFlatten = 0.20;
     talkPulse = Math.max(talkPulse, lickPulse);

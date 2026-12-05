@@ -23,7 +23,7 @@ export const CHARACTERS = {
     hairHex: 0x24170f, // น้ำตาลเข้มเกือบดำ
     maskHairHex: 0x0a090c, // ดำเข้ม หนา เงางาม
     suitBaseHex: '#d39a52',
-    glassesHex: 0x1a171c, // กรอบแว่นหนาเด็กเนิร์ดสีดำด้าน-กระเข้มคลาสสิก
+    glassesHex: 0x383b40, // กรอบแว่นเพรียวสีเทาเข้มสุภาพ
     hairStyleNormal: 'ponytail',
     normalBody: {
       // สรีระสาวเอเชียผอมเพรียวสมส่วน สูง 155 ซม. (อกคัพ B+ หยดน้ำมน บ่าลาด เอวคอด สะโพก-ก้น-ต้นขาอิ่มสมส่วน)

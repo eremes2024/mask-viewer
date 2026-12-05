@@ -504,7 +504,7 @@ function buildCharacter(charId) {
   const irisColorMask = new THREE.Color(0xd41428);     // ดวงตาสีแดงทับทิมสดใสคมชัด
   const irisEmissiveNormal = new THREE.Color(0x000000);
   const irisEmissiveMask = new THREE.Color(0x580612);  // เรืองแสงเส้นใยม่านตาแดงเข้มละมุนไม่กลบสีม่านตา
-  const lipColorNormal = new THREE.Color(0xd98a82);
+  const lipColorNormal = new THREE.Color(0xd07c76);
   const nailColorNormal = new THREE.Color(0xf2cbbd);
   const nailColorMask = new THREE.Color(0x0a0a0e);
 
@@ -744,7 +744,7 @@ function buildCharacter(charId) {
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb494)
   });
-  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v18');
+  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v19');
 
   const headAnchor = new THREE.Group();
   headAnchor.position.set(0, evalHeadAnchorOffsetY(HEAD_SCALE_NORM), 0.0);
@@ -812,24 +812,24 @@ function buildCharacter(charId) {
   const glassesGroup = new THREE.Group();
   glassesGroup.position.set(0, HEAD_LANDMARKS.eyeY - 0.0010, HEAD_LANDMARKS.noseBridgeZ + 0.0072);
 
-  const frameGeo = createThickNerdFrameGeometry(0.0222, 0.0190, 0.0035, 48);
+  const frameGeo = createThickNerdFrameGeometry(0.0222, 0.0176, 0.0024, 48);
   const frameL = new THREE.Mesh(frameGeo, glassFrameMat);
   frameL.position.x = -HEAD_LANDMARKS.eyeX;
   const frameR = new THREE.Mesh(frameGeo, glassFrameMat);
   frameR.position.x = HEAD_LANDMARKS.eyeX;
 
-  const lensL = createThickMyopiaLensGroup(glassLensMat, glassEdgeMat, 0.0218, 0.0186);
+  const lensL = createThickMyopiaLensGroup(glassLensMat, glassEdgeMat, 0.0218, 0.0172);
   lensL.position.x = -HEAD_LANDMARKS.eyeX;
-  const lensR = createThickMyopiaLensGroup(glassLensMat, glassEdgeMat, 0.0218, 0.0186);
+  const lensR = createThickMyopiaLensGroup(glassLensMat, glassEdgeMat, 0.0218, 0.0172);
   lensR.position.x = HEAD_LANDMARKS.eyeX;
 
-  // สะพานจมูกโค้งหนาเชื่อมขอบในกรอบแว่นซ้าย-ขวา
+  // สะพานจมูกโค้งเพรียวเชื่อมขอบในกรอบแว่นซ้าย-ขวา
   const bridgeCurve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(-0.0096, 0.0042, -0.0005),
-    new THREE.Vector3(0.0, 0.0064, 0.0018),
+    new THREE.Vector3(0.0, 0.0062, 0.0018),
     new THREE.Vector3(0.0096, 0.0042, -0.0005)
   ]);
-  const bridge = new THREE.Mesh(new THREE.TubeGeometry(bridgeCurve, 12, 0.0028, 10, false), glassFrameMat);
+  const bridge = new THREE.Mesh(new THREE.TubeGeometry(bridgeCurve, 12, 0.0020, 10, false), glassFrameMat);
 
   // แป้นรองจมูกซ้าย-ขวาพาดแนบสันจมูกจริงพอดี (z_world ตรง HEAD_LANDMARKS.noseBridgeZ)
   const padGeo = new THREE.SphereGeometry(0.0028, 10, 8);
@@ -852,11 +852,11 @@ function buildCharacter(charId) {
   function buildTempleMesh(side) {
     const tCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(side * 0.0522, 0.0056, -0.0012),
-      new THREE.Vector3(side * 0.0688, 0.0062, -0.042),
-      new THREE.Vector3(side * 0.0698, 0.0074, -0.084),
-      new THREE.Vector3(side * 0.0672, 0.0080, -0.108),
-      new THREE.Vector3(side * 0.0656, 0.0025, -0.118),
-      new THREE.Vector3(side * 0.0646, -0.0075, -0.123)
+      new THREE.Vector3(side * 0.0715, 0.0062, -0.042),
+      new THREE.Vector3(side * 0.0725, 0.0074, -0.084),
+      new THREE.Vector3(side * 0.0700, 0.0080, -0.108),
+      new THREE.Vector3(side * 0.0680, 0.0025, -0.118),
+      new THREE.Vector3(side * 0.0668, -0.0075, -0.123)
     ]);
     return new THREE.Mesh(new THREE.TubeGeometry(tCurve, 26, 0.0022, 10, false), glassFrameMat);
   }
@@ -886,8 +886,8 @@ function buildCharacter(charId) {
     float sinTH1 = sqrt(max(0.0, 1.0 - dot(t1, hairH) * dot(t1, hairH)));
     float sinTH2 = sqrt(max(0.0, 1.0 - dot(t2, hairH) * dot(t2, hairH)));
     float hairNdl = smoothstep(-0.15, 0.35, dot(normal, hairL));
-    float kkSpec1 = pow(sinTH1, 46.0) * 0.075;
-    float kkSpec2 = pow(sinTH2, 18.0) * 0.075;
+    float kkSpec1 = pow(sinTH1, 46.0) * 0.045 * (1.0 - 0.45 * smoothstep(0.35, 0.9, normal.y));
+    float kkSpec2 = pow(sinTH2, 18.0) * 0.050 * (1.0 - 0.45 * smoothstep(0.35, 0.9, normal.y));
     reflectedLight.directSpecular *= 0.22;
     reflectedLight.indirectSpecular *= 0.30;
     reflectedLight.directSpecular += (vec3(0.86, 0.76, 0.68) * kkSpec1 + (diffuseColor.rgb * 1.28 + vec3(0.04, 0.028, 0.020)) * kkSpec2) * hairNdl;
@@ -906,7 +906,7 @@ function buildCharacter(charId) {
     map: normalHairTex.colorMap,
     bumpMap: normalHairTex.bumpMap,
     bumpScale: 0.0046,
-    roughness: 0.68,
+    roughness: 0.72,
     metalness: 0.0,
     clearcoat: 0.0,
     sheen: 0.14,
@@ -958,7 +958,7 @@ function buildCharacter(charId) {
         ${KAJIYA_KAY_HAIR_GLSL}`
       );
   };
-  normalHairMat.customProgramCacheKey = () => 'normal-slicked-hair-peel-kk-v5';
+  normalHairMat.customProgramCacheKey = () => 'normal-slicked-hair-peel-kk-v6';
 
   // แยกวัสดุหางม้า (ponytailMat) โคลนจาก normalHairMat พร้อม uPonyFade + Kajiya-Kay สำหรับจางหายโปร่งแสงลื่นไหลหลังเนื้อไม้งอกปิดท้ายทอย
   const ponytailUniforms = {
@@ -1064,11 +1064,11 @@ function buildCharacter(charId) {
     map: maskHairTex.colorMap,
     bumpMap: maskHairTex.bumpMap,
     bumpScale: 0.0042,
-    roughness: 0.56,
+    roughness: 0.72,
     metalness: 0.0,
     clearcoat: 0.0,
-    sheen: 0.32,
-    sheenRoughness: 0.64,
+    sheen: 0.20,
+    sheenRoughness: 0.74,
     sheenColor: new THREE.Color(0x885234)
   });
   maskHairMat.onBeforeCompile = (shader) => {
@@ -1121,7 +1121,7 @@ function buildCharacter(charId) {
         ${KAJIYA_KAY_HAIR_GLSL}`
       );
   };
-  maskHairMat.customProgramCacheKey = () => 'mask-hair-magic-dissolve-kk-v6';
+  maskHairMat.customProgramCacheKey = () => 'mask-hair-magic-dissolve-kk-v7';
 
   const maskHairGroup = new THREE.Group();
   const maskCapMesh = new THREE.Mesh(createMaskFullCoverageCapGeometry(), maskHairMat);

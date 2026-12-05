@@ -88,8 +88,10 @@ function applyJawZoneSmoothing(verts, passes = 5) {
       const x = Math.abs(verts[i3]), y = verts[i3 + 1], z = verts[i3 + 2];
       const zFall = hermite01((z + 0.065) / 0.045);
       if (zFall <= 0.0) continue;
-      const lower = hermite01((-0.064 - y) / 0.020) * (1.0 - hermite01((-0.118 - y) / 0.020));
-      const side = hermite01((x - 0.038) / 0.012) * hermite01((-0.008 - y) / 0.022) * (1.0 - hermite01((-0.118 - y) / 0.020));
+      const lowerRaw = hermite01((-0.072 - y) / 0.018) * (1.0 - hermite01((-0.114 - y) / 0.018));
+      const frontChinGuard = 0.35 + 0.65 * hermite01((x - 0.018) / 0.022);
+      const lower = lowerRaw * frontChinGuard;
+      const side = hermite01((x - 0.038) / 0.012) * hermite01((-0.008 - y) / 0.022) * (1.0 - hermite01((-0.116 - y) / 0.020));
       wJ[idx] = Math.max(lower, side) * zFall;
     }
   }
@@ -482,6 +484,32 @@ export function buildHeadSubdivisionData(opts = {}) {
     }
     const isBlinkKey = mKey === 'blinkL' || mKey === 'blinkR';
     const blinkSide = mKey === 'blinkL' ? -1 : (mKey === 'blinkR' ? 1 : 0);
+    if (isBlinkKey) {
+      // Laplacian smoothing 3 passes เฉพาะโซนเปลือกตาบนที่ถูกปิด (ผิวโค้งเรียบไร้หยัก) ก่อน enforceEyeballClearance
+      const lidSet = new Set();
+      for (let i = 0; i < vertexCount; i++) {
+        const i3 = i * 3;
+        if (Math.abs(mArr[i3 + 2] - baseVerts[i3 + 2]) > 1e-6 || Math.abs(mArr[i3 + 1] - baseVerts[i3 + 1]) > 1e-6) lidSet.add(i);
+      }
+      const nbr = new Map();
+      for (let t = 0; t < indices.length; t += 3) {
+        for (let e = 0; e < 3; e++) {
+          const a = indices[t + e], b = indices[t + (e + 1) % 3];
+          if (!lidSet.has(a) || !lidSet.has(b)) continue;
+          if (!nbr.has(a)) nbr.set(a, new Set());
+          if (!nbr.has(b)) nbr.set(b, new Set());
+          nbr.get(a).add(b); nbr.get(b).add(a);
+        }
+      }
+      for (let pass = 0; pass < 3; pass++) {
+        const newZ = new Map();
+        for (const [v, ns] of nbr) {
+          let sum = 0.0; for (const n of ns) sum += mArr[n * 3 + 2];
+          newZ.set(v, 0.5 * mArr[v * 3 + 2] + 0.5 * (sum / ns.size));
+        }
+        for (const [v, z] of newZ) mArr[v * 3 + 2] = z;
+      }
+    }
     enforceEyeballClearance(mArr, 0.0, isBlinkKey, blinkSide);
     morphTargets[mKey] = mArr;
     morphNormals[mKey] = computeWeldedHeadNormals(mArr, indices, neckCal, false, sampleBodyNrm).normals;
