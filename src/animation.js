@@ -1009,40 +1009,40 @@ export function applyExpression(t) {
   const activeTongue = !state.isTransforming ? (state.tongueMode || 'none') : 'none';
 
   if (activeTongue === 'playful') {
-    wOpenMouth = Math.max(wOpenMouth, 0.62);
-    wMouthCutOverride = 0.68;
+    wOpenMouth = Math.max(wOpenMouth, 0.68);
+    wMouthCutOverride = 0.72;
     wSmile = Math.max(wSmile, 0.36);
     wBlinkL = Math.max(wBlinkL, 0.78); // ขยิบตาข้างซ้ายขี้เล่น
-    tongueExt = 0.62 + 0.06 * Math.sin(t * 4.5);
-    tongueYawSweep = 0.42 + 0.08 * Math.sin(t * 3.8);
-    tonguePitchCurl = -0.28 + 0.06 * Math.sin(t * 5.2);
-    tongueTipLift = 0.14 + 0.10 * Math.sin(t * 6.0);
-    tongueRoll = 0.12;
+    tongueExt = 0.56 + 0.04 * Math.sin(t * 4.5);
+    tongueYawSweep = 0.45;
+    tonguePitchCurl = -0.42;
+    tongueTipLift = -0.15;
+    tongueRoll = 0.10;
   } else if (activeTongue === 'seductive') {
-    wOpenMouth = Math.max(wOpenMouth, 0.68);
-    wMouthCutOverride = 0.76;
+    wOpenMouth = Math.max(wOpenMouth, 0.72);
+    wMouthCutOverride = 0.78;
     wSmirk = Math.max(wSmirk, 0.52);
     wBlinkL = Math.max(wBlinkL, 0.24);
     wBlinkR = Math.max(wBlinkR, 0.24);
-    const sweep = Math.sin(t * 1.45);
-    tongueExt = 0.72 + 0.06 * Math.cos(t * 1.45);
-    tongueYawSweep = sweep * 0.62;
-    tonguePitchCurl = 0.22 + 0.18 * Math.cos(t * 1.45);
-    tongueTipLift = 0.36 + 0.22 * (0.5 + 0.5 * Math.cos(t * 2.9));
-    tongueRoll = sweep * 0.18;
+    const sweep = Math.sin(t * 1.4);
+    tongueExt = 0.68;
+    tongueYawSweep = sweep * 0.68;
+    tonguePitchCurl = 0.28;
+    tongueTipLift = 0.25 + 0.23 * (0.5 + 0.5 * Math.cos(t * 2.8));
+    tongueRoll = sweep * 0.16;
     tongueFlatten = 0.15;
   } else if (activeTongue === 'hungry') {
-    const lickWave = Math.sin(t * 4.2);
+    const lickWave = Math.sin(t * 3.8);
     const lickPulse = 0.5 + 0.5 * lickWave;
-    wOpenMouth = Math.max(wOpenMouth, 0.84 + 0.08 * lickPulse);
-    wMouthCutOverride = 0.94;
+    wOpenMouth = Math.max(wOpenMouth, 0.88);
+    wMouthCutOverride = 0.92;
     wSmirk = Math.max(wSmirk, 0.30);
-    tongueExt = 0.76 + 0.24 * lickWave;
+    tongueExt = 0.78 + 0.18 * lickWave;
     tongueYawSweep = 0.22 * Math.sin(t * 2.6);
-    tonguePitchCurl = -0.35 + 0.72 * lickPulse;
-    tongueTipLift = 0.25 + 0.52 * lickPulse;
-    tongueRoll = 0.16 * Math.sin(t * 3.1);
-    tongueFlatten = 0.22 * lickPulse;
+    tonguePitchCurl = -0.35 + 0.80 * lickPulse;
+    tongueTipLift = 0.15 + 0.40 * lickPulse;
+    tongueRoll = 0.14 * Math.sin(t * 3.1);
+    tongueFlatten = 0.18;
     talkPulse = Math.max(talkPulse, lickPulse);
   }
 
@@ -1859,7 +1859,7 @@ export function applySkeletonPoseAndMaskProp(t, dt) {
   if (!state.isTransforming && state.currentAnim !== 'pose_puppy') {
     rig.joints.hips.updateMatrixWorld(true);
     const hipHalfW = THREE.MathUtils.lerp(0.155, 0.226, m);
-    const waistHalfW = THREE.MathUtils.lerp(0.110, 0.128, m);
+    const waistHalfW = THREE.MathUtils.lerp(0.106, 0.120, m);
     const yOffBody = LEG_HEIGHT_GROWTH * m;
     const hipsPosX = rig.joints.hips.position.x;
     const probePt = new THREE.Vector3();

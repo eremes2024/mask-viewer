@@ -39,10 +39,10 @@ export const CHARACTERS = {
     maskBody: {
       // สรีระทรง Curvy Heavy Pear อวบอิ่ม สูง ~173.6 ซม. (อกคัพ C/D+ คงเดิม เอวคอด สะโพกผายกว้าง ก้นกลมใหญ่อวบแน่น ต้นขา-น่องอวบเต็ม แขน-หลังอิ่ม)
       lowerHipX: 0.206, lowerHipZ: 0.108, pelvisBackZ: 0.148,
-      waistX: 0.123, waistZ: 0.088, waistBackZ: 0.072, chestBackZ: 0.090,
+      waistX: 0.116, waistZ: 0.084, waistBackZ: 0.068, chestBackZ: 0.090,
       chestX: 0.130, chestZ: 0.083,
       bellyDepth: 0.014, bellyWidth: 0.004, bellyY: 0.886,
-      bustSize: 0.062, bustY: 1.136, bustDroop: 0.13,
+      bustSize: 0.068, bustY: 1.128, bustDroop: 0.22,
       gluteDepth: 0.068, backArch: 0.036,
       thighOuter: 0.116, thighInner: 0.098, thighFront: 0.108, thighBack: 0.122,
       armScale: 1.14, legScale: 1.18

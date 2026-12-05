@@ -8,10 +8,10 @@
 - **Curvy Heavy Pear Mask Body Proportions (`src/config.js`, `src/body-sdf.js`, `src/animation.js`)**:
   - **สัดส่วน Curvy Heavy Pear เฉพาะร่างหน้ากาก (`maskBody` / `isMask`)**:
     * `lowerHipX: 0.206, lowerHipZ: 0.108, pelvisBackZ: 0.148` (สะโพกผายกว้าง ก้นกลมแน่น)
-    * `waistX: 0.123, waistZ: 0.088, waistBackZ: 0.072, chestBackZ: 0.090` (เอวคอดนุ่ม แผ่นหลังบนอิ่ม)
+    * `waistX: 0.116, waistZ: 0.084, waistBackZ: 0.068, chestBackZ: 0.090` (เอวคอดนุ่ม แผ่นหลังบนอิ่ม)
     * `chestX: 0.130, chestZ: 0.083` (คง `chestZ` เดิม ล็อกฐานและระยะยื่นหน้าอก 100%)
     * `bellyDepth: 0.014, bellyWidth: 0.004, bellyY: 0.886` (ท้องน้อยละมุนเป็นธรรมชาติ)
-    * `bustSize: 0.062, bustY: 1.136, bustDroop: 0.13` (กลมอิ่มกระชับไม่แหลม; `bRz` 0.036+bustMag*0.44; ร่างปกติ bT=0 คงเดิม)
+    * `bustSize: 0.068, bustY: 1.128, bustDroop: 0.22` (Heavy Natural Teardrop; bT=(bustSize-0.034)/0.034; ร่างปกติ bT=0 คงเดิม)
     * `gluteDepth: 0.068, backArch: 0.036`
     * `thighOuter: 0.116, thighInner: 0.098, thighFront: 0.108, thighBack: 0.122`
     * `armScale: 1.14, legScale: 1.18`
@@ -35,14 +35,15 @@
   - ศีรษะ/ลำคอ/คาง/ขอบหน้ากากสีเขียว/ริมฝีปากพอง/ลิ้น 3 มิติ 3 โหมด, ทรงผม Kajiya-Kay, รอยต่อข้อเท้าและข้อมือ 0.00 มม.
   - ระบบซ้อนเลเยอร์เสื้อผ้า (ชุดลายเสือดาว, Catsuit, เกาะอก/กกน.ลาเท็กซ์, แปะจุก, กกน.ใส, ถุงน่อง), แสง PBR/SSS, กล้อง 360°, แอนิเมชันแปลงร่าง/ถอดหน้ากาก, หลอดอารมณ์ซ้าย, PWA `LIFE 3D`, ปุ่มขวา 3 ปุ่มไอคอนล้วน และ Multi-Character Switcher.
 
-## Fixes Applied (ตรวจ syntax ผ่าน ยังไม่ได้ทดสอบภาพ)
-- ถุงน่องเท้า: ทุก offset 0.00045 = HOSE_OFFSET, `domeTuck` ในเท้าส้นสูง, cut `aFootCutY > -0.0020`, key `foot-v10`; ถุงน่องขา key `v13`
-- ลิ้น/ปาก: `buildExpressiveMaskGrinGroup` ใช้ `baseEvalSubdivFaceZ` (กัน NaN), ลิ้นม้วนปลายหลัง u>0.35
-- กราม: `jawOvalTaper` 0.0295/0.0305 pow 1.48 ฯลฯ ใน `evalAnalyticalHeadPoint`; `waistHalfW` 0.110..0.128
-- บทพูดลบเก่าทันที; แว่นหายที่ p=0.34
+## Fixes Applied (ตรวจ syntax + Node ผ่าน ยังไม่ได้ทดสอบภาพ)
+- ศีรษะ/คอ: `HEAD_BONE_LOCAL_Y 0.118`, `HEAD_BIND_WORLD_Y 1.3965`, anchor 0.006, คอ ay0/by0 ใหม่ซิงก์ body-sdf; `jawLineCurveFn`/`evalNeckFoldSpan`/สไปลน์ใต้คาง-หน้าผาก/ขอบหน้ากาก `-0.0890+0.0725*sLine` (pow 2.00) ซิงก์ GLSL ทั้งสองที่
+- หน้าอก/ชุด: dBust Heavy Teardrop, breast ±0.058/0.080, `yTopMask 1.128`, latex Lo 0.996, suit rough 0.25 / coat 0.44 (pasties ซิงก์), `waistHalfW 0.106..0.120`
+- ลิ้น: LEN 0.036, กว้างครึ่ง 11.8→8.6 มม., yDrape/ชะลอม้วน u>0.35, สี/วัสดุใหม่, ท่า 3 โหมดตามสเปก
+- ผม: rimSmoothFade, napeHug 0.1255, ปลายช่อ r=0.1290, ปอยกรอบหน้าสั้นลง
+- ถุงน่องเท้า `foot-v10`/ขา `v13`, บทพูดลบเก่าทันที, แว่นหายที่ p=0.34
 
 ## Active Files
-- `src/config.js`, `src/body-sdf.js`, `src/limbs-shoes.js`, `src/animation.js`, `app.js`, `HANDOFF.md`
+- `src/config.js`, `src/body-sdf.js`, `src/head-sculpt.js`, `src/head-hair.js`, `src/textures.js`, `src/limbs-shoes.js`, `src/animation.js`, `app.js`, `HANDOFF.md`
 
 ## Current Focus
-- รอผู้ใช้ตรวจภาพจริง: หน้าอก, เอว, ลิ้น/โพรงปาก, รอยต่อข้อเท้า, กราม, หัวไหล่
+- รอผู้ใช้ตรวจภาพจริง: โครงหน้า/คอ, หน้าอก, ลิ้น 3 โหมด, ผมท้ายทอย/ปอยกรอบหน้า
