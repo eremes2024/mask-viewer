@@ -68,6 +68,40 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
 }
 
 // เกลี่ยขอบเปลือกตาอย่างนุ่มนวลเพื่อขจัดคลื่นฟันปลาจากตารางเมช โดยยังคงความโค้งแนบเหนือลูกตาจริง
+// เกลี่ยผิวเฉพาะโซนแนวกราม-ใต้คาง (Laplacian) ไม่แตะตา จมูก ปาก และไม่แตะแนวต่อคอ
+function applyJawZoneSmoothing(verts, passes = 5) {
+  const nTot = verts.length / 3;
+  const wJ = new Float32Array(nTot);
+  for (let iv = 2; iv < NV - 2; iv++) {
+    for (let iu = 1; iu < NU; iu++) {
+      const idx = iv * STRIDE + iu, i3 = idx * 3;
+      const x = Math.abs(verts[i3]), y = verts[i3 + 1], z = verts[i3 + 2];
+      if (z < 0.0) continue;
+      const lower = hermite01((-0.064 - y) / 0.020) * (1.0 - hermite01((-0.118 - y) / 0.020));
+      const side = hermite01((x - 0.038) / 0.012) * hermite01((-0.008 - y) / 0.022) * (1.0 - hermite01((-0.118 - y) / 0.020));
+      wJ[idx] = Math.max(lower, side);
+    }
+  }
+  const tmp = new Float32Array(verts.length);
+  for (let p = 0; p < passes; p++) {
+    tmp.set(verts);
+    for (let iv = 2; iv < NV - 2; iv++) {
+      for (let iu = 1; iu < NU; iu++) {
+        const idx = iv * STRIDE + iu, w = wJ[idx];
+        if (w <= 1e-4) continue;
+        const n0 = (iv - 1) * STRIDE + iu, n1 = (iv + 1) * STRIDE + iu;
+        const n2 = iv * STRIDE + (iu - 1), n3 = iv * STRIDE + (iu + 1);
+        const i3 = idx * 3, k = 0.42 * w;
+        for (let c = 0; c < 3; c++) {
+          const avg = 0.25 * (verts[n0 * 3 + c] + verts[n1 * 3 + c] + verts[n2 * 3 + c] + verts[n3 * 3 + c]);
+          tmp[i3 + c] = verts[i3 + c] + k * (avg - verts[i3 + c]);
+        }
+      }
+    }
+    verts.set(tmp);
+  }
+}
+
 function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4) {
   const tmp = new Float32Array(verts.length);
   const wEye = new Float32Array(verts.length / 3);
@@ -108,7 +142,7 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4) {
         const dNorm = Math.abs(newY - eyeOpenMid) / halfOpen;
         const overEyeball = Math.hypot((ax - HEAD_LANDMARKS.eyeX) / 1.02, (newY - HEAD_LANDMARKS.eyeY) / 0.98) < 0.0135;
         if (overEyeball && (!inSpanX || dNorm > 1.10)) {
-          const minZ = evalEyeballSurfaceZ(ax, newY) + 0.0023;
+          const minZ = evalEyeballSurfaceZ(ax, newY) + 0.0017;
           if (newZ < minZ) newZ = minZ;
         }
         tmp[i3 + 1] = newY;
@@ -122,7 +156,7 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4) {
 // บังคับระยะปลอดภัยเหนือผิวลูกตาและกระจกตา 100% หลัง Smoothing และในทุก Morph Target (ป้องกันลูกตาทะลุเปลือกตาทุกมุมมอง)
 export function enforceEyeballClearance(verts, m = 0.0, isBlink = false, blinkSide = 0) {
   const nV = verts.length / 3;
-  const clearance = isBlink ? 0.0028 : 0.0023;
+  const clearance = isBlink ? 0.0020 : 0.0017;
   for (let i = 0; i < nV; i++) {
     const i3 = i * 3;
     const x = verts[i3], y = verts[i3 + 1], z = verts[i3 + 2];
@@ -359,6 +393,8 @@ export function buildHeadSubdivisionData(opts = {}) {
 
   applySelectiveTaubinSmoothing(baseVerts, zones, 14, false);
   applySelectiveTaubinSmoothing(maskVerts, zones, 18, true);
+  applyJawZoneSmoothing(baseVerts, 5);
+  applyJawZoneSmoothing(maskVerts, 5);
   applyEyelidRimSmoothing(baseVerts, 0.0, 4);
   applyEyelidRimSmoothing(maskVerts, 1.0, 4);
   enforceEyeballClearance(baseVerts, 0.0, false);

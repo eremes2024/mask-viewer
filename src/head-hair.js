@@ -437,7 +437,7 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float axLip = abs(vBaseFacePos.x);
         float lipRevealClamped = clamp(uLipReveal, 0.0, 1.0);
         float lipMorphW = clamp(uFaceMorph * lipRevealClamped, 0.0, 1.0);
-        float mouthHalfW = mix(0.0202, 0.0230, lipMorphW);
+        float mouthHalfW = mix(0.0195, 0.0262, lipMorphW);
         float uLip = clamp(axLip / mouthHalfW, 0.0, 1.35);
         float cornerLift = mix(0.0007, 0.0011, lipMorphW) * smoothstep(0.44, 1.0, uLip) * exp(-pow((uLip - 0.90) / 0.34, 2.0));
         float yPart = -0.0462 + cornerLift;
@@ -453,8 +453,8 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float lowerArch = pow(max(0.0, 1.0 - pow(uLipC, lowerExp)), lowerPow);
         float upperShape = (1.0 - bowDip * exp(-pow(axLip / 0.0036, 2.0)) + bowLobe * exp(-pow((axLip - mix(0.0056, 0.0066, lipMorphW)) / lobeW, 2.0))) * upperArch;
         float lowerShape = (1.0 + mix(0.09, 0.16, lipMorphW) * exp(-pow((axLip - mix(0.0052, 0.0062, lipMorphW)) / 0.0072, 2.0))) * lowerArch;
-        float cupidH = mix(0.0052, 0.0088, lipMorphW) * upperShape;
-        float lowerH = mix(0.0064, 0.0114, lipMorphW) * lowerShape;
+        float cupidH = mix(0.0040, 0.0102, lipMorphW) * upperShape;
+        float lowerH = mix(0.0048, 0.0130, lipMorphW) * lowerShape;
         float yRelLip = vBaseFacePos.y - yPart;
         float lipFrontGate = smoothstep(0.055, 0.085, vBaseFacePos.z) * isMainHeadMesh;
 
@@ -482,7 +482,7 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float tLipNorm = (yRelLip >= 0.0)
           ? (clamp(yRelLip / max(0.0012, cupidH), 0.0, 1.0) * 2.0 - 1.0)
           : (clamp(-yRelLip / max(0.0012, lowerH), 0.0, 1.0) * 2.0 - 1.0);
-        vLipPlumpBell = pow(max(0.0, 1.0 - tLipNorm * tLipNorm), mix(1.18, 0.54, lipMorphW));
+        vLipPlumpBell = pow(max(0.0, 1.0 - tLipNorm * tLipNorm), mix(1.18, 0.46, lipMorphW));
 
         vNeckFactor = clamp(vZone.z, 0.0, 1.0);
         // เส้นขอบหน้ากากยางสีเขียว Per-Pixel C2 เส้นเดียวลาดขึ้นต่อเนื่องตามแนวสันกรามจริง ไร้หน้าผาตัดตรงหน้าหู (ซิงก์ 3 จุด 100%)
@@ -527,8 +527,9 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float noseSideAO = exp(-pow((axF - 0.0092) / 0.0038, 2.0) - pow((yF - 0.0005) / 0.0135, 2.0)) * 0.15 * noseFrontGate;
         float alarCreaseAO = exp(-pow((axF - 0.0128) / 0.0028, 2.0) - pow((yF + 0.0192) / 0.0046, 2.0)) * 0.18 * noseFrontGate;
         float underTipAO = exp(-pow(axF / 0.0085, 2.0) - pow((yF + 0.0218) / 0.0036, 2.0)) * 0.15 * noseFrontGate;
-        float nostrilAO = exp(-pow((axF - 0.0056) / 0.0024, 2.0) - pow((yF + 0.0226) / 0.0020, 2.0)) * 0.38 * noseFrontGate;
-        float noseSculptShade = clamp(noseSideAO + alarCreaseAO + underTipAO + nostrilAO, 0.0, 0.50);
+        float nostrilAO = exp(-pow((axF - 0.0074) / 0.0032, 2.0) - pow((yF + 0.0222) / 0.0022, 2.0)) * 0.95 * noseFrontGate;
+        float nostrilDeep = exp(-pow((axF - 0.0074) / 0.0020, 2.0) - pow((yF + 0.0222) / 0.0013, 2.0)) * 0.35 * noseFrontGate;
+        float noseSculptShade = clamp(noseSideAO + alarCreaseAO + underTipAO + nostrilAO + nostrilDeep, 0.0, 0.78);
 
         float normAnatAO = mix(anatAO, 1.0, clamp(vNeckFactor * 1.25, 0.0, 1.0));
         vAcneRoughBoost = 0.0;
@@ -590,7 +591,7 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float normRoughFinal = mix(normRoughFace, mix(0.56, 0.52, uFaceMorph), vNeckFactor);
         // หน้ากากยาง: เรียบเนียน Satin-Rubber (0.64) | ลิปสติก: แล็กเกอร์เงาฉ่ำ 0.06 เมื่อทาสี / 0.44 เมื่อเป็นปากธรรมชาติ
         float skinMaskRough = mix(normRoughFinal, 0.64, vLocalMaskFactor);
-        float lipRough = mix(0.44, 0.06, vLipGlossFactor);
+        float lipRough = mix(0.52, 0.05, vLipGlossFactor);
         roughnessFactor = mix(skinMaskRough, lipRough, vLipVisible);`
       )
       .replace(
@@ -598,7 +599,7 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         `#include <lights_physical_fragment>
         #ifdef USE_CLEARCOAT
           material.clearcoat = mix(0.08, 1.0, vLipGlossFactor) * vLipVisible;
-          material.clearcoatRoughness = mix(0.24, 0.03, vLipGlossFactor);
+          material.clearcoatRoughness = mix(0.24, 0.025, vLipGlossFactor);
         #endif
         material.specularColor *= mix(1.0, 0.28, vLocalMaskFactor);
         #ifdef USE_SHEEN

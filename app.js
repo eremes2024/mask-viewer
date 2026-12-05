@@ -91,13 +91,6 @@ import {
   clearSwirlEffects
 } from "./src/animation.js";
 
-import {
-  setupStoryEngine,
-  renderSceneList,
-  startStoryScene,
-  exitStoryScene
-} from "./src/story.js";
-
 // ======================================================
 // 1. จัดเตรียมฉาก Three.js, กล้อง, Studio PMREM Environment และแสงไฟ
 // ======================================================
@@ -477,53 +470,19 @@ contactShadowMesh.renderOrder = 1;
 scene.add(contactShadowMesh);
 
 // ระบบสลับโหมดคุณภาพภาพ Ultra / Standard แบบเรียลไทม์
-let currentQuality = 'ultra';
-try {
-  currentQuality = localStorage.getItem('maskViewerQuality') || 'ultra';
-} catch (_) {}
+const currentQuality = 'ultra';
 
-function setQualityPreset(preset, notify = false) {
-  currentQuality = preset === 'standard' ? 'standard' : 'ultra';
-  try {
-    localStorage.setItem('maskViewerQuality', currentQuality);
-  } catch (_) {}
-
-  const btn = document.getElementById('btn-quality-toggle');
-  const icon = document.getElementById('quality-toggle-icon');
-  const text = document.getElementById('quality-toggle-text');
-
-  if (currentQuality === 'ultra') {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.5));
-    keyLight.shadow.mapSize.set(4096, 4096);
-    const maxAniso = renderer.capabilities ? renderer.capabilities.getMaxAnisotropy() : 16;
-    updateAllTexturesAnisotropy(maxAniso);
-    if (stageTopTex) stageTopTex.anisotropy = maxAniso;
-    if (btn) {
-      btn.classList.remove('is-standard');
-      if (icon) icon.textContent = '✨';
-      if (text) text.textContent = 'Ultra';
-    }
-  } else {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-    keyLight.shadow.mapSize.set(1024, 1024);
-    updateAllTexturesAnisotropy(4);
-    if (stageTopTex) stageTopTex.anisotropy = 4;
-    if (btn) {
-      btn.classList.add('is-standard');
-      if (icon) icon.textContent = '⚡';
-      if (text) text.textContent = 'Standard';
-    }
-  }
-
+function applyFixedRenderQuality() {
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.0));
+  keyLight.shadow.mapSize.set(2048, 2048);
+  const maxAniso = renderer.capabilities ? renderer.capabilities.getMaxAnisotropy() : 16;
+  updateAllTexturesAnisotropy(maxAniso);
+  if (stageTopTex) stageTopTex.anisotropy = maxAniso;
   if (keyLight.shadow.map) {
     keyLight.shadow.map.dispose();
     keyLight.shadow.map = null;
   }
   keyLight.shadow.needsUpdate = true;
-
-  if (notify && typeof spawnFloatingSFX === 'function') {
-    spawnFloatingSFX(currentQuality === 'ultra' ? '✨ โหมด Ultra: ภาพคมชัดสูงสุด' : '⚡ โหมด Standard: ประหยัดพลังงาน');
-  }
 }
 
 // ======================================================
@@ -1497,11 +1456,10 @@ const ui = {
   btnOutfitAllOn: document.getElementById('btn-outfit-all-on'),
   btnOutfitAllOff: document.getElementById('btn-outfit-all-off'),
   btnOutfitClose: document.getElementById('btn-outfit-close'),
-  sceneDrawer: document.getElementById('scene-drawer'),
-  sceneList: document.getElementById('scene-list'),
+  poseDrawer: document.getElementById('pose-drawer'),
+  btnPoseDrawer: document.getElementById('btn-pose-drawer'),
   btnMask: document.getElementById('btn-mask'),
   btnOutfit: document.getElementById('btn-outfit'),
-  btnScene: document.getElementById('btn-scene'),
   cameraDrawer: document.getElementById('camera-drawer'),
   btnCameraDrawer: document.getElementById('btn-camera-drawer'),
   btnHideUi: document.getElementById('btn-hide-ui'),
@@ -1515,14 +1473,6 @@ const ui = {
   actionBtns: document.querySelectorAll('.btn-action'),
   tongueBtns: document.querySelectorAll('.btn-tongue'),
   charBtns: document.querySelectorAll('.char-btn'),
-  storyOverlay: document.getElementById('story-overlay'),
-  storyTitle: document.getElementById('story-title'),
-  storyActBadge: document.getElementById('story-act-badge'),
-  btnStoryExit: document.getElementById('btn-story-exit'),
-  storySpeakerBadge: document.getElementById('story-speaker-badge'),
-  storyEndingTag: document.getElementById('story-ending-tag'),
-  storyText: document.getElementById('story-text'),
-  storyControls: document.getElementById('story-controls')
 };
 
 // แสดงแถบสลับตัวละครเฉพาะเมื่อมีมากกว่า 1 ตัวละครใน CHARACTERS
@@ -1776,7 +1726,7 @@ function setCameraDrawerOpen(open) {
   camPresetState.drawerOpen = !!open;
   if (camPresetState.drawerOpen) {
     if (state.outfitDrawerOpen) setOutfitDrawerOpen(false);
-    if (state.sceneDrawerOpen) setSceneDrawerOpen(false);
+    if (poseDrawerState.open) setPoseDrawerOpen(false);
   }
   if (ui.cameraDrawer) {
     ui.cameraDrawer.classList.toggle('open', camPresetState.drawerOpen);
@@ -1793,7 +1743,7 @@ function setCleanCaptureMode(clean) {
   if (camPresetState.cleanMode) {
     if (camPresetState.drawerOpen) setCameraDrawerOpen(false);
     if (state.outfitDrawerOpen) setOutfitDrawerOpen(false);
-    if (state.sceneDrawerOpen) setSceneDrawerOpen(false);
+    if (poseDrawerState.open) setPoseDrawerOpen(false);
   }
   document.body.classList.toggle('ui-clean-mode', camPresetState.cleanMode);
   if (ui.btnHideUi) {
@@ -1969,7 +1919,7 @@ function setOutfitDrawerOpen(open) {
   state.outfitDrawerOpen = !!open;
   if (state.outfitDrawerOpen) {
     if (state.actionsOpen) setActionsDrawerOpen(false);
-    if (state.sceneDrawerOpen) setSceneDrawerOpen(false);
+    if (poseDrawerState.open) setPoseDrawerOpen(false);
     if (camPresetState.drawerOpen) setCameraDrawerOpen(false);
     ensureOutfitCalloutElements();
     renderOutfitPiecesUI();
@@ -1998,19 +1948,21 @@ function setActionsDrawerOpen(open) {
   }
 }
 
-function setSceneDrawerOpen(open) {
-  state.sceneDrawerOpen = !!open;
-  if (state.sceneDrawerOpen) {
+const poseDrawerState = { open: false };
+
+function setPoseDrawerOpen(open) {
+  poseDrawerState.open = !!open;
+  if (poseDrawerState.open) {
     if (state.outfitDrawerOpen) setOutfitDrawerOpen(false);
     if (camPresetState.drawerOpen) setCameraDrawerOpen(false);
   }
-  if (ui.sceneDrawer) {
-    ui.sceneDrawer.classList.toggle('open', state.sceneDrawerOpen);
-    ui.sceneDrawer.setAttribute('aria-hidden', state.sceneDrawerOpen ? 'false' : 'true');
+  if (ui.poseDrawer) {
+    ui.poseDrawer.classList.toggle('open', poseDrawerState.open);
+    ui.poseDrawer.setAttribute('aria-hidden', poseDrawerState.open ? 'false' : 'true');
   }
-  if (ui.btnScene) {
-    ui.btnScene.classList.toggle('open', state.sceneDrawerOpen);
-    ui.btnScene.setAttribute('aria-expanded', state.sceneDrawerOpen ? 'true' : 'false');
+  if (ui.btnPoseDrawer) {
+    ui.btnPoseDrawer.classList.toggle('open', poseDrawerState.open);
+    ui.btnPoseDrawer.setAttribute('aria-expanded', poseDrawerState.open ? 'true' : 'false');
   }
 }
 
@@ -2516,9 +2468,6 @@ function updateHUD(delta = 0) {
   if (ui.btnPoseReset) {
     ui.btnPoseReset.disabled = state.isTransforming || (!state.activePose && state.tongueMode === 'none');
   }
-  if (ui.btnScene) {
-    ui.btnScene.disabled = state.isTransforming;
-  }
 
   // หลอดอารมณ์แนวตั้งไร้พื้นหลังแบบลากขึ้นลงได้ + อิโมชันอารมณ์ด้านล่าง (1–100 เติมจากล่างขึ้นบน)
   if (ui.moodEmoji) {
@@ -2659,16 +2608,6 @@ setupAnimationBridge({
   updateHUD
 });
 
-setupStoryEngine({
-  setOutfitDrawerOpen,
-  setActionsDrawerOpen,
-  setSceneDrawerOpen,
-  dismissSpeechBubble,
-  spawnFloatingSFX,
-  updateHUD,
-  applyLipstickShade
-});
-
 setMagicLight(magicLight);
 
 
@@ -2690,9 +2629,8 @@ if (initialMannequin && initialMannequin.root) {
   initialMannequin.root.updateMatrixWorld(true);
 }
 
-renderSceneList();
 setOutfitDrawerOpen(false);
-setSceneDrawerOpen(false);
+setPoseDrawerOpen(false);
 setCameraDrawerTab('camera');
 setCameraDrawerOpen(false);
 updateCameraPresetUI();
@@ -2818,9 +2756,9 @@ if (ui.btnOutfitClose) {
   });
 }
 
-if (ui.btnScene) {
-  ui.btnScene.addEventListener('click', () => {
-    setSceneDrawerOpen(!state.sceneDrawerOpen);
+if (ui.btnPoseDrawer) {
+  ui.btnPoseDrawer.addEventListener('click', () => {
+    setPoseDrawerOpen(!poseDrawerState.open);
   });
 }
 
@@ -2909,12 +2847,6 @@ if (ui.tongueBtns) {
   });
 }
 
-if (ui.btnStoryExit) {
-  ui.btnStoryExit.addEventListener('click', () => {
-    exitStoryScene();
-  });
-}
-
 ui.btnMask.addEventListener('click', () => {
   if (state.isTransforming) return;
   startMaskTransformation(state.form === 'normal' ? 1 : -1);
@@ -2964,9 +2896,9 @@ renderer.domElement.addEventListener('pointerup', (e) => {
     if (zone) triggerInteraction(zone);
   } else {
     // แตะพื้นที่ว่างบน Canvas -> พับปิด Drawer ทั้งหมดโดยอัตโนมัติ
-    if (state.outfitDrawerOpen || state.sceneDrawerOpen || camPresetState.drawerOpen) {
+    if (state.outfitDrawerOpen || poseDrawerState.open || camPresetState.drawerOpen) {
       setOutfitDrawerOpen(false);
-      setSceneDrawerOpen(false);
+      setPoseDrawerOpen(false);
       setCameraDrawerOpen(false);
     }
   }
@@ -2976,19 +2908,11 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, currentQuality === 'ultra' ? 2.5 : 1.5));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.0));
 });
 
-// ผูกปุ่มสลับคุณภาพภาพแบบเรียลไทม์ (Ultra / Standard)
-const qualityBtn = document.getElementById('btn-quality-toggle');
-if (qualityBtn) {
-  qualityBtn.addEventListener('click', () => {
-    setQualityPreset(currentQuality === 'ultra' ? 'standard' : 'ultra', true);
-  });
-}
-
-// นำการตั้งค่าคุณภาพเริ่มต้นมาใช้งานทันทีตั้งแต่เฟรมแรก
-setQualityPreset(currentQuality, false);
+// ล็อกคุณภาพเรนเดอร์มาตรฐาน (Shadow 2048, DPR<=2.0)
+applyFixedRenderQuality();
 
 // ======================================================
 // 9. ลูปแสดงผลหลัก 60 FPS (ใช้ performance.now แทน THREE.Clock ที่ Deprecated)

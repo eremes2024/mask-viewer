@@ -680,7 +680,7 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
 
     // 2. ลำคอมนุษย์หญิงสมส่วนธรรมชาติ (ฐานคอผายรับไหปลาร้า-บ่า r1 = 0.0420 -> ช่วงบนเพรียว r2 = 0.0348, smin = 0.030 ซิงก์ evalBodyNeckSDF 100%)
     if (yt > 1.19) {
-      const dNeck = sdRoundCone(ax, yt, z, 0.0, 1.248, -0.0095, 0.0, 1.446, -0.0065, 0.0415, 0.0352);
+      const dNeck = sdRoundCone(ax * 0.95, yt, z, 0.0, 1.248, -0.0100, 0.0, 1.446, -0.0100, 0.0420, 0.0358);
       d = smin(d, dNeck, 0.028);
     }
 

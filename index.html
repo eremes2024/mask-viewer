@@ -42,11 +42,8 @@
 
   <!-- แถบเครื่องมือมุมบนขวาแบบกะทัดรัด: สลับคุณภาพภาพ + เมนูมุมกล้องตรวจงาน + ซ่อน UI ชั่วคราว -->
   <div id="top-right-tools" class="top-right-tools">
-    <button id="btn-quality-toggle" type="button" class="btn-quality-toggle" aria-label="สลับระดับคุณภาพภาพ">
-      <span id="quality-toggle-icon">✨</span>
-      <span id="quality-toggle-text">Ultra</span>
-    </button>
-    <button id="btn-camera-drawer" type="button" class="btn-tool-chip btn-camera-drawer" aria-expanded="false" aria-controls="camera-drawer" aria-label="เลือกมุมกล้องและท่าโพส">
+    
+    <button id="btn-camera-drawer" type="button" class="btn-tool-chip btn-camera-drawer" aria-expanded="false" aria-controls="camera-drawer" aria-label="เลือกมุมกล้อง">
       📷 มุม
     </button>
     <button id="btn-hide-ui" type="button" class="btn-tool-chip btn-hide-ui" aria-pressed="false" aria-label="ซ่อนหรือแสดง UI ชั่วคราว" title="ซ่อน/แสดง UI (Clean Capture)">
@@ -55,12 +52,7 @@
   </div>
 
   <!-- ลิ้นชักรวมมุมกล้อง (7 องศา × 12 จุดซูม) และท่าโพส แบ่ง 2 แท็บด้านบนขวา ไม่ล้นขอบจอ -->
-  <section id="camera-drawer" class="camera-drawer" aria-hidden="true" aria-label="มุมกล้องและท่าโพส">
-    <div class="cam-tabs-row" role="tablist" aria-label="โหมดแผงควบคุมด้านบนขวา">
-      <button type="button" class="cam-tab-btn active" data-cam-tab="camera" role="tab" aria-selected="true" aria-controls="cam-tab-camera">📷 มุมมอง</button>
-      <button type="button" class="cam-tab-btn" data-cam-tab="pose" role="tab" aria-selected="false" aria-controls="cam-tab-pose">💃 โพสท่า</button>
-    </div>
-
+  <section id="camera-drawer" class="camera-drawer" aria-hidden="true" aria-label="มุมกล้อง">
     <div id="cam-tab-camera" class="cam-tab-panel active" role="tabpanel">
       <div class="cam-section-label">องศา</div>
       <div class="cam-angle-row" role="group" aria-label="เลือกองศากล้อง">
@@ -92,7 +84,11 @@
       <button id="btn-camera-reset" type="button" class="cam-reset-btn">🔄 รีเซ็ตมุมเริ่มต้น</button>
     </div>
 
-    <div id="cam-tab-pose" class="cam-tab-panel" role="tabpanel">
+    </section>
+
+  <!-- แผงท่าโพสและลิ้น (เปิดด้วยปุ่มไอคอนล้วน 💃) -->
+  <section id="pose-drawer" class="camera-drawer pose-drawer" aria-hidden="true" aria-label="ท่าโพสและลิ้น">
+    <div class="cam-tab-panel active">
       <div class="cam-section-label">ท่าโพส</div>
       <div class="cam-pose-grid" role="group" aria-label="เลือกท่าโพสตัวละคร">
         <button type="button" class="btn btn-action btn-pose" data-action="pose_glam">ยกแขน</button>
@@ -110,8 +106,10 @@
     </div>
   </section>
 
+
   <!-- หลอดอารมณ์แนวตั้งไร้พื้นหลังแบบลากขึ้นลงได้ + อิโมชันอารมณ์ด้านล่าง -->
   <aside class="left-mood-hud" id="left-mood-hud" aria-label="ระดับอารมณ์">
+    <button id="btn-mask" type="button" class="btn btn-mask" aria-label="สวมหน้ากาก" title="สวมหน้ากาก">🎭</button>
     <div id="mood-bar-track" class="mood-bar-vertical-bg" role="slider" aria-label="ปรับระดับอารมณ์" aria-valuemin="1" aria-valuemax="100" aria-valuenow="50" tabindex="0">
       <div id="mood-bar-fill" class="mood-bar-vertical-fill" style="height: 50%;"></div>
     </div>
@@ -132,48 +130,17 @@
 
   <!-- แผงควบคุมแนวตั้งชิดขอบขวาแบบโปร่งโล่งและพับเก็บได้ -->
   <footer class="bottom-hud" id="bottom-hud">
-    <!-- เมนูเลือกฉากละครแบบโต้ตอบ (Collapsible Story Scene Selector) -->
-    <div id="scene-drawer" class="collapsible-drawer scene-drawer" aria-hidden="true">
-      <div class="drawer-inner">
-        <div class="scene-panel">
-          <div class="scene-panel-header">ฉากละคร</div>
-          <div id="scene-list" class="scene-list"></div>
-        </div>
-      </div>
-    </div>
-
     <!-- แถวปุ่มหลักแสดงตลอดเวลาแบบไอคอนล้วนไม่มีข้อความ: สวม/ถอดหน้ากาก + ชุด + ฉากละคร -->
     <div class="primary-controls-row">
-      <button id="btn-mask" type="button" class="btn btn-mask" aria-label="สวมหน้ากาก" title="สวมหน้ากาก">🎭</button>
+      
       <button id="btn-outfit" type="button" class="btn btn-outfit" aria-expanded="false" aria-controls="outfit-callout-overlay" aria-label="ชุด" title="ชุด">
         <span id="outfit-btn-label">👗</span>
       </button>
-      <button id="btn-scene" type="button" class="btn btn-scene" aria-expanded="false" aria-controls="scene-drawer" aria-label="ฉากละคร" title="ฉากละคร">🎬</button>
+      <button id="btn-pose-drawer" type="button" class="btn btn-pose-toggle" aria-expanded="false" aria-controls="pose-drawer" aria-label="โพสท่า" title="โพสท่า">💃</button>
     </div>
   </footer>
 
-  <!-- หน้าต่างแสดงละครแบบโต้ตอบ (ซ่อนอยู่จนกว่าจะเลือกเริ่มฉากละคร ไม่บังตัวละครกลางจอ) -->
-  <section id="story-overlay" class="story-overlay" aria-hidden="true">
-    <div class="story-card">
-      <div class="story-top-bar">
-        <div class="story-meta">
-          <span id="story-title" class="story-title">ตอนที่ 1</span>
-          <span id="story-act-badge" class="story-act-badge">องก์ 1</span>
-        </div>
-        <button id="btn-story-exit" type="button" class="btn-story-exit">✕ ออกจากฉาก</button>
-      </div>
-
-      <div class="story-dialogue-body">
-        <div id="story-speaker-row" class="story-speaker-row">
-          <span id="story-speaker-badge" class="story-speaker-badge speaker-narrator">📖 ผู้บรรยาย</span>
-          <span id="story-ending-tag" class="story-ending-tag" style="display: none;"></span>
-        </div>
-        <p id="story-text" class="story-text"></p>
-      </div>
-
-      <div id="story-controls" class="story-controls"></div>
-    </div>
-  </section>
+  
 
   <script type="module" src="app.js"></script>
 </body>
