@@ -1057,6 +1057,15 @@ export function createAnatomicalToeGeometry(len, rW, rH, offset = 0) {
 }
 
 // ประกอบเท้า 3 มิติทั้งโหมดเท้าเปล่า (5 นิ้วเรียงชิดสมจริง + เล็บเท้าสั้นแนบนิ้ว) และโหมดส้นสูง (ส้นเท้าเต็มชิ้นเดียวต่อเนื่อง)
+// เติม attribute aFootCutY = พิกัด y ในกรอบข้อเท้า (ข้อเท้า = 0) ให้ถุงน่องเท้าตัดเฉพาะโดมข้อเท้า ไม่ตัดนิ้วเท้า/ฝ่าเท้า
+function tagFootCutY(geo, yShift = 0) {
+  const p = geo.attributes.position;
+  const a = new Float32Array(p.count);
+  for (let i = 0; i < p.count; i++) a[i] = p.getY(i) + yShift;
+  geo.setAttribute('aFootCutY', new THREE.BufferAttribute(a, 1));
+  return geo;
+}
+
 export function buildAnatomicalFootAndToes(side, ankleY, footSkinMat, toeNailMat, footStockingMat, normAnkleProfile = null, maskAnkleProfile = null, shoeStockingMat = null) {
   const medialSign = -side; // ฝั่งนิ้วโป้ง
   const footArchPivot = new THREE.Group();
@@ -1076,7 +1085,7 @@ export function buildAnatomicalFootAndToes(side, ankleY, footSkinMat, toeNailMat
   bareFootGroup.add(footSkinMesh);
 
   // ชั้นถุงน่องไนลอนหุ้มตัวเท้าเปล่า (+0.65 มม. ตรงกับ HOSE_OFFSET ของเรียวขาเป๊ะ) + Morph รับข้อเท้าร่างหน้ากาก
-  const footHoseGeo = createAnatomicalFootBodyGeometry(side, 0.00065, normAnkleProfile);
+  const footHoseGeo = tagFootCutY(createAnatomicalFootBodyGeometry(side, 0.00065, normAnkleProfile));
   const footHoseMaskGeo = createAnatomicalFootBodyGeometry(side, 0.00065, maskAnkleProfile || normAnkleProfile);
   footHoseGeo.morphAttributes.position = [footHoseMaskGeo.attributes.position.clone()];
   footHoseGeo.morphAttributes.normal = [footHoseMaskGeo.attributes.normal.clone()];
@@ -1113,7 +1122,7 @@ export function buildAnatomicalFootAndToes(side, ankleY, footSkinMat, toeNailMat
     toeSkinMesh.renderOrder = 1;
     toeHolder.add(toeSkinMesh);
 
-    const toeHoseMesh = new THREE.Mesh(createAnatomicalToeGeometry(sp.len, sp.rW, sp.rH, 0.00060), footStockingMat);
+    const toeHoseMesh = new THREE.Mesh(tagFootCutY(createAnatomicalToeGeometry(sp.len, sp.rW, sp.rH, 0.00060), soleY), footStockingMat);
     toeHoseMesh.castShadow = false;
     toeHoseMesh.receiveShadow = false;
     toeHoseMesh.renderOrder = 2;
@@ -1145,7 +1154,7 @@ export function buildAnatomicalFootAndToes(side, ankleY, footSkinMat, toeNailMat
   shoeFootSkinMesh.renderOrder = 1;
   shoeFootGroup.add(shoeFootSkinMesh);
 
-  const shoeFootHoseMesh = new THREE.Mesh(createShoePumpFootGeometry(side, ankleY, 0.00065, maskAnkleProfile), shoeStockingMat || footStockingMat);
+  const shoeFootHoseMesh = new THREE.Mesh(tagFootCutY(createShoePumpFootGeometry(side, ankleY, 0.00065, maskAnkleProfile)), shoeStockingMat || footStockingMat);
   shoeFootHoseMesh.castShadow = false;
   shoeFootHoseMesh.receiveShadow = false;
   shoeFootHoseMesh.renderOrder = 2;

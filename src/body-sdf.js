@@ -184,12 +184,12 @@ export function createBodyRigHierarchy(morphAmount = 0) {
 
   const breastL = new THREE.Bone();
   breastL.name = 'breastL';
-  breastL.position.set(-0.055, 0.092, 0.12);
+  breastL.position.set(-0.059, 0.086, 0.12);
   chest.add(breastL);
 
   const breastR = new THREE.Bone();
   breastR.name = 'breastR';
-  breastR.position.set(0.055, 0.092, 0.12);
+  breastR.position.set(0.059, 0.086, 0.12);
   chest.add(breastR);
 
   function makeArmChain(side, tag) {
@@ -688,23 +688,23 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
     // - ร่างปกติ (bustSize = 0.034): คัพ B+ หยดน้ำโค้งมนธรรมชาติ ยกตำแหน่งพอดี สโลปนุ่มจากไหปลาร้าไม่บีบชิด
     // - ร่างหน้ากาก (bustSize = 0.053): คัพ C/D+ อิ่มสวยกระชับ ไร้ช่องว่างกว้างเกิน เชื่อมซี่โครงเนียนคงรูปสวยแม้ยกแขน
     if (yt > 0.92 && yt < 1.31 && z > -0.08) {
-      const bT = smoothstep01((p.bustSize - 0.034) / 0.019);
+      const bT = smoothstep01((p.bustSize - 0.034) / 0.032);
       const bustMag = Math.max(0.044, p.bustSize);
-      const bCx = THREE.MathUtils.lerp(0.051, 0.055, bT);
-      const bCy = p.bustY - p.bustSize * (p.bustDroop ?? THREE.MathUtils.lerp(0.16, 0.11, bT));
-      const bCzBase = THREE.MathUtils.lerp(p.chestZ * 0.56 + 0.010, p.chestZ * 0.46 + bustMag * 0.64, bT);
+      const bCx = THREE.MathUtils.lerp(0.051, 0.064, bT);
+      const bCy = p.bustY - p.bustSize * (p.bustDroop ?? THREE.MathUtils.lerp(0.16, 0.18, bT));
+      const bCzBase = THREE.MathUtils.lerp(p.chestZ * 0.56 + 0.010, p.chestZ * 0.44 + bustMag * 0.66, bT);
 
-      const bRxIn = THREE.MathUtils.lerp(0.045, 0.046 + bustMag * 0.25, bT);
-      const bRxOut = THREE.MathUtils.lerp(0.049, 0.050 + bustMag * 0.32, bT);
-      const bRyUp = THREE.MathUtils.lerp(0.056, 0.060 + bustMag * 0.36, bT); // เคิร์ฟบนลาดสโลปต่อเนื่องจากไหปลาร้า
-      const bRyDown = THREE.MathUtils.lerp(0.042, 0.045 + bustMag * 0.30, bT); // กระชับไม่ห้อยเป็นชั้นใต้ราวนม
-      const bRz = THREE.MathUtils.lerp(0.0405, 0.038 + bustMag * 0.54, bT);
+      const bRxIn = THREE.MathUtils.lerp(0.045, 0.048 + bustMag * 0.28, bT);
+      const bRxOut = THREE.MathUtils.lerp(0.049, 0.052 + bustMag * 0.36, bT);
+      const bRyUp = THREE.MathUtils.lerp(0.056, 0.064 + bustMag * 0.42, bT); // เคิร์ฟบนลาดสโลปต่อเนื่องจากไหปลาร้า
+      const bRyDown = THREE.MathUtils.lerp(0.042, 0.046 + bustMag * 0.38, bT); // กระชับไม่ห้อยเป็นชั้นใต้ราวนม
+      const bRz = THREE.MathUtils.lerp(0.0405, 0.040 + bustMag * 0.56, bT);
 
       const bdy = yt - bCy;
       const normTeardropShiftZ = 0.0036 * Math.exp(-Math.pow((bdy + 0.011) / 0.034, 2))
         - 0.0060 * Math.pow(clamp(bdy / bRyUp, 0.0, 1.0), 1.25);
-      const maskTeardropShiftZ = p.bustSize * 0.15 * Math.exp(-Math.pow((bdy + 0.014) / 0.038, 2))
-        - p.bustSize * 0.38 * Math.pow(clamp(bdy / bRyUp, 0.0, 1.0), 1.15);
+      const maskTeardropShiftZ = p.bustSize * 0.24 * Math.exp(-Math.pow((bdy + 0.020) / 0.040, 2))
+        - p.bustSize * 0.48 * Math.pow(clamp(bdy / bRyUp, 0.0, 1.0), 1.12);
       const lowerFullShiftZ = THREE.MathUtils.lerp(normTeardropShiftZ, maskTeardropShiftZ, bT);
       const bdx = ax - bCx;
       const bdz = z - (bCzBase + lowerFullShiftZ);
@@ -722,27 +722,27 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
       if (bT > 0.08) {
         const dUpperPole = sdRoundCone(
           ax, yt, z,
-          0.044, 1.242, p.chestZ * 0.16,
-          bCx * 0.95, bCy + 0.010, bCzBase * 0.50,
+          0.050, 1.240, p.chestZ * 0.15,
+          bCx * 0.95, bCy + 0.012, bCzBase * 0.48,
           THREE.MathUtils.lerp(0.010, 0.014, bT),
           bRxIn * 0.52
         );
-        dBust = smin(dBust, dUpperPole, THREE.MathUtils.lerp(0.028, 0.038, bT));
+        dBust = smin(dBust, dUpperPole, THREE.MathUtils.lerp(0.028, 0.042, bT));
       }
 
       // แอ่งกลางอกนุ่มนวล (Soft Natural Sternum Valley — คลายแรงตัด smax ไม่บีบเต้านมชนกันเป็นผนังตั้งฉาก)
       if (bT > 0.12) {
-        const cleavGap = 0.0030 + 0.0062 * smoothstep01((z - (p.chestZ + 0.016)) / 0.056);
-        dBust = smax(dBust, cleavGap - ax, THREE.MathUtils.lerp(0.022, 0.019, bT));
+        const cleavGap = 0.0024 + 0.0065 * smoothstep01((z - (p.chestZ + 0.016)) / 0.058);
+        dBust = smax(dBust, cleavGap - ax, THREE.MathUtils.lerp(0.022, 0.018, bT));
       }
 
       const medialCleavMask = bT * (1.0 - smoothstep01((ax - 0.010) / 0.030))
         * smoothstep01((z - (p.chestZ - 0.004)) / 0.034);
       const upperBlendExtra = smoothstep01(bdy / 0.052) * THREE.MathUtils.lerp(0.016, 0.024, bT);
       // ร่องใต้ราวนม (Inframammary Fold) โค้งรับฐานอกนุ่มสมจริง เชื่อมซี่โครงเป็นเนื้อเดียวกันไม่บิดเบี้ยวเมื่อยกแขน
-      const infraFoldT = smoothstep01((-bdy - 0.016) / 0.036) * smoothstep01((z - (p.chestZ - 0.012)) / 0.034);
+      const infraFoldT = smoothstep01((-bdy - 0.018) / 0.038) * smoothstep01((z - (p.chestZ - 0.012)) / 0.034);
       const baseRibBlend = THREE.MathUtils.lerp(0.048, 0.052, bT) + upperBlendExtra;
-      const foldedRibBlend = THREE.MathUtils.lerp(baseRibBlend, THREE.MathUtils.lerp(0.034, 0.028, bT), infraFoldT);
+      const foldedRibBlend = THREE.MathUtils.lerp(baseRibBlend, THREE.MathUtils.lerp(0.034, 0.022, bT), infraFoldT);
       const kRibBlend = THREE.MathUtils.lerp(foldedRibBlend, 0.024, medialCleavMask);
       d = smin(d, dBust, kRibBlend);
     }
@@ -1751,8 +1751,8 @@ export function getOrBuildSeamlessBodyData(def) {
     { ax: knPos.x, ay: knPos.y, az: knPos.z, bx: akPos.x, by: akPos.y, bz: akPos.z, r: 0.056, side: 1, calf: true },
     { ax: akPos.x, ay: akPos.y, az: akPos.z, bx: akPos.x, by: akPos.y - 0.086, bz: akPos.z + 0.080, r: 0.044, side: 1, foot: true },
 
-    { ax: -0.055, ay: chestW.y + 0.092, az: chestW.z + 0.03, bx: -0.055, by: chestW.y + 0.092, bz: chestW.z + 0.12, r: 0.075, side: -1, breast: true },
-    { ax: 0.055, ay: chestW.y + 0.092, az: chestW.z + 0.03, bx: 0.055, by: chestW.y + 0.092, bz: chestW.z + 0.12, r: 0.075, side: 1, breast: true }
+    { ax: -0.059, ay: chestW.y + 0.086, az: chestW.z + 0.03, bx: -0.059, by: chestW.y + 0.086, bz: chestW.z + 0.12, r: 0.075, side: -1, breast: true },
+    { ax: 0.059, ay: chestW.y + 0.086, az: chestW.z + 0.03, bx: 0.059, by: chestW.y + 0.086, bz: chestW.z + 0.12, r: 0.075, side: 1, breast: true }
   ];
 
   const sinArmW = Math.sin(REST_ARM_Z), cosArmW = Math.cos(REST_ARM_Z);
@@ -2191,8 +2191,8 @@ export function getOrBuildSeamlessBodyData(def) {
 
   const apexNormR = findBreastApexVertex(posNorm, normNormals, 0.034, 0.084, 1.060, 1.195);
   const apexMaskR = findBreastApexVertex(
-    posMaskWorld, maskNormals, 0.036, 0.090,
-    1.060 + TOTAL_HEIGHT_GROWTH, 1.195 + TOTAL_HEIGHT_GROWTH
+    posMaskWorld, maskNormals, 0.038, 0.105,
+    1.020 + TOTAL_HEIGHT_GROWTH, 1.195 + TOTAL_HEIGHT_GROWTH
   );
   const areolaNormCenter = apexNormR.pos.clone();
   const areolaMaskRestCenter = new THREE.Vector3(
@@ -2469,8 +2469,8 @@ export function getOrBuildSeamlessBodyData(def) {
     hoseIndices.push(hoseUsedMap[orig]);
   }
 
-  const HOSE_OFFSET = 0.00065;
-  const WAIST_RIM_EXTRA = 0.00145; // ความหนาขอบยางยืดรัดเอว 3 มิติ (+1.45 มม.) บริเวณเอว y = 0.936..0.964
+  const HOSE_OFFSET = 0.00045; // ถุงน่องแนบผิว 0.35..0.52 มม. (เอว ≤ 0.65 มม.)
+  const WAIST_RIM_EXTRA = 0.00020; // ขอบยางยืดรัดเอว (รวม ≤ 0.65 มม.) บริเวณเอว y = 0.936..0.964
   const hNV = hoseSrcList.length;
   const hoseNormPos = new Float32Array(hNV * 3);
   const hosePosNorm = new Float32Array(hNV * 3);
@@ -2504,8 +2504,8 @@ export function getOrBuildSeamlessBodyData(def) {
       * smoothstep01((ny - 0.61) / 0.025) * (1.0 - smoothstep01((ny - 0.75) / 0.025));
     const groinTightRest = (1.0 - smoothstep01((axR - 0.068) / 0.028))
       * smoothstep01((ry - 0.61) / 0.025) * (1.0 - smoothstep01((ry - 0.75) / 0.025));
-    const baseOffNorm = THREE.MathUtils.lerp(HOSE_OFFSET + 0.00050 * postFlexNorm, 0.00055, groinTightNorm);
-    const baseOffMask = THREE.MathUtils.lerp(HOSE_OFFSET + 0.00050 * postFlexRest, 0.00055, groinTightRest);
+    const baseOffNorm = THREE.MathUtils.lerp(HOSE_OFFSET + 0.00007 * postFlexNorm, 0.00035, groinTightNorm);
+    const baseOffMask = THREE.MathUtils.lerp(HOSE_OFFSET + 0.00007 * postFlexRest, 0.00035, groinTightRest);
     const offNorm = baseOffNorm + WAIST_RIM_EXTRA * waistCuffNorm;
     const offMask = baseOffMask + WAIST_RIM_EXTRA * waistCuffRest;
 
@@ -2847,11 +2847,11 @@ export const SUIT_NECKLINE_GLSL = `
   float yTopNorm = 1.162 + sweetNorm - 0.042 * pow(dF * 2.0, 2.0);
 
   // ขอบบนชุดบอดี้สูทลายเสือเกาะอกรับทรงหน้าอกนางแบบร่างหน้ากาก (ยกตาม bustY ใหม่ +0.016)
-  float plunge = exp(-pow(dF / 0.036, 1.65)) * 0.084;
-  float cupLift = exp(-pow((dF - 0.068) / 0.052, 2.0)) * 0.024;
+  float plunge = exp(-pow(dF / 0.038, 1.65)) * 0.078;
+  float cupLift = exp(-pow((dF - 0.080) / 0.058, 2.0)) * 0.030;
   float sideBackT = smoothstep(0.108, 0.50, dF);
   float backDrop = pow(sideBackT, 1.12) * 0.120;
-  float yTopMask = 1.134 + cupLift - plunge - backDrop;
+  float yTopMask = 1.132 + cupLift - plunge - backDrop;
   float yTop = mix(yTopNorm, yTopMask, uSuitMorph);
 
   // ขอบล่างชุด Leotard แบบสมการเดียวต่อเนื่องระดับ C2/C∞ ตลอด 360° รอบสะโพก (Cosine + Smooth Hyperbolic-Polynomial ไร้ if / clamp / fractional pow)
@@ -3157,12 +3157,12 @@ export function createSeamlessBodyMaterial(def, bodyData) {
         float suitMask = suitBaseMask * (1.0 - uCatsuitOn);
 
         // เกาะอกลาเท็กซ์รัดแน่น (Second-Skin Vacuum-Molded Latex Bandeau/Sweetheart Top) — ซ้อนใต้ suit/catsuit ได้อิสระและแพลมส่วนที่พ้นขอบชุดลายเสือ
-        float latexCupLift = exp(-pow((dF - 0.072) / 0.056, 2.0)) * mix(0.018, 0.026, uSuitMorph);
+        float latexCupLift = exp(-pow((dF - mix(0.072, 0.080, uSuitMorph)) / 0.056, 2.0)) * mix(0.018, 0.028, uSuitMorph);
         float latexCenterDip = exp(-pow(dF / 0.038, 2.0)) * mix(0.016, 0.028, uSuitMorph);
         float latexBackDrop = smoothstep(0.14, 0.55, dF) * mix(0.042, 0.048, uSuitMorph);
         float yLatexTopHi = mix(1.168, 1.174, uSuitMorph) + latexCupLift - latexCenterDip - latexBackDrop;
-        float latexUnderBust = -exp(-pow((dF - 0.075) / 0.065, 2.0)) * mix(0.010, 0.016, uSuitMorph);
-        float yLatexTopLo = mix(1.032, 1.022, uSuitMorph) + latexUnderBust;
+        float latexUnderBust = -exp(-pow((dF - mix(0.075, 0.080, uSuitMorph)) / 0.065, 2.0)) * mix(0.010, 0.016, uSuitMorph);
+        float yLatexTopLo = mix(1.032, 1.008, uSuitMorph) + latexUnderBust;
         float aaLatexTopHi = clamp(fwidth(vSuitPos.y - yLatexTopHi) * 0.85, 0.0008, 0.0028);
         float aaLatexTopLo = clamp(fwidth(vSuitPos.y - yLatexTopLo) * 0.85, 0.0008, 0.0028);
         float inLatexTopHi = smoothstep(yLatexTopHi + aaLatexTopHi, yLatexTopHi - aaLatexTopHi, vSuitPos.y);
@@ -3666,7 +3666,11 @@ export function createSheerStockingOverlayMaterial(
         ${SUIT_NECKLINE_GLSL}
         ${LATEX_PANTIES_MASK_GLSL}
 
-        float suitMask = suitBaseMask;
+        // ขยายขอบตัดถุงน่องทับชุดลายเสือลงล่างอีก ~2.2 มม. กันเมชถุงน่องยื่นเหลื่อมขอบชุด/แก้มก้นในมุมเฉียง
+        float yBotStocking = yBot - 0.0022;
+        float inBotStocking = smoothstep(yBotStocking - aaBot, yBotStocking + aaBot, vSuitPos.y);
+        float suitMask = max(suitBaseMask, inTop * inBotStocking * torsoAllow * uSuitOn);
+        if (uSuitOn > 0.5 && suitMask > 0.06) discard;
         float latexPantiesCover = latexPantiesRaw * uLatexPantiesOn * (1.0 - suitMask);
 
         // ขอบเอวถุงน่องเต็มตัวถึงเอว (Full Pantyhose Elastic Waistband: y = 0.936..0.964) ทั้งสองร่าง
@@ -3675,7 +3679,7 @@ export function createSheerStockingOverlayMaterial(
         float aaWaist = max(fwidth(vSuitPos.y - yWaistTop), 0.0018);
         float belowWaistTop = smoothstep(yWaistTop + aaWaist, yWaistTop - aaWaist, vSuitPos.y);
         float exposedHose = belowWaistTop * armNeckExcl * (1.0 - suitMask) * (1.0 - latexPantiesCover);
-        if (exposedHose < 0.004) discard;
+        if (exposedHose < (uSuitOn > 0.5 ? 0.01 : 0.004)) discard;
 
         vec3 hNorm = normalize(vHoseNormal);
         vec3 viewDirH = normalize(vViewPosition);
@@ -3772,7 +3776,7 @@ export function createSheerStockingOverlayMaterial(
       );
   };
 
-  mat.customProgramCacheKey = () => 'shiny-full-pantyhose-v12';
+  mat.customProgramCacheKey = () => 'shiny-full-pantyhose-v13';
   return mat;
 }
 
@@ -3806,6 +3810,7 @@ export function createFootStockingMaterial(def, suitMorphUniform, usePolygonOffs
         '#include <common>',
         `#include <common>
         attribute float aReinforce;
+        attribute float aFootCutY;
         varying float vReinforce;
         varying float vFootStockLocalY;
         varying vec3 vFootHoseNormal;`
@@ -3819,7 +3824,7 @@ export function createFootStockingMaterial(def, suitMorphUniform, usePolygonOffs
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vReinforce = aReinforce;
-        vFootStockLocalY = position.y;`
+        vFootStockLocalY = aFootCutY;`
       );
 
     shader.fragmentShader = shader.fragmentShader
@@ -3836,8 +3841,8 @@ export function createFootStockingMaterial(def, suitMorphUniform, usePolygonOffs
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        // ตัดขอบบนถุงน่องเท้าคมสะอาด ณ vFootStockLocalY > -0.0018 ชน Edge-to-Edge กับถุงน่องขา (ankleH < -0.002) ไร้การทับซ้อน Double-Alpha 100%
-        if (vFootStockLocalY > -0.0018) discard;
+        // ตัดขอบบนถุงน่องเท้าคมสะอาด ณ vFootStockLocalY > -0.0019 ชน Edge-to-Edge กับถุงน่องขา (ankleH < -0.002) ไร้การทับซ้อน Double-Alpha 100%
+        if (vFootStockLocalY > -0.0019) discard;
 
         vec3 fNorm = normalize(vFootHoseNormal);
         vec3 fView = normalize(vViewPosition);
@@ -3856,8 +3861,7 @@ export function createFootStockingMaterial(def, suitMorphUniform, usePolygonOffs
         finalCol = mix(finalCol, finalCol * 0.78, vReinforce * 0.40);
 
         diffuseColor.rgb = finalCol;
-        diffuseColor.a = alphaF;
-        vFootFade = footFade;`
+        diffuseColor.a = alphaF;`
       )
       .replace(
         '#include <roughnessmap_fragment>',
@@ -3905,7 +3909,7 @@ export function createFootStockingMaterial(def, suitMorphUniform, usePolygonOffs
       );
   };
 
-  mat.customProgramCacheKey = () => 'shiny-foot-pantyhose-v8';
+  mat.customProgramCacheKey = () => 'shiny-foot-pantyhose-v9';
   return mat;
 }
 

@@ -567,7 +567,8 @@ export function updateTransformation(dt) {
       state.lipReveal = 1.0;
       state.browsHidden = p >= 0.90;
       mannequin.glowEyeMat.opacity = smoothstep01((p - 0.25) / 0.75) * 0.85;
-      state.glassesOpacity = p < 0.55 ? 1 : Math.max(0, 1 - (p - 0.55) / 0.35);
+      // ซ่อนแว่นก่อนหน้ากากไม้แตะสันจมูก (หายสนิทที่ p = 0.34) กันกรอบแว่นทะลุเนื้อไม้
+      state.glassesOpacity = p < 0.18 ? 1 : Math.max(0, 1 - (p - 0.18) / 0.16);
       magicLight.intensity = p * 0.75;
     } else if (t < 3.9) {
       const p = (t - 1.9) / 2.0;

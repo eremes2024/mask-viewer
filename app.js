@@ -1561,14 +1561,8 @@ function showFloatingSpeech(speaker, text, _delta = 0, formOverride = null) {
   if (!text || !ui.speechLayer) return;
 
   // ให้ข้อความเดิมที่ค้างอยู่ค่อยๆ ลอยขึ้นและจางหายอย่างนุ่มนวล
-  const activeBubbles = ui.speechLayer.querySelectorAll('.speech-bubble:not(.is-exiting)');
-  activeBubbles.forEach((oldEl) => dismissSpeechBubble(oldEl));
-
-  // จำกัดไม่ให้มีบับเบิลที่กำลังจางออกสะสมเกิน 2 ชิ้น
-  const allBubbles = ui.speechLayer.querySelectorAll('.speech-bubble');
-  if (allBubbles.length >= 5) {
-    allBubbles[0].remove();
-  }
+  // ลบบับเบิลเก่า (ทั้งที่แสดงอยู่และกำลัง fade-out) ทิ้งทันที เหลือข้อความล่าสุดเพียง 1 ชุดเสมอ ห้ามซ้อนทับกัน
+  ui.speechLayer.querySelectorAll('.speech-bubble').forEach((oldEl) => oldEl.remove());
 
   // สลับฝั่ง ซ้าย <-> ขวา ทุกประโยคใหม่อย่างสม่ำเสมอ
   state.speechSideToggle *= -1;

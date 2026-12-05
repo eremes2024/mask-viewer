@@ -42,7 +42,7 @@ export const CHARACTERS = {
       waistX: 0.114, waistZ: 0.084, waistBackZ: 0.068, chestBackZ: 0.090,
       chestX: 0.130, chestZ: 0.083,
       bellyDepth: 0.014, bellyWidth: 0.004, bellyY: 0.886,
-      bustSize: 0.053, bustY: 1.142, bustDroop: 0.11,
+      bustSize: 0.066, bustY: 1.132, bustDroop: 0.18,
       gluteDepth: 0.068, backArch: 0.036,
       thighOuter: 0.116, thighInner: 0.098, thighFront: 0.108, thighBack: 0.122,
       armScale: 1.14, legScale: 1.18
