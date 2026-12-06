@@ -49,7 +49,7 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
       const subW = 0.86 * submentalBand * (1.0 - 0.95 * lipKeep);
       const submentalGuard = isMaskSurface
         ? 1.0
-        : (0.55 + 0.45 * (1.0 - hermite01((-0.058 - y) / 0.008) * hermite01((z + 0.010) / 0.025)));
+        : (0.25 + 0.75 * (1.0 - hermite01((-0.070 - y) / 0.006) * hermite01((z - 0.025) / 0.020)));
       wMask[idx] = clamp(Math.max(faceW, subW) * seamFade * submentalGuard, 0.0, 0.92);
     }
   }

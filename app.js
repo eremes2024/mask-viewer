@@ -3436,6 +3436,8 @@ async function recordInspectTurnaroundVideo() {
       camera.updateMatrixWorld(true);
 
       renderer.render(scene, camera);
+      ctx.fillStyle = '#0f1218';
+      ctx.fillRect(0, 0, vidSize, vidSize);
       ctx.drawImage(renderer.domElement, 0, 0, vidSize, vidSize);
 
       const azDisp = Math.round(azDeg);
