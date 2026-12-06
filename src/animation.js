@@ -370,6 +370,12 @@ export function applyBodyAndAppearance(bodyM, faceM) {
     }
   }
 
+  if (state.inspectHideHair) {
+    if (mannequin.normalHairGroup) mannequin.normalHairGroup.visible = false;
+    if (mannequin.maskHairGroup) mannequin.maskHairGroup.visible = false;
+    if (mannequin.ponytailGroup) mannequin.ponytailGroup.visible = false;
+  }
+
   // แสดงใบหูทั้ง 2 ร่าง: ในร่างหน้ากากใบหูเคลือบด้วยเนื้อยางสีเขียวด้าน-ซาตินเต็มใบและเห็นชัดเจนทุกมุม
   mannequin.earL.visible = true;
   mannequin.earR.visible = true;

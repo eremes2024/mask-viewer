@@ -79,7 +79,7 @@ export function createDefaultOutfitPieces() {
     panties: false,
     stockings: true,
     shoes: true,
-    glasses: true,
+    glasses: false,
     weddingRing: true,
     eveningMask: false
   };
@@ -106,7 +106,8 @@ export const state = {
   lipstickNormal: 'none',   // สีลิปสติกร่างปกติ (ค่าเริ่มต้น = ไม่มีสี)
   lipstickMask: 'red',      // สีลิปสติกร่างหน้ากาก (ค่าเริ่มต้น = แดงสดฉ่ำ)
   outfitPieces: createDefaultOutfitPieces(), // ควบคุมการถอด/ใส่ชุดแยกชิ้นและทั้งหมด
-  normalGlassesBeforeMask: true, // จำสถานะแว่นตาก่อนสวมหน้ากากเพื่อคืนค่าเมื่อถอดหน้ากาก
+  normalGlassesBeforeMask: false, // จำสถานะแว่นตาก่อนสวมหน้ากากเพื่อคืนค่าเมื่อถอดหน้ากาก
+  inspectHideHair: true,    // ซ่อนผมชั่วคราวสำหรับตรวจโครงหน้า-ใบหูในแผง Inspect
   outfitDrawerOpen: false,  // สถานะเปิด/ปิดเมนูป๊อปโอเวอร์ชุด
   actionsOpen: false,       // สถานะพับเก็บ/กางออกของแผงปุ่มโพสและตัวเลือกเสริม
   sceneDrawerOpen: false,   // สถานะเปิด/ปิดเมนูเลือกฉากละคร
@@ -115,7 +116,7 @@ export const state = {
   morphCurrent: 0,          // 0 = ร่างปกติ, 1 = ร่างหน้ากาก
   faceMorphCurrent: 0,      // 0 = ผิวปกติ+ตาน้ำตาล, 1 = หน้ากากเขียวด้านเนียน+ลิปฉ่ำ+ตาแดงสดใส
   browsHidden: false,       // true ทันทีที่หน้ากากไม้ประกบและเข้าช่วงหน้าเขียว จนกว่าจะถอดกลับหน้าปกติเสร็จ
-  glassesOpacity: 1,
+  glassesOpacity: 0,
   maskBlendToFace: 0,       // 0 = ถือในมือขวา, 1 = แนบบนใบหน้า
   shellVisible: false,
   shellWoodGrow: 0,         // 0 = เฉพาะแผ่นหน้ากากหน้า, 1 = เนื้อไม้งอกหุ้มเต็มกะโหลกหลังหัว

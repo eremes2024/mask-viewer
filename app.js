@@ -864,7 +864,7 @@ function buildCharacter(charId) {
   const templeL = buildTempleMesh(-1);
   const templeR = buildTempleMesh(1);
   glassesGroup.add(frameL, lensL, frameR, lensR, bridge, nosePadL, nosePadR, hingePinL, hingePinR, templeL, templeR);
-  glassesGroup.visible = def.hasGlasses;
+  glassesGroup.visible = def.hasGlasses && !!state.outfitPieces.glasses;
   headAnchor.add(glassesGroup);
 
   // 2B-2. หน้ากากราตรี 3 มิติ (Masquerade Eye Mask — ซ่อนไว้เริ่มต้น สวมได้ทั้งร่างปกติและร่างหน้ากาก)
@@ -1050,6 +1050,7 @@ function buildCharacter(charId) {
   ponytailTie.castShadow = true;
   ponytailGroup.add(ponytailMesh, ponytailRootCore, ponytailTie);
   normalHairGroup.add(ponytailGroup);
+  normalHairGroup.visible = !state.inspectHideHair;
   headAnchor.add(normalHairGroup);
 
   // - ร่างหน้ากาก: ผมน้ำตาลเอสเปรสโซเข้มหรูหรา ช่อหน้าม้าปัดข้าง 13 ชั้น + มวยต่ำเกลียวซาลอน + Back-to-Front Magic Dissolve
@@ -2938,6 +2939,7 @@ const inspectUI = {
   btnTurntable: document.getElementById('btn-inspect-turntable'),
   speedBtns: document.querySelectorAll('.inspect-speed-btn'),
   btnCapture: document.getElementById('btn-inspect-capture'),
+  btnHideHair: document.getElementById('btn-inspect-hide-hair'),
   morphSlider: document.getElementById('inspect-morph-slider'),
   morphVal: document.getElementById('inspect-morph-val'),
   morphQuickBtns: document.querySelectorAll('.inspect-morph-quick'),
@@ -2961,6 +2963,12 @@ function updateInspectUI() {
   }
   if (inspectUI.speedBtns) {
     inspectUI.speedBtns.forEach((b) => b.classList.toggle('active', Number(b.dataset.inspectSpeed) === inspectState.turntableSecPerRev));
+  }
+  if (inspectUI.btnHideHair) {
+    const hidden = !!state.inspectHideHair;
+    inspectUI.btnHideHair.classList.toggle('active', hidden);
+    inspectUI.btnHideHair.setAttribute('aria-pressed', hidden ? 'true' : 'false');
+    inspectUI.btnHideHair.textContent = hidden ? '🙈 ซ่อนผมชั่วคราว (เปิดอยู่)' : '💇 ซ่อนผมชั่วคราว (ปิดอยู่)';
   }
 }
 
@@ -3246,6 +3254,15 @@ if (inspectUI.speedBtns) {
 if (inspectUI.btnCapture) {
   inspectUI.btnCapture.addEventListener('click', () => {
     captureInspect6Views();
+  });
+}
+
+if (inspectUI.btnHideHair) {
+  inspectUI.btnHideHair.addEventListener('click', () => {
+    state.inspectHideHair = !state.inspectHideHair;
+    applyBodyAndAppearance(state.morphCurrent, state.faceMorphCurrent);
+    updateInspectUI();
+    renderer.render(scene, camera);
   });
 }
 
