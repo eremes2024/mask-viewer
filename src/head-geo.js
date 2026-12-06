@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, HEAD_SCALE_NORM, HEAD_SCALE_MASK } from './config.js';
 import {
-  HEAD_MORPH_INDEX, HEAD_MORPH_ORDER, HEAD_LANDMARKS, HEAD_BIND_WORLD_Y, evalHeadAnchorOffsetY, hermite01,
+  HEAD_MORPH_INDEX, HEAD_MORPH_ORDER, HEAD_LANDMARKS, HEAD_BIND_WORLD_Y, NORMAL_EYE_Z_RECESS, evalHeadAnchorOffsetY, hermite01,
   solveNeckRadiusAtAngle, measureBodyNeckCalibration, neckWorldBindToHeadLocal,
   jawLineCurveFn, evalEyeballSurfaceZ, evalEyeRimContour, evalBrowCenterY,
   evalAnalyticalHeadPoint, applyAnalyticalExpressionDelta
@@ -48,7 +48,7 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
       const subW = 0.86 * submentalBand * (1.0 - 0.95 * lipKeep);
       const submentalGuard = isMaskSurface
         ? 1.0
-        : (1.0 - hermite01((-0.068 - y) / 0.007) * hermite01((z - 0.020) / 0.030));
+        : (0.45 + 0.55 * (1.0 - hermite01((-0.075 - y) / 0.008) * hermite01((z - 0.025) / 0.030)));
       wMask[idx] = clamp(Math.max(faceW, subW) * seamFade * submentalGuard, 0.0, 0.92);
     }
   }
@@ -93,10 +93,10 @@ function applyJawZoneSmoothing(verts, passes = 5, isMask = false) {
       if (zFall <= 0.0) continue;
       const lowerRaw = isMask
         ? hermite01((-0.072 - y) / 0.018) * (1.0 - hermite01((-0.114 - y) / 0.018))
-        : hermite01((-0.060 - y) / 0.016) * (1.0 - hermite01((-0.095 - y) / 0.016));
+        : hermite01((-0.068 - y) / 0.018) * (1.0 - hermite01((-0.105 - y) / 0.018));
       const frontChinGuard = isMask
         ? (0.35 + 0.65 * hermite01((x - 0.018) / 0.022))
-        : (0.02 + 0.98 * hermite01((x - 0.026) / 0.018));
+        : (0.25 + 0.75 * hermite01((x - 0.020) / 0.020));
       const lower = lowerRaw * frontChinGuard;
       const side = hermite01((x - 0.038) / 0.012) * hermite01((-0.008 - y) / 0.022) * (1.0 - hermite01((-0.116 - y) / 0.020));
       wJ[idx] = Math.max(lower, side) * zFall;
@@ -162,7 +162,7 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4) {
         const dNorm = Math.abs(newY - eyeOpenMid) / halfOpen;
         const overEyeball = Math.hypot((ax - HEAD_LANDMARKS.eyeX) / 1.02, (newY - HEAD_LANDMARKS.eyeY) / 0.98) < 0.0135;
         if (overEyeball && (!inSpanX || dNorm > 1.10)) {
-          const minZ = evalEyeballSurfaceZ(ax, newY) + THREE.MathUtils.lerp(0.0010, 0.0017, m);
+          const minZ = evalEyeballSurfaceZ(ax, newY, m) + THREE.MathUtils.lerp(0.0013, 0.0017, m);
           if (newZ < minZ) newZ = minZ;
         }
         tmp[i3 + 1] = newY;
@@ -176,11 +176,12 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4) {
 // บังคับระยะปลอดภัยเหนือผิวลูกตาและกระจกตา 100% หลัง Smoothing และในทุก Morph Target (ป้องกันลูกตาทะลุเปลือกตาทุกมุมมอง)
 export function enforceEyeballClearance(verts, m = 0.0, isBlink = false, blinkSide = 0) {
   const nV = verts.length / 3;
-  const clearance = isBlink ? 0.0020 : THREE.MathUtils.lerp(0.0010, 0.0017, m);
+  const eyeZCur = HEAD_LANDMARKS.eyeZ + THREE.MathUtils.lerp(NORMAL_EYE_Z_RECESS, 0.0, m);
+  const clearance = isBlink ? 0.0020 : THREE.MathUtils.lerp(0.0013, 0.0017, m);
   for (let i = 0; i < nV; i++) {
     const i3 = i * 3;
     const x = verts[i3], y = verts[i3 + 1], z = verts[i3 + 2];
-    if (z <= HEAD_LANDMARKS.eyeZ) continue;
+    if (z <= eyeZCur) continue;
     const ax = Math.abs(x);
     const dx = (ax - HEAD_LANDMARKS.eyeX) / 0.0156;
     const dy = (y - HEAD_LANDMARKS.eyeY) / 0.0150;
@@ -202,7 +203,7 @@ export function enforceEyeballClearance(verts, m = 0.0, isBlink = false, blinkSi
     }
 
     const edgeSoft = hermite01((1.35 - r2) / 0.45);
-    const minZ = evalEyeballSurfaceZ(ax, y) + clearance * edgeSoft;
+    const minZ = evalEyeballSurfaceZ(ax, y, m) + clearance * edgeSoft;
     if (z < minZ) {
       verts[i3 + 2] = minZ;
     }
@@ -430,12 +431,12 @@ export function buildHeadSubdivisionData(opts = {}) {
       const vFrac = iv / NV;
       const bottomLock = isMask
         ? hermite01((iv - (NV - 14)) / 14.0)
-        : hermite01((iv - (NV - 5)) / 5.0);
+        : hermite01((iv - (NV - 7)) / 7.0);
       const rearBlend = hermite01((vFrac - 0.66) / 0.22);
       for (let iu = 0; iu <= NU; iu++) {
         const i3 = (iv * STRIDE + iu) * 3, isMid = iu === 0 || iu === NU || iu === NU / 2;
         const az = Math.atan2(verts[i3] * scale, verts[i3 + 2] * scale - neckCal.zCenter);
-        const frontGuard = (!isMask && Math.cos(az) > 0.0 && verts[i3 + 1] > -0.080) ? 0.0 : 1.0;
+        const frontGuard = (!isMask && Math.cos(az) > 0.0 && verts[i3 + 1] > -0.0825) ? 0.0 : 1.0;
         const rearSideGate = hermite01((Math.abs(az) - 1.10) / 0.55) * hermite01((zArr[i3 + 2] - 0.50) / 0.35) * frontGuard;
         const lockW = Math.max(bottomLock, rearBlend * rearSideGate);
         if (lockW <= 1e-4) continue;
@@ -786,7 +787,7 @@ export function create3DEyelashStripMesh(side, lashMat) {
       posMask.push(xPos, yPosM, zPosM);
 
       const yClosed = rM.yLower + 0.0006 + wingLiftY * 0.35 + bandH * 0.45 * v;
-      const zClosed = evalEyeballSurfaceZ(axLid, rM.yLower + 0.0006) + 0.0028 + wingBackZ;
+      const zClosed = evalEyeballSurfaceZ(axLid, rM.yLower + 0.0006, 1.0) + 0.0028 + wingBackZ;
       posBlink.push(xPos, yClosed, zClosed);
       uvs.push(u, v);
     }

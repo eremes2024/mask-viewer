@@ -22,7 +22,7 @@ import {
   getMannequin
 } from "./config.js";
 import { HEAD_MORPH_INDEX, HEAD_LANDMARKS } from "./head-geo.js";
-import { HEAD_BONE_LOCAL_Y, evalHeadAnchorOffsetY } from "./head-sculpt.js";
+import { HEAD_BONE_LOCAL_Y, evalHeadAnchorOffsetY, NORMAL_EYE_Z_RECESS } from "./head-sculpt.js";
 
 const _browColNorm = new THREE.Color(0x3a2a24);
 const _browColMask = new THREE.Color(0x1b110f);
@@ -392,6 +392,14 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   mannequin.faceMat.reflectivity = 0.48;
   mannequin.faceMat.specularIntensity = 1.0;
   mannequin.faceMat.envMapIntensity = 1.0;
+
+  const eyeZCur = HEAD_LANDMARKS.eyeZ + THREE.MathUtils.lerp(NORMAL_EYE_Z_RECESS, 0.0, faceM);
+  if (mannequin.leftEye?.eyeGroup) {
+    mannequin.leftEye.eyeGroup.position.z = eyeZCur;
+  }
+  if (mannequin.rightEye?.eyeGroup) {
+    mannequin.rightEye.eyeGroup.position.z = eyeZCur;
+  }
 
   if (mannequin.leftEye.lashStrip) {
     mannequin.leftEye.lashStrip.morphTargetInfluences[0] = headGeomM;

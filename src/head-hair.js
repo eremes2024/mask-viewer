@@ -440,7 +440,7 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float mouthHalfW = mix(0.0210, 0.0258, lipMorphW);
         float uLip = clamp(axLip / mouthHalfW, 0.0, 1.35);
         float cornerLift = mix(0.0007, 0.0011, lipMorphW) * smoothstep(0.44, 1.0, uLip) * exp(-pow((uLip - 0.90) / 0.34, 2.0));
-        float yPartBase = mix(-0.0405, -0.0462, clamp(uFaceMorph, 0.0, 1.0));
+        float yPartBase = mix(-0.0420, -0.0462, clamp(uFaceMorph, 0.0, 1.0));
         float yPart = yPartBase + cornerLift;
         float bowDip = mix(0.26, 0.34, lipMorphW);
         float bowLobe = mix(0.20, 0.32, lipMorphW);
@@ -1794,25 +1794,6 @@ export function createNormalSweptFrontLocksGeometries() {
       fluteAmp: 0.14,
       uvScaleU: 0.55,
       uvScaleV: 1.5
-    }));
-  }
-
-  // 2) ปอยจอน/กรอบหน้าบางสั้นทัดโค้งแนบขมับอย่างอ่อนช้อย (ไม่ห้อยแข็งเป็นเส้นลวดและอยู่ใต้แนวขาแว่นพ้นการตัดทะลุ 100%)
-  for (const s of [-1, 1]) {
-    const pRoot1 = sampleHairPointOnHead(s * 1.16, 0.22, 0.1290, false);
-    const pMid1A = new THREE.Vector3(s * 0.0652, 0.012, 0.032);
-    const pMid1B = new THREE.Vector3(s * 0.0642, -0.005, 0.026);
-    const pTip1 = new THREE.Vector3(s * 0.0612, -0.022, 0.018);
-    geos.push(buildSculptedRibbonLockGeometry([pRoot1, pMid1A, pMid1B, pTip1], {
-      width: 0.0044,
-      thick: 0.0014,
-      lengthSegs: 20,
-      crossSegs: 8,
-      rootTaper: 0.20,
-      tipTaper: 0.48,
-      fluteAmp: 0.10,
-      uvScaleU: 0.35,
-      uvScaleV: 1.0
     }));
   }
 

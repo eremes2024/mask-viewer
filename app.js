@@ -69,7 +69,7 @@ import {
   createEyelashMaterial,
   createMorphingEyebrowGroup
 } from "./src/head-hair.js";
-import { evalHeadAnchorOffsetY } from "./src/head-sculpt.js";
+import { evalHeadAnchorOffsetY, NORMAL_EYE_Z_RECESS } from "./src/head-sculpt.js";
 
 import {
   buildHandFingersAndNails,
@@ -1221,7 +1221,7 @@ function buildCharacter(charId) {
 
   function makeEye(side) {
     const eyeGroup = new THREE.Group();
-    eyeGroup.position.set(side * HEAD_LANDMARKS.eyeX, HEAD_LANDMARKS.eyeY, HEAD_LANDMARKS.eyeZ);
+    eyeGroup.position.set(side * HEAD_LANDMARKS.eyeX, HEAD_LANDMARKS.eyeY, HEAD_LANDMARKS.eyeZ + NORMAL_EYE_Z_RECESS);
     eyeGroup.rotation.y = side * 0.065;
 
     const eyeShapeGroup = new THREE.Group();
