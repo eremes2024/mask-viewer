@@ -3208,6 +3208,124 @@ function captureInspect6Views() {
   }
 }
 
+async function patchWebmDuration(blob, durationMs) {
+  try {
+    const buf = await blob.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    const findSeq = (seq, start, limit) => {
+      const end = Math.min(bytes.length - seq.length, limit);
+      for (let i = start; i <= end; i++) {
+        let ok = true;
+        for (let j = 0; j < seq.length; j++) {
+          if (bytes[i + j] !== seq[j]) { ok = false; break; }
+        }
+        if (ok) return i;
+      }
+      return -1;
+    };
+    const readVint = (pos, isId = false) => {
+      if (pos >= bytes.length) return null;
+      const b0 = bytes[pos];
+      if (b0 === 0) return null;
+      let mask = 0x80, len = 1;
+      while (len <= 8 && (b0 & mask) === 0) { mask >>= 1; len++; }
+      if (len > 8 || pos + len > bytes.length) return null;
+      if (isId) {
+        let id = 0;
+        for (let i = 0; i < len; i++) id = id * 256 + bytes[pos + i];
+        return { value: id, len };
+      }
+      let val = b0 & (mask - 1);
+      let allOnes = val === (mask - 1);
+      for (let i = 1; i < len; i++) {
+        val = val * 256 + bytes[pos + i];
+        if (bytes[pos + i] !== 0xff) allOnes = false;
+      }
+      return { value: val, len, isUnknown: allOnes };
+    };
+    const encodeVintSize = (val, minLen = 1) => {
+      let len = Math.max(1, minLen);
+      while (len < 8 && val >= Math.pow(2, 7 * len) - 1) len++;
+      const out = new Uint8Array(len);
+      let rem = Math.floor(val);
+      for (let i = len - 1; i >= 0; i--) {
+        out[i] = rem & 0xff;
+        rem = Math.floor(rem / 256);
+      }
+      out[0] |= (0x80 >> (len - 1));
+      return out;
+    };
+
+    const segPos = findSeq([0x18, 0x53, 0x80, 0x67], 0, 256);
+    const segSizePos = segPos >= 0 ? segPos + 4 : -1;
+    const segSizeInfo = segSizePos >= 0 ? readVint(segSizePos, false) : null;
+    const infoSearchStart = (segSizeInfo && segSizePos >= 0) ? segSizePos + segSizeInfo.len : 0;
+    const infoPos = findSeq([0x15, 0x49, 0xa9, 0x66], infoSearchStart, 65536);
+    if (infoPos < 0) return blob;
+
+    const infoSizePos = infoPos + 4;
+    const infoSizeInfo = readVint(infoSizePos, false);
+    if (!infoSizeInfo || infoSizeInfo.isUnknown) return blob;
+
+    const infoDataStart = infoSizePos + infoSizeInfo.len;
+    const infoDataEnd = infoDataStart + infoSizeInfo.value;
+    if (infoDataEnd > bytes.length) return blob;
+
+    let tcScale = 1000000;
+    let p = infoDataStart;
+    while (p < infoDataEnd) {
+      const idInfo = readVint(p, true);
+      if (!idInfo) break;
+      const szInfo = readVint(p + idInfo.len, false);
+      if (!szInfo || szInfo.isUnknown) break;
+      const dataStart = p + idInfo.len + szInfo.len;
+      const dataEnd = dataStart + szInfo.value;
+      if (dataEnd > infoDataEnd) break;
+      if (idInfo.value === 0x4489) return blob; // Duration already present
+      if (idInfo.value === 0x2ad7b1 && szInfo.value > 0 && szInfo.value <= 8) {
+        let sc = 0;
+        for (let k = 0; k < szInfo.value; k++) sc = sc * 256 + bytes[dataStart + k];
+        if (sc > 0) tcScale = sc;
+      }
+      p = dataEnd;
+    }
+
+    const durationTicks = (Math.max(1, durationMs) * 1000000) / tcScale;
+    const durElem = new Uint8Array(11);
+    durElem[0] = 0x44;
+    durElem[1] = 0x89;
+    durElem[2] = 0x88;
+    new DataView(durElem.buffer).setFloat64(3, durationTicks, false);
+
+    const newInfoSize = infoSizeInfo.value + durElem.length;
+    const newInfoVint = encodeVintSize(newInfoSize, infoSizeInfo.len);
+    const infoDelta = durElem.length + (newInfoVint.length - infoSizeInfo.len);
+
+    const patchSeg = !!(segSizeInfo && !segSizeInfo.isUnknown && segSizePos < infoPos);
+    const newSegVint = patchSeg ? encodeVintSize(segSizeInfo.value + infoDelta, segSizeInfo.len) : null;
+    const segLenDelta = patchSeg ? (newSegVint.length - segSizeInfo.len) : 0;
+
+    const out = new Uint8Array(bytes.length + infoDelta + segLenDelta);
+    let w = 0;
+    if (patchSeg) {
+      out.set(bytes.subarray(0, segSizePos), w); w += segSizePos;
+      out.set(newSegVint, w); w += newSegVint.length;
+      const midStart = segSizePos + segSizeInfo.len;
+      out.set(bytes.subarray(midStart, infoSizePos), w); w += (infoSizePos - midStart);
+    } else {
+      out.set(bytes.subarray(0, infoSizePos), w); w += infoSizePos;
+    }
+    out.set(newInfoVint, w); w += newInfoVint.length;
+    out.set(bytes.subarray(infoDataStart, infoDataEnd), w); w += (infoDataEnd - infoDataStart);
+    out.set(durElem, w); w += durElem.length;
+    out.set(bytes.subarray(infoDataEnd), w);
+
+    return new Blob([out], { type: blob.type || 'video/webm' });
+  } catch {
+    return blob;
+  }
+}
+
 async function recordInspectTurnaroundVideo() {
   if (inspectState.recording) {
     inspectState.recordAbort = true;
@@ -3219,7 +3337,14 @@ async function recordInspectTurnaroundVideo() {
     return;
   }
 
-  const mimeCandidates = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+  const mimeCandidates = [
+    'video/mp4;codecs=avc1.42E01E',
+    'video/mp4;codecs=avc1',
+    'video/mp4',
+    'video/webm;codecs=vp9',
+    'video/webm;codecs=vp8',
+    'video/webm'
+  ];
   const mimeType = mimeCandidates.find((m) => typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(m)) || '';
 
   inspectState.recording = true;
@@ -3353,16 +3478,20 @@ async function recordInspectTurnaroundVideo() {
       requestAnimationFrame(step);
     });
 
+    const actualDurationMs = Math.max(500, performance.now() - startMs);
     if (recorder.state !== 'inactive') {
       recorder.stop();
       await stoppedPromise;
     }
 
     if (!inspectState.recordAbort && chunks.length > 0) {
-      const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
-      const url = URL.createObjectURL(blob);
+      const isMp4 = mimeType.includes('mp4');
+      const rawBlob = new Blob(chunks, { type: mimeType || (isMp4 ? 'video/mp4' : 'video/webm') });
+      const finalBlob = isMp4 ? rawBlob : await patchWebmDuration(rawBlob, actualDurationMs);
+      const url = URL.createObjectURL(finalBlob);
       const safeChar = String(state.activeChar || 'char').replace(/[^a-z0-9_-]/gi, '');
-      const fileName = `inspect-video-${focusTag}-${safeChar}-morph${morphPct}.webm`;
+      const ext = isMp4 ? 'mp4' : 'webm';
+      const fileName = `inspect-video-${focusTag}-${safeChar}-morph${morphPct}.${ext}`;
       const link = document.createElement('a');
       link.download = fileName;
       link.href = url;

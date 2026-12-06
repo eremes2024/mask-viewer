@@ -19,7 +19,7 @@
 
 ## UI (`index.html`, `style.css`, `app.js`)
 - `#btn-mask` อยู่บนสุดของ `#left-mood-hud`; `#btn-pose-drawer` (💃 ไอคอนล้วน) + `#pose-drawer` (ท่าโพส/ลิ้น/พักท่า) คู่ `#btn-outfit`; `#camera-drawer` เหลือเฉพาะมุมกล้อง.
-- แผงตรวจโมเดลแบบพับเก็บได้ (`#btn-inspect-drawer` "🔬 Inspect" + `#inspect-drawer`): Focus Mode (Head/Neck, Full Body), มุมกล้องล็อกมาตรฐาน 6 มุม, Turntable หมุนช้า 360° (12/18 วิ/รอบ, หยุดเมื่อลากเอง), จับภาพ 6 มุมรวม PNG 1920x1280 (`3x2`, ช่องละ `640x640`), ปุ่มอัดวิดีโอตรวจรอบหัว 1 คลิก (`#btn-inspect-record-video`, Offscreen Canvas `720×720` + MediaRecorder `.webm` ไร้ HUD บัง หมุน 360° + กวาดมุมเสยใต้คาง 10.5 วิ), ปุ่มชั่วคราวซ่อนผม (`#btn-inspect-hide-hair`), และ Morph Scrubber 0–100% + คืนค่า Live.
+- แผงตรวจโมเดลแบบพับเก็บได้ (`#btn-inspect-drawer` "🔬 Inspect" + `#inspect-drawer`): Focus Mode (Head/Neck, Full Body), มุมกล้องล็อกมาตรฐาน 6 มุม, Turntable หมุนช้า 360° (12/18 วิ/รอบ, หยุดเมื่อลากเอง), จับภาพ 6 มุมรวม PNG 1920x1280 (`3x2`, ช่องละ `640x640`), ปุ่มอัดวิดีโอตรวจรอบหัว 1 คลิก (`#btn-inspect-record-video`, Offscreen Canvas `720×720` + MediaRecorder ไร้ HUD บัง หมุน 360° + กวาดมุมเสยใต้คาง 10.5 วิ เลือก `.mp4` ก่อน และ fallback `.webm` พร้อม `patchWebmDuration` แทรก EBML Duration metadata `0x44 0x89`), ปุ่มชั่วคราวซ่อนผม (`#btn-inspect-hide-hair`), และ Morph Scrubber 0–100% + คืนค่า Live.
 - **ค่าเริ่มต้นชั่วคราวสำหรับตรวจโมเดล**: `outfitPieces.glasses: false` (`normalGlassesBeforeMask: false`, `glassesOpacity: 0`) และ `state.inspectHideHair: true` (ซ่อนผมทุกกลุ่มเพื่อตรวจใบหน้า/หน้าผาก/ใบหู; กดเปิด-ปิดผมได้ที่ `#btn-inspect-hide-hair` และเปิดแว่นคืนได้ในเมนู Outfit).
 - ถอดชั่วคราว: ระบบฉากละคร (`#btn-scene`, `#scene-drawer`, `#story-overlay`, import `src/story.js`) และปุ่มคุณภาพภาพ (ล็อก Shadow 2048, DPR<=2.0).
 
