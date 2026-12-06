@@ -607,7 +607,7 @@ export function buildHeadSubdivisionData(opts = {}) {
       for (let iu = 0; iu <= NU; iu++) {
         const i3 = (iv * STRIDE + iu) * 3, isMid = iu === 0 || iu === NU || iu === NU / 2;
         const az = Math.atan2(verts[i3] * scale, verts[i3 + 2] * scale - neckCal.zCenter);
-        const frontGuard = isMask ? 1.0 : (1.0 - hermite01((Math.cos(az) + 0.20) / 0.45) * hermite01((verts[i3 + 1] + 0.0835) / 0.006));
+        const frontGuard = isMask ? 1.0 : (1.0 - hermite01((Math.cos(az) + 0.15) / 0.40) * hermite01((verts[i3 + 1] + 0.0835) / 0.006));
         const rearSideGate = hermite01((Math.abs(az) - 1.10) / 0.55) * hermite01((zArr[i3 + 2] - 0.50) / 0.35) * frontGuard;
         const lockW = Math.max(bottomLock, rearBlend * rearSideGate);
         if (lockW <= 1e-4) continue;
