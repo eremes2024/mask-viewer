@@ -316,7 +316,7 @@ export function jawLineCurveFn(th, m = 0.0) {
 // โซนเปลี่ยนผ่านใต้คาง-ใต้กราม-ท้ายทอยระดับ C2 (โค้งเว้ารัศมีใหญ่ใต้คางและท้ายทอยกลืนลงต้นคอไร้รอยจีบ)
 export function evalNeckFoldSpan(th, m = 0.0) {
   const frontSpan = THREE.MathUtils.lerp(0.0164, 0.0195, m);
-  const jawSpan = THREE.MathUtils.lerp(0.0190, 0.0265, m);
+  const jawSpan = THREE.MathUtils.lerp(0.0255, 0.0265, m);
   const frontToJaw = THREE.MathUtils.lerp(frontSpan, jawSpan, hermite01((th - THREE.MathUtils.lerp(0.30, 0.25, m)) / THREE.MathUtils.lerp(0.95, 1.10, m)));
   return THREE.MathUtils.lerp(frontToJaw, THREE.MathUtils.lerp(0.0460, 0.0440, m), hermite01((th - THREE.MathUtils.lerp(1.25, 1.10, m)) / THREE.MathUtils.lerp(0.95, 0.95, m)));
 }
@@ -403,7 +403,7 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
   const lowerT = hermite01((0.002 - y) / THREE.MathUtils.lerp(0.086, 0.092, m));
   const jawOvalTaper = THREE.MathUtils.lerp(0.0275, 0.0365, m) * Math.pow(lowerT, THREE.MathUtils.lerp(1.52, 1.32, m));
   const frontCheekSlim = THREE.MathUtils.lerp(0.0018, 0.0052, m) * gauss(y + 0.042, 0.028) * frontW;
-  const gonionAngle = THREE.MathUtils.lerp(0.0010, 0.0, m) * gauss(y + 0.048, 0.018) * gauss(th - 1.32, 0.30);
+  const gonionAngle = THREE.MathUtils.lerp(0.0004, 0.0, m) * gauss(y + 0.048, 0.022) * gauss(th - 1.32, 0.38);
   const chinRoundTaper = THREE.MathUtils.lerp(0.0038, 0.0062, m) * Math.pow(hermite01((THREE.MathUtils.lerp(-0.060, -0.062, m) - y) / THREE.MathUtils.lerp(0.028, 0.030, m)), THREE.MathUtils.lerp(1.40, 1.30, m)) * (0.55 + 0.45 * frontW);
   const rearW = hermite01((-cosA + 0.15) / 0.70);
   const rearBaseTaper = (1.0 - m) * 0.0065 * rearW * hermite01((0.038 - y) / 0.090);
@@ -572,9 +572,9 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
 
   // เคิร์ฟ C2 สะอาดเฉพาะใต้ yJawLine (รับประกัน 0% การเปลี่ยนแปลงเหนือ yJawLine รวมถึงยอดกระหม่อม, คง m = 1 เดิม 100%)
   const tNeckLin = clamp((yJawLine - y) / neckFoldSpan, 0.0, 1.0);
-  const frontJawW = hermite01((cosA + 0.20) / 0.55);
-  const tWarp = tNeckLin / (0.65 + 0.35 * tNeckLin);
-  const sNeckNorm = hermite01(THREE.MathUtils.lerp(tNeckLin, tWarp, frontJawW));
+  const frontChinOnlyW = hermite01((cosA - 0.52) / 0.38);
+  const tWarp = tNeckLin / (0.76 + 0.24 * tNeckLin);
+  const sNeckNorm = hermite01(THREE.MathUtils.lerp(tNeckLin, tWarp, frontChinOnlyW));
   const blendFinal = THREE.MathUtils.lerp(sNeckNorm, neckColumnBlend, m);
   const submentalConcaveMask = 4.0 * neckColumnBlend * (1.0 - neckColumnBlend) * hermite01((cosA - 0.38) / 0.52) * (1.0 - seamLock);
   x = THREE.MathUtils.lerp(x, lxNeck, blendFinal);
