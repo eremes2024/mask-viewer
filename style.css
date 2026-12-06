@@ -1830,6 +1830,17 @@ body.ui-clean-mode .btn-hide-ui:hover {
   cursor: wait;
 }
 
+.inspect-record-btn {
+  margin-top: 6px;
+  border-color: rgba(167, 139, 250, 0.58);
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.82), rgba(79, 70, 229, 0.86));
+}
+
+.inspect-record-btn.is-recording {
+  border-color: rgba(248, 113, 113, 0.78);
+  background: linear-gradient(135deg, rgba(220, 38, 38, 0.88), rgba(185, 28, 28, 0.92));
+}
+
 .inspect-morph-box {
   padding-top: 6px;
   border-top: 1px solid rgba(255, 255, 255, 0.12);

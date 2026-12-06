@@ -87,43 +87,52 @@ function applyJawZoneSmoothing(verts, passes = 5, isMask = false) {
   const nTot = verts.length / 3;
   const wJ = new Float32Array(nTot);
   for (let iv = 2; iv < NV - 2; iv++) {
-    for (let iu = 1; iu < NU; iu++) {
+    for (let iu = 0; iu < NU; iu++) {
       const idx = iv * STRIDE + iu, i3 = idx * 3;
       const x = Math.abs(verts[i3]), y = verts[i3 + 1], z = verts[i3 + 2];
       const zFall = hermite01((z + 0.065) / 0.045);
-      if (zFall <= 0.0) continue;
       const lowerRaw = isMask
         ? hermite01((-0.072 - y) / 0.018) * (1.0 - hermite01((-0.114 - y) / 0.018))
         : hermite01((-0.068 - y) / 0.018) * (1.0 - hermite01((-0.105 - y) / 0.018));
       const frontChinGuard = isMask
         ? (0.35 + 0.65 * hermite01((x - 0.018) / 0.022))
         : (0.25 + 0.75 * hermite01((x - 0.020) / 0.020));
+      const jawPreserve = hermite01((-0.046 - y) / 0.008) * (1.0 - hermite01((-0.074 - y) / 0.008)) * hermite01((z + 0.012) / 0.014);
       const subFloorGuard = isMask
         ? 1.0
-        : (0.50 + 0.50 * (1.0 - hermite01((-0.058 - y) / 0.008) * hermite01((z + 0.010) / 0.025)));
+        : (1.0 - 0.75 * jawPreserve);
       const lower = lowerRaw * frontChinGuard;
       const side = hermite01((x - 0.038) / 0.012) * hermite01((-0.008 - y) / 0.022) * (1.0 - hermite01((-0.116 - y) / 0.020));
       const rearNapeW = !isMask
-        ? 0.35 * hermite01((-0.020 - y) / 0.012) * (1.0 - hermite01((-0.075 - y) / 0.012)) * hermite01((-0.010 - z) / 0.018)
+        ? 0.22 * hermite01((-0.015 - y) / 0.016) * (1.0 - hermite01((-0.078 - y) / 0.014)) * hermite01((-0.008 - z) / 0.020)
         : 0.0;
       wJ[idx] = Math.max(Math.max(lower, side) * zFall * subFloorGuard, rearNapeW);
     }
+    wJ[iv * STRIDE + NU] = wJ[iv * STRIDE];
   }
   const tmp = new Float32Array(verts.length);
   for (let p = 0; p < passes; p++) {
     tmp.set(verts);
     for (let iv = 2; iv < NV - 2; iv++) {
-      for (let iu = 1; iu < NU; iu++) {
+      for (let iu = 0; iu < NU; iu++) {
         const idx = iv * STRIDE + iu, w = wJ[idx];
         if (w <= 1e-4) continue;
         const n0 = (iv - 1) * STRIDE + iu, n1 = (iv + 1) * STRIDE + iu;
-        const n2 = iv * STRIDE + (iu - 1), n3 = iv * STRIDE + (iu + 1);
+        const iuPrev = iu === 0 ? NU - 1 : iu - 1;
+        const iuNext = iu === NU - 1 ? 0 : iu + 1;
+        const n2 = iv * STRIDE + iuPrev, n3 = iv * STRIDE + iuNext;
         const i3 = idx * 3, k = 0.42 * w;
         for (let c = 0; c < 3; c++) {
           const avg = 0.25 * (verts[n0 * 3 + c] + verts[n1 * 3 + c] + verts[n2 * 3 + c] + verts[n3 * 3 + c]);
           tmp[i3 + c] = verts[i3 + c] + k * (avg - verts[i3 + c]);
         }
+        if (iu === 0 || iu === NU / 2) tmp[i3] = 0.0;
       }
+      const a0 = (iv * STRIDE) * 3, aN = (iv * STRIDE + NU) * 3;
+      tmp[a0] = 0.0;
+      tmp[aN] = 0.0;
+      tmp[aN + 1] = tmp[a0 + 1];
+      tmp[aN + 2] = tmp[a0 + 2];
     }
     verts.set(tmp);
   }
@@ -605,7 +614,7 @@ export function buildHeadSubdivisionData(opts = {}) {
       const vFrac = iv / NV;
       const bottomLock = isMask
         ? hermite01((iv - (NV - 14)) / 14.0)
-        : hermite01((iv - (NV - 3)) / 3.0);
+        : hermite01((iv - (NV - 5)) / 5.0);
       const rearBlend = hermite01((vFrac - 0.66) / 0.22);
       for (let iu = 0; iu <= NU; iu++) {
         const i3 = (iv * STRIDE + iu) * 3, isMid = iu === 0 || iu === NU || iu === NU / 2;
@@ -613,7 +622,7 @@ export function buildHeadSubdivisionData(opts = {}) {
         const frontGuard = isMask ? 1.0 : (1.0 - hermite01((Math.cos(az) + 0.15) / 0.40) * hermite01((verts[i3 + 1] + 0.0835) / 0.006));
         const rearSideGate = isMask
           ? hermite01((Math.abs(az) - 1.10) / 0.55) * hermite01((zArr[i3 + 2] - 0.50) / 0.35) * frontGuard
-          : hermite01((Math.abs(az) - 1.35) / 0.55) * hermite01((vFrac - 0.84) / 0.14) * frontGuard;
+          : 0.0;
         const lockW = Math.max(bottomLock, rearBlend * rearSideGate);
         if (lockW <= 1e-4) continue;
         const yB = iv === NV

@@ -2930,7 +2930,9 @@ const inspectState = {
   angleKey: 'front',
   turntableActive: false,
   turntableSecPerRev: 12, // 12 | 18
-  capturing: false
+  capturing: false,
+  recording: false,
+  recordAbort: false
 };
 
 const inspectUI = {
@@ -2941,6 +2943,7 @@ const inspectUI = {
   btnTurntable: document.getElementById('btn-inspect-turntable'),
   speedBtns: document.querySelectorAll('.inspect-speed-btn'),
   btnCapture: document.getElementById('btn-inspect-capture'),
+  btnRecordVideo: document.getElementById('btn-inspect-record-video'),
   btnHideHair: document.getElementById('btn-inspect-hide-hair'),
   morphSlider: document.getElementById('inspect-morph-slider'),
   morphVal: document.getElementById('inspect-morph-val'),
@@ -3205,6 +3208,194 @@ function captureInspect6Views() {
   }
 }
 
+async function recordInspectTurnaroundVideo() {
+  if (inspectState.recording) {
+    inspectState.recordAbort = true;
+    return;
+  }
+  if (inspectState.capturing) return;
+  if (typeof MediaRecorder === 'undefined' || typeof HTMLCanvasElement === 'undefined' || typeof HTMLCanvasElement.prototype.captureStream !== 'function') {
+    window.alert('เบราว์เซอร์นี้ไม่รองรับการอัดวิดีโอจาก Canvas (MediaRecorder)');
+    return;
+  }
+
+  const mimeCandidates = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+  const mimeType = mimeCandidates.find((m) => typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(m)) || '';
+
+  inspectState.recording = true;
+  inspectState.recordAbort = false;
+  if (inspectUI.btnCapture) inspectUI.btnCapture.disabled = true;
+  if (inspectUI.btnRecordVideo) {
+    inspectUI.btnRecordVideo.classList.add('is-recording');
+    inspectUI.btnRecordVideo.textContent = '🔴 กำลังอัด 0%... (แตะเพื่อหยุด)';
+  }
+
+  const prevPos = camera.position.clone();
+  const prevTarget = controls.target.clone();
+  const prevAspect = camera.aspect;
+  const prevSize = new THREE.Vector2();
+  renderer.getSize(prevSize);
+  const prevAnimActive = camPresetAnim.active;
+  const prevTurntable = inspectState.turntableActive;
+  const prevControlsEnabled = controls.enabled;
+
+  camPresetAnim.active = false;
+  inspectState.turntableActive = false;
+  controls.enabled = false;
+
+  let stream = null;
+  try {
+    const vidSize = 720;
+    const vidCanvas = document.createElement('canvas');
+    vidCanvas.width = vidSize;
+    vidCanvas.height = vidSize;
+    const ctx = vidCanvas.getContext('2d');
+
+    camera.aspect = 1.0;
+    camera.updateProjectionMatrix();
+    renderer.setSize(vidSize, vidSize, false);
+
+    const charDef = CHARACTERS[state.activeChar];
+    const charLabel = (charDef && charDef.label) ? charDef.label : state.activeChar;
+    const morphPct = getInspectMorphPercent();
+    const focusTag = inspectState.focusMode === 'head' ? 'head' : 'body';
+
+    stream = vidCanvas.captureStream(30);
+    const recOpts = mimeType ? { mimeType, videoBitsPerSecond: 3500000 } : { videoBitsPerSecond: 3500000 };
+    const recorder = new MediaRecorder(stream, recOpts);
+    const chunks = [];
+    recorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+    };
+    const stoppedPromise = new Promise((resolve) => {
+      recorder.onstop = resolve;
+    });
+
+    const totalSec = 10.5;
+    const phase1End = 6.0;
+    const phase2End = 6.7;
+    const smoothstep01 = (x) => {
+      const c = clamp(x, 0, 1);
+      return c * c * (3 - 2 * c);
+    };
+
+    const renderVideoFrame = (elapsedSec) => {
+      let azDeg = 0;
+      let elevDeg = 3;
+      if (elapsedSec <= phase1End) {
+        const u = clamp(elapsedSec / phase1End, 0, 1);
+        azDeg = u * 360;
+        elevDeg = 3;
+      } else if (elapsedSec <= phase2End) {
+        const s = smoothstep01((elapsedSec - phase1End) / (phase2End - phase1End));
+        azDeg = -65 * s;
+        elevDeg = 3 + (-24 - 3) * s;
+      } else {
+        const u = clamp((elapsedSec - phase2End) / (totalSec - phase2End), 0, 1);
+        azDeg = -65 + 130 * u;
+        elevDeg = -24;
+      }
+
+      const basePose = computeInspectCameraPose(inspectState.focusMode, 'front', 1.0);
+      const dist = basePose.pos.distanceTo(basePose.target);
+      const azRad = THREE.MathUtils.degToRad(azDeg);
+      const elevRad = THREE.MathUtils.degToRad(elevDeg);
+      const cosE = Math.cos(elevRad);
+      camera.position.set(
+        basePose.target.x + dist * cosE * Math.sin(azRad),
+        Math.max(0.04, basePose.target.y + dist * Math.sin(elevRad)),
+        basePose.target.z + dist * cosE * Math.cos(azRad)
+      );
+      controls.target.copy(basePose.target);
+      camera.lookAt(basePose.target);
+      camera.updateMatrixWorld(true);
+
+      renderer.render(scene, camera);
+      ctx.drawImage(renderer.domElement, 0, 0, vidSize, vidSize);
+
+      const azDisp = Math.round(azDeg);
+      const elevDisp = Math.round(elevDeg);
+      const elevSign = elevDisp >= 0 ? `+${elevDisp}` : `${elevDisp}`;
+      const badgeText = `Az ${azDisp}° / Elev ${elevSign}°  |  ${charLabel}  |  Morph ${morphPct}%`;
+      ctx.font = '600 18px system-ui, -apple-system, "Segoe UI", sans-serif';
+      const textW = ctx.measureText(badgeText).width;
+      const padX = 12;
+      const boxH = 30;
+      ctx.fillStyle = 'rgba(10, 14, 22, 0.78)';
+      ctx.fillRect(12, 12, textW + padX * 2, boxH);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(12, 12, textW + padX * 2, boxH);
+      ctx.fillStyle = '#f8fafc';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(badgeText, 12 + padX, 12 + boxH * 0.5);
+    };
+
+    renderVideoFrame(0);
+    recorder.start(250);
+    const startMs = performance.now();
+
+    await new Promise((resolve) => {
+      const step = () => {
+        const elapsedSec = (performance.now() - startMs) * 0.001;
+        if (inspectState.recordAbort || elapsedSec >= totalSec) {
+          if (!inspectState.recordAbort) renderVideoFrame(totalSec);
+          resolve();
+          return;
+        }
+        renderVideoFrame(elapsedSec);
+        const pct = Math.min(99, Math.round((elapsedSec / totalSec) * 100));
+        if (inspectUI.btnRecordVideo) {
+          inspectUI.btnRecordVideo.textContent = `🔴 กำลังอัด ${pct}%... (แตะเพื่อหยุด)`;
+        }
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+
+    if (recorder.state !== 'inactive') {
+      recorder.stop();
+      await stoppedPromise;
+    }
+
+    if (!inspectState.recordAbort && chunks.length > 0) {
+      const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
+      const url = URL.createObjectURL(blob);
+      const safeChar = String(state.activeChar || 'char').replace(/[^a-z0-9_-]/gi, '');
+      const fileName = `inspect-video-${focusTag}-${safeChar}-morph${morphPct}.webm`;
+      const link = document.createElement('a');
+      link.download = fileName;
+      link.href = url;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }
+  } finally {
+    if (stream) {
+      stream.getTracks().forEach((tr) => tr.stop());
+    }
+    camera.aspect = prevAspect;
+    camera.updateProjectionMatrix();
+    renderer.setSize(prevSize.x, prevSize.y, false);
+    camera.position.copy(prevPos);
+    controls.target.copy(prevTarget);
+    controls.enabled = prevControlsEnabled;
+    controls.update();
+    camPresetAnim.active = prevAnimActive;
+    inspectState.turntableActive = prevTurntable;
+    renderer.render(scene, camera);
+    inspectState.recording = false;
+    inspectState.recordAbort = false;
+    if (inspectUI.btnCapture) inspectUI.btnCapture.disabled = false;
+    if (inspectUI.btnRecordVideo) {
+      inspectUI.btnRecordVideo.classList.remove('is-recording');
+      inspectUI.btnRecordVideo.textContent = '🎥 อัดวิดีโอตรวจรอบหัว (10 วิ)';
+    }
+    updateInspectUI();
+  }
+}
+
 if (inspectUI.btnDrawer) {
   inspectUI.btnDrawer.addEventListener('click', () => {
     setInspectDrawerOpen(!inspectState.drawerOpen);
@@ -3256,6 +3447,12 @@ if (inspectUI.speedBtns) {
 if (inspectUI.btnCapture) {
   inspectUI.btnCapture.addEventListener('click', () => {
     captureInspect6Views();
+  });
+}
+
+if (inspectUI.btnRecordVideo) {
+  inspectUI.btnRecordVideo.addEventListener('click', () => {
+    recordInspectTurnaroundVideo();
   });
 }
 
@@ -3311,10 +3508,12 @@ function animate() {
   lastFrameMs = nowMs;
   const t = nowMs * 0.001;
 
-  updateCameraPresetAnim(dt);
-  updateInspectTurntable(dt);
-  controls.update();
-  if (camera.position.y < 0.04) camera.position.y = 0.04;
+  if (!inspectState.recording) {
+    updateCameraPresetAnim(dt);
+    updateInspectTurntable(dt);
+    controls.update();
+    if (camera.position.y < 0.04) camera.position.y = 0.04;
+  }
 
   const curMannequin = getMannequin();
   if (curMannequin) {
