@@ -49,7 +49,7 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
       const subW = 0.86 * submentalBand * (1.0 - 0.95 * lipKeep);
       const submentalGuard = isMaskSurface
         ? 1.0
-        : (0.08 + 0.92 * (1.0 - hermite01((-0.058 - y) / 0.008) * hermite01((z + 0.010) / 0.025)));
+        : (0.55 + 0.45 * (1.0 - hermite01((-0.058 - y) / 0.008) * hermite01((z + 0.010) / 0.025)));
       wMask[idx] = clamp(Math.max(faceW, subW) * seamFade * submentalGuard, 0.0, 0.92);
     }
   }
@@ -100,7 +100,7 @@ function applyJawZoneSmoothing(verts, passes = 5, isMask = false) {
         : (0.25 + 0.75 * hermite01((x - 0.020) / 0.020));
       const subFloorGuard = isMask
         ? 1.0
-        : (0.08 + 0.92 * (1.0 - hermite01((-0.058 - y) / 0.008) * hermite01((z + 0.010) / 0.025)));
+        : (0.50 + 0.50 * (1.0 - hermite01((-0.058 - y) / 0.008) * hermite01((z + 0.010) / 0.025)));
       const lower = lowerRaw * frontChinGuard;
       const side = hermite01((x - 0.038) / 0.012) * hermite01((-0.008 - y) / 0.022) * (1.0 - hermite01((-0.116 - y) / 0.020));
       wJ[idx] = Math.max(lower, side) * zFall * subFloorGuard;
@@ -577,15 +577,10 @@ export function buildHeadSubdivisionData(opts = {}) {
   }
 
   for (const arr of [baseVerts, maskVerts]) {
-    const isMaskArr = arr === maskVerts;
     for (let iu = 0; iu <= NU; iu++) {
       for (let iv = 1; iv <= NV; iv++) {
-        const prevI3 = ((iv - 1) * STRIDE + iu) * 3, curI3 = (iv * STRIDE + iu) * 3;
-        const prevY = arr[prevI3 + 1], curY = arr[curI3 + 1];
-        const isSubmentalInward = !isMaskArr && curY < -0.048 && (
-          Math.hypot(arr[prevI3] - arr[curI3], arr[prevI3 + 2] - arr[curI3 + 2]) > 0.0012
-        );
-        if (!isSubmentalInward && curY > prevY - 0.00022) arr[curI3 + 1] = prevY - 0.00022;
+        const prevY = arr[((iv - 1) * STRIDE + iu) * 3 + 1], curIdx = (iv * STRIDE + iu) * 3 + 1;
+        if (arr[curIdx] > prevY - 0.00022) arr[curIdx] = prevY - 0.00022;
       }
     }
   }
