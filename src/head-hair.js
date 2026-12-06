@@ -437,10 +437,11 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float axLip = abs(vBaseFacePos.x);
         float lipRevealClamped = clamp(uLipReveal, 0.0, 1.0);
         float lipMorphW = clamp(uFaceMorph * lipRevealClamped, 0.0, 1.0);
-        float mouthHalfW = mix(0.0230, 0.0258, lipMorphW);
+        float mouthHalfW = mix(0.0210, 0.0258, lipMorphW);
         float uLip = clamp(axLip / mouthHalfW, 0.0, 1.35);
         float cornerLift = mix(0.0007, 0.0011, lipMorphW) * smoothstep(0.44, 1.0, uLip) * exp(-pow((uLip - 0.90) / 0.34, 2.0));
-        float yPart = -0.0462 + cornerLift;
+        float yPartBase = mix(-0.0426, -0.0462, clamp(uFaceMorph, 0.0, 1.0));
+        float yPart = yPartBase + cornerLift;
         float bowDip = mix(0.26, 0.34, lipMorphW);
         float bowLobe = mix(0.20, 0.32, lipMorphW);
         float lobeW = mix(0.0045, 0.0056, lipMorphW);
@@ -453,8 +454,8 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float lowerArch = pow(max(0.0, 1.0 - pow(uLipC, lowerExp)), lowerPow);
         float upperShape = (1.0 - bowDip * exp(-pow(axLip / 0.0036, 2.0)) + bowLobe * exp(-pow((axLip - mix(0.0056, 0.0066, lipMorphW)) / lobeW, 2.0))) * upperArch;
         float lowerShape = (1.0 + mix(0.09, 0.16, lipMorphW) * exp(-pow((axLip - mix(0.0052, 0.0062, lipMorphW)) / 0.0072, 2.0))) * lowerArch;
-        float cupidH = mix(0.0056, 0.0082, lipMorphW) * upperShape;
-        float lowerH = mix(0.0072, 0.0102, lipMorphW) * lowerShape;
+        float cupidH = mix(0.0052, 0.0082, lipMorphW) * upperShape;
+        float lowerH = mix(0.0068, 0.0102, lipMorphW) * lowerShape;
         float yRelLip = vBaseFacePos.y - yPart;
         float lipFrontGate = smoothstep(0.055, 0.085, vBaseFacePos.z) * isMainHeadMesh;
 

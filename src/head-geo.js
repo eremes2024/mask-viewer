@@ -46,7 +46,10 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
       const featureKeep = Math.max(0.98 * eyeKeep, 0.97 * noseKeep, (isMaskSurface ? 0.97 : 0.90) * lipKeep);
       const faceW = frontRegion * (baseSmooth + 0.54 * cheekBand) * (1.0 - featureKeep);
       const subW = 0.86 * submentalBand * (1.0 - 0.95 * lipKeep);
-      wMask[idx] = clamp(Math.max(faceW, subW) * seamFade, 0.0, 0.92);
+      const submentalGuard = isMaskSurface
+        ? 1.0
+        : (1.0 - hermite01((-0.082 - y) / 0.008) * hermite01((z - 0.025) / 0.030));
+      wMask[idx] = clamp(Math.max(faceW, subW) * seamFade * submentalGuard, 0.0, 0.92);
     }
   }
   const stepPass = (src, dst, factor) => {
@@ -91,7 +94,7 @@ function applyJawZoneSmoothing(verts, passes = 5, isMask = false) {
       const lowerRaw = hermite01((-0.072 - y) / 0.018) * (1.0 - hermite01((-0.114 - y) / 0.018));
       const frontChinGuard = isMask
         ? (0.35 + 0.65 * hermite01((x - 0.018) / 0.022))
-        : (0.15 + 0.85 * hermite01((x - 0.020) / 0.022));
+        : (0.05 + 0.95 * hermite01((x - 0.024) / 0.020));
       const lower = lowerRaw * frontChinGuard;
       const side = hermite01((x - 0.038) / 0.012) * hermite01((-0.008 - y) / 0.022) * (1.0 - hermite01((-0.116 - y) / 0.020));
       wJ[idx] = Math.max(lower, side) * zFall;
