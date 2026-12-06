@@ -764,13 +764,13 @@ function buildCharacter(charId) {
   // ใบหู 3 มิติ (Helix / Antihelix / Scapha / Concha + AO / Tragus / Earlobe) กะทัดรัดตั้งตรงแนบกะโหลกสมจริง
   const earL = new THREE.Mesh(createSculptedEarGeometry(-1), faceMat);
   earL.position.set(-HEAD_LANDMARKS.earX, HEAD_LANDMARKS.earY, HEAD_LANDMARKS.earZ);
-  earL.rotation.set(-0.01, 0.08, 0.02);
+  earL.rotation.set(-0.16, 0.12, 0.03);
   earL.castShadow = true;
   earL.receiveShadow = true;
   earL.frustumCulled = false;
   const earR = new THREE.Mesh(createSculptedEarGeometry(1), faceMat);
   earR.position.set(HEAD_LANDMARKS.earX, HEAD_LANDMARKS.earY, HEAD_LANDMARKS.earZ);
-  earR.rotation.set(-0.01, -0.08, -0.02);
+  earR.rotation.set(-0.16, -0.12, -0.03);
   earR.castShadow = true;
   earR.receiveShadow = true;
   earR.frustumCulled = false;
