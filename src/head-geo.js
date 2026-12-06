@@ -11,8 +11,9 @@ export { HEAD_MORPH_INDEX, HEAD_MORPH_ORDER, HEAD_LANDMARKS, evalEyeballSurfaceZ
 
 const NU = 180, NV = 144, STRIDE = NU + 1;
 
-// ช่องเปิดตา (inSpanX && dNorm < 0.90): ห้ามเกลี่ย/ดันผิวออกมาทับลูกตา
+// ช่องเปิดตา (inSpanX && dNorm < 0.90): เฉพาะร่างหน้ากาก (m >= 0.5) ส่วนร่างปกติใช้ Per-Pixel Cutout และคงผิวเปลือกตาเต็มไร้หลุม
 function isEyeAperture(ax, y, m = 0.0) {
+  if (m < 0.5) return false;
   if (ax <= HEAD_LANDMARKS.eyeInnerX || ax >= HEAD_LANDMARKS.eyeOuterX) return false;
   const rim = evalEyeRimContour(ax, m);
   const mid = 0.5 * (rim.yUpper + rim.yLower);
@@ -48,7 +49,7 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
       const subW = 0.86 * submentalBand * (1.0 - 0.95 * lipKeep);
       const submentalGuard = isMaskSurface
         ? 1.0
-        : (0.20 + 0.80 * (1.0 - hermite01((-0.072 - y) / 0.006) * hermite01((z - 0.028) / 0.025)));
+        : (0.15 + 0.85 * (1.0 - hermite01((-0.068 - y) / 0.006) * hermite01((z - 0.005) / 0.020)));
       wMask[idx] = clamp(Math.max(faceW, subW) * seamFade * submentalGuard, 0.0, 0.92);
     }
   }
@@ -97,9 +98,12 @@ function applyJawZoneSmoothing(verts, passes = 5, isMask = false) {
       const frontChinGuard = isMask
         ? (0.35 + 0.65 * hermite01((x - 0.018) / 0.022))
         : (0.25 + 0.75 * hermite01((x - 0.020) / 0.020));
+      const subFloorGuard = isMask
+        ? 1.0
+        : (0.15 + 0.85 * (1.0 - hermite01((-0.068 - y) / 0.006) * hermite01((z - 0.005) / 0.020)));
       const lower = lowerRaw * frontChinGuard;
       const side = hermite01((x - 0.038) / 0.012) * hermite01((-0.008 - y) / 0.022) * (1.0 - hermite01((-0.116 - y) / 0.020));
-      wJ[idx] = Math.max(lower, side) * zFall;
+      wJ[idx] = Math.max(lower, side) * zFall * subFloorGuard;
     }
   }
   const tmp = new Float32Array(verts.length);
@@ -344,7 +348,7 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4, fixedRows = null) {
 export function enforceEyeballClearance(verts, m = 0.0, isBlink = false, blinkSide = 0) {
   const nV = verts.length / 3;
   const eyeZCur = HEAD_LANDMARKS.eyeZ + THREE.MathUtils.lerp(NORMAL_EYE_Z_RECESS, 0.0, m);
-  const clearance = isBlink ? 0.0020 : THREE.MathUtils.lerp(0.0012, 0.0017, m);
+  const clearance = isBlink ? 0.0022 : THREE.MathUtils.lerp(0.0015, 0.0017, m);
   for (let i = 0; i < nV; i++) {
     const i3 = i * 3;
     const x = verts[i3], y = verts[i3 + 1], z = verts[i3 + 2];
@@ -357,7 +361,7 @@ export function enforceEyeballClearance(verts, m = 0.0, isBlink = false, blinkSi
 
     if (!isBlink && isEyeAperture(ax, y, m)) continue;
     const activeBlinkHere = isBlink && (blinkSide === 0 || (x * blinkSide > 0.0));
-    if (!activeBlinkHere) {
+    if (!activeBlinkHere && m >= 0.5) {
       const rim = evalEyeRimContour(ax, m);
       const eyeOpenMid = 0.5 * (rim.yUpper + rim.yLower);
       const halfOpen = Math.max(0.0010, 0.5 * (rim.yUpper - rim.yLower));
