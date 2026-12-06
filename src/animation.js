@@ -1216,6 +1216,8 @@ export function applyExpression(t) {
   const kExpr = 0.18;
   inf[HEAD_MORPH_INDEX.blinkL] = THREE.MathUtils.lerp(inf[HEAD_MORPH_INDEX.blinkL] || 0, wBlinkL, kBlink);
   inf[HEAD_MORPH_INDEX.blinkR] = THREE.MathUtils.lerp(inf[HEAD_MORPH_INDEX.blinkR] || 0, wBlinkR, kBlink);
+  if (mannequin.faceUniforms?.uBlinkL) mannequin.faceUniforms.uBlinkL.value = inf[HEAD_MORPH_INDEX.blinkL];
+  if (mannequin.faceUniforms?.uBlinkR) mannequin.faceUniforms.uBlinkR.value = inf[HEAD_MORPH_INDEX.blinkR];
   inf[HEAD_MORPH_INDEX.smile] = THREE.MathUtils.lerp(inf[HEAD_MORPH_INDEX.smile] || 0, wSmile, kExpr);
   inf[HEAD_MORPH_INDEX.smirk] = THREE.MathUtils.lerp(inf[HEAD_MORPH_INDEX.smirk] || 0, wSmirk, kExpr);
   inf[HEAD_MORPH_INDEX.shy] = THREE.MathUtils.lerp(inf[HEAD_MORPH_INDEX.shy] || 0, wShy, kExpr);

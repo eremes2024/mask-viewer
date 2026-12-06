@@ -354,11 +354,15 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
   const defaultLipSheen = faceUniforms.uLipSheenCol || { value: new THREE.Color(0xf2c0b6) };
   const defaultLipReveal = faceUniforms.uLipReveal || { value: 1.0 };
   const defaultLipGloss = faceUniforms.uLipGloss || { value: 0.0 };
+  const defaultBlinkL = faceUniforms.uBlinkL || { value: 0.0 };
+  const defaultBlinkR = faceUniforms.uBlinkR || { value: 0.0 };
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uFaceMorph = faceUniforms.uFaceMorph;
     shader.uniforms.uMaskPeelPhi = faceUniforms.uMaskPeelPhi;
     shader.uniforms.uMouthOpenCut = faceUniforms.uMouthOpenCut;
+    shader.uniforms.uBlinkL = defaultBlinkL;
+    shader.uniforms.uBlinkR = defaultBlinkR;
     shader.uniforms.uLipReveal = defaultLipReveal;
     shader.uniforms.uLipGloss = defaultLipGloss;
     shader.uniforms.uSkinCol = faceUniforms.uSkinCol;
@@ -402,6 +406,8 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         uniform float uFaceMorph;
         uniform float uMaskPeelPhi;
         uniform float uMouthOpenCut;
+        uniform float uBlinkL;
+        uniform float uBlinkR;
         uniform float uLipReveal;
         uniform float uLipGloss;
         uniform vec3 uSkinCol;
@@ -542,16 +548,28 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float earAo = mix(1.0, clamp(vZone.x, 0.05, 1.0), 1.0 - isMainHeadMesh);
         normalFaceSkin *= mix(vec3(0.14, 0.07, 0.06), vec3(1.0), pow(earAo, 0.78));
 
-        // เงาเส้นขอบขนตาบนบางๆ (Subtle Natural Upper Lashline Shadow) เฉพาะร่างปกติ
-        if (isMainHeadMesh > 0.5 && vBaseFacePos.z > 0.065) {
+        // Per-Pixel Smooth Almond Eye Cutout (ซิงก์ uBlinkL/uBlinkR) + เงาขอบขนตาบน & รอยพับเปลือกตาเอเชีย เฉพาะร่างปกติ
+        if (uFaceMorph < 0.35 && isMainHeadMesh > 0.5 && vBaseFacePos.z > 0.060) {
           float axE = abs(vBaseFacePos.x);
           float uEye = clamp((axE - 0.0156) / (0.0450 - 0.0156), 0.0, 1.0);
-          float sinU = sin(3.14159265 * pow(uEye, 0.78));
-          float yBaseE = 0.0140 + 0.0022 * (uEye * uEye * (3.0 - 2.0 * uEye));
-          float yUpE = yBaseE + 0.0070 * pow(max(0.0, sinU), 0.84);
-          float xGateE = smoothstep(0.0150, 0.0176, axE) * (1.0 - smoothstep(0.0432, 0.0458, axE));
-          float lashBand = exp(-pow((vBaseFacePos.y - (yUpE + 0.00045)) / 0.00075, 2.0)) * xGateE * (1.0 - maskBaseFactor);
-          normalFaceSkin = mix(normalFaceSkin, vec3(0.14, 0.09, 0.08), lashBand * 0.28);
+          float yBaseE = 0.0140 + 0.0016 * smoothstep(0.0, 1.0, uEye);
+          float yUpE = yBaseE + 0.0058 * pow(max(0.0, sin(3.14159265 * pow(uEye, 0.74))), 0.84);
+          float yLoE = yBaseE - 0.0033 * pow(max(0.0, sin(3.14159265 * pow(uEye, 1.08))), 0.94);
+          float bEye = vBaseFacePos.x < 0.0 ? uBlinkL : uBlinkR;
+          float yUpCur = mix(yUpE, yLoE + 0.0004, clamp(bEye * 1.15, 0.0, 1.0));
+          if (axE > 0.0160 && axE < 0.0446 && bEye < 0.82 && vBaseFacePos.y < yUpCur && vBaseFacePos.y > yLoE) {
+            discard;
+          }
+          float xGateE = smoothstep(0.0146, 0.0172, axE) * (1.0 - smoothstep(0.0434, 0.0462, axE));
+          float normEyeW = (1.0 - maskBaseFactor) * (1.0 - smoothstep(0.18, 0.35, uFaceMorph));
+          float lashBand = exp(-pow((vBaseFacePos.y - (yUpCur + 0.0008)) / 0.00075, 2.0)) * xGateE * normEyeW;
+          float creaseAO = exp(-pow((vBaseFacePos.y - (yUpE + 0.0032)) / 0.0011, 2.0)) * xGateE * normEyeW;
+          float cornerSocketAO = (
+            exp(-pow((axE - 0.0442) / 0.0042, 2.0) - pow((vBaseFacePos.y - (yBaseE + 0.0005)) / 0.0036, 2.0)) * 0.12
+            + exp(-pow((axE - 0.0162) / 0.0034, 2.0) - pow((vBaseFacePos.y - yBaseE) / 0.0032, 2.0)) * 0.10
+          ) * normEyeW;
+          normalFaceSkin = mix(normalFaceSkin, vec3(0.12, 0.08, 0.07), clamp(lashBand * 0.38, 0.0, 0.42));
+          normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.72, 0.56, 0.52), clamp(creaseAO * 0.14 + cornerSocketAO, 0.0, 0.24));
         }
 
         float faceFrontMask = smoothstep(0.035, 0.085, vFaceLocalPos.z)
@@ -698,9 +716,9 @@ export function createSculptedEarGeometry(side) {
       const upperSpread = 1.0 + 0.14 * Math.exp(-Math.pow((v - 0.25) / 0.22, 2));
       const midPinch = 1.0 - 0.05 * Math.exp(-Math.pow((v - 0.68) / 0.14, 2));
       const lobeNarrow = 1.0 - 0.14 * smoothstep01((v - 0.74) / 0.26);
-      const ry = 0.0255;
-      const rz = 0.0145 * upperSpread * midPinch * lobeNarrow;
-      const rx = 0.0058;
+      const ry = 0.0210;
+      const rz = 0.0120 * upperSpread * midPinch * lobeNarrow;
+      const rx = 0.0036;
 
       const py = cosP * ry;
       let pz = sinP * cosT * rz;
@@ -729,40 +747,40 @@ export function createSculptedEarGeometry(side) {
       const antiHelixInf = Math.exp(-Math.pow((cosT - 0.02 - (0.38 - v) * 0.65) / 0.15, 2)) * Math.exp(-Math.pow((v - 0.35) / 0.08, 2));
       const antiHelix = Math.max(antiHelixStem, Math.max(antiHelixSup * 0.85, antiHelixInf * 0.85));
 
-      // 4. แอ่งใบหู (Concha) + ช่องรูหูกลมชัดเจนหลัง Tragus และอยู่นอกผิวกะโหลก
+      // 4. แอ่งใบหู (Concha) + ช่องรูหูกลมกะทัดรัดชัดเจนหลัง Tragus และอยู่นอกผิวกะโหลก
       const conchaBowl = Math.exp(-Math.pow((v - 0.54) / 0.18, 2)) * Math.exp(-Math.pow((cosT - 0.22) / 0.30, 2));
-      const earCanal = Math.exp(-Math.pow((v - 0.56) / 0.070, 2)) * Math.exp(-Math.pow((cosT - 0.34) / 0.14, 2));
+      const earCanal = Math.exp(-Math.pow((v - 0.56) / 0.052, 2)) * Math.exp(-Math.pow((cosT - 0.42) / 0.11, 2));
 
       // 5. ติ่งหน้าหู (Tragus), Antitragus และติ่งหูมนอิ่ม (Earlobe) เชื่อมเนียนข้างแก้ม
-      const tragusBump = Math.exp(-Math.pow((v - 0.58) / 0.090, 2)) * Math.exp(-Math.pow((cosT - 0.68) / 0.18, 2));
+      const tragusBump = Math.exp(-Math.pow((v - 0.58) / 0.090, 2)) * Math.exp(-Math.pow((cosT - 0.72) / 0.18, 2));
       const antiTragus = Math.exp(-Math.pow((v - 0.72) / 0.075, 2)) * Math.exp(-Math.pow((cosT - 0.08) / 0.19, 2));
       const lobePlump = Math.exp(-Math.pow((v - 0.86) / 0.14, 2)) * Math.exp(-Math.pow((cosT + 0.04) / 0.60, 2));
 
-      const relief = 0.0046 * (helixOuter + 0.75 * helixTop)
-        + 0.0016 * helixCrus
-        - 0.0018 * scaphaGroove
-        - 0.0015 * triangularFossa
-        + 0.0024 * antiHelix
-        - 0.0038 * conchaBowl
-        - 0.0058 * earCanal
-        + 0.0032 * tragusBump
-        + 0.0018 * antiTragus
-        + 0.0028 * lobePlump;
+      const relief = 0.0026 * (helixOuter + 0.72 * helixTop)
+        + 0.0012 * helixCrus
+        - 0.0014 * scaphaGroove
+        - 0.0012 * triangularFossa
+        + 0.0016 * antiHelix
+        - 0.0018 * conchaBowl
+        - 0.0028 * earCanal
+        + 0.0026 * tragusBump
+        + 0.0014 * antiTragus
+        + 0.0020 * lobePlump;
 
-      // ยกแอ่งหูและรูหูออกนอกผิวกะโหลก ฝังเฉพาะขอบโคนหน้าสุด (cosT > 0.62) และคงผนังหลังหูขั้นต่ำ 1.1 มม.
-      const outerShift = 0.0042 * (1.0 - smoothstep01((cosT - 0.58) / 0.42));
-      const rootEmbed = smoothstep01((cosT - 0.62) / 0.38) * 0.0038;
-      const minOuterRelief = -2.0 * Math.abs(sinP * sinT) * rx + 0.0011;
+      // แนบชิดข้างหัวไม่กางออก ยกแอ่งหูและรูหูพ้นผิวกะโหลก 100% ฝังเฉพาะโคนหน้าสุด (cosT > 0.66) คงผนังหลังหูขั้นต่ำ 1.0 มม.
+      const outerShift = 0.0024 * (1.0 - smoothstep01((cosT - 0.62) / 0.38));
+      const rootEmbed = smoothstep01((cosT - 0.66) / 0.34) * 0.0036;
+      const minOuterRelief = -2.0 * Math.abs(sinP * sinT) * rx + 0.0010;
       const safeRelief = Math.max(minOuterRelief, outerW * relief);
-      px += side * (outerShift + 0.0036 * backFlare * (0.36 + 0.64 * midHeight) - rootEmbed + safeRelief);
+      px += side * (outerShift + 0.0008 * backFlare * (0.36 + 0.64 * midHeight) - rootEmbed + safeRelief);
 
-      // เก็บค่า AO แอ่ง Concha เงานุ่ม (0.38) และเข้มลึกชัดเจนเฉพาะโพรงรูหู (earAoVal min 0.05)
+      // เก็บค่า AO แอ่ง Concha/Scapha เงานุ่ม (max 0.38) และเข้มลึกชัดเจนเฉพาะช่องรูหูกลม (earAoVal min 0.05)
       const cavityShade = outerW * clamp(
-        0.38 * conchaBowl + 0.24 * scaphaGroove + 0.20 * triangularFossa,
+        0.34 * conchaBowl + 0.22 * scaphaGroove + 0.18 * triangularFossa,
         0.0,
-        0.42
+        0.38
       );
-      const canalDark = outerW * clamp(1.15 * earCanal, 0.0, 0.95);
+      const canalDark = outerW * clamp(1.25 * earCanal, 0.0, 0.94);
       const earAoVal = clamp(1.0 - Math.max(cavityShade, canalDark), 0.05, 1.0);
 
       positions.push(px, py, pz);

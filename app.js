@@ -501,7 +501,7 @@ function buildCharacter(charId) {
 
   const skinColorNormal = new THREE.Color(def.skinHex);
   const maskColorGreen = new THREE.Color(0x55cf28);
-  const irisColorNormal = new THREE.Color(0x381c10);
+  const irisColorNormal = new THREE.Color(0x523120);
   const irisColorMask = new THREE.Color(0xd41428);     // ดวงตาสีแดงทับทิมสดใสคมชัด
   const irisEmissiveNormal = new THREE.Color(0x000000);
   const irisEmissiveMask = new THREE.Color(0x580612);  // เรืองแสงเส้นใยม่านตาแดงเข้มละมุนไม่กลบสีม่านตา
@@ -718,6 +718,8 @@ function buildCharacter(charId) {
     uFaceMorph: { value: 0.0 },
     uMaskPeelPhi: { value: 1.25 },
     uMouthOpenCut: { value: 0.0 },
+    uBlinkL: { value: 0.0 },
+    uBlinkR: { value: 0.0 },
     uLipReveal: { value: 1.0 },
     uLipGloss: { value: 0.0 },
     uSkinCol: { value: skinColorNormal.clone() },
@@ -745,7 +747,7 @@ function buildCharacter(charId) {
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb494)
   });
-  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v19');
+  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v20');
 
   const headAnchor = new THREE.Group();
   headAnchor.position.set(0, evalHeadAnchorOffsetY(HEAD_SCALE_NORM), 0.0);
@@ -764,13 +766,13 @@ function buildCharacter(charId) {
   // ใบหู 3 มิติ (Helix / Antihelix / Scapha / Concha + AO / Tragus / Earlobe) กะทัดรัดตั้งตรงแนบกะโหลกสมจริง
   const earL = new THREE.Mesh(createSculptedEarGeometry(-1), faceMat);
   earL.position.set(-HEAD_LANDMARKS.earX, HEAD_LANDMARKS.earY, HEAD_LANDMARKS.earZ);
-  earL.rotation.set(-0.16, 0.12, 0.03);
+  earL.rotation.set(-0.10, 0.10, 0.02);
   earL.castShadow = true;
   earL.receiveShadow = true;
   earL.frustumCulled = false;
   const earR = new THREE.Mesh(createSculptedEarGeometry(1), faceMat);
   earR.position.set(HEAD_LANDMARKS.earX, HEAD_LANDMARKS.earY, HEAD_LANDMARKS.earZ);
-  earR.rotation.set(-0.16, -0.12, -0.03);
+  earR.rotation.set(-0.10, -0.10, -0.02);
   earR.castShadow = true;
   earR.receiveShadow = true;
   earR.frustumCulled = false;
@@ -1232,11 +1234,11 @@ function buildCharacter(charId) {
     const pupil = new THREE.Group();
     const white = new THREE.Mesh(new THREE.SphereGeometry(0.0141, 28, 22), eyeWhiteMat);
 
-    const irisCapGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.54);
+    const irisCapGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.48);
     irisCapGeo.rotateX(Math.PI / 2);
     const irisDisc = new THREE.Mesh(irisCapGeo, irisMat);
 
-    const darkCoreGeo = new THREE.SphereGeometry(0.01438, 26, 12, 0, Math.PI * 2, 0, 0.25);
+    const darkCoreGeo = new THREE.SphereGeometry(0.01438, 26, 12, 0, Math.PI * 2, 0, 0.21);
     darkCoreGeo.rotateX(Math.PI / 2);
     const darkCore = new THREE.Mesh(darkCoreGeo, pupilCoreMat);
     pupil.add(white, irisDisc, darkCore);

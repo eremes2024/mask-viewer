@@ -48,7 +48,7 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
       const subW = 0.86 * submentalBand * (1.0 - 0.95 * lipKeep);
       const submentalGuard = isMaskSurface
         ? 1.0
-        : (0.45 + 0.55 * (1.0 - hermite01((-0.075 - y) / 0.008) * hermite01((z - 0.025) / 0.030)));
+        : (0.20 + 0.80 * (1.0 - hermite01((-0.072 - y) / 0.006) * hermite01((z - 0.028) / 0.025)));
       wMask[idx] = clamp(Math.max(faceW, subW) * seamFade * submentalGuard, 0.0, 0.92);
     }
   }
@@ -301,7 +301,7 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4, fixedRows = null) {
         const dNorm = Math.abs(newY - eyeOpenMid) / halfOpen;
         const overEyeball = Math.hypot((ax - HEAD_LANDMARKS.eyeX) / 1.02, (newY - HEAD_LANDMARKS.eyeY) / 0.98) < 0.0135;
         if (overEyeball && (!inSpanX || dNorm > 1.10)) {
-          const minZ = evalEyeballSurfaceZ(ax, newY, m) + THREE.MathUtils.lerp(0.00065, 0.0017, m);
+          const minZ = evalEyeballSurfaceZ(ax, newY, m) + THREE.MathUtils.lerp(0.0012, 0.0017, m);
           if (newZ < minZ) newZ = minZ;
         }
         tmp[i3 + 1] = newY;
@@ -344,7 +344,7 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4, fixedRows = null) {
 export function enforceEyeballClearance(verts, m = 0.0, isBlink = false, blinkSide = 0) {
   const nV = verts.length / 3;
   const eyeZCur = HEAD_LANDMARKS.eyeZ + THREE.MathUtils.lerp(NORMAL_EYE_Z_RECESS, 0.0, m);
-  const clearance = isBlink ? 0.0020 : THREE.MathUtils.lerp(0.00065, 0.0017, m);
+  const clearance = isBlink ? 0.0020 : THREE.MathUtils.lerp(0.0012, 0.0017, m);
   for (let i = 0; i < nV; i++) {
     const i3 = i * 3;
     const x = verts[i3], y = verts[i3 + 1], z = verts[i3 + 2];
@@ -585,8 +585,7 @@ export function buildHeadSubdivisionData(opts = {}) {
   applySelectiveTaubinSmoothing(maskVerts, maskZones, 18, true);
   applyJawZoneSmoothing(baseVerts, 3, false);
   applyJawZoneSmoothing(maskVerts, 5, true);
-  const eyeFixedRows = conformEyelidRimToContour(baseVerts, 0.0);
-  applyEyelidRimSmoothing(baseVerts, 0.0, 4, eyeFixedRows);
+  applyEyelidRimSmoothing(baseVerts, 0.0, 5);
   applyEyelidRimSmoothing(maskVerts, 1.0, 4);
   enforceEyeballClearance(baseVerts, 0.0, false);
   enforceEyeballClearance(maskVerts, 1.0, false);
@@ -947,7 +946,7 @@ export function create3DEyelashStripMesh(side, lashMat) {
 
       const xPos = side * ax;
       const yPosN = rN.yUpper - 0.0001 + wingLiftY + bandH * v;
-      const zPosN = rN.zRim + 0.00050 + wingBackZ - 0.0002 * v;
+      const zPosN = evalEyeballSurfaceZ(axLid, rN.yUpper, 0.0) + 0.0018 + wingBackZ - 0.0002 * v;
       const yPosM = rM.yUpper - 0.0001 + wingLiftY + bandH * v;
       const zPosM = rM.zRim + 0.00050 + wingBackZ - 0.0002 * v;
 
