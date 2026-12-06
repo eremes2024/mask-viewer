@@ -539,8 +539,8 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.56, 0.36, 0.32), noseSculptShade * 0.58);
 
         // เงา AO ภายในแอ่งใบหู (Concha / Scapha / รูหู) เฉพาะเมชใบหู (isMainHeadMesh < 0.5)
-        float earAo = mix(1.0, clamp(vZone.x, 0.16, 1.0), 1.0 - isMainHeadMesh);
-        normalFaceSkin *= mix(vec3(0.72, 0.52, 0.46), vec3(1.0), earAo);
+        float earAo = mix(1.0, clamp(vZone.x, 0.04, 1.0), 1.0 - isMainHeadMesh);
+        normalFaceSkin *= mix(vec3(0.24, 0.14, 0.12), vec3(1.0), pow(earAo, 0.85));
 
         float faceFrontMask = smoothstep(0.035, 0.085, vFaceLocalPos.z)
                             * (1.0 - smoothstep(0.074, 0.086, abs(vFaceLocalPos.x)))
@@ -575,7 +575,7 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float fFront = smoothstep(0.035, 0.095, vFaceLocalPos.z) * isMainHeadMesh;
         float cheekSoftLift = exp(-pow((yF + 0.006) / 0.024, 2.0)) * exp(-pow((axF - 0.036) / 0.024, 2.0));
         vec3 satinMaskCol = (maskAoShade + vec3(0.018, 0.030, 0.010) * cheekSoftLift * fFront)
-                          * mix(vec3(0.56, 0.70, 0.48), vec3(1.0), earAo);
+                          * mix(vec3(0.18, 0.30, 0.14), vec3(1.0), pow(earAo, 0.85));
 
         vec3 skinOrMask = mix(normalFaceSkin, satinMaskCol, maskBaseFactor);
 
@@ -686,9 +686,9 @@ export function createSculptedEarGeometry(side) {
       const upperSpread = 1.0 + 0.14 * Math.exp(-Math.pow((v - 0.25) / 0.22, 2));
       const midPinch = 1.0 - 0.05 * Math.exp(-Math.pow((v - 0.68) / 0.14, 2));
       const lobeNarrow = 1.0 - 0.14 * smoothstep01((v - 0.74) / 0.26);
-      const ry = 0.0220;
-      const rz = 0.0138 * upperSpread * midPinch * lobeNarrow;
-      const rx = 0.0068;
+      const ry = 0.0260;
+      const rz = 0.0155 * upperSpread * midPinch * lobeNarrow;
+      const rx = 0.0074;
 
       const py = cosP * ry;
       let pz = sinP * cosT * rz;
@@ -717,37 +717,40 @@ export function createSculptedEarGeometry(side) {
       const antiHelixInf = Math.exp(-Math.pow((cosT - 0.02 - (0.38 - v) * 0.65) / 0.15, 2)) * Math.exp(-Math.pow((v - 0.35) / 0.08, 2));
       const antiHelix = Math.max(antiHelixStem, Math.max(antiHelixSup * 0.85, antiHelixInf * 0.85));
 
-      // 4. แอ่งใบหู (Concha) + ช่องรูหู (Auditory Meatus)
+      // 4. แอ่งใบหู (Concha) + ช่องรูหู (Auditory Meatus) ชัดเจนด้านหลัง Tragus
       const conchaBowl = Math.exp(-Math.pow((v - 0.54) / 0.18, 2)) * Math.exp(-Math.pow((cosT - 0.22) / 0.30, 2));
-      const earCanal = Math.exp(-Math.pow((v - 0.57) / 0.085, 2)) * Math.exp(-Math.pow((cosT - 0.46) / 0.17, 2));
+      const earCanal = Math.exp(-Math.pow((v - 0.57) / 0.075, 2)) * Math.exp(-Math.pow((cosT - 0.48) / 0.15, 2));
 
       // 5. ติ่งหน้าหู (Tragus), Antitragus และติ่งหูมนอิ่ม (Earlobe) เชื่อมเนียนข้างแก้ม
       const tragusBump = Math.exp(-Math.pow((v - 0.58) / 0.090, 2)) * Math.exp(-Math.pow((cosT - 0.78) / 0.20, 2));
       const antiTragus = Math.exp(-Math.pow((v - 0.72) / 0.075, 2)) * Math.exp(-Math.pow((cosT - 0.08) / 0.19, 2));
       const lobePlump = Math.exp(-Math.pow((v - 0.86) / 0.14, 2)) * Math.exp(-Math.pow((cosT + 0.04) / 0.60, 2));
 
-      const relief = 0.0068 * (helixOuter + 0.72 * helixTop)
+      const relief = 0.0086 * (helixOuter + 0.78 * helixTop)
         + 0.0028 * helixCrus
-        - 0.0032 * scaphaGroove
-        - 0.0026 * triangularFossa
-        + 0.0046 * antiHelix
-        - 0.0054 * conchaBowl
-        - 0.0038 * earCanal
-        + 0.0042 * tragusBump
-        + 0.0026 * antiTragus
-        + 0.0038 * lobePlump;
+        - 0.0044 * scaphaGroove
+        - 0.0036 * triangularFossa
+        + 0.0058 * antiHelix
+        - 0.0072 * conchaBowl
+        - 0.0085 * earCanal
+        + 0.0052 * tragusBump
+        + 0.0034 * antiTragus
+        + 0.0044 * lobePlump;
 
-      // โคนหน้าฝังเข้ากะโหลกสนิทกันช่องโหว่ และตั้ง backFlare = 0.0046 ไม่จมเข้าหัวในมุมข้างและไม่กางด้านหลัง
+      // โคนหน้าฝังเข้ากะโหลกสนิทกันช่องโหว่ และจำกัดความลึกไม่ให้รูหูทะลุผิวหลังใบหู (คงผนังขั้นต่ำ 1.4 มม.)
       const rootEmbed = smoothstep01((cosT - 0.24) / 0.76) * 0.0046;
-      px += side * (0.0046 * backFlare * (0.36 + 0.64 * midHeight) - rootEmbed + outerW * relief);
+      const minOuterRelief = -2.0 * Math.abs(sinP * sinT) * rx + 0.0014;
+      const safeRelief = Math.max(minOuterRelief, outerW * relief);
+      px += side * (0.0046 * backFlare * (0.36 + 0.64 * midHeight) - rootEmbed + safeRelief);
 
-      // เก็บค่า AO แอ่งใบหูลงใน aZone.x (faceMat นำไปสร้างเงาลึกตื้นใน Concha/Scapha/รูหูเมื่อ isMainHeadMesh < 0.5)
+      // เก็บค่า AO แอ่งใบหูและรูหูลงใน aZone.x (รูหูเข้มถึง 0.04, แอ่ง Concha/Scapha 0.28..0.42)
       const cavityShade = outerW * clamp(
-        0.66 * conchaBowl + 0.82 * earCanal + 0.44 * scaphaGroove + 0.34 * triangularFossa,
+        0.58 * conchaBowl + 0.42 * scaphaGroove + 0.34 * triangularFossa,
         0.0,
-        0.84
+        0.72
       );
-      const earAoVal = clamp(1.0 - cavityShade, 0.16, 1.0);
+      const canalDark = outerW * clamp(1.12 * earCanal, 0.0, 0.96);
+      const earAoVal = clamp(1.0 - Math.max(cavityShade, canalDark), 0.04, 1.0);
 
       positions.push(px, py, pz);
       uvs.push(u, 1.0 - v);
@@ -1746,8 +1749,8 @@ function evalNormalCapMinNy(az) {
 
 export function createNormalPonytailCapGeometry() {
   return createClosedPoleHairCapGeometry({
-    crownRadius: 0.1304,
-    frontPuff: 0.0022,
+    crownRadius: 0.1312,
+    frontPuff: 0.0030,
     backPuff: 0.0030,
     sidePuff: 0.0030,
     partGroove: 0.0026,
