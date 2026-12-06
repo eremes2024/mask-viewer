@@ -96,7 +96,7 @@ function applyJawZoneSmoothing(verts, passes = 5, isMask = false) {
         : hermite01((-0.068 - y) / 0.018) * (1.0 - hermite01((-0.105 - y) / 0.018));
       const frontChinGuard = isMask
         ? (0.35 + 0.65 * hermite01((x - 0.018) / 0.022))
-        : (0.25 + 0.75 * hermite01((x - 0.020) / 0.020));
+        : (0.78 + 0.22 * hermite01((x - 0.015) / 0.020));
       const jawPreserve = hermite01((-0.046 - y) / 0.008) * (1.0 - hermite01((-0.074 - y) / 0.008)) * hermite01((z + 0.012) / 0.014);
       const subFloorGuard = isMask
         ? 1.0
@@ -613,13 +613,17 @@ export function buildHeadSubdivisionData(opts = {}) {
     const mForm = isMask ? 1.0 : 0.0;
     for (let iv = ivStart; iv <= NV; iv++) {
       const vFrac = iv / NV;
-      const bottomLock = isMask
-        ? hermite01((iv - (NV - 14)) / 14.0)
-        : hermite01((iv - (NV - 3)) / 3.0);
       const rearBlend = hermite01((vFrac - 0.66) / 0.22);
       for (let iu = 0; iu <= NU; iu++) {
         const i3 = (iv * STRIDE + iu) * 3, isMid = iu === 0 || iu === NU || iu === NU / 2;
         const az = Math.atan2(verts[i3] * scale, verts[i3 + 2] * scale - neckCal.zCenter);
+        const bottomLock = isMask
+          ? hermite01((iv - (NV - 14)) / 14.0)
+          : THREE.MathUtils.lerp(
+              hermite01((iv - (NV - 7)) / 7.0),
+              hermite01((iv - (NV - 3)) / 3.0),
+              hermite01((Math.cos(az) + 0.15) / 0.45)
+            );
         const frontGuard = isMask ? 1.0 : (1.0 - hermite01((Math.cos(az) + 0.15) / 0.40) * hermite01((verts[i3 + 1] + 0.0835) / 0.006));
         const rearSideGate = isMask
           ? hermite01((Math.abs(az) - 1.10) / 0.55) * hermite01((zArr[i3 + 2] - 0.50) / 0.35) * frontGuard

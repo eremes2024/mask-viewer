@@ -684,7 +684,13 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
         const dNeck = sdRoundCone(ax * 0.98, yt, z, 0.0, 1.248, -0.0075, 0.0, 1.446, 0.0095, 0.0400, 0.0372);
         d = smin(d, dNeck, 0.026);
       } else {
-        const dNeck = sdRoundCone(ax * 1.04, yt, z, 0.0, 1.248, -0.0095, 0.0, 1.446, 0.0235, 0.0398, 0.0362);
+        const ay0 = 1.248, az0 = -0.0095, by0 = 1.446, bz0 = 0.0235, r1 = 0.0398, r2 = 0.0362;
+        const tAxis = clamp((yt - ay0) / (by0 - ay0), 0.0, 1.0);
+        const zAxis = az0 + (bz0 - az0) * tAxis;
+        const tThroat = smoothstep01((yt - 1.268) / 0.072);
+        const throatFront = smoothstep01((z - (zAxis - 0.008)) / 0.034) * Math.exp(-Math.pow(ax / 0.056, 2));
+        const throatFlareZ = 0.0068 * tThroat * tThroat * throatFront;
+        const dNeck = sdRoundCone(ax * 1.04, yt, z - throatFlareZ, 0.0, ay0, az0, 0.0, by0, bz0, r1, r2);
         d = smin(d, dNeck, 0.020);
       }
     }
