@@ -49,7 +49,7 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
       const subW = 0.86 * submentalBand * (1.0 - 0.95 * lipKeep);
       const submentalGuard = isMaskSurface
         ? 1.0
-        : (0.25 + 0.75 * (1.0 - hermite01((-0.070 - y) / 0.006) * hermite01((z - 0.025) / 0.020)));
+        : (0.75 + 0.25 * (1.0 - hermite01((-0.070 - y) / 0.006) * hermite01((z - 0.025) / 0.020)));
       wMask[idx] = clamp(Math.max(faceW, subW) * seamFade * submentalGuard, 0.0, 0.92);
     }
   }
@@ -100,7 +100,7 @@ function applyJawZoneSmoothing(verts, passes = 5, isMask = false) {
       const jawPreserve = hermite01((-0.046 - y) / 0.008) * (1.0 - hermite01((-0.074 - y) / 0.008)) * hermite01((z + 0.012) / 0.014);
       const subFloorGuard = isMask
         ? 1.0
-        : (1.0 - 0.75 * jawPreserve);
+        : (0.65 + 0.35 * (1.0 - jawPreserve));
       const lower = lowerRaw * frontChinGuard;
       const side = hermite01((x - 0.038) / 0.012) * hermite01((-0.008 - y) / 0.022) * (1.0 - hermite01((-0.116 - y) / 0.020));
       const rearNapeW = !isMask
@@ -599,7 +599,7 @@ export function buildHeadSubdivisionData(opts = {}) {
 
   applySelectiveTaubinSmoothing(baseVerts, zones, 14, false);
   applySelectiveTaubinSmoothing(maskVerts, maskZones, 18, true);
-  applyJawZoneSmoothing(baseVerts, 3, false);
+  applyJawZoneSmoothing(baseVerts, 5, false);
   applyJawZoneSmoothing(maskVerts, 5, true);
   applyEyelidRimSmoothing(baseVerts, 0.0, 5);
   applyEyelidRimSmoothing(maskVerts, 1.0, 4);
