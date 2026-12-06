@@ -218,6 +218,7 @@ const camPresetAnim = {
 // ยกเลิกการเคลื่อนกล้องอัตโนมัติทันทีเมื่อผู้ใช้หมุน/ซูมด้วยมือเอง
 controls.addEventListener('start', () => {
   camPresetAnim.active = false;
+  if (typeof stopInspectTurntable === 'function') stopInspectTurntable();
 });
 
 const _camBoneA = new THREE.Vector3();
@@ -1727,6 +1728,7 @@ function setCameraDrawerOpen(open) {
   if (camPresetState.drawerOpen) {
     if (state.outfitDrawerOpen) setOutfitDrawerOpen(false);
     if (poseDrawerState.open) setPoseDrawerOpen(false);
+    if (typeof setInspectDrawerOpen === 'function') setInspectDrawerOpen(false);
   }
   if (ui.cameraDrawer) {
     ui.cameraDrawer.classList.toggle('open', camPresetState.drawerOpen);
@@ -1744,6 +1746,7 @@ function setCleanCaptureMode(clean) {
     if (camPresetState.drawerOpen) setCameraDrawerOpen(false);
     if (state.outfitDrawerOpen) setOutfitDrawerOpen(false);
     if (poseDrawerState.open) setPoseDrawerOpen(false);
+    if (typeof setInspectDrawerOpen === 'function') setInspectDrawerOpen(false);
   }
   document.body.classList.toggle('ui-clean-mode', camPresetState.cleanMode);
   if (ui.btnHideUi) {
@@ -2896,13 +2899,375 @@ renderer.domElement.addEventListener('pointerup', (e) => {
     if (zone) triggerInteraction(zone);
   } else {
     // แตะพื้นที่ว่างบน Canvas -> พับปิด Drawer ทั้งหมดโดยอัตโนมัติ
-    if (state.outfitDrawerOpen || poseDrawerState.open || camPresetState.drawerOpen) {
+    if (state.outfitDrawerOpen || poseDrawerState.open || camPresetState.drawerOpen || inspectState.drawerOpen) {
       setOutfitDrawerOpen(false);
       setPoseDrawerOpen(false);
       setCameraDrawerOpen(false);
+      setInspectDrawerOpen(false);
     }
   }
 });
+
+// ======================================================
+// 8.5 แผงตรวจโมเดล Inspect (Focus, 6 มุมมาตรฐาน, Turntable, 6-View PNG, Morph Scrubber)
+// ======================================================
+const INSPECT_ANGLES = [
+  { key: 'front',    az: 0,   elev: 4,   label: 'Front 0°' },
+  { key: 'left45',   az: 45,  elev: 5,   label: '3/4 Left 45°' },
+  { key: 'left90',   az: 90,  elev: 3,   label: 'Side Profile 90°' },
+  { key: 'back180',  az: 180, elev: 4,   label: 'Back / Nape 180°' },
+  { key: 'lowChin',  az: 16,  elev: -26, label: 'Low Chin-Neck' },
+  { key: 'topCrown', az: 0,   elev: 62,  label: 'Top / Crown' }
+];
+const INSPECT_ANGLE_MAP = Object.fromEntries(INSPECT_ANGLES.map((a) => [a.key, a]));
+
+const inspectState = {
+  drawerOpen: false,
+  focusMode: 'head',      // 'head' | 'full'
+  angleKey: 'front',
+  turntableActive: false,
+  turntableSecPerRev: 12, // 12 | 18
+  capturing: false
+};
+
+const inspectUI = {
+  drawer: document.getElementById('inspect-drawer'),
+  btnDrawer: document.getElementById('btn-inspect-drawer'),
+  focusBtns: document.querySelectorAll('.inspect-focus-btn'),
+  angleBtns: document.querySelectorAll('.inspect-angle-btn'),
+  btnTurntable: document.getElementById('btn-inspect-turntable'),
+  speedBtns: document.querySelectorAll('.inspect-speed-btn'),
+  btnCapture: document.getElementById('btn-inspect-capture'),
+  morphSlider: document.getElementById('inspect-morph-slider'),
+  morphVal: document.getElementById('inspect-morph-val'),
+  morphQuickBtns: document.querySelectorAll('.inspect-morph-quick'),
+  btnMorphLive: document.getElementById('btn-inspect-morph-live')
+};
+
+const _inspectBoneA = new THREE.Vector3();
+const _inspectBoneB = new THREE.Vector3();
+const _inspectTurnOffset = new THREE.Vector3();
+
+function updateInspectUI() {
+  if (inspectUI.focusBtns) {
+    inspectUI.focusBtns.forEach((b) => b.classList.toggle('active', b.dataset.inspectFocus === inspectState.focusMode));
+  }
+  if (inspectUI.angleBtns) {
+    inspectUI.angleBtns.forEach((b) => b.classList.toggle('active', b.dataset.inspectAngle === inspectState.angleKey));
+  }
+  if (inspectUI.btnTurntable) {
+    inspectUI.btnTurntable.classList.toggle('active', inspectState.turntableActive);
+    inspectUI.btnTurntable.setAttribute('aria-pressed', inspectState.turntableActive ? 'true' : 'false');
+  }
+  if (inspectUI.speedBtns) {
+    inspectUI.speedBtns.forEach((b) => b.classList.toggle('active', Number(b.dataset.inspectSpeed) === inspectState.turntableSecPerRev));
+  }
+}
+
+function setInspectDrawerOpen(open) {
+  inspectState.drawerOpen = !!open;
+  if (inspectState.drawerOpen) {
+    if (state.outfitDrawerOpen) setOutfitDrawerOpen(false);
+    if (poseDrawerState.open) setPoseDrawerOpen(false);
+    if (camPresetState.drawerOpen) setCameraDrawerOpen(false);
+  }
+  if (inspectUI.drawer) {
+    inspectUI.drawer.classList.toggle('open', inspectState.drawerOpen);
+    inspectUI.drawer.setAttribute('aria-hidden', inspectState.drawerOpen ? 'false' : 'true');
+  }
+  if (inspectUI.btnDrawer) {
+    inspectUI.btnDrawer.classList.toggle('open', inspectState.drawerOpen);
+    inspectUI.btnDrawer.setAttribute('aria-expanded', inspectState.drawerOpen ? 'true' : 'false');
+  }
+  updateInspectUI();
+}
+
+function stopInspectTurntable() {
+  if (!inspectState.turntableActive) return;
+  inspectState.turntableActive = false;
+  updateInspectUI();
+}
+
+function computeInspectCameraPose(focusMode, angleKey, aspectOverride = null) {
+  const curM = getMannequin();
+  const aspect = aspectOverride || (window.innerWidth / Math.max(1, window.innerHeight));
+  const narrowScale = aspect < 0.75 ? 1.12 : 1.0;
+  const angDef = INSPECT_ANGLE_MAP[angleKey] || INSPECT_ANGLES[0];
+
+  const initFrame = getInitialCameraFraming();
+  const target = initFrame.target.clone();
+  let dist = aspectOverride ? 4.35 : initFrame.dist;
+
+  if (curM && curM.rig && curM.rig.joints) {
+    if (curM.root) curM.root.updateMatrixWorld(true);
+    const j = curM.rig.joints;
+    const getW = (bone, out) => (bone ? bone.getWorldPosition(out) : out.set(0, 0.86, 0));
+
+    if (focusMode === 'head') {
+      getW(j.neck, _inspectBoneA);
+      getW(j.head, _inspectBoneB);
+      target.lerpVectors(_inspectBoneA, _inspectBoneB, 0.58);
+      target.y += 0.015;
+      dist = 0.56 * narrowScale;
+    } else {
+      getW(j.hips, _inspectBoneA);
+      target.set(_inspectBoneA.x, clamp(_inspectBoneA.y + 0.03, 0.45, 0.92), _inspectBoneA.z);
+      dist = aspectOverride ? 3.95 : initFrame.dist;
+    }
+  }
+
+  const azRad = THREE.MathUtils.degToRad(angDef.az);
+  const elevRad = THREE.MathUtils.degToRad(angDef.elev);
+  const cosE = Math.cos(elevRad);
+  const pos = new THREE.Vector3(
+    target.x + dist * cosE * Math.sin(azRad),
+    Math.max(0.04, target.y + dist * Math.sin(elevRad)),
+    target.z + dist * cosE * Math.cos(azRad)
+  );
+  return { pos, target };
+}
+
+function applyInspectCameraPreset(angleKey = inspectState.angleKey) {
+  inspectState.angleKey = angleKey;
+  stopInspectTurntable();
+  const { pos, target } = computeInspectCameraPose(inspectState.focusMode, angleKey);
+  camPresetAnim.targetPos.copy(pos);
+  camPresetAnim.targetLook.copy(target);
+  camPresetAnim.active = true;
+  updateInspectUI();
+}
+
+function updateInspectTurntable(dt) {
+  if (!inspectState.turntableActive || camPresetAnim.active) return;
+  const omega = (Math.PI * 2) / Math.max(4, inspectState.turntableSecPerRev);
+  const dTheta = omega * dt;
+  const cosT = Math.cos(dTheta);
+  const sinT = Math.sin(dTheta);
+  _inspectTurnOffset.copy(camera.position).sub(controls.target);
+  const nx = _inspectTurnOffset.x * cosT + _inspectTurnOffset.z * sinT;
+  const nz = -_inspectTurnOffset.x * sinT + _inspectTurnOffset.z * cosT;
+  _inspectTurnOffset.x = nx;
+  _inspectTurnOffset.z = nz;
+  camera.position.copy(controls.target).add(_inspectTurnOffset);
+  camera.lookAt(controls.target);
+}
+
+function getInspectMorphPercent() {
+  if (state.inspectMorphScrub !== null && state.inspectMorphScrub !== undefined) {
+    return Math.round(clamp(state.inspectMorphScrub, 0, 1) * 100);
+  }
+  return Math.round(clamp(state.morphCurrent || 0, 0, 1) * 100);
+}
+
+function syncInspectMorphUI() {
+  const isScrub = state.inspectMorphScrub !== null && state.inspectMorphScrub !== undefined;
+  const pct = getInspectMorphPercent();
+  if (inspectUI.morphSlider && Number(inspectUI.morphSlider.value) !== pct) {
+    inspectUI.morphSlider.value = String(pct);
+  }
+  if (inspectUI.morphVal) {
+    inspectUI.morphVal.textContent = isScrub ? `Frozen ${pct}%` : `Live (${pct}%)`;
+  }
+  if (inspectUI.morphQuickBtns) {
+    inspectUI.morphQuickBtns.forEach((b) => {
+      b.classList.toggle('active', isScrub && Number(b.dataset.inspectMorph) === pct);
+    });
+  }
+}
+
+function setInspectMorphScrub(percent) {
+  const p = clamp(Math.round(Number(percent) || 0), 0, 100);
+  state.inspectMorphScrub = p / 100;
+  syncInspectMorphUI();
+}
+
+function restoreInspectMorphLive() {
+  state.inspectMorphScrub = null;
+  state.isTransforming = false;
+  const isMask = state.form === 'mask';
+  state.morphCurrent = isMask ? 1 : 0;
+  state.faceMorphCurrent = isMask ? 1 : 0;
+  state.headGeomMorph = isMask ? 1 : 0;
+  state.lipReveal = 1.0;
+  state.shellVisible = false;
+  syncInspectMorphUI();
+}
+
+function captureInspect6Views() {
+  if (inspectState.capturing) return;
+  inspectState.capturing = true;
+  if (inspectUI.btnCapture) inspectUI.btnCapture.disabled = true;
+
+  const prevPos = camera.position.clone();
+  const prevTarget = controls.target.clone();
+  const prevAspect = camera.aspect;
+  const prevSize = new THREE.Vector2();
+  renderer.getSize(prevSize);
+  const prevAnimActive = camPresetAnim.active;
+  const prevTurntable = inspectState.turntableActive;
+
+  camPresetAnim.active = false;
+  inspectState.turntableActive = false;
+
+  try {
+    const cellW = 640;
+    const cellH = 640;
+    const outCanvas = document.createElement('canvas');
+    outCanvas.width = cellW * 3;  // 1920
+    outCanvas.height = cellH * 2; // 1280
+    const ctx = outCanvas.getContext('2d');
+    ctx.fillStyle = '#0f1218';
+    ctx.fillRect(0, 0, outCanvas.width, outCanvas.height);
+
+    // เรนเดอร์แบบจัตุรัส 1:1 ชั่วคราวเพื่อรักษาอัตราส่วนไม่ยืดเบี้ยว
+    camera.aspect = 1.0;
+    camera.updateProjectionMatrix();
+    renderer.setSize(cellW, cellH, false);
+
+    const charDef = CHARACTERS[state.activeChar];
+    const charLabel = (charDef && charDef.label) ? charDef.label : state.activeChar;
+    const morphPct = getInspectMorphPercent();
+    const focusTag = inspectState.focusMode === 'head' ? 'head' : 'body';
+
+    INSPECT_ANGLES.forEach((ang, idx) => {
+      const col = idx % 3;
+      const row = Math.floor(idx / 3);
+      const dx = col * cellW;
+      const dy = row * cellH;
+
+      const { pos, target } = computeInspectCameraPose(inspectState.focusMode, ang.key, 1.0);
+      camera.position.copy(pos);
+      controls.target.copy(target);
+      camera.lookAt(target);
+      camera.updateMatrixWorld(true);
+
+      // เรียก render ทันทีก่อน drawImage เพื่อป้องกันภาพดำจาก WebGL buffer
+      renderer.render(scene, camera);
+      ctx.drawImage(renderer.domElement, dx, dy, cellW, cellH);
+
+      // ป้ายชื่อมุมตัวอักษรคมชัดมุมซ้ายบนของแต่ละช่อง
+      const badgeText = `${ang.label}  |  ${charLabel}  |  Morph ${morphPct}%`;
+      ctx.font = '600 18px system-ui, -apple-system, "Segoe UI", sans-serif';
+      const textW = ctx.measureText(badgeText).width;
+      const padX = 12;
+      const boxH = 30;
+      ctx.fillStyle = 'rgba(10, 14, 22, 0.78)';
+      ctx.fillRect(dx + 10, dy + 10, textW + padX * 2, boxH);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(dx + 10, dy + 10, textW + padX * 2, boxH);
+      ctx.fillStyle = '#f8fafc';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(badgeText, dx + 10 + padX, dy + 10 + boxH * 0.5);
+    });
+
+    // เส้นแบ่งช่องบางๆ
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cellW, 0); ctx.lineTo(cellW, outCanvas.height);
+    ctx.moveTo(cellW * 2, 0); ctx.lineTo(cellW * 2, outCanvas.height);
+    ctx.moveTo(0, cellH); ctx.lineTo(outCanvas.width, cellH);
+    ctx.stroke();
+
+    const safeChar = String(state.activeChar || 'char').replace(/[^a-z0-9_-]/gi, '');
+    const fileName = `inspect-${focusTag}-${safeChar}-morph${morphPct}.png`;
+    const link = document.createElement('a');
+    link.download = fileName;
+    link.href = outCanvas.toDataURL('image/png');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  } finally {
+    // คืนตำแหน่งกล้องและขนาด Renderer กลับจุดเดิมทันที
+    camera.aspect = prevAspect;
+    camera.updateProjectionMatrix();
+    renderer.setSize(prevSize.x, prevSize.y, false);
+    camera.position.copy(prevPos);
+    controls.target.copy(prevTarget);
+    controls.update();
+    camPresetAnim.active = prevAnimActive;
+    inspectState.turntableActive = prevTurntable;
+    renderer.render(scene, camera);
+    inspectState.capturing = false;
+    if (inspectUI.btnCapture) inspectUI.btnCapture.disabled = false;
+    updateInspectUI();
+  }
+}
+
+if (inspectUI.btnDrawer) {
+  inspectUI.btnDrawer.addEventListener('click', () => {
+    setInspectDrawerOpen(!inspectState.drawerOpen);
+  });
+}
+
+if (inspectUI.focusBtns) {
+  inspectUI.focusBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextFocus = btn.dataset.inspectFocus === 'full' ? 'full' : 'head';
+      inspectState.focusMode = nextFocus;
+      applyInspectCameraPreset(inspectState.angleKey);
+    });
+  });
+}
+
+if (inspectUI.angleBtns) {
+  inspectUI.angleBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const angKey = btn.dataset.inspectAngle || 'front';
+      applyInspectCameraPreset(angKey);
+    });
+  });
+}
+
+if (inspectUI.btnTurntable) {
+  inspectUI.btnTurntable.addEventListener('click', () => {
+    inspectState.turntableActive = !inspectState.turntableActive;
+    if (inspectState.turntableActive) {
+      camPresetAnim.active = false;
+      const { target } = computeInspectCameraPose(inspectState.focusMode, inspectState.angleKey);
+      controls.target.copy(target);
+      controls.update();
+    }
+    updateInspectUI();
+  });
+}
+
+if (inspectUI.speedBtns) {
+  inspectUI.speedBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const sec = Number(btn.dataset.inspectSpeed);
+      inspectState.turntableSecPerRev = sec === 18 ? 18 : 12;
+      updateInspectUI();
+    });
+  });
+}
+
+if (inspectUI.btnCapture) {
+  inspectUI.btnCapture.addEventListener('click', () => {
+    captureInspect6Views();
+  });
+}
+
+if (inspectUI.morphSlider) {
+  inspectUI.morphSlider.addEventListener('input', (e) => {
+    setInspectMorphScrub(e.target.value);
+  });
+}
+
+if (inspectUI.morphQuickBtns) {
+  inspectUI.morphQuickBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setInspectMorphScrub(btn.dataset.inspectMorph);
+    });
+  });
+}
+
+if (inspectUI.btnMorphLive) {
+  inspectUI.btnMorphLive.addEventListener('click', () => {
+    restoreInspectMorphLive();
+  });
+}
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -2928,12 +3293,14 @@ function animate() {
   const t = nowMs * 0.001;
 
   updateCameraPresetAnim(dt);
+  updateInspectTurntable(dt);
   controls.update();
   if (camera.position.y < 0.04) camera.position.y = 0.04;
 
   const curMannequin = getMannequin();
   if (curMannequin) {
     updateTransformation(dt);
+    if (inspectState.drawerOpen) syncInspectMorphUI();
     applyBodyAndAppearance(state.morphCurrent, state.faceMorphCurrent);
     if (curMannequin.leftPalmMesh && curMannequin.leftPalmMesh.morphTargetInfluences) {
       curMannequin.leftPalmMesh.morphTargetInfluences[0] = state.morphCurrent;

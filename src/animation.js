@@ -72,6 +72,10 @@ export const HELD_POSES = new Set([
 ]);
 
 export function startMaskTransformation(dir, opts = {}) {
+  if (state.inspectMorphScrub !== null && state.inspectMorphScrub !== undefined) {
+    state.inspectMorphScrub = null;
+    state.isTransforming = false;
+  }
   if (state.isTransforming) return false;
   const {
     storyMode = false,
@@ -524,6 +528,152 @@ export function applyBodyAndAppearance(bodyM, faceM) {
 export function updateTransformation(dt) {
   const mannequin = getMannequin();
   if (!mannequin) return;
+
+  // โหมด Inspect Morph Scrubber (0..1): หยุดค้างเฟรมแปลงร่างที่เลือกไว้นิ่งๆ โดยไม่ยิงคำพูด/SFX
+  if (state.inspectMorphScrub !== null && state.inspectMorphScrub !== undefined) {
+    const pct = clamp(Number(state.inspectMorphScrub) || 0, 0, 1);
+    if (pct <= 0.0001) {
+      state.isTransforming = false;
+      state.transformTimer = 0;
+      state.morphCurrent = 0;
+      state.faceMorphCurrent = 0;
+      state.headGeomMorph = 0;
+      state.lipReveal = 1.0;
+      state.browsHidden = false;
+      state.glassesOpacity = state.outfitPieces.glasses ? 1 : 0;
+      state.shellVisible = false;
+      state.shellWoodGrow = 0;
+      state.shellRubberInfuse = 0;
+      state.shellPeelBackToFront = 0;
+      state.shellSnapToFront = 0;
+      state.maskPeelPhi = 1.25;
+      state.maskBlendToFace = 0;
+      mannequin.woodenMaskGroup.visible = true;
+      mannequin.woodenMaskGroup.scale.setScalar(HEAD_SCALE_NORM);
+      mannequin.glowEyeMat.opacity = 0;
+      magicLight.intensity = 0;
+      clearSwirlEffects();
+      return;
+    }
+    if (pct >= 0.9999) {
+      state.isTransforming = false;
+      state.transformTimer = 10.2;
+      state.morphCurrent = 1;
+      state.faceMorphCurrent = 1;
+      state.headGeomMorph = 1;
+      state.lipReveal = 1.0;
+      state.browsHidden = true;
+      state.glassesOpacity = 0;
+      state.shellVisible = false;
+      state.shellWoodGrow = 1;
+      state.shellRubberInfuse = 1;
+      state.shellPeelBackToFront = 0;
+      state.shellSnapToFront = 0;
+      state.maskPeelPhi = 1.25;
+      state.maskBlendToFace = 1;
+      mannequin.woodenMaskGroup.visible = false;
+      mannequin.glowEyeMat.opacity = 0;
+      magicLight.intensity = 0;
+      clearSwirlEffects();
+      return;
+    }
+
+    const t = pct * 10.2;
+    state.isTransforming = true;
+    state.transformDir = 1;
+    state.transformTimer = t;
+    state.shellPeelBackToFront = 0;
+    state.shellSnapToFront = 0;
+
+    if (t < 1.9) {
+      const p = t / 1.9;
+      mannequin.woodenMaskGroup.visible = true;
+      mannequin.woodenMaskGroup.scale.setScalar(HEAD_SCALE_NORM);
+      state.shellVisible = false;
+      state.shellWoodGrow = 0;
+      state.shellRubberInfuse = 0;
+      state.maskPeelPhi = 1.25;
+      state.maskBlendToFace = smoothstep01(p);
+      state.faceMorphCurrent = 0;
+      state.morphCurrent = 0;
+      state.headGeomMorph = 0.0;
+      state.lipReveal = 1.0;
+      state.browsHidden = p >= 0.90;
+      mannequin.glowEyeMat.opacity = smoothstep01((p - 0.25) / 0.75) * 0.85;
+      state.glassesOpacity = p < 0.18 ? (state.outfitPieces.glasses ? 1 : 0) : Math.max(0, 1 - (p - 0.18) / 0.16) * (state.outfitPieces.glasses ? 1 : 0);
+      magicLight.intensity = p * 0.75;
+      clearSwirlEffects();
+    } else if (t < 3.9) {
+      const p = (t - 1.9) / 2.0;
+      state.browsHidden = true;
+      state.glassesOpacity = 0;
+      state.maskBlendToFace = 1;
+      mannequin.woodenMaskGroup.visible = false;
+      mannequin.glowEyeMat.opacity = 0;
+      state.shellVisible = true;
+      state.shellWoodGrow = clamp(0.32 * p + 0.68 * smoothstep01(p), 0, 1);
+      state.shellRubberInfuse = 0;
+      state.maskPeelPhi = 1.25;
+      state.faceMorphCurrent = 0;
+      state.morphCurrent = 0;
+      state.headGeomMorph = 0.0;
+      state.lipReveal = 1.0;
+      magicLight.intensity = 0.85 + p * 0.85;
+      updateSwirlEffects(dt, p * 0.35);
+    } else if (t < 5.8) {
+      const p = (t - 3.9) / 1.9;
+      state.browsHidden = true;
+      state.glassesOpacity = 0;
+      state.maskBlendToFace = 1;
+      mannequin.woodenMaskGroup.visible = false;
+      mannequin.glowEyeMat.opacity = 0;
+      state.shellVisible = true;
+      state.shellWoodGrow = 1.0;
+      const infuseP = smoothstep01(p);
+      state.shellRubberInfuse = infuseP;
+      state.maskPeelPhi = infuseP * 1.32 - 0.10;
+      state.faceMorphCurrent = smoothstep01(clamp(p / 0.22, 0, 1));
+      state.headGeomMorph = 0.0;
+      state.lipReveal = 0.0;
+      state.morphCurrent = infuseP * 0.14;
+      magicLight.intensity = 1.7 + Math.sin(p * Math.PI) * 1.3;
+      updateSwirlEffects(dt, 0.42 + p * 0.42);
+    } else if (t < 9.2) {
+      const p = (t - 5.8) / 3.4;
+      state.browsHidden = true;
+      state.glassesOpacity = 0;
+      state.maskBlendToFace = 1;
+      mannequin.woodenMaskGroup.visible = false;
+      mannequin.glowEyeMat.opacity = 0;
+      state.shellVisible = false;
+      state.shellWoodGrow = 1.0;
+      state.shellRubberInfuse = 1.0;
+      state.maskPeelPhi = 1.25;
+      state.faceMorphCurrent = 1.0;
+      state.headGeomMorph = smoothstep01(clamp(p / 0.72, 0, 1));
+      state.lipReveal = smoothstep01(clamp((p - 0.14) / 0.70, 0, 1));
+      state.morphCurrent = THREE.MathUtils.lerp(0.14, 1.0, smoothstep01(p));
+      magicLight.intensity = 2.2 + Math.sin(p * Math.PI) * 1.5;
+      updateSwirlEffects(dt, 0.85 * Math.sin(p * Math.PI * 0.85 + 0.15));
+    } else {
+      const p = Math.min(1, (t - 9.2) / 1.0);
+      state.browsHidden = true;
+      state.morphCurrent = 1;
+      state.faceMorphCurrent = 1;
+      state.headGeomMorph = 1.0;
+      state.lipReveal = 1.0;
+      state.maskPeelPhi = 1.25;
+      state.glassesOpacity = 0;
+      state.maskBlendToFace = 1;
+      mannequin.woodenMaskGroup.visible = false;
+      mannequin.glowEyeMat.opacity = 0;
+      state.shellVisible = false;
+      magicLight.intensity = (1 - p) * 2.2;
+      updateSwirlEffects(dt, (1 - p) * 0.65);
+    }
+    return;
+  }
+
   if (!state.isTransforming) {
     const isMask = state.form === 'mask';
     mannequin.woodenMaskGroup.visible = !isMask;

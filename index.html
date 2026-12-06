@@ -40,9 +40,11 @@
     </div>
   </header>
 
-  <!-- แถบเครื่องมือมุมบนขวาแบบกะทัดรัด: สลับคุณภาพภาพ + เมนูมุมกล้องตรวจงาน + ซ่อน UI ชั่วคราว -->
+  <!-- แถบเครื่องมือมุมบนขวาแบบกะทัดรัด: แผง Inspect + เมนูมุมกล้องตรวจงาน + ซ่อน UI ชั่วคราว -->
   <div id="top-right-tools" class="top-right-tools">
-    
+    <button id="btn-inspect-drawer" type="button" class="btn-tool-chip btn-inspect-drawer" aria-expanded="false" aria-controls="inspect-drawer" aria-label="เปิดแผงตรวจโมเดล Inspect">
+      🔬 Inspect
+    </button>
     <button id="btn-camera-drawer" type="button" class="btn-tool-chip btn-camera-drawer" aria-expanded="false" aria-controls="camera-drawer" aria-label="เลือกมุมกล้อง">
       📷 มุม
     </button>
@@ -85,6 +87,60 @@
     </div>
 
     </section>
+
+  <!-- แผงตรวจโมเดล Inspect แบบพับเก็บได้ (Focus, 6 มุมมาตรฐาน, Turntable, จับภาพ 6 มุม PNG, Morph Scrubber) -->
+  <section id="inspect-drawer" class="camera-drawer inspect-drawer" aria-hidden="true" aria-label="แผงตรวจโมเดล Inspect">
+    <div class="inspect-section">
+      <div class="cam-section-label">จุดโฟกัส (Focus Mode)</div>
+      <div class="inspect-focus-row" role="group" aria-label="เลือกจุดโฟกัสตรวจโมเดล">
+        <button type="button" class="cam-chip inspect-focus-btn active" data-inspect-focus="head">หัว-คอ (Head/Neck)</button>
+        <button type="button" class="cam-chip inspect-focus-btn" data-inspect-focus="full">ทั้งตัว (Full Body)</button>
+      </div>
+    </div>
+
+    <div class="inspect-section">
+      <div class="cam-section-label">มุมกล้องมาตรฐาน 6 มุม</div>
+      <div class="inspect-angle-grid" role="group" aria-label="เลือกมุมกล้องมาตรฐาน 6 มุม">
+        <button type="button" class="cam-chip inspect-angle-btn active" data-inspect-angle="front">หน้าตรง 0°</button>
+        <button type="button" class="cam-chip inspect-angle-btn" data-inspect-angle="left45">เฉียงซ้าย 45°</button>
+        <button type="button" class="cam-chip inspect-angle-btn" data-inspect-angle="left90">ข้างซ้าย 90°</button>
+        <button type="button" class="cam-chip inspect-angle-btn" data-inspect-angle="back180">หลังคอ 180°</button>
+        <button type="button" class="cam-chip inspect-angle-btn" data-inspect-angle="lowChin">เสยใต้คาง-คอ</button>
+        <button type="button" class="cam-chip inspect-angle-btn" data-inspect-angle="topCrown">บนกระหม่อม</button>
+      </div>
+    </div>
+
+    <div class="inspect-section">
+      <div class="cam-section-label">หมุนช้าอัตโนมัติ (Turntable)</div>
+      <div class="inspect-turntable-row">
+        <button id="btn-inspect-turntable" type="button" class="cam-chip inspect-turntable-btn" aria-pressed="false">🔄 หมุนช้า 360°</button>
+        <div class="inspect-speed-group" role="group" aria-label="ความเร็วหมุนรอบตัว">
+          <button type="button" class="cam-chip inspect-speed-btn active" data-inspect-speed="12">12 วิ</button>
+          <button type="button" class="cam-chip inspect-speed-btn" data-inspect-speed="18">18 วิ</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="inspect-section">
+      <button id="btn-inspect-capture" type="button" class="inspect-capture-btn">📸 จับภาพ 6 มุม PNG</button>
+    </div>
+
+    <div class="inspect-section inspect-morph-box">
+      <div class="inspect-morph-header">
+        <span class="cam-section-label">⏱️ Morph Scrubber 0-100%</span>
+        <span id="inspect-morph-val" class="inspect-morph-val">Live (0%)</span>
+      </div>
+      <input id="inspect-morph-slider" class="inspect-morph-slider" type="range" min="0" max="100" step="1" value="0" aria-label="เลื่อนจังหวะแปลงร่าง 0 ถึง 100 เปอร์เซ็นต์" />
+      <div class="inspect-morph-quick-row" role="group" aria-label="ข้ามจังหวะแปลงร่างด่วน">
+        <button type="button" class="cam-chip inspect-morph-quick" data-inspect-morph="0">0%</button>
+        <button type="button" class="cam-chip inspect-morph-quick" data-inspect-morph="25">25%</button>
+        <button type="button" class="cam-chip inspect-morph-quick" data-inspect-morph="50">50%</button>
+        <button type="button" class="cam-chip inspect-morph-quick" data-inspect-morph="75">75%</button>
+        <button type="button" class="cam-chip inspect-morph-quick" data-inspect-morph="100">100%</button>
+      </div>
+      <button id="btn-inspect-morph-live" type="button" class="cam-reset-btn inspect-morph-live-btn">คืนค่าปกติ (Live)</button>
+    </div>
+  </section>
 
   <!-- แผงท่าโพสและลิ้น (เปิดด้วยปุ่มไอคอนล้วน 💃) -->
   <section id="pose-drawer" class="camera-drawer pose-drawer" aria-hidden="true" aria-label="ท่าโพสและลิ้น">

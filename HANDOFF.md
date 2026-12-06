@@ -19,10 +19,11 @@
 
 ## UI (`index.html`, `style.css`, `app.js`)
 - `#btn-mask` อยู่บนสุดของ `#left-mood-hud`; `#btn-pose-drawer` (💃 ไอคอนล้วน) + `#pose-drawer` (ท่าโพส/ลิ้น/พักท่า) คู่ `#btn-outfit`; `#camera-drawer` เหลือเฉพาะมุมกล้อง.
+- แผงตรวจโมเดลแบบพับเก็บได้ (`#btn-inspect-drawer` "🔬 Inspect" + `#inspect-drawer`): Focus Mode (Head/Neck, Full Body), มุมกล้องล็อกมาตรฐาน 6 มุม, Turntable หมุนช้า 360° (12/18 วิ/รอบ, หยุดเมื่อลากเอง), จับภาพ 6 มุมรวม PNG 1920x1280 (`3x2`, ช่องละ `640x640`), และ Morph Scrubber 0–100% + คืนค่า Live.
 - ถอดชั่วคราว: ระบบฉากละคร (`#btn-scene`, `#scene-drawer`, `#story-overlay`, import `src/story.js`) และปุ่มคุณภาพภาพ (ล็อก Shadow 2048, DPR<=2.0).
 
 ## Active Files
-- `src/head-sculpt.js`, `src/head-geo.js`, `src/head-hair.js`, `src/body-sdf.js`, `src/animation.js`, `src/config.js`, `app.js`, `HANDOFF.md`
+- `index.html`, `style.css`, `app.js`, `src/animation.js`, `src/head-sculpt.js`, `src/head-geo.js`, `src/head-hair.js`, `src/body-sdf.js`, `src/config.js`, `HANDOFF.md`
 
 ## Current Focus
-- รอผู้ใช้ตรวจภาพจริงหลังปรับจูนศีรษะ/ใบหน้า/ขอบหน้ากาก/ทรงผม/ตา-เปลือกตา-แว่น/ปาก-ฟัน-ลิ้น/รูจมูก-ใบหู-ลำคอครบ 6 หมวด (ผ่าน Node Math Verification ทุกข้อแล้ว)
+- ติดตั้งแผง Inspect ครบ 6 ฟีเจอร์เรียบร้อย (ไม่แตะต้องไฟล์ปั้น 3D) พร้อมใช้งานตรวจโมเดลและจับภาพ 6 มุม PNG.

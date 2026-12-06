@@ -440,8 +440,10 @@ body.ui-clean-mode .speech-layer,
 body.ui-clean-mode .sfx-layer,
 body.ui-clean-mode .story-overlay,
 body.ui-clean-mode .camera-drawer,
+body.ui-clean-mode .inspect-drawer,
 body.ui-clean-mode .btn-quality-toggle,
-body.ui-clean-mode .btn-camera-drawer {
+body.ui-clean-mode .btn-camera-drawer,
+body.ui-clean-mode .btn-inspect-drawer {
   opacity: 0 !important;
   pointer-events: none !important;
   visibility: hidden !important;
@@ -1742,3 +1744,138 @@ body.ui-clean-mode .btn-hide-ui:hover {
 .pose-drawer.open {
   transform: translateY(0) scale(1);
 }
+
+/* ======================================================
+   แผงตรวจโมเดล Inspect (Collapsible Semi-Transparent Panel)
+   ====================================================== */
+.btn-inspect-drawer.open {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.85), rgba(14, 165, 233, 0.85));
+  border-color: rgba(167, 243, 208, 0.82);
+  color: #ffffff;
+}
+
+.inspect-drawer {
+  width: min(278px, calc(100vw - 24px));
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.inspect-section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.inspect-focus-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.inspect-angle-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.inspect-turntable-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px;
+  align-items: center;
+}
+
+.inspect-turntable-btn.active {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.82), rgba(5, 150, 105, 0.88));
+  border-color: rgba(167, 243, 208, 0.85);
+  color: #ffffff;
+}
+
+.inspect-speed-group {
+  display: flex;
+  gap: 4px;
+}
+
+.inspect-speed-btn {
+  padding: 5px 8px;
+  min-width: 44px;
+}
+
+.inspect-capture-btn {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.78), rgba(37, 99, 235, 0.82));
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.12s ease, filter 0.15s ease;
+}
+
+.inspect-capture-btn:hover {
+  filter: brightness(1.1);
+}
+
+.inspect-capture-btn:active {
+  transform: scale(0.97);
+}
+
+.inspect-capture-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.inspect-morph-box {
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.inspect-morph-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.inspect-morph-val {
+  font-size: 11px;
+  font-weight: 600;
+  color: #6ee7b7;
+  font-variant-numeric: tabular-nums;
+}
+
+.inspect-morph-slider {
+  width: 100%;
+  height: 22px;
+  accent-color: #10b981;
+  cursor: pointer;
+  touch-action: pan-x;
+}
+
+.inspect-morph-quick-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.inspect-morph-quick {
+  padding: 4px 2px;
+  font-size: 11px;
+}
+
+.inspect-morph-live-btn {
+  margin-top: 2px;
+}
+
+@media (max-width: 640px) {
+  .inspect-drawer {
+    width: min(268px, calc(100vw - 20px));
+    padding: 8px;
+  }
+}
+
