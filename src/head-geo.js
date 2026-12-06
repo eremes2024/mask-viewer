@@ -100,7 +100,7 @@ function applyJawZoneSmoothing(verts, passes = 5, isMask = false) {
       const jawPreserve = hermite01((-0.046 - y) / 0.008) * (1.0 - hermite01((-0.074 - y) / 0.008)) * hermite01((z + 0.012) / 0.014);
       const subFloorGuard = isMask
         ? 1.0
-        : (0.30 + 0.70 * (1.0 - jawPreserve));
+        : (0.45 + 0.55 * (1.0 - jawPreserve));
       const lower = lowerRaw * frontChinGuard;
       const side = hermite01((x - 0.038) / 0.012) * hermite01((-0.008 - y) / 0.022) * (1.0 - hermite01((-0.116 - y) / 0.020));
       const rearNapeW = !isMask
@@ -599,7 +599,7 @@ export function buildHeadSubdivisionData(opts = {}) {
 
   applySelectiveTaubinSmoothing(baseVerts, zones, 14, false);
   applySelectiveTaubinSmoothing(maskVerts, maskZones, 18, true);
-  applyJawZoneSmoothing(baseVerts, 3, false);
+  applyJawZoneSmoothing(baseVerts, 4, false);
   applyJawZoneSmoothing(maskVerts, 5, true);
   applyEyelidRimSmoothing(baseVerts, 0.0, 5);
   applyEyelidRimSmoothing(maskVerts, 1.0, 4);
@@ -615,7 +615,7 @@ export function buildHeadSubdivisionData(opts = {}) {
       const vFrac = iv / NV;
       const bottomLock = isMask
         ? hermite01((iv - (NV - 14)) / 14.0)
-        : hermite01((iv - (NV - 5)) / 5.0);
+        : hermite01((iv - (NV - 3)) / 3.0);
       const rearBlend = hermite01((vFrac - 0.66) / 0.22);
       for (let iu = 0; iu <= NU; iu++) {
         const i3 = (iv * STRIDE + iu) * 3, isMid = iu === 0 || iu === NU || iu === NU / 2;

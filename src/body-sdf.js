@@ -328,8 +328,8 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
     p.chestZ * 0.98,
     p.chestZ * 0.92,
     0.056,
-    isMask ? 0.038 : 0.031,
-    isMask ? 0.032 : 0.029
+    isMask ? 0.038 : 0.033,
+    isMask ? 0.032 : 0.030
   ];
 
   const scapulaBackZ = -(p.chestBackZ || 0.086);
@@ -684,14 +684,8 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
         const dNeck = sdRoundCone(ax * 0.98, yt, z, 0.0, 1.248, -0.0075, 0.0, 1.446, 0.0095, 0.0400, 0.0372);
         d = smin(d, dNeck, 0.026);
       } else {
-        const ay0 = 1.248, az0 = -0.0055, by0 = 1.446, bz0 = 0.0235, r1 = 0.0380, r2 = 0.0342;
-        const tAxis = clamp((yt - ay0) / (by0 - ay0), 0.0, 1.0);
-        const zAxis = az0 + (bz0 - az0) * tAxis;
-        const tFlare = smoothstep01((yt - 1.278) / 0.054);
-        const frontGate = smoothstep01((z - zAxis) / 0.022) * Math.exp(-Math.pow(ax / 0.032, 2));
-        const flareZ = 0.0175 * Math.pow(tFlare, 1.55) * frontGate;
-        const dNeck = sdRoundCone(ax * 1.06, yt, z - flareZ, 0.0, ay0, az0, 0.0, by0, bz0, r1, r2);
-        d = smin(d, dNeck, 0.019);
+        const dNeck = sdRoundCone(ax * 1.07, yt, z, 0.0, 1.248, -0.0065, 0.0, 1.446, 0.0115, 0.0418, 0.0398);
+        d = smin(d, dNeck, 0.022);
       }
     }
 
