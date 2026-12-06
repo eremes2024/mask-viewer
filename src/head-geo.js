@@ -79,7 +79,7 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
 
 // เกลี่ยขอบเปลือกตาอย่างนุ่มนวลเพื่อขจัดคลื่นฟันปลาจากตารางเมช โดยยังคงความโค้งแนบเหนือลูกตาจริง
 // เกลี่ยผิวเฉพาะโซนแนวกราม-ใต้คาง (Laplacian) ไม่แตะตา จมูก ปาก และไม่แตะแนวต่อคอ
-function applyJawZoneSmoothing(verts, passes = 5) {
+function applyJawZoneSmoothing(verts, passes = 5, isMask = false) {
   const nTot = verts.length / 3;
   const wJ = new Float32Array(nTot);
   for (let iv = 2; iv < NV - 2; iv++) {
@@ -89,7 +89,9 @@ function applyJawZoneSmoothing(verts, passes = 5) {
       const zFall = hermite01((z + 0.065) / 0.045);
       if (zFall <= 0.0) continue;
       const lowerRaw = hermite01((-0.072 - y) / 0.018) * (1.0 - hermite01((-0.114 - y) / 0.018));
-      const frontChinGuard = 0.35 + 0.65 * hermite01((x - 0.018) / 0.022);
+      const frontChinGuard = isMask
+        ? (0.35 + 0.65 * hermite01((x - 0.018) / 0.022))
+        : (0.15 + 0.85 * hermite01((x - 0.020) / 0.022));
       const lower = lowerRaw * frontChinGuard;
       const side = hermite01((x - 0.038) / 0.012) * hermite01((-0.008 - y) / 0.022) * (1.0 - hermite01((-0.116 - y) / 0.020));
       wJ[idx] = Math.max(lower, side) * zFall;
@@ -407,8 +409,8 @@ export function buildHeadSubdivisionData(opts = {}) {
 
   applySelectiveTaubinSmoothing(baseVerts, zones, 14, false);
   applySelectiveTaubinSmoothing(maskVerts, zones, 18, true);
-  applyJawZoneSmoothing(baseVerts, 5);
-  applyJawZoneSmoothing(maskVerts, 5);
+  applyJawZoneSmoothing(baseVerts, 3, false);
+  applyJawZoneSmoothing(maskVerts, 5, true);
   applyEyelidRimSmoothing(baseVerts, 0.0, 4);
   applyEyelidRimSmoothing(maskVerts, 1.0, 4);
   enforceEyeballClearance(baseVerts, 0.0, false);
