@@ -100,7 +100,7 @@ function applyJawZoneSmoothing(verts, passes = 5, isMask = false) {
       const jawPreserve = hermite01((-0.046 - y) / 0.008) * (1.0 - hermite01((-0.074 - y) / 0.008)) * hermite01((z + 0.012) / 0.014);
       const subFloorGuard = isMask
         ? 1.0
-        : (0.65 + 0.35 * (1.0 - jawPreserve));
+        : (0.30 + 0.70 * (1.0 - jawPreserve));
       const lower = lowerRaw * frontChinGuard;
       const side = hermite01((x - 0.038) / 0.012) * hermite01((-0.008 - y) / 0.022) * (1.0 - hermite01((-0.116 - y) / 0.020));
       const rearNapeW = !isMask
@@ -599,7 +599,7 @@ export function buildHeadSubdivisionData(opts = {}) {
 
   applySelectiveTaubinSmoothing(baseVerts, zones, 14, false);
   applySelectiveTaubinSmoothing(maskVerts, maskZones, 18, true);
-  applyJawZoneSmoothing(baseVerts, 5, false);
+  applyJawZoneSmoothing(baseVerts, 3, false);
   applyJawZoneSmoothing(maskVerts, 5, true);
   applyEyelidRimSmoothing(baseVerts, 0.0, 5);
   applyEyelidRimSmoothing(maskVerts, 1.0, 4);
@@ -610,6 +610,7 @@ export function buildHeadSubdivisionData(opts = {}) {
     const refY = HEAD_BIND_WORLD_Y + evalHeadAnchorOffsetY(scale);
     const seamTargetY = isMask ? (neckCal.seamMaskBindY ?? HEAD_LANDMARKS.neckBindSeamY) : HEAD_LANDMARKS.neckBindSeamY;
     const ivStart = Math.round(NV * 0.66);
+    const mForm = isMask ? 1.0 : 0.0;
     for (let iv = ivStart; iv <= NV; iv++) {
       const vFrac = iv / NV;
       const bottomLock = isMask
@@ -631,7 +632,7 @@ export function buildHeadSubdivisionData(opts = {}) {
         let wxT, wyT = yB, wzT;
         if (neckCal.sampleSeamAtAngle && bottomLock > 0.001) {
           const sm = neckCal.sampleSeamAtAngle(az);
-          const rAnaAtY = solveNeckRadiusAtAngle(az, yB, neckCal.zCenter) * radScale;
+          const rAnaAtY = solveNeckRadiusAtAngle(az, yB, neckCal.zCenter, mForm) * radScale;
           const sx = isMid ? 0.0 : (isMask ? sm.x1 : sm.x0);
           const sy = isMask ? sm.y1 : sm.y0;
           const sz = isMask ? sm.z1 : sm.z0;
@@ -641,7 +642,7 @@ export function buildHeadSubdivisionData(opts = {}) {
           wyT = THREE.MathUtils.lerp(yB, sy, bottomLock);
           wzT = THREE.MathUtils.lerp(axZ, sz, bottomLock);
         } else {
-          const r = solveNeckRadiusAtAngle(az, yB, neckCal.zCenter) * radScale;
+          const r = solveNeckRadiusAtAngle(az, yB, neckCal.zCenter, mForm) * radScale;
           wxT = isMid ? 0.0 : Math.sin(az) * r;
           wzT = neckCal.zCenter + Math.cos(az) * r;
         }

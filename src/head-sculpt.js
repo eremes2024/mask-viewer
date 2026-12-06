@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, createMonotoneSpline, HEAD_SCALE_NORM, HEAD_SCALE_MASK } from './config.js';
+import { clamp, smoothstep01, createMonotoneSpline, HEAD_SCALE_NORM, HEAD_SCALE_MASK } from './config.js';
 
 export const HEAD_MORPH_INDEX = {
   maskForm: 0, blinkL: 1, blinkR: 2, smile: 3, smirk: 4, shy: 5, angry: 6, openMouth: 7
@@ -107,11 +107,22 @@ const _spMidZMask = createMonotoneSpline(
   [0.0345, 0.0425, 0.0575, 0.0780, 0.0930, 0.0962, 0.0990, 0.1014, 0.1024, 0.1016, 0.1030, 0.1144, 0.1062, 0.1010, 0.1022, 0.1030, 0.0992, 0.0960, 0.0930]
 );
 
-export function evalBodyNeckSDF(ax, yt, z) {
-  const ay0 = 1.248, az0 = -0.0075, by0 = 1.446, bz0 = 0.0095, r1 = 0.0400, r2 = 0.0372;
+export function evalBodyNeckSDF(ax, yt, z, m = 0.0) {
+  const ay0 = 1.248, by0 = 1.446;
+  const az0 = THREE.MathUtils.lerp(-0.0055, -0.0075, m);
+  const bz0 = THREE.MathUtils.lerp(0.0235, 0.0095, m);
+  const r1 = THREE.MathUtils.lerp(0.0380, 0.0400, m);
+  const r2 = THREE.MathUtils.lerp(0.0342, 0.0372, m);
+  const xScale = THREE.MathUtils.lerp(1.06, 0.98, m);
+  const tAxis = clamp((yt - ay0) / (by0 - ay0), 0.0, 1.0);
+  const zAxis = az0 + (bz0 - az0) * tAxis;
+  const tFlare = smoothstep01((yt - 1.278) / 0.054);
+  const frontGate = smoothstep01((z - zAxis) / 0.022) * Math.exp(-Math.pow(ax / 0.032, 2));
+  const flareZ = (1.0 - m) * 0.0175 * Math.pow(tFlare, 1.55) * frontGate;
+  const zEff = z - flareZ;
   const bay = by0 - ay0, baz = bz0 - az0, l2 = bay * bay + baz * baz;
   const rr = r1 - r2, a2 = l2 - rr * rr, il2 = 1.0 / l2;
-  const pax = ax * 0.98, pay = yt - ay0, paz = z - az0;
+  const pax = ax * xScale, pay = yt - ay0, paz = zEff - az0;
   const y = pay * bay + paz * baz, zc = y - l2;
   const xox = pax * l2, xoy = pay * l2 - bay * y, xoz = paz * l2 - baz * y;
   const x2 = xox * xox + xoy * xoy + xoz * xoz, y2 = y * y * l2, z2 = zc * zc * l2;
@@ -121,12 +132,12 @@ export function evalBodyNeckSDF(ax, yt, z) {
   return (Math.sqrt(x2 * a2 * il2) + y * rr) * il2 - r1;
 }
 
-export function solveNeckRadiusAtAngle(azAngle, yt, zCenter = -0.0061) {
+export function solveNeckRadiusAtAngle(azAngle, yt, zCenter = -0.0061, m = 0.0) {
   const sinA = Math.abs(Math.sin(azAngle)), cosA = Math.cos(azAngle);
-  let lo = 0.025, hi = 0.070;
+  let lo = 0.025, hi = 0.088;
   for (let it = 0; it < 20; it++) {
     const mid = 0.5 * (lo + hi);
-    if (evalBodyNeckSDF(sinA * mid, yt, zCenter + cosA * mid) < 0.0) lo = mid;
+    if (evalBodyNeckSDF(sinA * mid, yt, zCenter + cosA * mid, m) < 0.0) lo = mid;
     else hi = mid;
   }
   return 0.5 * (lo + hi);
@@ -155,7 +166,8 @@ export function measureBodyNeckCalibration(bodyGeo) {
     }
   }
   if (cntZ >= 6) cal.zCenter = sumZN / cntZ;
-  const rAna = solveNeckRadiusAtAngle(0.0, targetY, cal.zCenter);
+  const rAnaNorm = solveNeckRadiusAtAngle(0.0, targetY, cal.zCenter, 0.0);
+  const rAnaMask = solveNeckRadiusAtAngle(0.0, targetY, cal.zCenter, 1.0);
   let sumRN = 0.0, sumRM = 0.0, sumYM = 0.0, sumWgt = 0.0, nS = 0;
   let sumWC = 0.0, sumWN = 0.0, sumWH = 0.0;
   for (let i = 0; i < posN.length; i += 3) {
@@ -179,9 +191,9 @@ export function measureBodyNeckCalibration(bodyGeo) {
       }
     }
   }
-  if (nS >= 6 && sumWgt > 0.0 && rAna > 0.02) {
-    cal.radScaleNorm = clamp((sumRN / sumWgt) / rAna, 0.96, 1.03);
-    cal.radScaleMask = clamp((sumRM / sumWgt) / rAna, 0.96, 1.04);
+  if (nS >= 6 && sumWgt > 0.0 && rAnaNorm > 0.02 && rAnaMask > 0.02) {
+    cal.radScaleNorm = clamp((sumRN / sumWgt) / rAnaNorm, 0.96, 1.03);
+    cal.radScaleMask = clamp((sumRM / sumWgt) / rAnaMask, 0.96, 1.04);
     cal.seamMaskBindY = sumYM / sumWgt;
     const wTot = sumWC + sumWN + sumWH;
     if (wTot > 1e-4) {
@@ -309,9 +321,9 @@ export function jawLineCurveFn(th, m = 0.0) {
 // โซนเปลี่ยนผ่านใต้คาง-ใต้กราม-ท้ายทอยระดับ C2 (โค้งเว้ารัศมีใหญ่ใต้คางและท้ายทอยกลืนลงต้นคอไร้รอยจีบ)
 export function evalNeckFoldSpan(th, m = 0.0) {
   const frontSpan = THREE.MathUtils.lerp(0.0124, 0.0195, m);
-  const jawSpan = THREE.MathUtils.lerp(0.0205, 0.0265, m);
+  const jawSpan = THREE.MathUtils.lerp(0.0140, 0.0265, m);
   const frontToJaw = THREE.MathUtils.lerp(frontSpan, jawSpan, hermite01((th - THREE.MathUtils.lerp(0.30, 0.25, m)) / THREE.MathUtils.lerp(0.95, 1.10, m)));
-  return THREE.MathUtils.lerp(frontToJaw, THREE.MathUtils.lerp(0.0480, 0.0440, m), hermite01((th - THREE.MathUtils.lerp(1.25, 1.10, m)) / THREE.MathUtils.lerp(0.95, 0.95, m)));
+  return THREE.MathUtils.lerp(frontToJaw, THREE.MathUtils.lerp(0.0440, 0.0440, m), hermite01((th - THREE.MathUtils.lerp(1.25, 1.10, m)) / THREE.MathUtils.lerp(0.95, 0.95, m)));
 }
 
 // พิกัดผิวลูกตาจริง (ตรงกับ radius = 0.0141, scale = [1.04, 1.00, 0.94] ใน app.js; ร่างปกติถอยเข้าเบ้าตา NORMAL_EYE_Z_RECESS)
@@ -399,7 +411,7 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
   const gonionAngle = THREE.MathUtils.lerp(0.0010, 0.0, m) * gauss(y + 0.048, 0.018) * gauss(th - 1.32, 0.30);
   const chinRoundTaper = THREE.MathUtils.lerp(0.0038, 0.0062, m) * Math.pow(hermite01((THREE.MathUtils.lerp(-0.060, -0.062, m) - y) / THREE.MathUtils.lerp(0.028, 0.030, m)), THREE.MathUtils.lerp(1.40, 1.30, m)) * (0.55 + 0.45 * frontW);
   const rearW = hermite01((-cosA + 0.15) / 0.70);
-  const rearBaseTaper = (1.0 - m) * 0.0085 * rearW * hermite01((0.042 - y) / 0.095);
+  const rearBaseTaper = (1.0 - m) * 0.0070 * rearW * hermite01((0.042 - y) / 0.095);
   const rxMinFace = THREE.MathUtils.lerp(0.0260, 0.0212, m);
   const rxFloor = THREE.MathUtils.lerp(rxMinFace, 0.0240, rearW * (1.0 - m));
   const rxFace = Math.max(rxFloor, rxBase + parietalFull + templeTaper + cheekOval + gonionAngle - jawOvalTaper - frontCheekSlim - chinRoundTaper - rearBaseTaper);
@@ -412,7 +424,7 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
   const occiputBase = THREE.MathUtils.lerp(occiputBaseNorm, occiputBaseMask, m);
   const napeInNorm = hermite01((0.024 - y) / 0.095);
   const napeInMask = hermite01((0.040 - y) / 0.110);
-  const rzBackLower = THREE.MathUtils.lerp(occiputBase, THREE.MathUtils.lerp(0.0405 / scaleCur, 0.0395 / scaleCur, m), THREE.MathUtils.lerp(napeInNorm, hermite01(napeInMask), m));
+  const rzBackLower = THREE.MathUtils.lerp(occiputBase, THREE.MathUtils.lerp(0.0360 / scaleCur, 0.0395 / scaleCur, m), THREE.MathUtils.lerp(napeInNorm, hermite01(napeInMask), m));
   const rzCranBack = occiputBase * Math.pow(domeSin, THREE.MathUtils.lerp(0.96, 1.02, m));
   const rzBack = THREE.MathUtils.lerp(rzBackLower, rzCranBack, cranBackBlend);
 
@@ -427,7 +439,7 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
   const seamLock = hermite01((v - 0.84) / 0.16);
   const yBindCur = clamp(anchorY + y * scaleCur, HEAD_LANDMARKS.neckBindSeamY, 1.448);
   const radScaleCur = THREE.MathUtils.lerp(neckCal.radScaleNorm, neckCal.radScaleMask, m);
-  const rBodyNeck = solveNeckRadiusAtAngle(th, yBindCur, neckCal.zCenter) * radScaleCur;
+  const rBodyNeck = solveNeckRadiusAtAngle(th, yBindCur, neckCal.zCenter, m) * radScaleCur;
   const scmW = 0.0;
   const rNeckW = rBodyNeck + scmW;
   const lxNeck = (signX * sinA * rNeckW) / scaleCur;
@@ -563,9 +575,11 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
     outZone[1] = 0.0;
   }
 
-  // เปลี่ยนผ่าน C2 ล้วนด้วย neckColumnBlend (hermite01) เดี่ยวๆ ไร้เส้นสันพับคมใต้กราม (คง m = 1 และ seam เดิม 100%)
+  // เปลี่ยนผ่าน C2 ล้วนด้วย neckColumnBlend (hermite01) + Submandibular Tuck เว้าเก็บใต้กรามด้านข้างฝั่ง m = 0 (คง m = 1 และ seam เดิม 100%)
   const submentalConcave = 4.0 * neckColumnBlend * (1.0 - neckColumnBlend) * hermite01((cosA - 0.38) / 0.52) * (1.0 - seamLock);
-  x = THREE.MathUtils.lerp(x, lxNeck, neckColumnBlend);
+  const sideJawTuckGate = (1.0 - m) * hermite01((th - 0.25) / 0.35) * (1.0 - hermite01((th - 1.28) / 0.35)) * (1.0 - seamLock);
+  const sideJawTuck = 4.0 * neckColumnBlend * (1.0 - neckColumnBlend) * sideJawTuckGate;
+  x = THREE.MathUtils.lerp(x, lxNeck, neckColumnBlend) - signX * 0.0020 * sideJawTuck;
   z = THREE.MathUtils.lerp(z, lzNeck, neckColumnBlend) - THREE.MathUtils.lerp(0.0, 0.0022, m) * submentalConcave;
 
   if (Math.abs(aTheta) < 1e-6 || Math.abs(aTheta - Math.PI) < 1e-6) x = 0.0;
