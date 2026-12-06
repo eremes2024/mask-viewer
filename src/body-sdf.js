@@ -327,9 +327,9 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
     THREE.MathUtils.lerp(p.waistZ, p.chestZ, 0.56),
     p.chestZ * 0.98,
     p.chestZ * 0.92,
-    0.056,
-    isMask ? 0.038 : 0.033,
-    isMask ? 0.032 : 0.030
+    isMask ? 0.056 : 0.034,
+    isMask ? 0.038 : 0.025,
+    isMask ? 0.032 : 0.024
   ];
 
   const scapulaBackZ = -(p.chestBackZ || 0.086);
@@ -684,8 +684,8 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
         const dNeck = sdRoundCone(ax * 0.98, yt, z, 0.0, 1.248, -0.0075, 0.0, 1.446, 0.0095, 0.0400, 0.0372);
         d = smin(d, dNeck, 0.026);
       } else {
-        const dNeck = sdRoundCone(ax * 1.07, yt, z, 0.0, 1.248, -0.0065, 0.0, 1.446, 0.0115, 0.0418, 0.0398);
-        d = smin(d, dNeck, 0.022);
+        const dNeck = sdRoundCone(ax * 1.04, yt, z, 0.0, 1.248, -0.0095, 0.0, 1.446, 0.0235, 0.0398, 0.0362);
+        d = smin(d, dNeck, 0.020);
       }
     }
 
