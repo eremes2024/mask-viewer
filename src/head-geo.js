@@ -49,7 +49,7 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
       const subW = 0.86 * submentalBand * (1.0 - 0.95 * lipKeep);
       const submentalGuard = isMaskSurface
         ? 1.0
-        : (0.15 + 0.85 * (1.0 - hermite01((-0.068 - y) / 0.006) * hermite01((z - 0.005) / 0.020)));
+        : (0.08 + 0.92 * (1.0 - hermite01((-0.058 - y) / 0.008) * hermite01((z + 0.010) / 0.025)));
       wMask[idx] = clamp(Math.max(faceW, subW) * seamFade * submentalGuard, 0.0, 0.92);
     }
   }
@@ -100,7 +100,7 @@ function applyJawZoneSmoothing(verts, passes = 5, isMask = false) {
         : (0.25 + 0.75 * hermite01((x - 0.020) / 0.020));
       const subFloorGuard = isMask
         ? 1.0
-        : (0.15 + 0.85 * (1.0 - hermite01((-0.068 - y) / 0.006) * hermite01((z - 0.005) / 0.020)));
+        : (0.08 + 0.92 * (1.0 - hermite01((-0.058 - y) / 0.008) * hermite01((z + 0.010) / 0.025)));
       const lower = lowerRaw * frontChinGuard;
       const side = hermite01((x - 0.038) / 0.012) * hermite01((-0.008 - y) / 0.022) * (1.0 - hermite01((-0.116 - y) / 0.020));
       wJ[idx] = Math.max(lower, side) * zFall * subFloorGuard;
@@ -577,10 +577,15 @@ export function buildHeadSubdivisionData(opts = {}) {
   }
 
   for (const arr of [baseVerts, maskVerts]) {
+    const isMaskArr = arr === maskVerts;
     for (let iu = 0; iu <= NU; iu++) {
       for (let iv = 1; iv <= NV; iv++) {
-        const prevY = arr[((iv - 1) * STRIDE + iu) * 3 + 1], curIdx = (iv * STRIDE + iu) * 3 + 1;
-        if (arr[curIdx] > prevY - 0.00022) arr[curIdx] = prevY - 0.00022;
+        const prevI3 = ((iv - 1) * STRIDE + iu) * 3, curI3 = (iv * STRIDE + iu) * 3;
+        const prevY = arr[prevI3 + 1], curY = arr[curI3 + 1];
+        const isSubmentalInward = !isMaskArr && curY < -0.048 && (
+          Math.hypot(arr[prevI3] - arr[curI3], arr[prevI3 + 2] - arr[curI3 + 2]) > 0.0012
+        );
+        if (!isSubmentalInward && curY > prevY - 0.00022) arr[curI3 + 1] = prevY - 0.00022;
       }
     }
   }
@@ -602,12 +607,12 @@ export function buildHeadSubdivisionData(opts = {}) {
       const vFrac = iv / NV;
       const bottomLock = isMask
         ? hermite01((iv - (NV - 14)) / 14.0)
-        : hermite01((iv - (NV - 5)) / 5.0);
+        : hermite01((iv - (NV - 3)) / 3.0);
       const rearBlend = hermite01((vFrac - 0.66) / 0.22);
       for (let iu = 0; iu <= NU; iu++) {
         const i3 = (iv * STRIDE + iu) * 3, isMid = iu === 0 || iu === NU || iu === NU / 2;
         const az = Math.atan2(verts[i3] * scale, verts[i3 + 2] * scale - neckCal.zCenter);
-        const frontGuard = isMask ? 1.0 : (1.0 - hermite01((Math.cos(az) + 0.15) / 0.45) * hermite01((verts[i3 + 1] + 0.0815) / 0.010));
+        const frontGuard = isMask ? 1.0 : (1.0 - hermite01((Math.cos(az) + 0.20) / 0.45) * hermite01((verts[i3 + 1] + 0.0835) / 0.006));
         const rearSideGate = hermite01((Math.abs(az) - 1.10) / 0.55) * hermite01((zArr[i3 + 2] - 0.50) / 0.35) * frontGuard;
         const lockW = Math.max(bottomLock, rearBlend * rearSideGate);
         if (lockW <= 1e-4) continue;
