@@ -48,7 +48,7 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
       const subW = 0.86 * submentalBand * (1.0 - 0.95 * lipKeep);
       const submentalGuard = isMaskSurface
         ? 1.0
-        : (1.0 - hermite01((-0.082 - y) / 0.008) * hermite01((z - 0.025) / 0.030));
+        : (1.0 - hermite01((-0.068 - y) / 0.007) * hermite01((z - 0.020) / 0.030));
       wMask[idx] = clamp(Math.max(faceW, subW) * seamFade * submentalGuard, 0.0, 0.92);
     }
   }
@@ -91,10 +91,12 @@ function applyJawZoneSmoothing(verts, passes = 5, isMask = false) {
       const x = Math.abs(verts[i3]), y = verts[i3 + 1], z = verts[i3 + 2];
       const zFall = hermite01((z + 0.065) / 0.045);
       if (zFall <= 0.0) continue;
-      const lowerRaw = hermite01((-0.072 - y) / 0.018) * (1.0 - hermite01((-0.114 - y) / 0.018));
+      const lowerRaw = isMask
+        ? hermite01((-0.072 - y) / 0.018) * (1.0 - hermite01((-0.114 - y) / 0.018))
+        : hermite01((-0.060 - y) / 0.016) * (1.0 - hermite01((-0.095 - y) / 0.016));
       const frontChinGuard = isMask
         ? (0.35 + 0.65 * hermite01((x - 0.018) / 0.022))
-        : (0.05 + 0.95 * hermite01((x - 0.024) / 0.020));
+        : (0.02 + 0.98 * hermite01((x - 0.026) / 0.018));
       const lower = lowerRaw * frontChinGuard;
       const side = hermite01((x - 0.038) / 0.012) * hermite01((-0.008 - y) / 0.022) * (1.0 - hermite01((-0.116 - y) / 0.020));
       wJ[idx] = Math.max(lower, side) * zFall;
@@ -160,7 +162,7 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4) {
         const dNorm = Math.abs(newY - eyeOpenMid) / halfOpen;
         const overEyeball = Math.hypot((ax - HEAD_LANDMARKS.eyeX) / 1.02, (newY - HEAD_LANDMARKS.eyeY) / 0.98) < 0.0135;
         if (overEyeball && (!inSpanX || dNorm > 1.10)) {
-          const minZ = evalEyeballSurfaceZ(ax, newY) + 0.0017;
+          const minZ = evalEyeballSurfaceZ(ax, newY) + THREE.MathUtils.lerp(0.0010, 0.0017, m);
           if (newZ < minZ) newZ = minZ;
         }
         tmp[i3 + 1] = newY;
@@ -174,7 +176,7 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4) {
 // บังคับระยะปลอดภัยเหนือผิวลูกตาและกระจกตา 100% หลัง Smoothing และในทุก Morph Target (ป้องกันลูกตาทะลุเปลือกตาทุกมุมมอง)
 export function enforceEyeballClearance(verts, m = 0.0, isBlink = false, blinkSide = 0) {
   const nV = verts.length / 3;
-  const clearance = isBlink ? 0.0020 : 0.0017;
+  const clearance = isBlink ? 0.0020 : THREE.MathUtils.lerp(0.0010, 0.0017, m);
   for (let i = 0; i < nV; i++) {
     const i3 = i * 3;
     const x = verts[i3], y = verts[i3 + 1], z = verts[i3 + 2];
@@ -385,18 +387,19 @@ export function buildHeadSubdivisionData(opts = {}) {
   const neckCal = measureBodyNeckCalibration(opts.bodyGeo);
   const vertexCount = (NV + 1) * STRIDE;
   const baseVerts = new Float32Array(vertexCount * 3), maskVerts = new Float32Array(vertexCount * 3);
-  const uvs = new Float32Array(vertexCount * 2), zones = new Float32Array(vertexCount * 3);
-  const pN = [0, 0, 0], pM = [0, 0, 0], zN = [1, 0, 0], neckTmp = [0, 0, 0];
+  const uvs = new Float32Array(vertexCount * 2), zones = new Float32Array(vertexCount * 3), maskZones = new Float32Array(vertexCount * 3);
+  const pN = [0, 0, 0], pM = [0, 0, 0], zN = [1, 0, 0], zM = [1, 0, 0], neckTmp = [0, 0, 0];
 
   for (let iv = 0; iv <= NV; iv++) {
     const v = iv / NV;
     for (let iu = 0; iu <= NU; iu++) {
       const u = iu / NU, theta = (u - 0.5) * Math.PI * 2.0, idx = iv * STRIDE + iu, i3 = idx * 3;
       evalAnalyticalHeadPoint(theta, v, 0.0, neckCal, pN, zN);
-      evalAnalyticalHeadPoint(theta, v, 1.0, neckCal, pM, null);
+      evalAnalyticalHeadPoint(theta, v, 1.0, neckCal, pM, zM);
       baseVerts[i3] = pN[0]; baseVerts[i3 + 1] = pN[1]; baseVerts[i3 + 2] = pN[2];
       maskVerts[i3] = pM[0]; maskVerts[i3 + 1] = pM[1]; maskVerts[i3 + 2] = pM[2];
       zones[i3] = zN[0]; zones[i3 + 1] = zN[1]; zones[i3 + 2] = zN[2];
+      maskZones[i3] = zM[0]; maskZones[i3 + 1] = zM[1]; maskZones[i3 + 2] = zM[2];
       uvs[idx * 2] = u; uvs[idx * 2 + 1] = 1.0 - v;
     }
   }
@@ -411,7 +414,7 @@ export function buildHeadSubdivisionData(opts = {}) {
   }
 
   applySelectiveTaubinSmoothing(baseVerts, zones, 14, false);
-  applySelectiveTaubinSmoothing(maskVerts, zones, 18, true);
+  applySelectiveTaubinSmoothing(maskVerts, maskZones, 18, true);
   applyJawZoneSmoothing(baseVerts, 3, false);
   applyJawZoneSmoothing(maskVerts, 5, true);
   applyEyelidRimSmoothing(baseVerts, 0.0, 4);
@@ -419,18 +422,21 @@ export function buildHeadSubdivisionData(opts = {}) {
   enforceEyeballClearance(baseVerts, 0.0, false);
   enforceEyeballClearance(maskVerts, 1.0, false);
 
-  const lockNeckRing = (verts, scale, radScale, isMask) => {
+  const lockNeckRing = (verts, scale, radScale, isMask, zArr) => {
     const refY = HEAD_BIND_WORLD_Y + evalHeadAnchorOffsetY(scale);
     const seamTargetY = isMask ? (neckCal.seamMaskBindY ?? HEAD_LANDMARKS.neckBindSeamY) : HEAD_LANDMARKS.neckBindSeamY;
     const ivStart = Math.round(NV * 0.66);
     for (let iv = ivStart; iv <= NV; iv++) {
       const vFrac = iv / NV;
-      const bottomLock = hermite01((iv - (NV - 14)) / 14.0);
+      const bottomLock = isMask
+        ? hermite01((iv - (NV - 14)) / 14.0)
+        : hermite01((iv - (NV - 5)) / 5.0);
       const rearBlend = hermite01((vFrac - 0.66) / 0.22);
       for (let iu = 0; iu <= NU; iu++) {
         const i3 = (iv * STRIDE + iu) * 3, isMid = iu === 0 || iu === NU || iu === NU / 2;
         const az = Math.atan2(verts[i3] * scale, verts[i3 + 2] * scale - neckCal.zCenter);
-        const rearSideGate = hermite01((Math.abs(az) - 1.10) / 0.55) * hermite01((zones[i3 + 2] - 0.50) / 0.35);
+        const frontGuard = (!isMask && Math.cos(az) > 0.0 && verts[i3 + 1] > -0.080) ? 0.0 : 1.0;
+        const rearSideGate = hermite01((Math.abs(az) - 1.10) / 0.55) * hermite01((zArr[i3 + 2] - 0.50) / 0.35) * frontGuard;
         const lockW = Math.max(bottomLock, rearBlend * rearSideGate);
         if (lockW <= 1e-4) continue;
         const yB = iv === NV
@@ -461,8 +467,8 @@ export function buildHeadSubdivisionData(opts = {}) {
       }
     }
   };
-  lockNeckRing(baseVerts, HEAD_SCALE_NORM, neckCal.radScaleNorm, false);
-  lockNeckRing(maskVerts, HEAD_SCALE_MASK, neckCal.radScaleMask, true);
+  lockNeckRing(baseVerts, HEAD_SCALE_NORM, neckCal.radScaleNorm, false, zones);
+  lockNeckRing(maskVerts, HEAD_SCALE_MASK, neckCal.radScaleMask, true, maskZones);
 
   const triCount = NU + (NV - 1) * NU * 2, indices = new Uint32Array(triCount * 3);
   let ptr = 0;

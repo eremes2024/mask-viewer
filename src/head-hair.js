@@ -440,7 +440,7 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float mouthHalfW = mix(0.0210, 0.0258, lipMorphW);
         float uLip = clamp(axLip / mouthHalfW, 0.0, 1.35);
         float cornerLift = mix(0.0007, 0.0011, lipMorphW) * smoothstep(0.44, 1.0, uLip) * exp(-pow((uLip - 0.90) / 0.34, 2.0));
-        float yPartBase = mix(-0.0426, -0.0462, clamp(uFaceMorph, 0.0, 1.0));
+        float yPartBase = mix(-0.0405, -0.0462, clamp(uFaceMorph, 0.0, 1.0));
         float yPart = yPartBase + cornerLift;
         float bowDip = mix(0.26, 0.34, lipMorphW);
         float bowLobe = mix(0.20, 0.32, lipMorphW);
