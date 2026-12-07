@@ -1460,7 +1460,7 @@ export function createMorphingEyebrowGroup(side, browMat) {
   const pivotX = side * HEAD_LANDMARKS.eyeX;
   const pivotY = HEAD_LANDMARKS.browY;
   const pivotZ = sampleFrontHeadSurfaceZ(headVerts, pivotX, pivotY);
-  group.position.set(pivotX, pivotY, pivotZ);
+  group.position.set(pivotX, pivotY, pivotZ + HEAD_ANCHOR_Z_COMP_NORM);
 
   const browTex = getNaturalBrowTexture();
   if (browMat && browTex) {
@@ -1478,7 +1478,7 @@ export function createMorphingEyebrowGroup(side, browMat) {
   const pos = [], uvs = [], indices = [];
   for (let iu = 0; iu <= uSegs; iu++) {
     const u = iu / uSegs;
-    const ax = THREE.MathUtils.lerp(0.0132, 0.0505, u);
+    const ax = THREE.MathUtils.lerp(0.0132, 0.0492, u);
     const xW = side * ax;
     const yMid = evalBrowCenterY(ax, 0.0);
     const headTaper = 0.84 + 0.16 * smoothstep01(u / 0.22);
@@ -1488,7 +1488,7 @@ export function createMorphingEyebrowGroup(side, browMat) {
       const v = iv / vSegs; // 0 = ล่าง, 1 = บน
       const yW = yMid + (v * 2.0 - 1.0) * halfH;
       const zSurf = sampleFrontHeadSurfaceZ(headVerts, xW, yW);
-      const archLift = 0.00055 + 0.00022 * Math.sin(v * Math.PI);
+      const archLift = 0.00048 + 0.00018 * Math.sin(v * Math.PI);
       pos.push(xW - pivotX, yW - pivotY, (zSurf + archLift) - pivotZ);
       uvs.push(u, v);
     }
@@ -1514,6 +1514,6 @@ export function createMorphingEyebrowGroup(side, browMat) {
   mesh.receiveShadow = true;
   mesh.renderOrder = 3;
   group.add(mesh);
-  group.userData = { browMesh: mesh, restY: pivotY, restZ: pivotZ };
+  group.userData = { browMesh: mesh, restY: pivotY, restZ: pivotZ + HEAD_ANCHOR_Z_COMP_NORM };
   return group;
 }
