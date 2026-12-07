@@ -15,7 +15,7 @@ export function evalHeadAnchorOffsetY(scale) {
   return 0.006 + (scale - 1.0) * 0.125;
 }
 
-export const NORMAL_EYE_Z_RECESS = -0.0036;
+export const NORMAL_EYE_Z_RECESS = -0.0022;
 
 export const HEAD_LANDMARKS = {
   crownY: 0.1215,
@@ -349,14 +349,25 @@ export function evalEyeballSurfaceZ(x, y, m = 0.0) {
   return r2 <= 0.0 ? eyeZCur : eyeZCur + Math.sqrt(r2) * 0.94;
 }
 
-// เส้นขอบดวงตาอัลมอนด์สาวเอเชียสดใส (ร่างปกติสายตาสงบธรรมชาติ, ร่างหน้ากากตาโตสวยไม่ตี่หรี่ พร้อมระยะเผื่อเหนือผิวลูกตา 100%)
+// เส้นขอบดวงตาอัลมอนด์สาวเอเชียสดใส (ร่างปกติมุมหัวตาเรียวชี้ลง + ช่องตา ~9.6 มม. ซิงก์ GLSL 100%, ร่างหน้ากากคงเดิม 100%)
 export function evalEyeRimContour(ax, m = 0.0) {
-  const u = clamp((ax - HEAD_LANDMARKS.eyeInnerX) / (HEAD_LANDMARKS.eyeOuterX - HEAD_LANDMARKS.eyeInnerX), 0.0, 1.0);
-  const sinUpper = Math.sin(Math.PI * Math.pow(u, THREE.MathUtils.lerp(0.76, 0.78, m)));
-  const sinLower = Math.sin(Math.PI * Math.pow(u, THREE.MathUtils.lerp(1.12, 1.08, m)));
-  const yBase = HEAD_LANDMARKS.eyeY - 0.0006 + THREE.MathUtils.lerp(0.0018, 0.0025, m) * hermite01(u);
-  const yUpper = yBase + THREE.MathUtils.lerp(0.0049, 0.0080, m) * Math.pow(sinUpper, THREE.MathUtils.lerp(0.88, 0.84, m));
-  const yLower = yBase - THREE.MathUtils.lerp(0.0028, 0.0046, m) * Math.pow(sinLower, THREE.MathUtils.lerp(0.96, 0.94, m));
+  const uNorm = clamp((ax - 0.0150) / (0.0448 - 0.0150), 0.0, 1.0);
+  const innerTearDip = -0.0013 * Math.exp(-Math.pow(uNorm / 0.14, 2));
+  const yBaseNorm = HEAD_LANDMARKS.eyeY - 0.0008 + 0.0022 * smoothstep01(uNorm) + innerTearDip;
+  const yUpperNorm = yBaseNorm + 0.0061 * Math.pow(Math.max(0.0, Math.sin(Math.PI * Math.pow(uNorm, 0.72))), 0.80);
+  const yLowerNorm = yBaseNorm - 0.0035 * Math.pow(Math.max(0.0, Math.sin(Math.PI * Math.pow(uNorm, 1.12))), 0.86);
+
+  const uMask = clamp((ax - HEAD_LANDMARKS.eyeInnerX) / (HEAD_LANDMARKS.eyeOuterX - HEAD_LANDMARKS.eyeInnerX), 0.0, 1.0);
+  const sinUpperMask = Math.sin(Math.PI * Math.pow(uMask, 0.78));
+  const sinLowerMask = Math.sin(Math.PI * Math.pow(uMask, 1.08));
+  const yBaseMask = HEAD_LANDMARKS.eyeY - 0.0006 + 0.0025 * hermite01(uMask);
+  const yUpperMask = yBaseMask + 0.0080 * Math.pow(sinUpperMask, 0.84);
+  const yLowerMask = yBaseMask - 0.0046 * Math.pow(sinLowerMask, 0.94);
+
+  const u = THREE.MathUtils.lerp(uNorm, uMask, m);
+  const yBase = THREE.MathUtils.lerp(yBaseNorm, yBaseMask, m);
+  const yUpper = THREE.MathUtils.lerp(yUpperNorm, yUpperMask, m);
+  const yLower = THREE.MathUtils.lerp(yLowerNorm, yLowerMask, m);
   const zRim = evalEyeballSurfaceZ(ax, 0.5 * (yUpper + yLower), m) + 0.0024;
   return { u, yBase, yUpper, yLower, zRim };
 }
@@ -472,7 +483,7 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
     const foreheadDome = THREE.MathUtils.lerp(0.0, 0.0028, m) * gauss2(ax, 0.044, y - 0.060, 0.024);
     const browYAtX = evalBrowCenterY(ax, m);
     const browSpan = hermite01((ax - 0.0125) / 0.0045) * (1.0 - hermite01((ax - 0.0475) / 0.0055));
-    const browBone = THREE.MathUtils.lerp(0.0014, 0.0010, m) * gauss2(ax - 0.030, 0.024, y - 0.0335, 0.010);
+    const browBone = THREE.MathUtils.lerp(0.0016, 0.0010, m) * gauss2(ax - 0.030, 0.024, y - 0.0335, 0.010);
     const maskBrowFilm = m * 0.0007 * gauss(y - browYAtX, 0.0036) * browSpan;
     const glabellaNasionNorm = -0.0016 * gauss2(ax, 0.0108, y - 0.0150, 0.0074);
     const glabellaNasionMask = -0.0022 * gauss2(ax, 0.012, y - 0.0155, 0.0085);
@@ -531,11 +542,11 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
     );
     x += signX * alarPushX * faceMaskW;
 
-    // 4. เบ้าตาและเปลือกตาอัลมอนด์สาวเอเชียสดใส (m=0 ปิดหลุมช่องตาใน baseVerts ให้ผิวโค้งแนบเหนือลูกตา 100% คู่ Per-Pixel Cutout; m=1 คงเดิม)
+    // 4. เบ้าตาและเปลือกตาอัลมอนด์สาวเอเชียสดใส (m=0 โอบแนบชิดลูกตา + ขอบเปลือกตา 3D ไร้ Parallax Gap คู่ Per-Pixel Cutout; m=1 คงเดิม)
     const rim = evalEyeRimContour(ax, m);
     const eyeSocketSoft = gauss2(ax - HEAD_LANDMARKS.eyeX, 0.0192, y - (HEAD_LANDMARKS.eyeY + 0.0015), 0.0138);
-    const innerSoftGate = THREE.MathUtils.lerp(0.45 + 0.55 * hermite01((ax - 0.0170) / 0.0090), 1.0, m);
-    z -= THREE.MathUtils.lerp(0.0032, 0.0050, m) * eyeSocketSoft * innerSoftGate * faceMaskW;
+    const innerSoftGate = THREE.MathUtils.lerp(0.60 + 0.40 * hermite01((ax - 0.0160) / 0.0090), 1.0, m);
+    z -= THREE.MathUtils.lerp(0.0026, 0.0050, m) * eyeSocketSoft * innerSoftGate * faceMaskW;
     const upperOrbitalHollow = (1.0 - m) * -0.0010 * gauss2(ax - HEAD_LANDMARKS.eyeX, 0.0155, y - (HEAD_LANDMARKS.eyeY + 0.0095), 0.0058);
     z += upperOrbitalHollow * faceMaskW;
 
@@ -552,16 +563,36 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
       const halfOpen = Math.max(0.0010, 0.5 * (rim.yUpper - rim.yLower));
       const dNormEye = Math.abs(y - eyeOpenMid) / halfOpen;
 
-      const desiredLidZ = eyeSurfZ + (y >= eyeOpenMid ? THREE.MathUtils.lerp(0.0014, 0.0018, m) : THREE.MathUtils.lerp(0.0011, 0.0016, m));
-      z = THREE.MathUtils.lerp(z, desiredLidZ, lidWrapW * insideBallW * THREE.MathUtils.lerp(0.80, 0.86, m) * faceMaskW);
+      const desiredLidZ = eyeSurfZ + (y >= eyeOpenMid ? THREE.MathUtils.lerp(0.0010, 0.0018, m) : THREE.MathUtils.lerp(0.00085, 0.0016, m));
+      z = THREE.MathUtils.lerp(z, desiredLidZ, lidWrapW * insideBallW * THREE.MathUtils.lerp(0.92, 0.86, m) * faceMaskW);
 
       const lidSpanX = hermite01((ax - (HEAD_LANDMARKS.eyeInnerX - 0.0018)) / 0.0040)
         * (1.0 - hermite01((ax - (HEAD_LANDMARKS.eyeOuterX + 0.0018)) / 0.0040));
-      const upperLidFold = THREE.MathUtils.lerp(0.00042, 0.00072, m) * gauss(y - (rim.yUpper + THREE.MathUtils.lerp(0.0018, 0.0016, m)), THREE.MathUtils.lerp(0.0024, 0.0022, m)) * lidSpanX;
-      const upperCrease = THREE.MathUtils.lerp(-0.00085, -0.00075, m) * gauss(y - (rim.yUpper + THREE.MathUtils.lerp(0.0025, 0.0036, m)), THREE.MathUtils.lerp(0.0016, 0.0018, m)) * lidSpanX;
-      const lowerLidFold = THREE.MathUtils.lerp(0.00032, 0.00068, m) * gauss(y - (rim.yLower - 0.0020), THREE.MathUtils.lerp(0.0026, 0.0024, m)) * lidSpanX;
-      const tarsalUpper = THREE.MathUtils.lerp(0.00028, 0.0004, m) * gauss(y - rim.yUpper, THREE.MathUtils.lerp(0.0011, 0.0010, m)) * lidSpanX;
-      const tarsalLower = THREE.MathUtils.lerp(0.00018, 0.0003, m) * gauss(y - rim.yLower, THREE.MathUtils.lerp(0.0011, 0.0010, m)) * lidSpanX;
+      const upperLidFold = THREE.MathUtils.lerp(
+        0.00065 * gauss(y - (rim.yUpper + 0.0018), 0.0019),
+        0.00072 * gauss(y - (rim.yUpper + 0.0016), 0.0022),
+        m
+      ) * lidSpanX;
+      const upperCrease = THREE.MathUtils.lerp(
+        -0.00115 * gauss(y - (rim.yUpper + 0.0031), 0.0013),
+        -0.00075 * gauss(y - (rim.yUpper + 0.0036), 0.0018),
+        m
+      ) * lidSpanX;
+      const lowerLidFold = THREE.MathUtils.lerp(
+        0.00060 * gauss(y - (rim.yLower - 0.0028), 0.0026),
+        0.00068 * gauss(y - (rim.yLower - 0.0020), 0.0024),
+        m
+      ) * lidSpanX;
+      const tarsalUpper = THREE.MathUtils.lerp(
+        0.00085 * gauss(y - (rim.yUpper + 0.0009), 0.0012),
+        0.0004 * gauss(y - rim.yUpper, 0.0010),
+        m
+      ) * lidSpanX;
+      const tarsalLower = THREE.MathUtils.lerp(
+        0.00055 * gauss(y - (rim.yLower - 0.0009), 0.0012),
+        0.0003 * gauss(y - rim.yLower, 0.0010),
+        m
+      ) * lidSpanX;
       z += (upperLidFold + upperCrease + lowerLidFold + tarsalUpper + tarsalLower) * faceMaskW;
 
       const xAperture = hermite01((ax - HEAD_LANDMARKS.eyeInnerX) / 0.0024)

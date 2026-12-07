@@ -317,7 +317,7 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4, fixedRows = null) {
         const dNorm = Math.abs(newY - eyeOpenMid) / halfOpen;
         const overEyeball = Math.hypot((ax - HEAD_LANDMARKS.eyeX) / 1.02, (newY - HEAD_LANDMARKS.eyeY) / 0.98) < 0.0135;
         if (overEyeball && (!inSpanX || dNorm > 1.10)) {
-          const minZ = evalEyeballSurfaceZ(ax, newY, m) + THREE.MathUtils.lerp(0.0012, 0.0017, m);
+          const minZ = evalEyeballSurfaceZ(ax, newY, m) + THREE.MathUtils.lerp(0.00095, 0.0017, m);
           if (newZ < minZ) newZ = minZ;
         }
         tmp[i3 + 1] = newY;
@@ -360,7 +360,7 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4, fixedRows = null) {
 export function enforceEyeballClearance(verts, m = 0.0, isBlink = false, blinkSide = 0) {
   const nV = verts.length / 3;
   const eyeZCur = HEAD_LANDMARKS.eyeZ + THREE.MathUtils.lerp(NORMAL_EYE_Z_RECESS, 0.0, m);
-  const clearance = isBlink ? 0.0022 : THREE.MathUtils.lerp(0.0015, 0.0017, m);
+  const clearance = isBlink ? 0.0018 : THREE.MathUtils.lerp(0.00095, 0.0017, m);
   for (let i = 0; i < nV; i++) {
     const i3 = i * 3;
     const x = verts[i3], y = verts[i3 + 1], z = verts[i3 + 2];

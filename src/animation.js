@@ -444,9 +444,16 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   cranialShell.shellMat.bumpScale = THREE.MathUtils.lerp(0.0065, 0.0, state.shellRubberInfuse);
   cranialShell.shellMat.envMapIntensity = THREE.MathUtils.lerp(0.28, 0.24, state.shellRubberInfuse);
 
-  // 6. อายไลเนอร์: ปิดสนิท 100% ในร่างปกติ และแสดงเฉพาะร่างหน้ากากตามระดับ faceM
-  const linerT = smoothstep01(clamp((faceM - 0.15) / 0.55, 0, 1));
-  const showLiner = linerT > 0.01;
+  // 6. สัดส่วนม่านตาร่างปกติ (~11.2 มม.) และแถบขนตา 3 มิติ (ซ่อนสนิทในร่างปกติ faceM <= 0.06, แสดงเต็ม 100% ในร่างหน้ากาก)
+  const irisScale = THREE.MathUtils.lerp(0.86, 1.0, faceM);
+  const coreScale = THREE.MathUtils.lerp(0.84, 1.0, faceM);
+  if (mannequin.leftEye.irisDisc) mannequin.leftEye.irisDisc.scale.setScalar(irisScale);
+  if (mannequin.rightEye.irisDisc) mannequin.rightEye.irisDisc.scale.setScalar(irisScale);
+  if (mannequin.leftEye.darkCore) mannequin.leftEye.darkCore.scale.setScalar(coreScale);
+  if (mannequin.rightEye.darkCore) mannequin.rightEye.darkCore.scale.setScalar(coreScale);
+
+  const linerT = faceM <= 0.06 ? 0.0 : smoothstep01(clamp((faceM - 0.06) / 0.39, 0, 1));
+  const showLiner = faceM > 0.06;
   mannequin.leftEye.eyeliner.visible = false;
   mannequin.rightEye.eyeliner.visible = false;
   if (mannequin.leftEye.lashStrip) {
