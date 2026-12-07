@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, HEAD_SCALE_NORM, HEAD_SCALE_MASK } from './config.js';
+import { clamp, smoothstep01, HEAD_SCALE_NORM, HEAD_SCALE_MASK } from './config.js';
 import {
   HEAD_MORPH_INDEX, HEAD_MORPH_ORDER, HEAD_LANDMARKS, HEAD_BIND_WORLD_Y, NORMAL_EYE_Z_RECESS, evalHeadAnchorOffsetY, hermite01,
   solveNeckRadiusAtAngle, measureBodyNeckCalibration, neckWorldBindToHeadLocal,
@@ -1017,19 +1017,20 @@ function getNaturalBrowTexture() {
   const ctx = cvs.getContext('2d');
   ctx.clearRect(0, 0, w, h);
 
-  // พื้นเงาขนคิ้วนุ่มละมุนชัดสวยระดับภาพต้นแบบร่างปกติ (Soft Defined Powder Base)
+  // พื้นเงาขนคิ้วนุ่มฟุ้งบางเบาธรรมชาติ (Soft Feathered Powder Base)
   const baseGrad = ctx.createLinearGradient(0, 0, w, 0);
   baseGrad.addColorStop(0.00, 'rgba(175,140,120,0.00)');
-  baseGrad.addColorStop(0.14, 'rgba(175,140,120,0.48)');
-  baseGrad.addColorStop(0.48, 'rgba(166,132,114,0.68)');
-  baseGrad.addColorStop(0.76, 'rgba(170,136,118,0.58)');
+  baseGrad.addColorStop(0.16, 'rgba(175,140,120,0.16)');
+  baseGrad.addColorStop(0.46, 'rgba(166,132,114,0.26)');
+  baseGrad.addColorStop(0.70, 'rgba(170,136,118,0.20)');
+  baseGrad.addColorStop(0.88, 'rgba(170,136,118,0.06)');
   baseGrad.addColorStop(1.00, 'rgba(175,140,120,0.00)');
   ctx.fillStyle = baseGrad;
   ctx.beginPath();
-  ctx.ellipse(w * 0.50, h * 0.52, w * 0.46, h * 0.27, 0, 0, Math.PI * 2);
+  ctx.ellipse(w * 0.48, h * 0.52, w * 0.44, h * 0.24, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // วาดเส้นขนคิ้วละเอียด ~460 เส้น เรียงทิศทางตามธรรมชาติ (หัวคิ้วตั้งฟุ้ง -> กลางคิ้วคมเรียว -> หางคิ้วเรียวสวย)
+  // วาดเส้นขนคิ้วละเอียด ~460 เส้น เรียงทิศทางตามธรรมชาติ (หัวคิ้วฟุ้งโปร่ง -> กลางคิ้วเรียวละมุน -> หางคิ้วเรียวบาง)
   let seed = 1337;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
@@ -1039,23 +1040,24 @@ function getNaturalBrowTexture() {
   for (let i = 0; i < 460; i++) {
     const u = Math.pow(rand(), 0.92);
     const px = (0.04 + u * 0.92) * w;
-    // ความหนาแถวคิ้ว: หัวคิ้วฟุ้งพอดี กลางคิ้วเต็มคม หางคิ้วเรียวบาง
-    const halfBand = h * (u < 0.58 ? (0.30 - 0.05 * u) : Math.max(0.06, 0.27 * (1.0 - (u - 0.58) / 0.44)));
+    // ความหนาแถวคิ้ว: หัวคิ้วฟุ้งโปร่ง กลางคิ้วเรียวละมุน หางคิ้วเรียวบาง
+    const halfBand = h * (u < 0.64 ? (0.28 - 0.04 * u) : Math.max(0.03, 0.25 * (1.0 - (u - 0.64) / 0.38)));
     const py = h * 0.52 + (rand() * 2.0 - 1.0) * halfBand * 0.84;
     const ang = THREE.MathUtils.lerp(-1.05, -0.18, Math.pow(u, 0.65)) + (rand() - 0.5) * 0.22;
-    const len = (26 + rand() * 26) * (1.0 - 0.34 * u);
+    const len = (24 + rand() * 22) * (1.0 - 0.36 * u);
     const edgeFade = Math.sin(clamp(u, 0.02, 0.98) * Math.PI);
-    const headSoft = u < 0.16 ? (0.48 + 0.52 * (u / 0.16)) : 1.0;
-    const alpha = clamp((0.60 + rand() * 0.38) * Math.pow(edgeFade, 0.45) * headSoft, 0.14, 0.98);
-    const rC = Math.round(156 + rand() * 44);
-    const gC = Math.round(126 + rand() * 38);
-    const bC = Math.round(112 + rand() * 34);
+    const headSoft = u < 0.24 ? (0.10 + 0.90 * (u / 0.24)) : 1.0;
+    const tailSoft = u > 0.70 ? clamp(1.0 - (u - 0.70) / 0.32, 0.18, 1.0) : 1.0;
+    const alpha = clamp((0.46 + rand() * 0.34) * Math.pow(edgeFade, 0.50) * headSoft * tailSoft, 0.08, 0.78);
+    const rC = Math.round(148 + rand() * 42);
+    const gC = Math.round(118 + rand() * 36);
+    const bC = Math.round(104 + rand() * 30);
 
     ctx.strokeStyle = `rgba(${rC},${gC},${bC},${alpha.toFixed(3)})`;
-    ctx.lineWidth = 1.6 + rand() * 2.2;
+    ctx.lineWidth = 0.9 + rand() * 1.1;
     ctx.beginPath();
     ctx.moveTo(px - Math.cos(ang) * len * 0.45, py - Math.sin(ang) * len * 0.45);
-    ctx.quadraticCurveTo(px, py - 2.5 * (1.0 - u), px + Math.cos(ang) * len * 0.55, py + Math.sin(ang) * len * 0.55);
+    ctx.quadraticCurveTo(px, py - 2.2 * (1.0 - u), px + Math.cos(ang) * len * 0.55, py + Math.sin(ang) * len * 0.55);
     ctx.stroke();
   }
 
@@ -1066,11 +1068,51 @@ function getNaturalBrowTexture() {
   return tex;
 }
 
+function sampleFrontHeadSurfaceZ(verts, targetX, targetY) {
+  let bestZ = null;
+  let bestDist2 = Infinity;
+  let fallbackZ = 0.095;
+  const iuMin = Math.floor(NU * 0.25), iuMax = Math.ceil(NU * 0.75);
+  const tryTri = (i0, i1, i2) => {
+    const x0 = verts[i0], y0 = verts[i0 + 1], z0 = verts[i0 + 2];
+    const x1 = verts[i1], y1 = verts[i1 + 1], z1 = verts[i1 + 2];
+    const x2 = verts[i2], y2 = verts[i2 + 1], z2 = verts[i2 + 2];
+    if (z0 < 0.04 || z1 < 0.04 || z2 < 0.04) return null;
+    const denom = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2);
+    if (Math.abs(denom) < 1e-12) return null;
+    const w0 = ((y1 - y2) * (targetX - x2) + (x2 - x1) * (targetY - y2)) / denom;
+    const w1 = ((y2 - y0) * (targetX - x2) + (x0 - x2) * (targetY - y2)) / denom;
+    const w2 = 1.0 - w0 - w1;
+    if (w0 >= -1e-4 && w1 >= -1e-4 && w2 >= -1e-4) {
+      return w0 * z0 + w1 * z1 + w2 * z2;
+    }
+    return null;
+  };
+  for (let iv = 4; iv < NV - 8; iv++) {
+    for (let iu = iuMin; iu < iuMax; iu++) {
+      const a = (iv * STRIDE + iu) * 3;
+      const b = a + 3;
+      const c = ((iv + 1) * STRIDE + iu) * 3;
+      const d = c + 3;
+      const zA = verts[a + 2];
+      if (zA < 0.04) continue;
+      const dx = verts[a] - targetX, dy = verts[a + 1] - targetY;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < bestDist2) { bestDist2 = d2; fallbackZ = zA; }
+      if (d2 > 0.008 * 0.008) continue;
+      const zHit = tryTri(a, c, d) ?? tryTri(a, d, b);
+      if (zHit !== null && (bestZ === null || zHit > bestZ)) bestZ = zHit;
+    }
+  }
+  return bestZ !== null ? bestZ : fallbackZ;
+}
+
 export function createMorphingEyebrowGroup(side, browMat) {
+  const headVerts = buildHeadSubdivisionData().vertices;
   const group = new THREE.Group();
   const pivotX = side * HEAD_LANDMARKS.eyeX;
   const pivotY = HEAD_LANDMARKS.browY;
-  const pivotZ = evalSubdivFaceZ(HEAD_LANDMARKS.eyeX, pivotY, 0.0);
+  const pivotZ = sampleFrontHeadSurfaceZ(headVerts, pivotX, pivotY);
   group.position.set(pivotX, pivotY, pivotZ);
 
   const browTex = getNaturalBrowTexture();
@@ -1089,15 +1131,17 @@ export function createMorphingEyebrowGroup(side, browMat) {
   const pos = [], uvs = [], indices = [];
   for (let iu = 0; iu <= uSegs; iu++) {
     const u = iu / uSegs;
-    const ax = THREE.MathUtils.lerp(0.0132, 0.0498, u);
+    const ax = THREE.MathUtils.lerp(0.0132, 0.0505, u);
     const xW = side * ax;
-    const yMid = evalBrowCenterY(ax);
-    const halfH = 0.0044 * (u < 0.58 ? (0.95 + 0.08 * Math.sin(u * Math.PI)) : Math.max(0.32, 0.96 * (1.0 - 0.65 * (u - 0.58) / 0.42)));
+    const yMid = evalBrowCenterY(ax, 0.0);
+    const headTaper = 0.84 + 0.16 * smoothstep01(u / 0.22);
+    const tailTaper = u < 0.60 ? 1.0 : Math.max(0.10, Math.pow(1.0 - (u - 0.60) / 0.40, 1.15));
+    const halfH = 0.0034 * headTaper * tailTaper;
     for (let iv = 0; iv <= vSegs; iv++) {
       const v = iv / vSegs; // 0 = ล่าง, 1 = บน
       const yW = yMid + (v * 2.0 - 1.0) * halfH;
-      const zSurf = evalSubdivFaceZ(ax, yW, 0.0);
-      const archLift = 0.00046 + 0.00024 * Math.sin(v * Math.PI);
+      const zSurf = sampleFrontHeadSurfaceZ(headVerts, xW, yW);
+      const archLift = 0.00044 + 0.00018 * Math.sin(v * Math.PI);
       pos.push(xW - pivotX, yW - pivotY, (zSurf + archLift) - pivotZ);
       uvs.push(u, v);
     }

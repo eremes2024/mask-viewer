@@ -576,26 +576,29 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
           float axE = abs(vCurFacePos.x);
           float yE = vCurFacePos.y;
           float uEye = clamp((axE - 0.0156) / (0.0450 - 0.0156), 0.0, 1.0);
-          float yBaseE = 0.0140 + 0.0016 * smoothstep(0.0, 1.0, uEye);
-          float yUpE = yBaseE + 0.0058 * pow(max(0.0, sin(3.14159265 * pow(uEye, 0.74))), 0.84);
-          float yLoE = yBaseE - 0.0033 * pow(max(0.0, sin(3.14159265 * pow(uEye, 1.08))), 0.94);
+          float yBaseE = 0.0140 + 0.0018 * smoothstep(0.0, 1.0, uEye);
+          float yUpE = yBaseE + 0.0049 * pow(max(0.0, sin(3.14159265 * pow(uEye, 0.76))), 0.88);
+          float yLoE = yBaseE - 0.0028 * pow(max(0.0, sin(3.14159265 * pow(uEye, 1.12))), 0.96);
           float bEye = vCurFacePos.x < 0.0 ? uBlinkL : uBlinkR;
           float yUpCur = mix(yUpE, yLoE - 0.0005, clamp(bEye * 1.08, 0.0, 1.0));
-          if (axE > 0.0160 && axE < 0.0446 && bEye < 0.88 && yE < yUpCur && yE > yLoE) {
+          if (axE > 0.0162 && axE < 0.0442 && bEye < 0.88 && yE < yUpCur && yE > yLoE) {
             discard;
           }
-          float xGateE = smoothstep(0.0146, 0.0172, axE) * (1.0 - smoothstep(0.0434, 0.0462, axE));
+          float xGateE = smoothstep(0.0148, 0.0174, axE) * (1.0 - smoothstep(0.0430, 0.0458, axE));
           float normEyeW = (1.0 - maskBaseFactor) * (1.0 - smoothstep(0.18, 0.35, uFaceMorph));
-          float lashBand = exp(-pow((yE - (yUpCur + 0.0005)) / 0.00075, 2.0)) * xGateE * normEyeW;
-          float creaseAO = exp(-pow((yE - (yUpE + 0.0032)) / 0.0011, 2.0)) * xGateE * normEyeW;
-          float innerCanthus = exp(-pow((axE - 0.0164) / 0.0024, 2.0) - pow((yE - yBaseE) / 0.0022, 2.0)) * 0.18 * normEyeW;
+          float lashTailBoost = 0.75 + 0.35 * smoothstep(0.25, 0.80, uEye);
+          float lashBand = exp(-pow((yE - (yUpCur + 0.00035)) / 0.00072, 2.0)) * lashTailBoost * xGateE * normEyeW;
+          float creaseAO = exp(-pow((yE - (yUpE + 0.0024)) / 0.00095, 2.0)) * xGateE * normEyeW;
+          float lowerLidRimAO = exp(-pow((yE - (yLoE - 0.00045)) / 0.00075, 2.0)) * xGateE * normEyeW;
+          float socketTopAO = exp(-pow((axE - 0.029) / 0.014, 2.0) - pow((yE - 0.0245) / 0.0052, 2.0)) * normEyeW;
+          float innerCanthus = exp(-pow((axE - 0.0162) / 0.0024, 2.0) - pow((yE - yBaseE) / 0.0022, 2.0)) * 0.22 * normEyeW;
           float cornerSocketAO = (
             exp(-pow((axE - 0.0442) / 0.0042, 2.0) - pow((yE - (yBaseE + 0.0005)) / 0.0036, 2.0)) * 0.12
             + exp(-pow((axE - 0.0162) / 0.0034, 2.0) - pow((yE - yBaseE) / 0.0032, 2.0)) * 0.08
           ) * normEyeW;
-          normalFaceSkin = mix(normalFaceSkin, vec3(0.12, 0.08, 0.07), clamp(lashBand * 0.38, 0.0, 0.42));
-          normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.76, 0.52, 0.48), clamp(innerCanthus, 0.0, 0.22));
-          normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.72, 0.56, 0.52), clamp(creaseAO * 0.14 + cornerSocketAO, 0.0, 0.24));
+          normalFaceSkin = mix(normalFaceSkin, vec3(0.11, 0.075, 0.065), clamp(lashBand * 0.44, 0.0, 0.48));
+          normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.84, 0.58, 0.56), clamp(innerCanthus, 0.0, 0.22));
+          normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.72, 0.56, 0.52), clamp(creaseAO * 0.20 + lowerLidRimAO * 0.14 + socketTopAO * 0.10 + cornerSocketAO, 0.0, 0.34));
         }
 
         float faceFrontMask = smoothstep(0.035, 0.085, vFaceLocalPos.z)
