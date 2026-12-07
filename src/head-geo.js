@@ -1311,14 +1311,14 @@ function getNormalNaturalLashTexture() {
   const ctx = cvs.getContext('2d');
   ctx.clearRect(0, 0, w, h);
 
-  // ขนตาบนแบบบางสั้นธรรมชาติ ~110 เส้น เรียงสม่ำเสมอ ไม่จับช่อ ไม่มีเส้นอายไลเนอร์หนา ไม่มีวิงหางตา
+  // ขนตาบนแบบสั้นบางธรรมชาติ ~145 เส้น โคนแน่นขึ้นเล็กน้อย เรียงสม่ำเสมอ ไม่จับช่อ ไม่มีวิงหางตา
   let seed = 4219;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
   ctx.lineCap = 'round';
-  const lashCount = 110;
+  const lashCount = 145;
   for (let i = 0; i < lashCount; i++) {
     const uBase = (i + 0.5) / lashCount;
     const u = clamp(uBase + (rand() - 0.5) * (0.65 / lashCount), 0.015, 0.985);
@@ -1334,14 +1334,14 @@ function getNormalNaturalLashTexture() {
     const cx = x0 + tilt * 0.45;
     const cy = y0 - lenPx * 0.58;
 
-    const rootAlpha = clamp((0.62 + rand() * 0.22) * (0.55 + 0.45 * innerShort) * (0.72 + 0.28 * outerSoft), 0.24, 0.86);
+    const rootAlpha = clamp((0.70 + rand() * 0.24) * (0.58 + 0.42 * innerShort) * (0.74 + 0.26 * outerSoft), 0.28, 0.94);
     const grad = ctx.createLinearGradient(x0, y0, x1, y1);
-    grad.addColorStop(0.00, `rgba(38, 26, 20, ${rootAlpha.toFixed(3)})`);
-    grad.addColorStop(0.55, `rgba(38, 26, 20, ${(rootAlpha * 0.70).toFixed(3)})`);
-    grad.addColorStop(1.00, 'rgba(38, 26, 20, 0.00)');
+    grad.addColorStop(0.00, `rgba(30, 20, 15, ${rootAlpha.toFixed(3)})`);
+    grad.addColorStop(0.55, `rgba(30, 20, 15, ${(rootAlpha * 0.72).toFixed(3)})`);
+    grad.addColorStop(1.00, 'rgba(30, 20, 15, 0.00)');
 
     ctx.strokeStyle = grad;
-    ctx.lineWidth = 0.85 + rand() * 0.55;
+    ctx.lineWidth = 0.95 + rand() * 0.60;
     ctx.beginPath();
     ctx.moveTo(x0, y0);
     ctx.quadraticCurveTo(cx, cy, x1, y1);

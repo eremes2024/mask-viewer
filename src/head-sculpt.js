@@ -489,7 +489,7 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
     const foreheadDome = THREE.MathUtils.lerp(0.0, 0.0028, m) * gauss2(ax, 0.044, y - 0.060, 0.024);
     const browYAtX = evalBrowCenterY(ax, m);
     const browSpan = hermite01((ax - 0.0125) / 0.0045) * (1.0 - hermite01((ax - 0.0475) / 0.0055));
-    const browBone = THREE.MathUtils.lerp(0.0013, 0.0010, m) * gauss2(ax - 0.030, 0.024, y - 0.0335, 0.010);
+    const browBone = THREE.MathUtils.lerp(0.0015, 0.0010, m) * gauss2(ax - 0.030, 0.024, y - 0.0335, 0.010);
     const maskBrowFilm = m * 0.0007 * gauss(y - browYAtX, 0.0036) * browSpan;
     const glabellaNasionNorm = -0.0016 * gauss2(ax, 0.0108, y - 0.0150, 0.0074);
     const glabellaNasionMask = -0.0022 * gauss2(ax, 0.012, y - 0.0155, 0.0085);
@@ -551,10 +551,11 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
     // 4. เบ้าตาและเปลือกตาอัลมอนด์เอเชียแบบ S-curve ตื้นละมุน (m=0 กันหลุมโบ๋ด้วย lidWrapTargetZ; m=1 คงเดิม 100%)
     const rim = evalEyeRimContour(ax, m);
     const eyeXCur = HEAD_LANDMARKS.eyeX + THREE.MathUtils.lerp(NORMAL_EYE_X_SHIFT, 0.0, m);
-    const orbitalSulcusNorm = -0.0018 * gauss2(ax - (eyeXCur - 0.0010), 0.0145, y - (HEAD_LANDMARKS.eyeY + 0.0075), 0.0052);
-    const innerCanthusTransitionNorm = -0.0022 * gauss2(ax - 0.0185, 0.0075, y - 0.0150, 0.0085);
+    const orbitalSulcusNorm = -0.0019 * gauss2(ax - (eyeXCur - 0.0038), 0.0125, y - (HEAD_LANDMARKS.eyeY + 0.0118), 0.0045);
+    const lateralBrowHoodNorm = 0.0009 * gauss2(ax - 0.0365, 0.0095, y - 0.0255, 0.0048);
+    const innerCanthusTransitionNorm = -0.0015 * gauss2(ax - 0.0168, 0.0072, y - 0.0175, 0.0088);
     const eyeSocketSoftMask = 0.0050 * gauss2(ax - HEAD_LANDMARKS.eyeX, 0.0192, y - (HEAD_LANDMARKS.eyeY + 0.0015), 0.0138);
-    z += (1.0 - m) * (orbitalSulcusNorm + innerCanthusTransitionNorm) * faceMaskW;
+    z += (1.0 - m) * (orbitalSulcusNorm + lateralBrowHoodNorm + innerCanthusTransitionNorm) * faceMaskW;
     z -= m * eyeSocketSoftMask * faceMaskW;
     const malarOrbitalRimNorm = (1.0 - m) * 0.0016 * gauss2(ax - 0.0448, 0.0125, y - 0.0145, 0.0155);
     z += malarOrbitalRimNorm * faceMaskW;
@@ -601,17 +602,17 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
         const lidSpanX = hermite01((ax - (lidInnerX - 0.0018)) / 0.0040)
           * (1.0 - hermite01((ax - (lidOuterX + 0.0018)) / 0.0040));
         const upperLidFold = THREE.MathUtils.lerp(
-          0.00105 * gauss(y - (rim.yUpper + 0.0015), 0.0025),
+          0.00095 * gauss(y - (rim.yUpper + 0.0012), 0.0020),
           0.00072 * gauss(y - (rim.yUpper + 0.0016), 0.0022),
           m
         ) * lidSpanX;
         const upperCrease = THREE.MathUtils.lerp(
-          -0.00060 * gauss(y - (rim.yUpper + 0.0022), 0.0013),
+          -0.00070 * gauss(y - (rim.yUpper + 0.0022), 0.0011),
           -0.00075 * gauss(y - (rim.yUpper + 0.0036), 0.0018),
           m
         ) * lidSpanX;
         const lowerLidFold = THREE.MathUtils.lerp(
-          0.00050 * gauss(y - (rim.yLower - 0.0020), 0.0026),
+          0.00060 * gauss(y - (rim.yLower - 0.0018), 0.0022),
           0.00068 * gauss(y - (rim.yLower - 0.0020), 0.0024),
           m
         ) * lidSpanX;
