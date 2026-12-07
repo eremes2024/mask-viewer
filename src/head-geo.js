@@ -317,7 +317,7 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4, fixedRows = null) {
         const dNorm = Math.abs(newY - eyeOpenMid) / halfOpen;
         const overEyeball = Math.hypot((ax - HEAD_LANDMARKS.eyeX) / 1.02, (newY - HEAD_LANDMARKS.eyeY) / 0.98) < 0.0135;
         if (overEyeball && (!inSpanX || dNorm > 1.10)) {
-          const minZ = evalEyeballSurfaceZ(ax, newY, m) + THREE.MathUtils.lerp(0.00040, 0.0017, m);
+          const minZ = evalEyeballSurfaceZ(ax, newY, m) + THREE.MathUtils.lerp(0.00125, 0.0017, m);
           if (newZ < minZ) newZ = minZ;
         }
         tmp[i3 + 1] = newY;
@@ -360,7 +360,7 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4, fixedRows = null) {
 export function enforceEyeballClearance(verts, m = 0.0, isBlink = false, blinkSide = 0) {
   const nV = verts.length / 3;
   const eyeZCur = HEAD_LANDMARKS.eyeZ + THREE.MathUtils.lerp(NORMAL_EYE_Z_RECESS, 0.0, m);
-  const clearance = isBlink ? 0.0014 : THREE.MathUtils.lerp(0.00040, 0.0017, m);
+  const clearance = isBlink ? 0.0014 : THREE.MathUtils.lerp(0.00125, 0.0017, m);
   for (let i = 0; i < nV; i++) {
     const i3 = i * 3;
     const x = verts[i3], y = verts[i3 + 1], z = verts[i3 + 2];
@@ -1105,6 +1105,113 @@ function sampleFrontHeadSurfaceZ(verts, targetX, targetY) {
     }
   }
   return bestZ !== null ? bestZ : fallbackZ;
+}
+
+// ปลอกขอบเปลือกตา 3 มิติปิดผนึกช่องว่างระหว่างรูตัดผิวหน้ากับลูกตา 360° (เฉพาะร่างปกติ ซ่อนหลังขอบผิวหน้า 0.15 มม. ไม่มีวันทะลุผิวแก้ม/ขมับ + Morph กะพริบตา)
+export function createNormalEyelidMarginWallMesh(side) {
+  const headVerts = buildHeadSubdivisionData().vertices;
+  const N_HALF = 48;
+  const N_RING = N_HALF * 2; // 96 รอบปิดสนิท
+  const N_DEPTH = 5;         // iv = 0..4 (t = 0..1)
+  const vCount = (N_RING + 1) * N_DEPTH;
+
+  const basePos = new Float32Array(vCount * 3);
+  const blinkPos = new Float32Array(vCount * 3);
+  const colors = new Float32Array(vCount * 3);
+  const indices = [];
+
+  const cUp0 = new THREE.Color(0x7d584f);
+  const cUp1 = new THREE.Color(0x6b4740);
+  const cLo0 = new THREE.Color(0xd8a898);
+  const cLo1 = new THREE.Color(0xc28a7e);
+  const cTmpA = new THREE.Color();
+  const cTmpB = new THREE.Color();
+
+  const eyeCx = side * HEAD_LANDMARKS.eyeX;
+  const eyeCy = HEAD_LANDMARKS.eyeY;
+
+  for (let i = 0; i <= N_RING; i++) {
+    const idxRing = i % N_RING;
+    const isUpper = idxRing < N_HALF;
+    const u = isUpper ? (idxRing / N_HALF) : (1.0 - (idxRing - N_HALF) / N_HALF);
+    const ax = THREE.MathUtils.lerp(0.0160, 0.0434, u);
+    const rim = evalEyeRimContour(ax, 0.0);
+    const xOpen = side * ax;
+    const yOpen = isUpper ? rim.yUpper : rim.yLower;
+    const yClosed = isUpper ? (rim.yLower - 0.0002) : rim.yLower;
+
+    const zFaceOpen = sampleFrontHeadSurfaceZ(headVerts, xOpen, yOpen);
+    const zEyeOpen = evalEyeballSurfaceZ(ax, yOpen, 0.0);
+    const zFaceClosed = sampleFrontHeadSurfaceZ(headVerts, xOpen, yClosed);
+    const zEyeClosed = evalEyeballSurfaceZ(ax, yClosed, 0.0);
+
+    const dxC = eyeCx - xOpen;
+    const dyC = eyeCy - yOpen;
+    const dC = Math.hypot(dxC, dyC) || 1.0;
+    const nxIn = dxC / dC;
+    const nyIn = dyC / dC;
+
+    // เกลี่ยสีขอบบน–ล่างบริเวณมุมหัวตา/หางตาไม่ให้เกิดรอยตัดสี
+    const cornerBlend = Math.min(hermite01(u / 0.08), hermite01((1.0 - u) / 0.08));
+    const upperColW = isUpper ? (0.5 + 0.5 * cornerBlend) : (0.5 - 0.5 * cornerBlend);
+
+    for (let iv = 0; iv < N_DEPTH; iv++) {
+      const t = iv / (N_DEPTH - 1);
+      const vIdx = (i * N_DEPTH + iv) * 3;
+      const inward = 0.00022 * Math.sin(t * Math.PI);
+
+      const vx = xOpen + nxIn * inward;
+      const vy = yOpen + nyIn * inward;
+      const vz = THREE.MathUtils.lerp(zFaceOpen - 0.00015, zEyeOpen - 0.0012, t);
+      basePos[vIdx] = vx;
+      basePos[vIdx + 1] = vy;
+      basePos[vIdx + 2] = vz;
+
+      const vxC = xOpen + nxIn * inward * 0.5;
+      const vyC = yClosed + nyIn * inward * 0.5;
+      const vzC = THREE.MathUtils.lerp(zFaceClosed - 0.00025, zEyeClosed - 0.0012, t);
+      blinkPos[vIdx] = isUpper ? vxC : vx;
+      blinkPos[vIdx + 1] = isUpper ? vyC : vy;
+      blinkPos[vIdx + 2] = isUpper ? vzC : THREE.MathUtils.lerp(zFaceOpen - 0.00025, zEyeOpen - 0.0012, t);
+
+      cTmpA.copy(cUp0).lerp(cUp1, t);
+      cTmpB.copy(cLo0).lerp(cLo1, t);
+      cTmpB.lerp(cTmpA, upperColW);
+      colors[vIdx] = cTmpB.r;
+      colors[vIdx + 1] = cTmpB.g;
+      colors[vIdx + 2] = cTmpB.b;
+    }
+  }
+
+  for (let i = 0; i < N_RING; i++) {
+    for (let iv = 0; iv < N_DEPTH - 1; iv++) {
+      const a = i * N_DEPTH + iv;
+      const b = (i + 1) * N_DEPTH + iv;
+      const c = (i + 1) * N_DEPTH + (iv + 1);
+      const d = i * N_DEPTH + (iv + 1);
+      indices.push(a, b, c, a, c, d);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(basePos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  geo.morphAttributes.position = [new THREE.BufferAttribute(blinkPos, 3)];
+
+  const mat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.72,
+    metalness: 0.0,
+    side: THREE.DoubleSide
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.updateMorphTargets();
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  mesh.name = side < 0 ? 'NormalEyelidWallL' : 'NormalEyelidWallR';
+  return mesh;
 }
 
 export function createMorphingEyebrowGroup(side, browMat) {
