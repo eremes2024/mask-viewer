@@ -320,7 +320,7 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4, fixedRows = null) {
         const eyeXCur = HEAD_LANDMARKS.eyeX + THREE.MathUtils.lerp(NORMAL_EYE_X_SHIFT, 0.0, m);
         const overEyeball = Math.hypot((ax - eyeXCur) / 1.02, (newY - HEAD_LANDMARKS.eyeY) / 0.98) < 0.0135;
         if (overEyeball && (!inSpanX || dNorm > 1.10)) {
-          const minZ = evalEyeballSurfaceZ(ax, newY, m) + THREE.MathUtils.lerp(0.00085, 0.0017, m);
+          const minZ = evalEyeballSurfaceZ(ax, newY, m) + THREE.MathUtils.lerp(0.00090, 0.0017, m);
           if (newZ < minZ) newZ = minZ;
         }
         tmp[i3 + 1] = newY;
@@ -364,7 +364,7 @@ export function enforceEyeballClearance(verts, m = 0.0, isBlink = false, blinkSi
   const nV = verts.length / 3;
   const eyeXCur = HEAD_LANDMARKS.eyeX + THREE.MathUtils.lerp(NORMAL_EYE_X_SHIFT, 0.0, m);
   const eyeZCur = HEAD_LANDMARKS.eyeZ + THREE.MathUtils.lerp(NORMAL_EYE_Z_RECESS, 0.0, m);
-  const clearance = isBlink ? 0.0014 : THREE.MathUtils.lerp(0.00085, 0.0017, m);
+  const clearance = isBlink ? 0.0014 : THREE.MathUtils.lerp(0.00090, 0.0017, m);
   for (let i = 0; i < nV; i++) {
     const i3 = i * 3;
     const x = verts[i3], y = verts[i3 + 1], z = verts[i3 + 2];
@@ -1140,7 +1140,7 @@ export function createNormalEyelidMarginWallMesh(side) {
     const idxRing = i % N_RING;
     const isUpper = idxRing < N_HALF;
     const u = isUpper ? (idxRing / N_HALF) : (1.0 - (idxRing - N_HALF) / N_HALF);
-    const ax = THREE.MathUtils.lerp(0.0154, 0.0414, u);
+    const ax = THREE.MathUtils.lerp(0.0160, 0.0414, u);
     const rim = evalEyeRimContour(ax, 0.0);
     const xOpen = side * ax;
     const yOpen = isUpper ? rim.yUpper : rim.yLower;
@@ -1369,7 +1369,7 @@ export function createNormalNaturalLashMesh(side) {
 
   for (let iu = 0; iu <= uSegs; iu++) {
     const u = iu / uSegs;
-    const ax = THREE.MathUtils.lerp(0.0172, 0.0410, u);
+    const ax = THREE.MathUtils.lerp(0.0176, 0.0410, u);
     const rim = evalEyeRimContour(ax, 0.0);
     const xRoot = side * ax;
     const yRootOpen = rim.yUpper + 0.00012;

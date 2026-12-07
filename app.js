@@ -502,7 +502,7 @@ function buildCharacter(charId) {
 
   const skinColorNormal = new THREE.Color(def.skinHex);
   const maskColorGreen = new THREE.Color(0x55cf28);
-  const irisColorNormal = new THREE.Color(0x4d2c19);
+  const irisColorNormal = new THREE.Color(0x5c3620);
   const irisColorMask = new THREE.Color(0xd41428);     // ดวงตาสีแดงทับทิมสดใสคมชัด
   const irisEmissiveNormal = new THREE.Color(0x000000);
   const irisEmissiveMask = new THREE.Color(0x580612);  // เรืองแสงเส้นใยม่านตาแดงเข้มละมุนไม่กลบสีม่านตา
@@ -748,7 +748,7 @@ function buildCharacter(charId) {
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb494)
   });
-  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v34');
+  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v35');
 
   const headAnchor = new THREE.Group();
   headAnchor.position.set(0, evalHeadAnchorOffsetY(HEAD_SCALE_NORM), 0.0);
@@ -1248,7 +1248,7 @@ function buildCharacter(charId) {
         float normIrisW = 1.0 - smoothstep(0.15, 0.50, uFaceMorph);
         if (normIrisW > 0.001) {
           float limbalW = smoothstep(0.0038, 0.0054, length(vIrisLocalPos.xy)) * 0.42 * normIrisW;
-          float irisTopShadow = smoothstep(0.0015, 0.0055, vIrisLocalPos.y) * 0.26 * normIrisW;
+          float irisTopShadow = smoothstep(0.0015, 0.0055, vIrisLocalPos.y) * 0.18 * normIrisW;
           float lowerGlow = smoothstep(0.0015, -0.0042, vIrisLocalPos.y) * 0.36 * normIrisW;
           diffuseColor.rgb *= (1.0 - limbalW) * (1.0 - irisTopShadow);
           diffuseColor.rgb += diffuseColor.rgb * vec3(1.18, 0.86, 0.58) * lowerGlow;
@@ -1268,7 +1268,7 @@ function buildCharacter(charId) {
     eyeGroup.rotation.y = side * 0.015;
 
     const eyeShapeGroup = new THREE.Group();
-    eyeShapeGroup.scale.set(1.04, 1.00, 0.94);
+    eyeShapeGroup.scale.set(0.98, 0.96, 0.84);
     eyeGroup.add(eyeShapeGroup);
 
     const pupil = new THREE.Group();
@@ -1309,7 +1309,7 @@ function buildCharacter(charId) {
 
     const caruncle = new THREE.Mesh(new THREE.SphereGeometry(0.0014, 12, 10), caruncleMat);
     caruncle.scale.set(1.15, 0.72, 0.65);
-    caruncle.position.set(side * 0.0160, 0.0126, evalEyeballSurfaceZ(0.0160, 0.0126, 0.0) + HEAD_ANCHOR_Z_COMP_NORM + 0.00015);
+    caruncle.position.set(side * 0.0165, 0.0127, evalEyeballSurfaceZ(0.0165, 0.0127, 0.0) + HEAD_ANCHOR_Z_COMP_NORM + 0.00015);
     caruncle.castShadow = false;
     caruncle.receiveShadow = false;
     headAnchor.add(caruncle);
@@ -1323,7 +1323,7 @@ function buildCharacter(charId) {
     headAnchor.add(lashStrip);
 
     eyeShapeGroup.add(pupil, lid, lowerLid);
-    return { eyeGroup, pupil, irisPivot, irisDisc, darkCore, hiMain, hiSub, eyelidWall, normalLash, caruncle, lid, lowerLid, eyeliner, lashStrip };
+    return { eyeGroup, eyeShapeGroup, pupil, irisPivot, irisDisc, darkCore, hiMain, hiSub, eyelidWall, normalLash, caruncle, lid, lowerLid, eyeliner, lashStrip };
   }
   const leftEye = makeEye(-1);
   const rightEye = makeEye(1);

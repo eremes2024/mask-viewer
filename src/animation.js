@@ -412,6 +412,11 @@ export function applyBodyAndAppearance(bodyM, faceM) {
     mannequin.rightEye.eyeGroup.position.z = eyeZCur;
     mannequin.rightEye.eyeGroup.rotation.y = eyeYawBase;
   }
+  const esx = THREE.MathUtils.lerp(0.98, 1.04, faceM);
+  const esy = THREE.MathUtils.lerp(0.96, 1.00, faceM);
+  const esz = THREE.MathUtils.lerp(0.84, 0.94, faceM);
+  if (mannequin.leftEye?.eyeShapeGroup) mannequin.leftEye.eyeShapeGroup.scale.set(esx, esy, esz);
+  if (mannequin.rightEye?.eyeShapeGroup) mannequin.rightEye.eyeShapeGroup.scale.set(esx, esy, esz);
 
   if (mannequin.leftEye.lashStrip) {
     mannequin.leftEye.lashStrip.morphTargetInfluences[0] = headGeomM;
