@@ -505,7 +505,7 @@ function buildCharacter(charId) {
   const irisColorMask = new THREE.Color(0xd41428);     // ดวงตาสีแดงทับทิมสดใสคมชัด
   const irisEmissiveNormal = new THREE.Color(0x000000);
   const irisEmissiveMask = new THREE.Color(0x580612);  // เรืองแสงเส้นใยม่านตาแดงเข้มละมุนไม่กลบสีม่านตา
-  const lipColorNormal = new THREE.Color(0xd07c76);
+  const lipColorNormal = new THREE.Color(0xc8827d);
   const nailColorNormal = new THREE.Color(0xf2cbbd);
   const nailColorMask = new THREE.Color(0x0a0a0e);
 
@@ -747,7 +747,7 @@ function buildCharacter(charId) {
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb494)
   });
-  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v26');
+  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v27');
 
   const headAnchor = new THREE.Group();
   headAnchor.position.set(0, evalHeadAnchorOffsetY(HEAD_SCALE_NORM), 0.0);
@@ -1220,7 +1220,7 @@ function buildCharacter(charId) {
   const hiSoftMat = new THREE.MeshBasicMaterial({ color: 0xfff5f7, transparent: true, opacity: 0.65 });
   const caruncleMat = new THREE.MeshPhysicalMaterial({ color: 0xd97d82, roughness: 0.28, clearcoat: 0.65 });
   const lashStripMat = createEyelashMaterial();
-  const browMat = new THREE.MeshStandardMaterial({ color: 0x2c1e18, roughness: 0.60 });
+  const browMat = new THREE.MeshStandardMaterial({ color: 0x2f1f19, roughness: 0.60 });
 
   function makeEye(side) {
     const eyeGroup = new THREE.Group();

@@ -465,25 +465,25 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float axLip = abs(vBaseFacePos.x);
         float lipRevealClamped = clamp(uLipReveal, 0.0, 1.0);
         float lipMorphW = clamp(uFaceMorph * lipRevealClamped, 0.0, 1.0);
-        float mouthHalfW = mix(0.0210, 0.0258, lipMorphW);
+        float mouthHalfW = mix(0.0194, 0.0258, lipMorphW);
         float uLip = clamp(axLip / mouthHalfW, 0.0, 1.35);
-        float cornerLift = mix(0.0007, 0.0011, lipMorphW) * smoothstep(0.44, 1.0, uLip) * exp(-pow((uLip - 0.90) / 0.34, 2.0));
+        float cornerLift = mix(0.00055, 0.0011, lipMorphW) * smoothstep(0.44, 1.0, uLip) * exp(-pow((uLip - 0.90) / 0.34, 2.0));
         float yPartBase = mix(-0.0420, -0.0462, clamp(uFaceMorph, 0.0, 1.0));
         float yPart = yPartBase + cornerLift;
-        float bowDip = mix(0.26, 0.34, lipMorphW);
-        float bowLobe = mix(0.20, 0.32, lipMorphW);
+        float bowDip = mix(0.22, 0.34, lipMorphW);
+        float bowLobe = mix(0.18, 0.32, lipMorphW);
         float lobeW = mix(0.0045, 0.0056, lipMorphW);
         float upperExp = mix(1.74, 2.24, lipMorphW);
         float lowerExp = mix(1.84, 2.38, lipMorphW);
-        float upperPow = mix(0.68, 0.58, lipMorphW);
-        float lowerPow = mix(0.64, 0.56, lipMorphW);
+        float upperPow = mix(0.72, 0.58, lipMorphW);
+        float lowerPow = mix(0.70, 0.56, lipMorphW);
         float uLipC = min(1.0, uLip);
         float upperArch = pow(max(0.0, 1.0 - pow(uLipC, upperExp)), upperPow);
         float lowerArch = pow(max(0.0, 1.0 - pow(uLipC, lowerExp)), lowerPow);
         float upperShape = (1.0 - bowDip * exp(-pow(axLip / 0.0036, 2.0)) + bowLobe * exp(-pow((axLip - mix(0.0056, 0.0066, lipMorphW)) / lobeW, 2.0))) * upperArch;
         float lowerShape = (1.0 + mix(0.09, 0.16, lipMorphW) * exp(-pow((axLip - mix(0.0052, 0.0062, lipMorphW)) / 0.0072, 2.0))) * lowerArch;
-        float cupidH = mix(0.0052, 0.0082, lipMorphW) * upperShape;
-        float lowerH = mix(0.0068, 0.0102, lipMorphW) * lowerShape;
+        float cupidH = mix(0.0055, 0.0082, lipMorphW) * upperShape;
+        float lowerH = mix(0.0074, 0.0102, lipMorphW) * lowerShape;
         float yRelLip = vBaseFacePos.y - yPart;
         float lipFrontGate = smoothstep(0.055, 0.085, vBaseFacePos.z) * isMainHeadMesh;
 
@@ -505,13 +505,15 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float cornerSoft = smoothstep(0.76, 1.00, uLip);
         float dLipSDF = max(max(dUpper, dLower), dSide) + 0.0013 * cornerSoft * cornerSoft;
         float aaLip = clamp(fwidth(dLipSDF), 0.00028, 0.00095);
+        float naturalSoftEdge = (1.0 - lipMorphW) * (1.0 - smoothstep(0.05, 0.40, uLipGloss));
+        float aaLipEff = mix(aaLip, max(aaLip, 0.00125), naturalSoftEdge);
         float xLipBound = 1.0 - smoothstep(mouthHalfW - 0.0004, mouthHalfW + 0.0004, axLip);
-        vLipMask = (1.0 - smoothstep(-aaLip, aaLip * 1.25, dLipSDF)) * xLipBound * lipFrontGate;
+        vLipMask = (1.0 - smoothstep(-aaLipEff * 0.85, aaLipEff * 1.35, dLipSDF)) * xLipBound * lipFrontGate;
         vLipPartDepth = exp(-pow(yRelLip / 0.0014, 2.0)) * smoothstep(0.94, 0.22, uLip) * xLipBound;
         float tLipNorm = (yRelLip >= 0.0)
           ? (clamp(yRelLip / max(0.0012, cupidH), 0.0, 1.0) * 2.0 - 1.0)
           : (clamp(-yRelLip / max(0.0012, lowerH), 0.0, 1.0) * 2.0 - 1.0);
-        vLipPlumpBell = pow(max(0.0, 1.0 - tLipNorm * tLipNorm), mix(0.88, 0.56, lipMorphW));
+        vLipPlumpBell = pow(max(0.0, 1.0 - tLipNorm * tLipNorm), mix(0.78, 0.56, lipMorphW));
 
         vNeckFactor = clamp(vZone.z, 0.0, 1.0);
         // เส้นขอบหน้ากากยางสีเขียว Per-Pixel C2 เส้นเดียวลาดขึ้นต่อเนื่องตามแนวสันกรามจริง ไร้หน้าผาตัดตรงหน้าหู (ซิงก์ 3 จุด 100%)
@@ -648,8 +650,8 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         vec3 skinOrMask = mix(normalFaceSkin, satinMaskCol, maskBaseFactor);
 
         // สีและมิติริมฝีปากซาตินธรรมชาติ -> ลิปแล็กเกอร์เงาฉ่ำอวบอิ่ม
-        float lipShadeCurve = mix(mix(0.84, 0.90, vLipGlossFactor), mix(1.06, 1.15, vLipGlossFactor), vLipPlumpBell)
-                            * mix(1.0, mix(0.76, 0.84, vLipGlossFactor), vLipPartDepth * mix(0.45, 0.65, lipMorphW));
+        float lipShadeCurve = mix(mix(0.88, 0.90, vLipGlossFactor), mix(1.03, 1.15, vLipGlossFactor), vLipPlumpBell)
+                            * mix(1.0, mix(0.76, 0.84, vLipGlossFactor), vLipPartDepth * mix(0.30, 0.65, max(lipMorphW, vLipGlossFactor)));
         vec3 lipShaded = uLipCol * lipShadeCurve;
         diffuseColor.rgb = mix(skinOrMask, lipShaded, vLipVisible);`
       )
@@ -658,9 +660,9 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         `#include <roughnessmap_fragment>
         float normRoughFace = clamp(mix(roughnessFactor, vFaceRoughTarget, 0.78), 0.44, 0.78);
         float normRoughFinal = mix(normRoughFace, mix(0.56, 0.52, uFaceMorph), vNeckFactor);
-        // หน้ากากยาง: เรียบเนียน Satin-Rubber (0.64) | ลิปสติก: แล็กเกอร์เงาฉ่ำ 0.06 เมื่อทาสี / 0.44 เมื่อเป็นปากธรรมชาติ
+        // หน้ากากยาง: เรียบเนียน Satin-Rubber (0.64) | ลิปสติก: แล็กเกอร์เงาฉ่ำ 0.05 เมื่อทาสี / 0.46 เมื่อเป็นปากธรรมชาติ
         float skinMaskRough = mix(normRoughFinal, 0.64, vLocalMaskFactor);
-        float lipRough = mix(0.52, 0.05, vLipGlossFactor);
+        float lipRough = mix(0.46, 0.05, vLipGlossFactor);
         roughnessFactor = mix(skinMaskRough, lipRough, vLipVisible);
         roughnessFactor = mix(roughnessFactor, 0.98, vEarCanalMatte);`
       )

@@ -1017,44 +1017,44 @@ function getNaturalBrowTexture() {
   const ctx = cvs.getContext('2d');
   ctx.clearRect(0, 0, w, h);
 
-  // พื้นเงาขนคิ้วนุ่มฟุ้งบางเบาธรรมชาติ (Soft Feathered Powder Base)
+  // พื้นเงาขนคิ้วนุ่มฟุ้งชัดธรรมชาติ (Soft Defined Powder Base)
   const baseGrad = ctx.createLinearGradient(0, 0, w, 0);
-  baseGrad.addColorStop(0.00, 'rgba(175,140,120,0.00)');
-  baseGrad.addColorStop(0.16, 'rgba(175,140,120,0.16)');
-  baseGrad.addColorStop(0.46, 'rgba(166,132,114,0.26)');
-  baseGrad.addColorStop(0.70, 'rgba(170,136,118,0.20)');
-  baseGrad.addColorStop(0.88, 'rgba(170,136,118,0.06)');
-  baseGrad.addColorStop(1.00, 'rgba(175,140,120,0.00)');
+  baseGrad.addColorStop(0.00, 'rgba(215,195,182,0.00)');
+  baseGrad.addColorStop(0.15, 'rgba(215,195,182,0.30)');
+  baseGrad.addColorStop(0.44, 'rgba(215,195,182,0.52)');
+  baseGrad.addColorStop(0.68, 'rgba(215,195,182,0.42)');
+  baseGrad.addColorStop(0.86, 'rgba(215,195,182,0.14)');
+  baseGrad.addColorStop(1.00, 'rgba(215,195,182,0.00)');
   ctx.fillStyle = baseGrad;
   ctx.beginPath();
-  ctx.ellipse(w * 0.48, h * 0.52, w * 0.44, h * 0.24, 0, 0, Math.PI * 2);
+  ctx.ellipse(w * 0.48, h * 0.52, w * 0.44, h * 0.25, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // วาดเส้นขนคิ้วละเอียด ~460 เส้น เรียงทิศทางตามธรรมชาติ (หัวคิ้วฟุ้งโปร่ง -> กลางคิ้วเรียวละมุน -> หางคิ้วเรียวบาง)
+  // วาดเส้นขนคิ้วละเอียด ~520 เส้น เรียงทิศทางตามธรรมชาติ (หัวคิ้วฟุ้งโปร่ง -> กลางคิ้วคมเรียว -> หางคิ้วเรียวสวย)
   let seed = 1337;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
     return (seed - 1) / 2147483646;
   };
   ctx.lineCap = 'round';
-  for (let i = 0; i < 460; i++) {
+  for (let i = 0; i < 520; i++) {
     const u = Math.pow(rand(), 0.92);
     const px = (0.04 + u * 0.92) * w;
-    // ความหนาแถวคิ้ว: หัวคิ้วฟุ้งโปร่ง กลางคิ้วเรียวละมุน หางคิ้วเรียวบาง
-    const halfBand = h * (u < 0.64 ? (0.28 - 0.04 * u) : Math.max(0.03, 0.25 * (1.0 - (u - 0.64) / 0.38)));
+    // ความหนาแถวคิ้ว: หัวคิ้วฟุ้งโปร่ง กลางคิ้วคมเรียว หางคิ้วเรียวบาง
+    const halfBand = h * (u < 0.64 ? (0.28 - 0.04 * u) : Math.max(0.04, 0.25 * (1.0 - (u - 0.64) / 0.38)));
     const py = h * 0.52 + (rand() * 2.0 - 1.0) * halfBand * 0.84;
     const ang = THREE.MathUtils.lerp(-1.05, -0.18, Math.pow(u, 0.65)) + (rand() - 0.5) * 0.22;
     const len = (24 + rand() * 22) * (1.0 - 0.36 * u);
     const edgeFade = Math.sin(clamp(u, 0.02, 0.98) * Math.PI);
-    const headSoft = u < 0.24 ? (0.10 + 0.90 * (u / 0.24)) : 1.0;
-    const tailSoft = u > 0.70 ? clamp(1.0 - (u - 0.70) / 0.32, 0.18, 1.0) : 1.0;
-    const alpha = clamp((0.46 + rand() * 0.34) * Math.pow(edgeFade, 0.50) * headSoft * tailSoft, 0.08, 0.78);
-    const rC = Math.round(148 + rand() * 42);
-    const gC = Math.round(118 + rand() * 36);
-    const bC = Math.round(104 + rand() * 30);
+    const headSoft = u < 0.22 ? (0.22 + 0.78 * (u / 0.22)) : 1.0;
+    const tailSoft = u > 0.72 ? clamp(1.0 - (u - 0.72) / 0.30, 0.30, 1.0) : 1.0;
+    const alpha = clamp((0.58 + rand() * 0.36) * Math.pow(edgeFade, 0.45) * headSoft * tailSoft, 0.16, 0.94);
+    const rC = Math.round(200 + rand() * 45);
+    const gC = Math.round(185 + rand() * 45);
+    const bC = Math.round(175 + rand() * 45);
 
     ctx.strokeStyle = `rgba(${rC},${gC},${bC},${alpha.toFixed(3)})`;
-    ctx.lineWidth = 0.9 + rand() * 1.1;
+    ctx.lineWidth = 1.4 + rand() * 1.4;
     ctx.beginPath();
     ctx.moveTo(px - Math.cos(ang) * len * 0.45, py - Math.sin(ang) * len * 0.45);
     ctx.quadraticCurveTo(px, py - 2.2 * (1.0 - u), px + Math.cos(ang) * len * 0.55, py + Math.sin(ang) * len * 0.55);
@@ -1135,13 +1135,13 @@ export function createMorphingEyebrowGroup(side, browMat) {
     const xW = side * ax;
     const yMid = evalBrowCenterY(ax, 0.0);
     const headTaper = 0.84 + 0.16 * smoothstep01(u / 0.22);
-    const tailTaper = u < 0.60 ? 1.0 : Math.max(0.10, Math.pow(1.0 - (u - 0.60) / 0.40, 1.15));
-    const halfH = 0.0034 * headTaper * tailTaper;
+    const tailTaper = u < 0.60 ? 1.0 : Math.max(0.14, Math.pow(1.0 - (u - 0.60) / 0.40, 1.15));
+    const halfH = 0.0039 * headTaper * tailTaper;
     for (let iv = 0; iv <= vSegs; iv++) {
       const v = iv / vSegs; // 0 = ล่าง, 1 = บน
       const yW = yMid + (v * 2.0 - 1.0) * halfH;
       const zSurf = sampleFrontHeadSurfaceZ(headVerts, xW, yW);
-      const archLift = 0.00044 + 0.00018 * Math.sin(v * Math.PI);
+      const archLift = 0.00055 + 0.00022 * Math.sin(v * Math.PI);
       pos.push(xW - pivotX, yW - pivotY, (zSurf + archLift) - pivotZ);
       uvs.push(u, v);
     }

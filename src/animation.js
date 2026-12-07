@@ -24,7 +24,7 @@ import {
 import { HEAD_MORPH_INDEX, HEAD_LANDMARKS } from "./head-geo.js";
 import { HEAD_BONE_LOCAL_Y, evalHeadAnchorOffsetY, NORMAL_EYE_Z_RECESS } from "./head-sculpt.js";
 
-const _browColNorm = new THREE.Color(0x3a2a24);
+const _browColNorm = new THREE.Color(0x2f1f19);
 const _browColMask = new THREE.Color(0x1b110f);
 
 // Bridge for UI & Audio effects initiated from animation / transformation
