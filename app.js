@@ -748,7 +748,7 @@ function buildCharacter(charId) {
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb494)
   });
-  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v35');
+  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v36');
 
   const headAnchor = new THREE.Group();
   headAnchor.position.set(0, evalHeadAnchorOffsetY(HEAD_SCALE_NORM), 0.0);
@@ -1268,7 +1268,7 @@ function buildCharacter(charId) {
     eyeGroup.rotation.y = side * 0.015;
 
     const eyeShapeGroup = new THREE.Group();
-    eyeShapeGroup.scale.set(0.98, 0.96, 0.84);
+    eyeShapeGroup.scale.set(0.98, 0.96, 0.86);
     eyeGroup.add(eyeShapeGroup);
 
     const pupil = new THREE.Group();
