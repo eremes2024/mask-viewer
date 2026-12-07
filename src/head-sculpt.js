@@ -15,8 +15,9 @@ export function evalHeadAnchorOffsetY(scale) {
   return 0.006 + (scale - 1.0) * 0.125;
 }
 
-export const NORMAL_EYE_X_SHIFT = -0.0011;
-export const NORMAL_EYE_Z_RECESS = -0.0016;
+export const NORMAL_EYE_X_SHIFT = -0.0017;
+export const NORMAL_EYE_Z_RECESS = -0.0022;
+export const NORMAL_EYE_ORBIT_YAW = 0.30;
 export const HEAD_ANCHOR_Z_COMP_NORM = 0.003 / HEAD_SCALE_NORM;
 
 export const HEAD_LANDMARKS = {
@@ -342,26 +343,44 @@ export function evalNeckFoldSpan(th, m = 0.0) {
   return THREE.MathUtils.lerp(frontToJaw, THREE.MathUtils.lerp(0.0640, 0.0440, m), hermite01((th - THREE.MathUtils.lerp(1.15, 1.10, m)) / THREE.MathUtils.lerp(1.40, 0.95, m)));
 }
 
-// พิกัดผิวลูกตาจริง (ร่างปกติ scale [1.06, 1.04, 0.84] คลุมพ้นมุมหัวตา >3.1 มม., ร่างหน้ากากคง [1.04, 1.00, 0.94] เดิม 100%)
+// พิกัดผิวลูกตาจริงแบบทรงรีเอียงตามความโค้งกะโหลก (ร่างปกติ yaw 0.30 rad, scale [1.00, 0.98, 0.76]; ร่างหน้ากากคง [1.04, 1.00, 0.94] เดิม 100%)
 export function evalEyeballSurfaceZ(x, y, m = 0.0) {
   const eyeXCur = HEAD_LANDMARKS.eyeX + THREE.MathUtils.lerp(NORMAL_EYE_X_SHIFT, 0.0, m);
   const eyeZCur = HEAD_LANDMARKS.eyeZ + THREE.MathUtils.lerp(NORMAL_EYE_Z_RECESS, 0.0, m);
-  const sx = THREE.MathUtils.lerp(1.06, 1.04, m);
-  const sy = THREE.MathUtils.lerp(1.04, 1.00, m);
-  const sz = THREE.MathUtils.lerp(0.84, 0.94, m);
-  const dx = (Math.abs(x) - eyeXCur) / sx;
-  const dy = (y - HEAD_LANDMARKS.eyeY) / sy;
-  const r2 = 0.0142 * 0.0142 - dx * dx - dy * dy;
-  return r2 <= 0.0 ? eyeZCur : eyeZCur + Math.sqrt(r2) * sz;
+  const sx = THREE.MathUtils.lerp(1.00, 1.04, m);
+  const sy = THREE.MathUtils.lerp(0.98, 1.00, m);
+  const sz = THREE.MathUtils.lerp(0.76, 0.94, m);
+  const yaw = THREE.MathUtils.lerp(NORMAL_EYE_ORBIT_YAW, 0.0, m);
+  const dx = Math.abs(x) - eyeXCur;
+  const dy = y - HEAD_LANDMARKS.eyeY;
+  const rx = 0.0142 * sx;
+  const ry = 0.0142 * sy;
+  const rz = 0.0142 * sz;
+  const rhs = 1.0 - (dy * dy) / (ry * ry);
+  if (rhs <= 0.0) return eyeZCur;
+  if (yaw <= 1e-6) {
+    const r2 = rhs - (dx * dx) / (rx * rx);
+    return r2 <= 0.0 ? eyeZCur : eyeZCur + Math.sqrt(r2) * rz;
+  }
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  const invRx2 = 1.0 / (rx * rx);
+  const invRz2 = 1.0 / (rz * rz);
+  const A = s * s * invRx2 + c * c * invRz2;
+  const B = 2.0 * dx * s * c * (invRz2 - invRx2);
+  const C = dx * dx * (c * c * invRx2 + s * s * invRz2) - rhs;
+  const disc = B * B - 4.0 * A * C;
+  if (disc <= 0.0) return eyeZCur - B / (2.0 * A);
+  return eyeZCur + (-B + Math.sqrt(disc)) / (2.0 * A);
 }
 
-// เส้นขอบดวงตาอัลมอนด์เอเชียสมส่วน (ร่างปกติกว้าง 26.0 มม. สูง 8.1 มม. ซิงก์ GLSL 100%, ร่างหน้ากากคงเดิม 100%)
+// เส้นขอบดวงตาอัลมอนด์เอเชียเรียวสงบ (ร่างปกติกว้าง 24.4 มม. สูง 7.5 มม. ซิงก์ GLSL 100%, ร่างหน้ากากคงเดิม 100%)
 export function evalEyeRimContour(ax, m = 0.0) {
-  const uNorm = clamp((ax - 0.0162) / (0.0422 - 0.0162), 0.0, 1.0);
-  const innerTearDip = -0.0007 * Math.exp(-Math.pow(uNorm / 0.14, 2));
-  const yBaseNorm = 0.0132 + 0.0015 * smoothstep01(uNorm) + innerTearDip;
-  const yUpperNorm = yBaseNorm + 0.0049 * Math.pow(Math.max(0.0, Math.sin(Math.PI * Math.pow(uNorm, 0.75))), 0.80);
-  const yLowerNorm = yBaseNorm - 0.0032 * Math.pow(Math.max(0.0, Math.sin(Math.PI * Math.pow(uNorm, 1.08))), 0.86);
+  const uNorm = clamp((ax - 0.0164) / (0.0408 - 0.0164), 0.0, 1.0);
+  const innerTearDip = -0.0006 * Math.exp(-Math.pow(uNorm / 0.14, 2));
+  const yBaseNorm = 0.0133 + 0.0015 * smoothstep01(uNorm) + innerTearDip;
+  const yUpperNorm = yBaseNorm + 0.0045 * Math.pow(Math.max(0.0, Math.sin(Math.PI * Math.pow(uNorm, 0.78))), 0.76);
+  const yLowerNorm = yBaseNorm - 0.0030 * Math.pow(Math.max(0.0, Math.sin(Math.PI * Math.pow(uNorm, 1.08))), 0.86);
 
   const uMask = clamp((ax - HEAD_LANDMARKS.eyeInnerX) / (HEAD_LANDMARKS.eyeOuterX - HEAD_LANDMARKS.eyeInnerX), 0.0, 1.0);
   const sinUpperMask = Math.sin(Math.PI * Math.pow(uMask, 0.78));
@@ -490,7 +509,7 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
     const browYAtX = evalBrowCenterY(ax, m);
     const browSpan = hermite01((ax - 0.0125) / 0.0045) * (1.0 - hermite01((ax - 0.0475) / 0.0055));
     const browBone = THREE.MathUtils.lerp(
-      0.0014 * gauss2(ax - 0.0295, 0.022, y - 0.0342, 0.0095),
+      0.0014 * gauss2(ax - 0.0290, 0.022, y - 0.0342, 0.0095),
       0.0010 * gauss2(ax - 0.030, 0.024, y - 0.0335, 0.010),
       m
     );
@@ -555,11 +574,15 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
     // 4. เบ้าตาและเปลือกตาอัลมอนด์เอเชียแบบ S-curve ตื้นละมุน (m=0 กันหลุมโบ๋ด้วย lidWrapTargetZ; m=1 คงเดิม 100%)
     const rim = evalEyeRimContour(ax, m);
     const eyeXCur = HEAD_LANDMARKS.eyeX + THREE.MathUtils.lerp(NORMAL_EYE_X_SHIFT, 0.0, m);
-    const orbitalBowlNorm = -0.0024 * gauss2(ax - eyeXCur, 0.0185, y - (HEAD_LANDMARKS.eyeY + 0.0045), 0.0120);
-    const lateralOrbitalSupportNorm = 0.0024 * gauss2(ax - 0.0455, 0.0110, y - 0.0165, 0.0140);
-    const malarOrbitalRimNorm = 0.0014 * gauss2(ax - 0.0455, 0.0125, y - 0.0050, 0.0130);
+    const nasalSidewallSlopeNorm = -0.0042
+      * hermite01((ax - 0.0055) / 0.0085)
+      * (1.0 - hermite01((ax - 0.0200) / 0.0105))
+      * gauss(y - 0.0155, 0.0125);
+    const orbitalBowlNorm = -0.0014 * gauss2(ax - eyeXCur, 0.0185, y - (HEAD_LANDMARKS.eyeY + 0.0055), 0.0115);
+    const lateralOrbitalSupportNorm = 0.0030 * gauss2(ax - 0.0448, 0.0110, y - 0.0160, 0.0145);
+    const malarOrbitalRimNorm = 0.0015 * gauss2(ax - 0.0450, 0.0125, y - 0.0045, 0.0130);
     const eyeSocketSoftMask = 0.0050 * gauss2(ax - HEAD_LANDMARKS.eyeX, 0.0192, y - (HEAD_LANDMARKS.eyeY + 0.0015), 0.0138);
-    z += (1.0 - m) * (orbitalBowlNorm + lateralOrbitalSupportNorm + malarOrbitalRimNorm) * faceMaskW;
+    z += (1.0 - m) * (nasalSidewallSlopeNorm + orbitalBowlNorm + lateralOrbitalSupportNorm + malarOrbitalRimNorm) * faceMaskW;
     z -= m * eyeSocketSoftMask * faceMaskW;
 
     const dxEye = (ax - HEAD_LANDMARKS.eyeX) / 0.0162;
@@ -567,7 +590,7 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
     const rEye2 = dxEye * dxEye + dyEye * dyEye;
 
     const eyeOpenMid = 0.5 * (rim.yUpper + rim.yLower);
-    const inNormAlmondZone = m < 0.999 && ax >= 0.0075 && ax <= 0.0525 && y >= 0.0015 && y <= 0.0305;
+    const inNormAlmondZone = m < 0.999 && ax >= 0.0065 && ax <= 0.0520 && y >= 0.0015 && y <= 0.0305;
 
     if (rEye2 < 2.25 || inNormAlmondZone) {
       const eyeSurfZ = evalEyeballSurfaceZ(ax, y, m);
@@ -576,18 +599,18 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
 
       let zNormWrapped = z;
       if (inNormAlmondZone) {
-        const dXIn = Math.max(0.0, 0.0162 - ax) / 0.0095;
-        const dXOut = Math.max(0.0, ax - 0.0422) / 0.0095;
-        const dYUp = Math.max(0.0, y - rim.yUpper) / 0.0085;
-        const dYLo = Math.max(0.0, rim.yLower - y) / 0.0075;
+        const dXIn = Math.max(0.0, 0.0164 - ax) / 0.0095;
+        const dXOut = Math.max(0.0, ax - 0.0408) / 0.0095;
+        const dYUp = Math.max(0.0, y - rim.yUpper) / 0.0095;
+        const dYLo = Math.max(0.0, rim.yLower - y) / 0.0080;
         const dRim = Math.hypot(dXIn + dXOut, dYUp + dYLo);
         const almondRimW = 1.0 - hermite01(dRim);
-        const axClamped = clamp(ax, 0.0156, 0.0428);
+        const axClamped = clamp(ax, 0.0158, 0.0414);
         const yClamped = clamp(y, rim.yLower - 0.0020, rim.yUpper + 0.0020);
         const eyeSurfRimZ = evalEyeballSurfaceZ(axClamped, yClamped, m);
-        // กายวิภาคคนจริง: เปลือกตาบนหนาม้วนยื่นคลุมกระจกตา (+1.95 มม.) ส่วนเปลือกตาล่างแนบเก็บใต้กระจกตา (+0.75 มม.)
+        // ขอบเปลือกตาบนบางพอดีและยื่นนำขอบล่างอ่อนๆ อย่างเป็นธรรมชาติ (ไม่พองเป็นก้อน)
         const vertLidT = hermite01((y - rim.yLower) / Math.max(0.002, rim.yUpper - rim.yLower));
-        const lidThickZ = THREE.MathUtils.lerp(0.00075, 0.00195, vertLidT);
+        const lidThickZ = THREE.MathUtils.lerp(0.00075, 0.00126, vertLidT);
         const lidSurfZ = eyeSurfRimZ + lidThickZ;
         zNormWrapped = THREE.MathUtils.lerp(z, lidSurfZ, almondRimW * faceMaskW);
       }
@@ -604,32 +627,32 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
       z = m < 0.001 ? zNormWrapped : (m > 0.999 ? zMaskWrapped : THREE.MathUtils.lerp(zNormWrapped, zMaskWrapped, m));
 
       if (rEye2 < 2.25 || m < 0.999) {
-        const lidInnerX = THREE.MathUtils.lerp(0.0162, HEAD_LANDMARKS.eyeInnerX, m);
-        const lidOuterX = THREE.MathUtils.lerp(0.0422, HEAD_LANDMARKS.eyeOuterX, m);
+        const lidInnerX = THREE.MathUtils.lerp(0.0164, HEAD_LANDMARKS.eyeInnerX, m);
+        const lidOuterX = THREE.MathUtils.lerp(0.0408, HEAD_LANDMARKS.eyeOuterX, m);
         const lidSpanX = hermite01((ax - (lidInnerX - 0.0018)) / 0.0040)
           * (1.0 - hermite01((ax - (lidOuterX + 0.0018)) / 0.0040));
         const upperLidFold = THREE.MathUtils.lerp(
-          0.00045 * gauss(y - (rim.yUpper + 0.0016), 0.0022),
+          0.00035 * gauss(y - (rim.yUpper + 0.0016), 0.0022),
           0.00072 * gauss(y - (rim.yUpper + 0.0016), 0.0022),
           m
         ) * lidSpanX;
         const upperCrease = THREE.MathUtils.lerp(
-          -0.00050 * gauss(y - (rim.yUpper + 0.0024), 0.0012),
+          -0.00045 * gauss(y - (rim.yUpper + 0.0024), 0.0012),
           -0.00075 * gauss(y - (rim.yUpper + 0.0036), 0.0018),
           m
         ) * lidSpanX;
         const lowerLidFold = THREE.MathUtils.lerp(
-          0.00030 * gauss(y - (rim.yLower - 0.0018), 0.0022),
+          0.00025 * gauss(y - (rim.yLower - 0.0018), 0.0022),
           0.00068 * gauss(y - (rim.yLower - 0.0020), 0.0024),
           m
         ) * lidSpanX;
         const tarsalUpper = THREE.MathUtils.lerp(
-          0.00025 * gauss(y - (rim.yUpper + 0.0008), 0.0012),
+          0.00020 * gauss(y - (rim.yUpper + 0.0008), 0.0012),
           0.0004 * gauss(y - rim.yUpper, 0.0010),
           m
         ) * lidSpanX;
         const tarsalLower = THREE.MathUtils.lerp(
-          0.00018 * gauss(y - (rim.yLower - 0.0008), 0.0012),
+          0.00016 * gauss(y - (rim.yLower - 0.0008), 0.0012),
           0.0003 * gauss(y - rim.yLower, 0.0010),
           m
         ) * lidSpanX;

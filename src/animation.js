@@ -22,7 +22,7 @@ import {
   getMannequin
 } from "./config.js";
 import { HEAD_MORPH_INDEX, HEAD_LANDMARKS } from "./head-geo.js";
-import { HEAD_BONE_LOCAL_Y, evalHeadAnchorOffsetY, NORMAL_EYE_X_SHIFT, NORMAL_EYE_Z_RECESS, HEAD_ANCHOR_Z_COMP_NORM } from "./head-sculpt.js";
+import { HEAD_BONE_LOCAL_Y, evalHeadAnchorOffsetY, NORMAL_EYE_X_SHIFT, NORMAL_EYE_Z_RECESS, NORMAL_EYE_ORBIT_YAW, HEAD_ANCHOR_Z_COMP_NORM } from "./head-sculpt.js";
 
 const _browColNorm = new THREE.Color(0x2f1f19);
 const _browColMask = new THREE.Color(0x1b110f);
@@ -401,7 +401,7 @@ export function applyBodyAndAppearance(bodyM, faceM) {
 
   const eyeXCur = HEAD_LANDMARKS.eyeX + THREE.MathUtils.lerp(NORMAL_EYE_X_SHIFT, 0.0, faceM);
   const eyeZCur = THREE.MathUtils.lerp(HEAD_LANDMARKS.eyeZ + NORMAL_EYE_Z_RECESS + HEAD_ANCHOR_Z_COMP_NORM, HEAD_LANDMARKS.eyeZ, faceM);
-  const eyeYawBase = THREE.MathUtils.lerp(0.015, 0.065, faceM);
+  const eyeYawBase = THREE.MathUtils.lerp(NORMAL_EYE_ORBIT_YAW, 0.065, faceM);
   if (mannequin.leftEye?.eyeGroup) {
     mannequin.leftEye.eyeGroup.position.x = -eyeXCur;
     mannequin.leftEye.eyeGroup.position.z = eyeZCur;
@@ -412,9 +412,9 @@ export function applyBodyAndAppearance(bodyM, faceM) {
     mannequin.rightEye.eyeGroup.position.z = eyeZCur;
     mannequin.rightEye.eyeGroup.rotation.y = eyeYawBase;
   }
-  const esx = THREE.MathUtils.lerp(1.06, 1.04, faceM);
-  const esy = THREE.MathUtils.lerp(1.04, 1.00, faceM);
-  const esz = THREE.MathUtils.lerp(0.84, 0.94, faceM);
+  const esx = THREE.MathUtils.lerp(1.00, 1.04, faceM);
+  const esy = THREE.MathUtils.lerp(0.98, 1.00, faceM);
+  const esz = THREE.MathUtils.lerp(0.76, 0.94, faceM);
   if (mannequin.leftEye?.eyeShapeGroup) mannequin.leftEye.eyeShapeGroup.scale.set(esx, esy, esz);
   if (mannequin.rightEye?.eyeShapeGroup) mannequin.rightEye.eyeShapeGroup.scale.set(esx, esy, esz);
 
@@ -456,14 +456,21 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   cranialShell.shellMat.envMapIntensity = THREE.MathUtils.lerp(0.28, 0.24, state.shellRubberInfuse);
 
   // 6. มอร์ฟขนาดม่านตาและรูม่านตาบนผิวลูกตาเดิม + ยกกลุ่ม irisPivot (+0.5 มม. ตามผิวทรงกลม) + แถบขนตา 3 มิติ
-  const irisLiftY = THREE.MathUtils.lerp(0.0004, 0.0, faceM);
+  const irisLiftY = THREE.MathUtils.lerp(0.0002, 0.0, faceM);
   const irisPitchLift = Math.asin(irisLiftY / 0.01426);
+  const irisCounterYaw = THREE.MathUtils.lerp(Math.atan((0.76 / 1.00) * Math.tan(NORMAL_EYE_ORBIT_YAW)), 0.0, faceM);
   if (mannequin.leftEye.irisDisc?.morphTargetInfluences) mannequin.leftEye.irisDisc.morphTargetInfluences[0] = faceM;
   if (mannequin.rightEye.irisDisc?.morphTargetInfluences) mannequin.rightEye.irisDisc.morphTargetInfluences[0] = faceM;
   if (mannequin.leftEye.darkCore?.morphTargetInfluences) mannequin.leftEye.darkCore.morphTargetInfluences[0] = faceM;
   if (mannequin.rightEye.darkCore?.morphTargetInfluences) mannequin.rightEye.darkCore.morphTargetInfluences[0] = faceM;
-  if (mannequin.leftEye.irisPivot) mannequin.leftEye.irisPivot.rotation.x = -irisPitchLift;
-  if (mannequin.rightEye.irisPivot) mannequin.rightEye.irisPivot.rotation.x = -irisPitchLift;
+  if (mannequin.leftEye.irisPivot) {
+    mannequin.leftEye.irisPivot.rotation.x = -irisPitchLift;
+    mannequin.leftEye.irisPivot.rotation.y = irisCounterYaw;
+  }
+  if (mannequin.rightEye.irisPivot) {
+    mannequin.rightEye.irisPivot.rotation.x = -irisPitchLift;
+    mannequin.rightEye.irisPivot.rotation.y = -irisCounterYaw;
+  }
 
   const linerT = faceM <= 0.06 ? 0.0 : smoothstep01(clamp((faceM - 0.06) / 0.39, 0, 1));
   const showLiner = faceM > 0.06;
