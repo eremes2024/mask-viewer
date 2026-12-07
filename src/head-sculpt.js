@@ -104,8 +104,8 @@ const _spCheekBaseZMask = createMonotoneSpline(
 
 // โปรไฟล์กึ่งกลางใบหน้า (หน้าผากตั้งมน ดั้งจมูกเรียว ริมฝีปาก-คางสมดุลไม่ยื่นอูม ใต้คางตึงเรียบ)
 const _spMidZNorm = createMonotoneSpline(
-  [-0.112, -0.088, -0.0795, -0.0745, -0.0705, -0.0655, -0.056, -0.0475, -0.0420, -0.0370, -0.0315, -0.0245, -0.0212, -0.0178, -0.0148, -0.0100, -0.0020, 0.0070, 0.0155, 0.0240, 0.0350, 0.0560, 0.0740, 0.090, 0.1085],
-  [0.0670, 0.0740,  0.0785,  0.0865,  0.0928,  0.0968, 0.0942,  0.1008,  0.1002,  0.1016,  0.0998,  0.1022,  0.1072,  0.1126,  0.1134,  0.1112,  0.1072, 0.1032, 0.1002, 0.1014, 0.1016, 0.0986, 0.0942, 0.0882, 0.0805]
+  [-0.112, -0.088, -0.0795, -0.0745, -0.0705, -0.0655, -0.056, -0.0475, -0.0420, -0.0370, -0.0315, -0.0255, -0.0222, -0.0195, -0.0168, -0.0140, -0.0095, -0.0020, 0.0070, 0.0155, 0.0240, 0.0350, 0.0560, 0.0740, 0.090, 0.1085],
+  [0.0670, 0.0740,  0.0785,  0.0865,  0.0928,  0.0968, 0.0942,  0.1008,  0.1002,  0.1016,  0.0998,  0.1012,  0.1058,  0.1100,  0.1114,  0.1112,  0.1098,  0.1064,  0.1030,  0.1000,  0.1014,  0.1016,  0.0986,  0.0942,  0.0882,  0.0805]
 );
 const _spMidZMask = createMonotoneSpline(
   [-0.112, -0.102, -0.092, -0.084, -0.074, -0.062, -0.0520, -0.0462, -0.0406, -0.0322, -0.0235, -0.0140, 0.0022, 0.0145, 0.0240, 0.0350, 0.0640, 0.090, 0.1205],
@@ -474,7 +474,7 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
     const browSpan = hermite01((ax - 0.0125) / 0.0045) * (1.0 - hermite01((ax - 0.0475) / 0.0055));
     const browBone = THREE.MathUtils.lerp(0.0014, 0.0010, m) * gauss2(ax - 0.030, 0.024, y - 0.0335, 0.010);
     const maskBrowFilm = m * 0.0007 * gauss(y - browYAtX, 0.0036) * browSpan;
-    const glabellaNasionNorm = -0.0024 * gauss2(ax, 0.0102, y - 0.0155, 0.0072);
+    const glabellaNasionNorm = -0.0018 * gauss2(ax, 0.0110, y - 0.0155, 0.0076);
     const glabellaNasionMask = -0.0022 * gauss2(ax, 0.012, y - 0.0155, 0.0085);
     const glabella = 0.0006 * gauss2(ax, 0.013, y - 0.033, 0.010) + THREE.MathUtils.lerp(glabellaNasionNorm, glabellaNasionMask, m);
     const cheekApple = THREE.MathUtils.lerp(0.0030, 0.0036, m) * gauss2(ax - 0.031, 0.022, y + 0.005, 0.022);
@@ -482,48 +482,52 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
     z += (foreheadDome + browBone + maskBrowFilm + glabella + cheekApple + malarHigh) * faceMaskW;
     x += signX * (THREE.MathUtils.lerp(0.0010, 0.0020, m) * gauss2(ax - 0.048, 0.018, y - 0.002, 0.020)) * faceMaskW;
 
-    // 3. สันดั้งจมูกโค้งเว้านุ่มๆ ปลายจมูกมนละมุนไม่แหลมพุ่งเป็นกรวย ปีกจมูกอิ่มรับแนวหัวตา และรูจมูกเก็บใต้ฐานสะอาด
-    const bridgeHalfWNorm = 0.0042 + 0.0022 * gauss(y + 0.0158, 0.0086) + 0.0006 * hermite01((0.016 - y) / 0.032);
+    // 3. สันดั้งจมูก Super-Gaussian เนื้ออิ่ม + ปลายจมูกมนกลม + ร่องเหนือปีกจมูก + ปีกจมูกกลมชัด + รูจมูกหยดน้ำเก็บใต้ขอบปีก
+    const bridgeHalfWNorm = 0.0056 + 0.0032 * gauss(y + 0.0168, 0.0082) + 0.0008 * hermite01((0.015 - y) / 0.032);
     const bridgeHalfWMask = 0.0044 + 0.0020 * gauss(y + 0.0146, 0.0095) + 0.0008 * hermite01((0.016 - y) / 0.032);
-    const bridgeHalfW = THREE.MathUtils.lerp(bridgeHalfWNorm, bridgeHalfWMask, m);
-    const noseRidgeW = gauss(ax, bridgeHalfW) * hermite01((0.026 - y) / 0.014) * (1.0 - hermite01((THREE.MathUtils.lerp(-0.0245, -0.0255, m) - y) / THREE.MathUtils.lerp(0.0068, 0.0075, m)));
+    const ridgeLatNorm = Math.exp(-Math.pow(ax / bridgeHalfWNorm, 2.55));
+    const ridgeLatMask = gauss(ax, bridgeHalfWMask);
+    const noseRidgeW = THREE.MathUtils.lerp(ridgeLatNorm, ridgeLatMask, m) * hermite01((0.026 - y) / 0.014) * (1.0 - hermite01((THREE.MathUtils.lerp(-0.0252, -0.0255, m) - y) / THREE.MathUtils.lerp(0.0064, 0.0075, m)));
     z = THREE.MathUtils.lerp(z, Math.max(z, midZ), noseRidgeW * faceMaskW);
+    const nasalSidewallNorm = (1.0 - m) * 0.0019 * gauss2(ax - 0.0076, 0.0046, y + 0.0035, 0.0128);
     const bridgeSideWall = THREE.MathUtils.lerp(
-      -0.00135 * gauss2(ax - 0.0088, 0.0036, y - 0.0005, 0.0130),
+      -0.00090 * gauss2(ax - 0.0114, 0.0036, y - 0.0005, 0.0130),
       -0.00085 * gauss2(ax - 0.0092, 0.0038, y - 0.001, 0.0135),
       m
     );
-    const alarCx = THREE.MathUtils.lerp(0.0110, 0.0093, m);
+    const alarCx = THREE.MathUtils.lerp(0.0114, 0.0093, m);
     const tipDome = THREE.MathUtils.lerp(
-      0.0024 * gauss2(ax, 0.0062, y + 0.0158, 0.0058),
+      0.0024 * Math.exp(-Math.pow(ax / 0.0078, 2.35) - Math.pow(Math.abs(y + 0.0168) / 0.0068, 2.25)),
       0.0019 * gauss2(ax, 0.0068, y + 0.0146, 0.0066),
       m
     );
     const columella = THREE.MathUtils.lerp(
-      0.0024 * gauss2(ax, 0.0025, y + 0.0218, 0.0038),
+      0.0023 * gauss2(ax, 0.0028, y + 0.0220, 0.0038),
       0.0022 * gauss2(ax, 0.0024, y + 0.0212, 0.0040),
       m
     );
     const alarWing = THREE.MathUtils.lerp(
-      0.0042 * gauss2(ax - alarCx, 0.0042, y + 0.0196, 0.0044),
+      0.0058 * gauss2(ax - alarCx, 0.0046, y + 0.0196, 0.0046),
       0.0035 * gauss2(ax - alarCx, 0.0040, y + 0.0194, 0.0044),
       m
     );
+    const alarRimCurveNorm = (1.0 - m) * 0.0012 * gauss2(ax - 0.0108, 0.0034, y + 0.0212, 0.0020);
+    const supraAlarGrooveNorm = (1.0 - m) * -0.00085 * gauss2(ax - 0.0088, 0.0028, y + 0.0158, 0.0030);
     const alarCrease = THREE.MathUtils.lerp(
-      -0.0014 * gauss2(ax - (alarCx + 0.0038), 0.0028, y + 0.0190, 0.0048),
+      -0.00165 * gauss2(ax - (alarCx + 0.0042), 0.0026, y + 0.0186, 0.0050),
       -0.00095 * gauss2(ax - (alarCx + 0.0038), 0.0030, y + 0.0188, 0.0052),
       m
     );
     const nostrilMask = THREE.MathUtils.lerp(
-      gauss2(ax - 0.0068, 0.0024, y + 0.0222, 0.0019),
+      gauss2(ax - 0.0072, 0.0026, y + 0.0224, 0.0018),
       gauss2(ax - 0.0058, 0.0028, y + 0.0212, 0.0022),
       m
     );
-    const nostrilPocket = THREE.MathUtils.lerp(-0.0048, -0.0052, m) * nostrilMask;
-    nostrilLift = THREE.MathUtils.lerp(0.0012, 0.0022, m) * nostrilMask * faceMaskW;
-    z += (bridgeSideWall + tipDome + columella + alarWing + alarCrease + nostrilPocket) * faceMaskW;
+    const nostrilPocket = THREE.MathUtils.lerp(-0.0046, -0.0052, m) * nostrilMask;
+    nostrilLift = THREE.MathUtils.lerp(0.0008, 0.0022, m) * nostrilMask * faceMaskW;
+    z += (bridgeSideWall + nasalSidewallNorm + tipDome + columella + alarWing + alarRimCurveNorm + supraAlarGrooveNorm + alarCrease + nostrilPocket) * faceMaskW;
     const alarPushX = THREE.MathUtils.lerp(
-      0.0018 * gauss2(ax - alarCx, 0.0040, y + 0.0196, 0.0044),
+      0.0024 * gauss2(ax - alarCx, 0.0042, y + 0.0196, 0.0046),
       0.0012 * gauss2(ax - alarCx, 0.0038, y + 0.0194, 0.0044),
       m
     );

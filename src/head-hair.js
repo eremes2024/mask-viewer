@@ -561,13 +561,14 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float noseSculptShade = clamp(noseSideAO + alarCreaseAO + underTipAO + nostrilAO + nostrilDeep, 0.0, 0.92);
 
         float noseFrontGateNorm = smoothstep(0.082, 0.098, vFaceLocalPos.z) * isMainHeadMesh;
-        float noseSideAONorm = exp(-pow((axF - 0.0084) / 0.0034, 2.0) - pow((yF - 0.0010) / 0.0135, 2.0)) * 0.18 * noseFrontGateNorm;
-        float alarCreaseAONorm = exp(-pow((axF - 0.0144) / 0.0026, 2.0) - pow((yF + 0.0192) / 0.0044, 2.0)) * 0.20 * noseFrontGateNorm;
-        float underTipAONorm = exp(-pow(axF / 0.0072, 2.0) - pow((yF + 0.0230) / 0.0026, 2.0)) * 0.10 * noseFrontGateNorm;
-        float columellaGuard = smoothstep(0.0032, 0.0052, axF);
-        float nostrilAONorm = exp(-pow((axF - 0.0068) / 0.0022, 2.0) - pow((yF + 0.0222) / 0.0017, 2.0)) * 0.82 * columellaGuard * noseFrontGateNorm;
-        float nostrilDeepNorm = exp(-pow((axF - 0.0068) / 0.0014, 2.0) - pow((yF + 0.0222) / 0.0011, 2.0)) * 0.42 * columellaGuard * noseFrontGateNorm;
-        float noseSculptShadeNorm = clamp(noseSideAONorm + alarCreaseAONorm + underTipAONorm + nostrilAONorm + nostrilDeepNorm, 0.0, 0.85);
+        float noseSideAONorm = exp(-pow((axF - 0.0102) / 0.0036, 2.0) - pow((yF - 0.0010) / 0.0135, 2.0)) * 0.13 * noseFrontGateNorm;
+        float supraAlarAONorm = exp(-pow((axF - 0.0088) / 0.0028, 2.0) - pow((yF + 0.0158) / 0.0028, 2.0)) * 0.12 * noseFrontGateNorm;
+        float alarCreaseAONorm = exp(-pow((axF - 0.0154) / 0.0026, 2.0) - pow((yF + 0.0192) / 0.0048, 2.0)) * 0.22 * noseFrontGateNorm;
+        float underTipAONorm = exp(-pow(axF / 0.0078, 2.0) - pow((yF + 0.0234) / 0.0026, 2.0)) * 0.11 * noseFrontGateNorm;
+        float columellaGuard = smoothstep(0.0034, 0.0054, axF);
+        float nostrilAONorm = exp(-pow((axF - 0.0072) / 0.0024, 2.0) - pow((yF + 0.0224) / 0.0016, 2.0)) * 0.82 * columellaGuard * noseFrontGateNorm;
+        float nostrilDeepNorm = exp(-pow((axF - 0.0072) / 0.0015, 2.0) - pow((yF + 0.0224) / 0.0010, 2.0)) * 0.42 * columellaGuard * noseFrontGateNorm;
+        float noseSculptShadeNorm = clamp(noseSideAONorm + supraAlarAONorm + alarCreaseAONorm + underTipAONorm + nostrilAONorm + nostrilDeepNorm, 0.0, 0.85);
 
         float normAnatAO = mix(anatAO, 1.0, clamp(vNeckFactor * 1.25, 0.0, 1.0));
         vAcneRoughBoost = 0.0;
