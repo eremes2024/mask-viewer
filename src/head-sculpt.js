@@ -349,13 +349,13 @@ export function evalEyeballSurfaceZ(x, y, m = 0.0) {
   return r2 <= 0.0 ? eyeZCur : eyeZCur + Math.sqrt(r2) * 0.94;
 }
 
-// เส้นขอบดวงตาอัลมอนด์สาวเอเชียสมส่วน (ร่างปกติกว้าง 25.4 มม. อยู่ในหน้าลูกตา + เปิดกลางตา ~8.6 มม. ซิงก์ GLSL 100%, ร่างหน้ากากคงเดิม 100%)
+// เส้นขอบดวงตาอัลมอนด์หางเชิดอ่อนๆ (ร่างปกติกว้าง 26.0 มม. หางตาสูงกว่าหัวตา +1.8 มม. ซิงก์ GLSL 100%, ร่างหน้ากากคงเดิม 100%)
 export function evalEyeRimContour(ax, m = 0.0) {
-  const uNorm = clamp((ax - 0.0174) / (0.0428 - 0.0174), 0.0, 1.0);
-  const innerTearDip = -0.0007 * Math.exp(-Math.pow(uNorm / 0.16, 2));
-  const yBaseNorm = HEAD_LANDMARKS.eyeY - 0.0012 + 0.0016 * smoothstep01(uNorm) + innerTearDip;
-  const yUpperNorm = yBaseNorm + 0.0048 * Math.pow(Math.max(0.0, Math.sin(Math.PI * Math.pow(uNorm, 0.74))), 0.82);
-  const yLowerNorm = yBaseNorm - 0.0038 * Math.pow(Math.max(0.0, Math.sin(Math.PI * Math.pow(uNorm, 1.08))), 0.86);
+  const uNorm = clamp((ax - 0.0172) / (0.0432 - 0.0172), 0.0, 1.0);
+  const innerTearDip = -0.0006 * Math.exp(-Math.pow(uNorm / 0.13, 2));
+  const yBaseNorm = 0.0136 + 0.0012 * smoothstep01(uNorm) + innerTearDip;
+  const yUpperNorm = yBaseNorm + 0.0052 * Math.pow(Math.max(0.0, Math.sin(Math.PI * Math.pow(uNorm, 0.80))), 0.76);
+  const yLowerNorm = yBaseNorm - 0.0036 * Math.pow(Math.max(0.0, Math.sin(Math.PI * Math.pow(uNorm, 1.06))), 0.84);
 
   const uMask = clamp((ax - HEAD_LANDMARKS.eyeInnerX) / (HEAD_LANDMARKS.eyeOuterX - HEAD_LANDMARKS.eyeInnerX), 0.0, 1.0);
   const sinUpperMask = Math.sin(Math.PI * Math.pow(uMask, 0.78));
@@ -563,8 +563,8 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
       const halfOpen = Math.max(0.0010, 0.5 * (rim.yUpper - rim.yLower));
       const dNormEye = Math.abs(y - eyeOpenMid) / halfOpen;
 
-      const desiredLidZ = eyeSurfZ + (y >= eyeOpenMid ? THREE.MathUtils.lerp(0.00095, 0.0018, m) : THREE.MathUtils.lerp(0.00080, 0.0016, m));
-      z = THREE.MathUtils.lerp(z, desiredLidZ, lidWrapW * insideBallW * THREE.MathUtils.lerp(0.92, 0.86, m) * faceMaskW);
+      const desiredLidZ = eyeSurfZ + (y >= eyeOpenMid ? THREE.MathUtils.lerp(0.00042, 0.0018, m) : THREE.MathUtils.lerp(0.00036, 0.0016, m));
+      z = THREE.MathUtils.lerp(z, desiredLidZ, lidWrapW * insideBallW * THREE.MathUtils.lerp(0.96, 0.86, m) * faceMaskW);
 
       const lidSpanX = hermite01((ax - (HEAD_LANDMARKS.eyeInnerX - 0.0018)) / 0.0040)
         * (1.0 - hermite01((ax - (HEAD_LANDMARKS.eyeOuterX + 0.0018)) / 0.0040));
@@ -574,7 +574,7 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
         m
       ) * lidSpanX;
       const upperCrease = THREE.MathUtils.lerp(
-        -0.00115 * gauss(y - (rim.yUpper + 0.0029), 0.0013),
+        -0.00110 * gauss(y - (rim.yUpper + 0.0023), 0.0012),
         -0.00075 * gauss(y - (rim.yUpper + 0.0036), 0.0018),
         m
       ) * lidSpanX;
@@ -584,12 +584,12 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
         m
       ) * lidSpanX;
       const tarsalUpper = THREE.MathUtils.lerp(
-        0.00065 * gauss(y - (rim.yUpper + 0.0009), 0.0012),
+        0.00045 * gauss(y - (rim.yUpper + 0.0008), 0.0011),
         0.0004 * gauss(y - rim.yUpper, 0.0010),
         m
       ) * lidSpanX;
       const tarsalLower = THREE.MathUtils.lerp(
-        0.00055 * gauss(y - (rim.yLower - 0.0009), 0.0012),
+        0.00032 * gauss(y - (rim.yLower - 0.0008), 0.0011),
         0.0003 * gauss(y - rim.yLower, 0.0010),
         m
       ) * lidSpanX;
@@ -696,21 +696,21 @@ export function applyAnalyticalExpressionDelta(px, py, pz, zone, mKey, outDelta)
     const rim = evalEyeRimContour(ax, 0.0);
     const spanX = hermite01((ax - (HEAD_LANDMARKS.eyeInnerX - 0.0025)) / 0.0030)
       * (1.0 - hermite01((ax - (HEAD_LANDMARKS.eyeOuterX + 0.0025)) / 0.0030));
-    if (spanX <= 0.001 || py < rim.yLower - 0.0035 || py > rim.yUpper + 0.010) return;
-    // Monotone Vertical Compression: บีบแถบ yLower..yUpper+0.0085 ลงเป็นลำดับ (อนุพันธ์ > 0 ไม่มี vertex กองข้ามกัน) แล้ววางแนบผิวโค้งเดียว
-    const yTop = rim.yUpper + 0.0085;
+    if (spanX <= 0.001 || py < rim.yLower - 0.0045 || py > rim.yUpper + 0.0115) return;
+    // Monotone Vertical Compression: บีบแถบ yLower..yUpper+0.0110 ลงอย่างนุ่มนวลลดสันนูนรับแสงตอนกะพริบตา
+    const yTop = rim.yUpper + 0.0110;
     const closedY = rim.yLower + 0.0008;
-    const wLo = hermite01((py - (rim.yLower - 0.0030)) / 0.0030);
+    const wLo = hermite01((py - (rim.yLower - 0.0042)) / 0.0042);
     const wHi = 1.0 - hermite01((py - rim.yUpper) / (yTop - rim.yUpper));
     const w = clamp(Math.min(wLo, wHi), 0.0, 1.0) * spanX;
-    const compressedY = closedY + (py - rim.yLower) * 0.12;
+    const compressedY = closedY + (py - rim.yLower) * 0.22;
     const newY = THREE.MathUtils.lerp(py, compressedY, w);
-    // ยก Z ของทุก vertex ในช่องเปิดตา (รวมขอบมุมตาและขอบล่าง) ขึ้นแนบผิวโค้งเดียวที่ eyeSurfZ + 0.0020 ไร้ร่องลึก -0.0068 ค้าง
+    // ยก Z ของทุก vertex ในช่องเปิดตาขึ้นแนบผิวโค้งเดียวที่ eyeSurfZ + 0.0014 เรียบเนียนไร้สันขวางตา
     const spanXZ = hermite01((ax - (HEAD_LANDMARKS.eyeInnerX - 0.0025)) / 0.0022)
       * (1.0 - hermite01((ax - (HEAD_LANDMARKS.eyeOuterX + 0.0025)) / 0.0022));
     const wLoZ = hermite01((py - (rim.yLower - 0.0032)) / 0.0024);
     const wZ = clamp(Math.min(wLoZ, wHi), 0.0, 1.0) * spanXZ;
-    const targetZ = evalEyeballSurfaceZ(ax, newY, 0.0) + 0.0020;
+    const targetZ = evalEyeballSurfaceZ(ax, newY, 0.0) + 0.0014;
     outDelta[1] = (newY - py) * neckLock;
     outDelta[2] = Math.max(0.0, targetZ - pz) * wZ * neckLock;
   } else if (mKey === 'smile') {

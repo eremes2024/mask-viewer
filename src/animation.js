@@ -400,11 +400,14 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   mannequin.faceMat.envMapIntensity = 1.0;
 
   const eyeZCur = HEAD_LANDMARKS.eyeZ + THREE.MathUtils.lerp(NORMAL_EYE_Z_RECESS, 0.0, faceM);
+  const eyeYawBase = THREE.MathUtils.lerp(0.015, 0.065, faceM);
   if (mannequin.leftEye?.eyeGroup) {
     mannequin.leftEye.eyeGroup.position.z = eyeZCur;
+    mannequin.leftEye.eyeGroup.rotation.y = -eyeYawBase;
   }
   if (mannequin.rightEye?.eyeGroup) {
     mannequin.rightEye.eyeGroup.position.z = eyeZCur;
+    mannequin.rightEye.eyeGroup.rotation.y = eyeYawBase;
   }
 
   if (mannequin.leftEye.lashStrip) {
@@ -444,22 +447,33 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   cranialShell.shellMat.bumpScale = THREE.MathUtils.lerp(0.0065, 0.0, state.shellRubberInfuse);
   cranialShell.shellMat.envMapIntensity = THREE.MathUtils.lerp(0.28, 0.24, state.shellRubberInfuse);
 
-  // 6. มอร์ฟขนาดม่านตาและรูม่านตาบนผิวลูกตาเดิม (คงรัศมี 0.01426 / 0.01438 ไม่จมในตาขาว) + ผนังเบ้าตา/เนื้อหัวตาร่างปกติ + แถบขนตา 3 มิติ
-  if (mannequin.leftEye.irisDisc && mannequin.leftEye.irisDisc.morphTargetInfluences) {
-    mannequin.leftEye.irisDisc.morphTargetInfluences[0] = faceM;
+  // 6. มอร์ฟขนาดม่านตาและรูม่านตาบนผิวลูกตาเดิม + ยกม่านตาร่างปกติขึ้น +1.0 มม. ตามผิวทรงกลม (คงรัศมี 0.01426 / 0.01438 ไม่จมในตาขาว) + ปลอกขอบตา/เนื้อหัวตา 3 มิติ + แถบขนตา 3 มิติ
+  const irisLiftY = THREE.MathUtils.lerp(0.0010, 0.0, faceM);
+  const irisPitchLift = Math.asin(irisLiftY / 0.01426);
+  if (mannequin.leftEye.irisDisc) {
+    if (mannequin.leftEye.irisDisc.morphTargetInfluences) mannequin.leftEye.irisDisc.morphTargetInfluences[0] = faceM;
+    mannequin.leftEye.irisDisc.rotation.x = -irisPitchLift;
   }
-  if (mannequin.rightEye.irisDisc && mannequin.rightEye.irisDisc.morphTargetInfluences) {
-    mannequin.rightEye.irisDisc.morphTargetInfluences[0] = faceM;
+  if (mannequin.rightEye.irisDisc) {
+    if (mannequin.rightEye.irisDisc.morphTargetInfluences) mannequin.rightEye.irisDisc.morphTargetInfluences[0] = faceM;
+    mannequin.rightEye.irisDisc.rotation.x = -irisPitchLift;
   }
-  if (mannequin.leftEye.darkCore && mannequin.leftEye.darkCore.morphTargetInfluences) {
-    mannequin.leftEye.darkCore.morphTargetInfluences[0] = faceM;
+  if (mannequin.leftEye.darkCore) {
+    if (mannequin.leftEye.darkCore.morphTargetInfluences) mannequin.leftEye.darkCore.morphTargetInfluences[0] = faceM;
+    mannequin.leftEye.darkCore.rotation.x = -irisPitchLift;
   }
-  if (mannequin.rightEye.darkCore && mannequin.rightEye.darkCore.morphTargetInfluences) {
-    mannequin.rightEye.darkCore.morphTargetInfluences[0] = faceM;
+  if (mannequin.rightEye.darkCore) {
+    if (mannequin.rightEye.darkCore.morphTargetInfluences) mannequin.rightEye.darkCore.morphTargetInfluences[0] = faceM;
+    mannequin.rightEye.darkCore.rotation.x = -irisPitchLift;
   }
+  if (mannequin.leftEye.hiMain) mannequin.leftEye.hiMain.position.y = 0.0017 + irisLiftY;
+  if (mannequin.rightEye.hiMain) mannequin.rightEye.hiMain.position.y = 0.0017 + irisLiftY;
+  if (mannequin.leftEye.hiSub) mannequin.leftEye.hiSub.position.y = -0.0012 + irisLiftY;
+  if (mannequin.rightEye.hiSub) mannequin.rightEye.hiSub.position.y = -0.0012 + irisLiftY;
+
   const showNormalEyeInner = faceM < 0.55;
-  if (mannequin.leftEye.orbitalSocketLiner) mannequin.leftEye.orbitalSocketLiner.visible = showNormalEyeInner;
-  if (mannequin.rightEye.orbitalSocketLiner) mannequin.rightEye.orbitalSocketLiner.visible = showNormalEyeInner;
+  if (mannequin.leftEye.eyeMarginCuff) mannequin.leftEye.eyeMarginCuff.visible = showNormalEyeInner;
+  if (mannequin.rightEye.eyeMarginCuff) mannequin.rightEye.eyeMarginCuff.visible = showNormalEyeInner;
   if (mannequin.leftEye.caruncle) mannequin.leftEye.caruncle.visible = showNormalEyeInner;
   if (mannequin.rightEye.caruncle) mannequin.rightEye.caruncle.visible = showNormalEyeInner;
 
