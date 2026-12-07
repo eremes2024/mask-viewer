@@ -37,7 +37,8 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
       const cheekBand = hermite01((ax - 0.0155) / 0.0075) * (1.0 - hermite01((y - 0.014) / 0.014)) * (1.0 - hermite01((-0.098 - y) / 0.014));
       // ขยายโซนเกลี่ยพื้นใต้คางและแนวเปลี่ยนผ่านใต้กราม-คอทั้งหมดให้ผิวโค้งมนเนียน 100% ไร้สันพับสามเหลี่ยม
       const submentalBand = (1.0 - hermite01((y + 0.068) / 0.022)) * seamFade;
-      const eyeKeep = Math.exp(-Math.pow((ax - HEAD_LANDMARKS.eyeX) / 0.020, 2) - Math.pow((y - HEAD_LANDMARKS.eyeY) / 0.0085, 2));
+      const eyeKeepX = isMaskSurface ? HEAD_LANDMARKS.eyeX : (HEAD_LANDMARKS.eyeX + NORMAL_EYE_X_SHIFT);
+      const eyeKeep = Math.exp(-Math.pow((ax - eyeKeepX) / (isMaskSurface ? 0.020 : 0.0215), 2) - Math.pow((y - HEAD_LANDMARKS.eyeY) / (isMaskSurface ? 0.0085 : 0.0090), 2));
       const noseKeep = Math.exp(-Math.pow(ax / (isMaskSurface ? 0.0165 : 0.0175), 2) - Math.pow((y + 0.006) / 0.026, 2));
       const lipKeep = clamp(
         zones[i3 + 1] * (isMaskSurface ? 0.97 : 0.80)
@@ -318,7 +319,7 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4, fixedRows = null) {
         const inSpanX = ax > HEAD_LANDMARKS.eyeInnerX && ax < HEAD_LANDMARKS.eyeOuterX;
         const dNorm = Math.abs(newY - eyeOpenMid) / halfOpen;
         const eyeXCur = HEAD_LANDMARKS.eyeX + THREE.MathUtils.lerp(NORMAL_EYE_X_SHIFT, 0.0, m);
-        const overEyeball = Math.hypot((ax - eyeXCur) / 1.02, (newY - HEAD_LANDMARKS.eyeY) / 0.98) < 0.0135;
+        const overEyeball = Math.hypot((ax - eyeXCur) / THREE.MathUtils.lerp(1.06, 1.02, m), (newY - HEAD_LANDMARKS.eyeY) / THREE.MathUtils.lerp(1.04, 0.98, m)) < (m < 0.5 ? 0.0141 : 0.0135);
         if (overEyeball && (!inSpanX || dNorm > 1.10)) {
           const minZ = evalEyeballSurfaceZ(ax, newY, m) + THREE.MathUtils.lerp(0.00085, 0.0017, m);
           if (newZ < minZ) newZ = minZ;
@@ -370,8 +371,8 @@ export function enforceEyeballClearance(verts, m = 0.0, isBlink = false, blinkSi
     const x = verts[i3], y = verts[i3 + 1], z = verts[i3 + 2];
     if (z <= eyeZCur) continue;
     const ax = Math.abs(x);
-    const dx = (ax - eyeXCur) / 0.0156;
-    const dy = (y - HEAD_LANDMARKS.eyeY) / 0.0150;
+    const dx = (ax - eyeXCur) / THREE.MathUtils.lerp(0.0165, 0.0156, m);
+    const dy = (y - HEAD_LANDMARKS.eyeY) / THREE.MathUtils.lerp(0.0156, 0.0150, m);
     const r2 = dx * dx + dy * dy;
     if (r2 >= 1.35) continue;
 
@@ -1129,6 +1130,7 @@ export function createNormalEyelidMarginWallMesh(side) {
   const cUp1 = new THREE.Color(0xc99184);
   const cLo0 = new THREE.Color(0xe8bca9);
   const cLo1 = new THREE.Color(0xdba396);
+  const cInnerPink = new THREE.Color(0xdba096);
   const cTmpA = new THREE.Color();
   const cTmpB = new THREE.Color();
 
@@ -1140,7 +1142,7 @@ export function createNormalEyelidMarginWallMesh(side) {
     const idxRing = i % N_RING;
     const isUpper = idxRing < N_HALF;
     const u = isUpper ? (idxRing / N_HALF) : (1.0 - (idxRing - N_HALF) / N_HALF);
-    const ax = THREE.MathUtils.lerp(0.0156, 0.0420, u);
+    const ax = THREE.MathUtils.lerp(0.0166, 0.0416, u);
     const rim = evalEyeRimContour(ax, 0.0);
     const xOpen = side * ax;
     const yOpen = isUpper ? rim.yUpper : rim.yLower;
@@ -1163,6 +1165,7 @@ export function createNormalEyelidMarginWallMesh(side) {
     const isCorner = (u < 0.08 || u > 0.92);
     const innerSealDepth = isCorner ? 0.0028 : 0.0024;
     const cornerBlend = Math.min(hermite01(u / 0.08), hermite01((1.0 - u) / 0.08));
+    const innerCornerTint = 1.0 - hermite01(u / 0.14);
     const upperColW = isUpper ? (0.5 + 0.5 * cornerBlend) : (0.5 - 0.5 * cornerBlend);
 
     const xFlange = xOpen - nxIn * 0.0014;
@@ -1259,6 +1262,7 @@ export function createNormalEyelidMarginWallMesh(side) {
       cTmpA.copy(cUp0).lerp(cUp1, colT);
       cTmpB.copy(cLo0).lerp(cLo1, colT);
       cTmpB.lerp(cTmpA, upperColW);
+      if (innerCornerTint > 0.001) cTmpB.lerp(cInnerPink, innerCornerTint * 0.72);
       colors[vIdx] = cTmpB.r;
       colors[vIdx + 1] = cTmpB.g;
       colors[vIdx + 2] = cTmpB.b;
@@ -1369,14 +1373,14 @@ export function createNormalNaturalLashMesh(side) {
 
   for (let iu = 0; iu <= uSegs; iu++) {
     const u = iu / uSegs;
-    const ax = THREE.MathUtils.lerp(0.0172, 0.0416, u);
+    const ax = THREE.MathUtils.lerp(0.0180, 0.0412, u);
     const rim = evalEyeRimContour(ax, 0.0);
     const xRoot = side * ax;
     const yRootOpen = rim.yUpper + 0.00018;
     const yRootClosed = rim.yLower - 0.00015;
     const yRootMid = 0.5 * (yRootOpen + yRootClosed);
 
-    const zFaceOpen = sampleFrontHeadSurfaceZ(headVerts, xRoot, rim.yUpper);
+    const zFaceOpen = sampleFrontHeadSurfaceZ(headVerts, xRoot, yRootOpen);
     const zFaceMid = sampleFrontHeadSurfaceZ(headVerts, xRoot, yRootMid);
     const zFaceClosed = sampleFrontHeadSurfaceZ(headVerts, xRoot, yRootClosed);
 
