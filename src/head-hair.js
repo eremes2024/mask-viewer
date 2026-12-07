@@ -560,11 +560,20 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float nostrilDeep = exp(-pow((axF - 0.0058) / 0.0018, 2.0) - pow((yF + 0.0212) / 0.0014, 2.0)) * 0.55 * noseFrontGate;
         float noseSculptShade = clamp(noseSideAO + alarCreaseAO + underTipAO + nostrilAO + nostrilDeep, 0.0, 0.92);
 
+        float noseFrontGateNorm = smoothstep(0.082, 0.098, vFaceLocalPos.z) * isMainHeadMesh;
+        float noseSideAONorm = exp(-pow((axF - 0.0084) / 0.0034, 2.0) - pow((yF - 0.0010) / 0.0135, 2.0)) * 0.18 * noseFrontGateNorm;
+        float alarCreaseAONorm = exp(-pow((axF - 0.0144) / 0.0026, 2.0) - pow((yF + 0.0192) / 0.0044, 2.0)) * 0.20 * noseFrontGateNorm;
+        float underTipAONorm = exp(-pow(axF / 0.0072, 2.0) - pow((yF + 0.0230) / 0.0026, 2.0)) * 0.10 * noseFrontGateNorm;
+        float columellaGuard = smoothstep(0.0032, 0.0052, axF);
+        float nostrilAONorm = exp(-pow((axF - 0.0068) / 0.0022, 2.0) - pow((yF + 0.0222) / 0.0017, 2.0)) * 0.82 * columellaGuard * noseFrontGateNorm;
+        float nostrilDeepNorm = exp(-pow((axF - 0.0068) / 0.0014, 2.0) - pow((yF + 0.0222) / 0.0011, 2.0)) * 0.42 * columellaGuard * noseFrontGateNorm;
+        float noseSculptShadeNorm = clamp(noseSideAONorm + alarCreaseAONorm + underTipAONorm + nostrilAONorm + nostrilDeepNorm, 0.0, 0.85);
+
         float normAnatAO = mix(anatAO, 1.0, clamp(vNeckFactor * 1.25, 0.0, 1.0));
         vAcneRoughBoost = 0.0;
         vec3 normalFaceSkin = mix(uSkinCol * vec3(0.88, 0.78, 0.75), uSkinCol, mix(1.0, normAnatAO, 0.30 * (1.0 - vNeckFactor)));
         normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(1.02, 0.84, 0.82), anatBlush * 0.24 * (1.0 - vNeckFactor));
-        normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.56, 0.36, 0.32), noseSculptShade * 0.58);
+        normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.58, 0.38, 0.34), noseSculptShadeNorm * 0.54);
 
         // เงา AO ภายในแอ่งใบหู (Concha / Scapha / โพรงรูหูลึก) เฉพาะเมชใบหู (isMainHeadMesh < 0.5)
         float earAo = mix(1.0, clamp(vZone.x, 0.02, 1.0), 1.0 - isMainHeadMesh);
