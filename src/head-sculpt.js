@@ -16,7 +16,8 @@ export function evalHeadAnchorOffsetY(scale) {
 }
 
 export const NORMAL_EYE_X_SHIFT = -0.0014;
-export const NORMAL_EYE_Z_RECESS = -0.0026;
+export const NORMAL_EYE_Z_RECESS = -0.0008;
+export const HEAD_ANCHOR_Z_COMP_NORM = 0.003 / HEAD_SCALE_NORM;
 
 export const HEAD_LANDMARKS = {
   crownY: 0.1215,
@@ -547,11 +548,11 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
     // 4. เบ้าตาและเปลือกตาอัลมอนด์เอเชีย (m=0 เว้าเฉพาะเบ้าตาบนใต้โหนกคิ้ว + lowerFadeNorm กันร่องถุงใต้ตา; m=1 คงเดิม 100%)
     const rim = evalEyeRimContour(ax, m);
     const eyeXCur = HEAD_LANDMARKS.eyeX + THREE.MathUtils.lerp(NORMAL_EYE_X_SHIFT, 0.0, m);
-    const eyeSocketSoftNorm = 0.0016 * gauss2(ax - eyeXCur, 0.0175, y - (HEAD_LANDMARKS.eyeY + 0.0048), 0.0105)
+    const eyeSocketSoftNorm = 0.0009 * gauss2(ax - eyeXCur, 0.0175, y - (HEAD_LANDMARKS.eyeY + 0.0048), 0.0105)
       * (0.72 + 0.28 * hermite01((ax - 0.0145) / 0.0085));
     const eyeSocketSoftMask = 0.0050 * gauss2(ax - HEAD_LANDMARKS.eyeX, 0.0192, y - (HEAD_LANDMARKS.eyeY + 0.0015), 0.0138);
     z -= THREE.MathUtils.lerp(eyeSocketSoftNorm, eyeSocketSoftMask, m) * faceMaskW;
-    const upperOrbitalHollow = (1.0 - m) * -0.0005 * gauss2(ax - eyeXCur, 0.0155, y - (HEAD_LANDMARKS.eyeY + 0.0095), 0.0058);
+    const upperOrbitalHollow = (1.0 - m) * -0.00025 * gauss2(ax - eyeXCur, 0.0155, y - (HEAD_LANDMARKS.eyeY + 0.0095), 0.0058);
     z += upperOrbitalHollow * faceMaskW;
 
     const dxEye = (ax - HEAD_LANDMARKS.eyeX) / 0.0162;
@@ -573,7 +574,7 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
         const lidWrapWNorm = Math.exp(-rEye2Norm * 0.68) * hermite01((2.25 - rEye2Norm) / 0.95);
         const insideBallWNorm = hermite01((1.16 - Math.sqrt(rEye2Norm)) / 0.36);
         const lowerFadeNorm = hermite01((y - (rim.yLower - 0.0042)) / 0.0042);
-        const desiredLidZNorm = eyeSurfZ + (y >= eyeOpenMid ? 0.00105 : 0.00095);
+        const desiredLidZNorm = eyeSurfZ + (y >= eyeOpenMid ? 0.00088 : 0.00082);
         zNormWrapped = THREE.MathUtils.lerp(z, desiredLidZNorm, lidWrapWNorm * insideBallWNorm * lowerFadeNorm * 0.96 * faceMaskW);
       }
 

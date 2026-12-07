@@ -22,7 +22,7 @@ import {
   getMannequin
 } from "./config.js";
 import { HEAD_MORPH_INDEX, HEAD_LANDMARKS } from "./head-geo.js";
-import { HEAD_BONE_LOCAL_Y, evalHeadAnchorOffsetY, NORMAL_EYE_X_SHIFT, NORMAL_EYE_Z_RECESS } from "./head-sculpt.js";
+import { HEAD_BONE_LOCAL_Y, evalHeadAnchorOffsetY, NORMAL_EYE_X_SHIFT, NORMAL_EYE_Z_RECESS, HEAD_ANCHOR_Z_COMP_NORM } from "./head-sculpt.js";
 
 const _browColNorm = new THREE.Color(0x2f1f19);
 const _browColMask = new THREE.Color(0x1b110f);
@@ -400,7 +400,7 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   mannequin.faceMat.envMapIntensity = 1.0;
 
   const eyeXCur = HEAD_LANDMARKS.eyeX + THREE.MathUtils.lerp(NORMAL_EYE_X_SHIFT, 0.0, faceM);
-  const eyeZCur = HEAD_LANDMARKS.eyeZ + THREE.MathUtils.lerp(NORMAL_EYE_Z_RECESS, 0.0, faceM);
+  const eyeZCur = THREE.MathUtils.lerp(HEAD_LANDMARKS.eyeZ + NORMAL_EYE_Z_RECESS + HEAD_ANCHOR_Z_COMP_NORM, HEAD_LANDMARKS.eyeZ, faceM);
   const eyeYawBase = THREE.MathUtils.lerp(0.015, 0.065, faceM);
   if (mannequin.leftEye?.eyeGroup) {
     mannequin.leftEye.eyeGroup.position.x = -eyeXCur;
@@ -474,6 +474,19 @@ export function applyBodyAndAppearance(bodyM, faceM) {
     mannequin.rightEye.lashStrip.visible = showLiner;
     if (mannequin.rightEye.lashStrip.material) {
       mannequin.rightEye.lashStrip.material.opacity = linerT;
+    }
+  }
+  const normLashOp = 1.0 - smoothstep01((faceM - 0.04) / 0.18);
+  if (mannequin.leftEye.normalLash) {
+    mannequin.leftEye.normalLash.visible = normLashOp > 0.01;
+    if (mannequin.leftEye.normalLash.material) {
+      mannequin.leftEye.normalLash.material.opacity = normLashOp;
+    }
+  }
+  if (mannequin.rightEye.normalLash) {
+    mannequin.rightEye.normalLash.visible = normLashOp > 0.01;
+    if (mannequin.rightEye.normalLash.material) {
+      mannequin.rightEye.normalLash.material.opacity = normLashOp;
     }
   }
 
@@ -1255,6 +1268,14 @@ export function applyExpression(t) {
       rightEye.eyelidWall.morphTargetInfluences[1] = wallBlinkR * wallBlinkR;
     }
     rightEye.eyelidWall.visible = state.faceMorphCurrent < 0.25 && wallBlinkR < 0.995;
+  }
+  if (leftEye.normalLash?.morphTargetInfluences) {
+    leftEye.normalLash.morphTargetInfluences[0] = 2.0 * wallBlinkL * (1.0 - wallBlinkL);
+    leftEye.normalLash.morphTargetInfluences[1] = wallBlinkL * wallBlinkL;
+  }
+  if (rightEye.normalLash?.morphTargetInfluences) {
+    rightEye.normalLash.morphTargetInfluences[0] = 2.0 * wallBlinkR * (1.0 - wallBlinkR);
+    rightEye.normalLash.morphTargetInfluences[1] = wallBlinkR * wallBlinkR;
   }
   if (leftEye.caruncle) leftEye.caruncle.visible = state.faceMorphCurrent < 0.25 && curBlinkL < 0.80;
   if (rightEye.caruncle) rightEye.caruncle.visible = state.faceMorphCurrent < 0.25 && curBlinkR < 0.80;

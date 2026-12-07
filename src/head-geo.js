@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { clamp, smoothstep01, HEAD_SCALE_NORM, HEAD_SCALE_MASK } from './config.js';
 import {
-  HEAD_MORPH_INDEX, HEAD_MORPH_ORDER, HEAD_LANDMARKS, HEAD_BIND_WORLD_Y, NORMAL_EYE_X_SHIFT, NORMAL_EYE_Z_RECESS, evalHeadAnchorOffsetY, hermite01,
+  HEAD_MORPH_INDEX, HEAD_MORPH_ORDER, HEAD_LANDMARKS, HEAD_BIND_WORLD_Y,
+  NORMAL_EYE_X_SHIFT, NORMAL_EYE_Z_RECESS, HEAD_ANCHOR_Z_COMP_NORM,
+  evalHeadAnchorOffsetY, hermite01,
   solveNeckRadiusAtAngle, measureBodyNeckCalibration, neckWorldBindToHeadLocal,
   jawLineCurveFn, evalEyeballSurfaceZ, evalEyeRimContour, evalBrowCenterY,
   evalAnalyticalHeadPoint, applyAnalyticalExpressionDelta
@@ -318,7 +320,7 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4, fixedRows = null) {
         const eyeXCur = HEAD_LANDMARKS.eyeX + THREE.MathUtils.lerp(NORMAL_EYE_X_SHIFT, 0.0, m);
         const overEyeball = Math.hypot((ax - eyeXCur) / 1.02, (newY - HEAD_LANDMARKS.eyeY) / 0.98) < 0.0135;
         if (overEyeball && (!inSpanX || dNorm > 1.10)) {
-          const minZ = evalEyeballSurfaceZ(ax, newY, m) + THREE.MathUtils.lerp(0.00105, 0.0017, m);
+          const minZ = evalEyeballSurfaceZ(ax, newY, m) + THREE.MathUtils.lerp(0.00085, 0.0017, m);
           if (newZ < minZ) newZ = minZ;
         }
         tmp[i3 + 1] = newY;
@@ -362,7 +364,7 @@ export function enforceEyeballClearance(verts, m = 0.0, isBlink = false, blinkSi
   const nV = verts.length / 3;
   const eyeXCur = HEAD_LANDMARKS.eyeX + THREE.MathUtils.lerp(NORMAL_EYE_X_SHIFT, 0.0, m);
   const eyeZCur = HEAD_LANDMARKS.eyeZ + THREE.MathUtils.lerp(NORMAL_EYE_Z_RECESS, 0.0, m);
-  const clearance = isBlink ? 0.0014 : THREE.MathUtils.lerp(0.00105, 0.0017, m);
+  const clearance = isBlink ? 0.0014 : THREE.MathUtils.lerp(0.00085, 0.0017, m);
   for (let i = 0; i < nV; i++) {
     const i3 = i * 3;
     const x = verts[i3], y = verts[i3 + 1], z = verts[i3 + 2];
@@ -1109,12 +1111,12 @@ function sampleFrontHeadSurfaceZ(verts, targetX, targetY) {
   return bestZ !== null ? bestZ : fallbackZ;
 }
 
-// ปลอกขอบเปลือกตา 3 มิติพร้อมปีกกันรั่ว 1.1 มม. (6 วงลึก) + Quadratic Bezier 2-Morph ปิดช่องว่างกลางกะพริบตา 100%
+// ปลอกขอบเปลือกตา 3 มิติพร้อมปีกกันรั่ว 1.4 มม. (6 วงลึก) + ชดเชย HEAD_ANCHOR_Z_COMP_NORM + Quadratic Bezier 2-Morph ปิดช่องกลวง World Space 100%
 export function createNormalEyelidMarginWallMesh(side) {
   const headVerts = buildHeadSubdivisionData().vertices;
   const N_HALF = 48;
   const N_RING = N_HALF * 2; // 96 รอบปิดสนิท
-  const N_DEPTH = 6;         // iv = 0 (flange 1.1mm), 1 (rim), 2..4 (waterline), 5 (deep inner seal)
+  const N_DEPTH = 6;         // iv = 0 (flange 1.4mm), 1 (rim), 2..4 (waterline), 5 (deep inner seal)
   const vCount = (N_RING + 1) * N_DEPTH;
 
   const basePos = new Float32Array(vCount * 3);
@@ -1123,15 +1125,16 @@ export function createNormalEyelidMarginWallMesh(side) {
   const colors = new Float32Array(vCount * 3);
   const indices = [];
 
-  const cUp0 = new THREE.Color(0xba8b7d);
-  const cUp1 = new THREE.Color(0xa6766a);
-  const cLo0 = new THREE.Color(0xe8bca9);
-  const cLo1 = new THREE.Color(0xd69b90);
+  const cUp0 = new THREE.Color(0x9c6e62);
+  const cUp1 = new THREE.Color(0x8e6056);
+  const cLo0 = new THREE.Color(0xe4b8a5);
+  const cLo1 = new THREE.Color(0xd2978b);
   const cTmpA = new THREE.Color();
   const cTmpB = new THREE.Color();
 
   const eyeCx = side * (HEAD_LANDMARKS.eyeX + NORMAL_EYE_X_SHIFT);
   const eyeCy = HEAD_LANDMARKS.eyeY;
+  const zComp = HEAD_ANCHOR_Z_COMP_NORM;
 
   for (let i = 0; i <= N_RING; i++) {
     const idxRing = i % N_RING;
@@ -1158,18 +1161,18 @@ export function createNormalEyelidMarginWallMesh(side) {
     const nyIn = dyC / dC;
 
     const isCorner = (u < 0.08 || u > 0.92);
-    const innerSealDepth = isCorner ? 0.0028 : 0.0022;
+    const innerSealDepth = isCorner ? 0.0028 : 0.0024;
     const cornerBlend = Math.min(hermite01(u / 0.08), hermite01((1.0 - u) / 0.08));
     const upperColW = isUpper ? (0.5 + 0.5 * cornerBlend) : (0.5 - 0.5 * cornerBlend);
 
-    const xFlange = xOpen - nxIn * 0.0011;
-    const yFlange = yOpen - nyIn * 0.0011;
+    const xFlange = xOpen - nxIn * 0.0014;
+    const yFlange = yOpen - nyIn * 0.0014;
     const zFaceFlange = sampleFrontHeadSurfaceZ(headVerts, xFlange, yFlange);
 
-    const yFlangeM = yMid - nyIn * 0.0011;
+    const yFlangeM = yMid - nyIn * 0.0014;
     const zFaceFlangeM = sampleFrontHeadSurfaceZ(headVerts, xFlange, yFlangeM);
 
-    const yFlangeC = yClosed - nyIn * 0.0011;
+    const yFlangeC = yClosed - nyIn * 0.0014;
     const zFaceFlangeC = sampleFrontHeadSurfaceZ(headVerts, xFlange, yFlangeC);
 
     for (let iv = 0; iv < N_DEPTH; iv++) {
@@ -1180,28 +1183,28 @@ export function createNormalEyelidMarginWallMesh(side) {
       let colT;
 
       if (iv === 0) {
-        // ปีกกันรั่วขอบนอก 1.1 มม. ซ่อนหลังผิวหน้า 0.24 มม.
+        // ปีกกันรั่วขอบนอก 1.4 มม. ซ่อนแนบหลังผิวหน้า headMesh พอดี -0.16 มม. ใน World Space
         vx = xFlange;
         vy = yFlange;
-        vz = zFaceFlange - 0.00024;
+        vz = zFaceFlange + zComp - 0.00016;
         vxM = xFlange;
         vyM = isUpper ? yFlangeM : yFlange;
-        vzM = (isUpper ? zFaceFlangeM : zFaceFlange) - 0.00026;
+        vzM = (isUpper ? zFaceFlangeM : zFaceFlange) + zComp - 0.00016;
         vxC = xFlange;
         vyC = isUpper ? yFlangeC : yFlange;
-        vzC = (isUpper ? zFaceFlangeC : zFaceFlange) - 0.00028;
+        vzC = (isUpper ? zFaceFlangeC : zFaceFlange) + zComp - 0.00018;
         colT = 0.0;
       } else if (iv === 1) {
-        // ขอบรอยตัดรูตา
+        // ขอบรอยตัดรูตาชิด headMesh -0.08 มม. ใน World Space ไร้ช่องกลวงบน-ล่าง
         vx = xOpen;
         vy = yOpen;
-        vz = zFaceOpen - 0.00018;
+        vz = zFaceOpen + zComp - 0.00008;
         vxM = xOpen;
         vyM = isUpper ? yMid : yOpen;
-        vzM = (isUpper ? zFaceMid : zFaceOpen) - 0.00022;
+        vzM = (isUpper ? zFaceMid : zFaceOpen) + zComp - 0.00010;
         vxC = xOpen;
         vyC = isUpper ? yClosed : yOpen;
-        vzC = (isUpper ? zFaceClosed : zFaceOpen) - 0.00028;
+        vzC = (isUpper ? zFaceClosed : zFaceOpen) + zComp - 0.00014;
         colT = 0.15;
       } else if (iv <= 4) {
         // ช่วงความหนาขอบเปลือกตา (waterline) โค้งมนเข้าหาลูกตา
@@ -1209,34 +1212,34 @@ export function createNormalEyelidMarginWallMesh(side) {
         const inward = 0.00025 * Math.sin(tInner * Math.PI);
         vx = xOpen + nxIn * inward;
         vy = yOpen + nyIn * inward;
-        vz = THREE.MathUtils.lerp(zFaceOpen - 0.00018, zEyeOpen - 0.0004, tInner);
+        vz = THREE.MathUtils.lerp(zFaceOpen + zComp - 0.00008, zEyeOpen + zComp - 0.00035, tInner);
 
         vxM = xOpen + nxIn * inward * 0.75;
         vyM = isUpper ? (yMid + nyIn * inward * 0.75) : vy;
         vzM = isUpper
-          ? Math.min(THREE.MathUtils.lerp(zFaceMid - 0.00022, zEyeMid - 0.0004, tInner), zFaceMid - 0.00022)
+          ? Math.min(THREE.MathUtils.lerp(zFaceMid + zComp - 0.00010, zEyeMid + zComp - 0.00035, tInner), zFaceMid + zComp - 0.00010)
           : vz;
 
         vxC = xOpen + nxIn * inward * 0.5;
         vyC = isUpper ? (yClosed + nyIn * inward * 0.5) : vy;
         const zCBase = isUpper
-          ? THREE.MathUtils.lerp(zFaceClosed - 0.00028, zEyeClosed - 0.0004, tInner)
-          : THREE.MathUtils.lerp(zFaceOpen - 0.00028, zEyeOpen - 0.0004, tInner);
-        vzC = Math.min(zCBase, (isUpper ? zFaceClosed : zFaceOpen) - 0.00028);
+          ? THREE.MathUtils.lerp(zFaceClosed + zComp - 0.00014, zEyeClosed + zComp - 0.00035, tInner)
+          : THREE.MathUtils.lerp(zFaceOpen + zComp - 0.00014, zEyeOpen + zComp - 0.00035, tInner);
+        vzC = Math.min(zCBase, (isUpper ? zFaceClosed : zFaceOpen) + zComp - 0.00014);
         colT = THREE.MathUtils.lerp(0.25, 0.90, tInner);
       } else {
-        // iv === 5: ขอบในสุดฝังลึกหลังผิวลูกตาปิดช่องกลวง 100%
+        // iv === 5: ขอบในสุดฝังลึกหลังผิวลูกตาจริงปิดช่องกลวง 100%
         vx = xOpen;
         vy = yOpen;
-        vz = zEyeOpen - innerSealDepth;
+        vz = zEyeOpen + zComp - innerSealDepth;
 
         vxM = xOpen;
         vyM = isUpper ? yMid : yOpen;
-        vzM = isUpper ? Math.min(zEyeMid - innerSealDepth, zFaceMid - 0.00022) : vz;
+        vzM = isUpper ? Math.min(zEyeMid + zComp - innerSealDepth, zFaceMid + zComp - 0.00010) : vz;
 
         vxC = xOpen;
         vyC = isUpper ? yClosed : yOpen;
-        vzC = Math.min((isUpper ? zEyeClosed : zEyeOpen) - innerSealDepth, (isUpper ? zFaceClosed : zFaceOpen) - 0.00028);
+        vzC = Math.min((isUpper ? zEyeClosed : zEyeOpen) + zComp - innerSealDepth, (isUpper ? zFaceClosed : zFaceOpen) + zComp - 0.00014);
         colT = 1.0;
       }
 
@@ -1287,7 +1290,7 @@ export function createNormalEyelidMarginWallMesh(side) {
     roughness: 0.58,
     metalness: 0.0,
     emissive: new THREE.Color(0x4a2e26),
-    emissiveIntensity: 0.24,
+    emissiveIntensity: 0.20,
     side: THREE.DoubleSide
   });
   const mesh = new THREE.Mesh(geo, mat);
@@ -1295,6 +1298,159 @@ export function createNormalEyelidMarginWallMesh(side) {
   mesh.castShadow = false;
   mesh.receiveShadow = false;
   mesh.name = side < 0 ? 'NormalEyelidWallL' : 'NormalEyelidWallR';
+  return mesh;
+}
+
+let _sharedNormalLashTex = null;
+function getNormalNaturalLashTexture() {
+  if (_sharedNormalLashTex) return _sharedNormalLashTex;
+  if (typeof document === 'undefined') return null;
+  const w = 256, h = 64;
+  const cvs = document.createElement('canvas');
+  cvs.width = w; cvs.height = h;
+  const ctx = cvs.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+
+  // ขนตาบนแบบบางสั้นธรรมชาติ ~110 เส้น เรียงสม่ำเสมอ ไม่จับช่อ ไม่มีเส้นอายไลเนอร์หนา ไม่มีวิงหางตา
+  let seed = 4219;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  ctx.lineCap = 'round';
+  const lashCount = 110;
+  for (let i = 0; i < lashCount; i++) {
+    const uBase = (i + 0.5) / lashCount;
+    const u = clamp(uBase + (rand() - 0.5) * (0.65 / lashCount), 0.015, 0.985);
+    const x0 = u * w;
+    const y0 = h - 1;
+    const innerShort = u < 0.20 ? (0.36 + 0.64 * (u / 0.20)) : 1.0;
+    const outerSoft = u > 0.84 ? (1.0 - 0.34 * ((u - 0.84) / 0.16)) : 1.0;
+    const archLen = (0.58 + 0.36 * Math.sin(u * Math.PI)) * innerShort * outerSoft;
+    const lenPx = clamp(archLen * (0.84 + rand() * 0.24) * (h - 6), 12, h - 5);
+    const tilt = ((u - 0.38) * 10.0) + (rand() - 0.5) * 4.0;
+    const x1 = x0 + tilt;
+    const y1 = y0 - lenPx;
+    const cx = x0 + tilt * 0.45;
+    const cy = y0 - lenPx * 0.58;
+
+    const rootAlpha = clamp((0.62 + rand() * 0.22) * (0.55 + 0.45 * innerShort) * (0.72 + 0.28 * outerSoft), 0.24, 0.86);
+    const grad = ctx.createLinearGradient(x0, y0, x1, y1);
+    grad.addColorStop(0.00, `rgba(38, 26, 20, ${rootAlpha.toFixed(3)})`);
+    grad.addColorStop(0.55, `rgba(38, 26, 20, ${(rootAlpha * 0.70).toFixed(3)})`);
+    grad.addColorStop(1.00, 'rgba(38, 26, 20, 0.00)');
+
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 0.85 + rand() * 0.55;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.quadraticCurveTo(cx, cy, x1, y1);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(cvs);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  _sharedNormalLashTex = tex;
+  return tex;
+}
+
+// ขนตาบน 3 มิติแบบบางสั้นธรรมชาติสไตล์เด็กเนิร์ดไม่แต่งหน้า + Quadratic Bezier 2-Morph ซิงก์การกะพริบตา
+export function createNormalNaturalLashMesh(side) {
+  const headVerts = buildHeadSubdivisionData().vertices;
+  const uSegs = 36, vSegs = 3, stride = vSegs + 1;
+  const vCount = (uSegs + 1) * stride;
+  const basePos = new Float32Array(vCount * 3);
+  const ctrlPos = new Float32Array(vCount * 3);
+  const blinkPos = new Float32Array(vCount * 3);
+  const uvs = new Float32Array(vCount * 2);
+  const indices = [];
+  const zComp = HEAD_ANCHOR_Z_COMP_NORM;
+
+  for (let iu = 0; iu <= uSegs; iu++) {
+    const u = iu / uSegs;
+    const ax = THREE.MathUtils.lerp(0.0172, 0.0410, u);
+    const rim = evalEyeRimContour(ax, 0.0);
+    const xRoot = side * ax;
+    const yRootOpen = rim.yUpper + 0.00012;
+    const yRootClosed = rim.yLower - 0.00015;
+    const yRootMid = 0.5 * (yRootOpen + yRootClosed);
+
+    const zFaceOpen = sampleFrontHeadSurfaceZ(headVerts, xRoot, rim.yUpper);
+    const zFaceMid = sampleFrontHeadSurfaceZ(headVerts, xRoot, yRootMid);
+    const zFaceClosed = sampleFrontHeadSurfaceZ(headVerts, xRoot, yRootClosed);
+
+    const lashLen = (0.0016 + 0.0014 * Math.pow(Math.sin(u * Math.PI), 0.75))
+      * (0.65 + 0.35 * smoothstep01(u / 0.35));
+
+    for (let iv = 0; iv <= vSegs; iv++) {
+      const v = iv / vSegs; // 0 = โคนฝังชิดขอบตาบน, 1 = ปลายขนตา
+      const idx = iu * stride + iv;
+      const i3 = idx * 3;
+      const i2 = idx * 2;
+
+      const vx = xRoot + side * lashLen * 0.20 * (u - 0.35) * v;
+      const vy = yRootOpen + lashLen * 0.14 * Math.pow(v, 1.35);
+      const vz = zFaceOpen + zComp + 0.00004 + lashLen * 0.92 * v;
+
+      const vxC = xRoot + side * lashLen * 0.16 * (u - 0.35) * v;
+      const vyC = yRootClosed - lashLen * 0.38 * Math.pow(v, 1.20);
+      const vzC = zFaceClosed + zComp + 0.00004 + lashLen * 0.84 * v;
+
+      const vxM = 0.5 * (vx + vxC);
+      const vyM = yRootMid - lashLen * 0.12 * Math.pow(v, 1.25);
+      const vzM = zFaceMid + zComp + 0.00004 + lashLen * 0.88 * v;
+
+      basePos[i3] = vx;
+      basePos[i3 + 1] = vy;
+      basePos[i3 + 2] = vz;
+
+      ctrlPos[i3] = 2.0 * vxM - 0.5 * (vx + vxC);
+      ctrlPos[i3 + 1] = 2.0 * vyM - 0.5 * (vy + vyC);
+      ctrlPos[i3 + 2] = 2.0 * vzM - 0.5 * (vz + vzC);
+
+      blinkPos[i3] = vxC;
+      blinkPos[i3 + 1] = vyC;
+      blinkPos[i3 + 2] = vzC;
+
+      uvs[i2] = u;
+      uvs[i2 + 1] = v;
+    }
+  }
+
+  for (let iu = 0; iu < uSegs; iu++) {
+    for (let iv = 0; iv < vSegs; iv++) {
+      const a = iu * stride + iv, b = a + 1, c = a + stride, d = c + 1;
+      if (side > 0) indices.push(a, c, b, b, c, d);
+      else indices.push(a, b, c, b, d, c);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(basePos, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  geo.morphAttributes.position = [
+    new THREE.BufferAttribute(ctrlPos, 3),
+    new THREE.BufferAttribute(blinkPos, 3)
+  ];
+
+  const mat = new THREE.MeshStandardMaterial({
+    map: getNormalNaturalLashTexture(),
+    transparent: true,
+    alphaTest: 0.04,
+    depthWrite: false,
+    roughness: 0.68,
+    metalness: 0.0,
+    side: THREE.DoubleSide
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.updateMorphTargets();
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  mesh.renderOrder = 4;
+  mesh.name = side < 0 ? 'NormalNaturalLashL' : 'NormalNaturalLashR';
   return mesh;
 }
 
