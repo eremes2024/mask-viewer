@@ -501,7 +501,7 @@ function buildCharacter(charId) {
 
   const skinColorNormal = new THREE.Color(def.skinHex);
   const maskColorGreen = new THREE.Color(0x55cf28);
-  const irisColorNormal = new THREE.Color(0x633b24);
+  const irisColorNormal = new THREE.Color(0x5c3620);
   const irisColorMask = new THREE.Color(0xd41428);     // ดวงตาสีแดงทับทิมสดใสคมชัด
   const irisEmissiveNormal = new THREE.Color(0x000000);
   const irisEmissiveMask = new THREE.Color(0x580612);  // เรืองแสงเส้นใยม่านตาแดงเข้มละมุนไม่กลบสีม่านตา
@@ -747,7 +747,7 @@ function buildCharacter(charId) {
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb494)
   });
-  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v28');
+  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v29');
 
   const headAnchor = new THREE.Group();
   headAnchor.position.set(0, evalHeadAnchorOffsetY(HEAD_SCALE_NORM), 0.0);
@@ -1252,19 +1252,42 @@ function buildCharacter(charId) {
     const pupil = new THREE.Group();
     const white = new THREE.Mesh(new THREE.SphereGeometry(0.0141, 28, 22), eyeWhiteMat);
 
-    const irisCapGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.48);
+    const irisCapGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.40);
     irisCapGeo.rotateX(Math.PI / 2);
+    const irisCapMaskGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.48);
+    irisCapMaskGeo.rotateX(Math.PI / 2);
+    irisCapGeo.morphAttributes.position = [irisCapMaskGeo.attributes.position];
+    irisCapGeo.morphAttributes.normal = [irisCapMaskGeo.attributes.normal];
     const irisDisc = new THREE.Mesh(irisCapGeo, irisMat);
+    irisDisc.updateMorphTargets();
 
-    const darkCoreGeo = new THREE.SphereGeometry(0.01438, 26, 12, 0, Math.PI * 2, 0, 0.21);
+    const darkCoreGeo = new THREE.SphereGeometry(0.01438, 26, 12, 0, Math.PI * 2, 0, 0.17);
     darkCoreGeo.rotateX(Math.PI / 2);
+    const darkCoreMaskGeo = new THREE.SphereGeometry(0.01438, 26, 12, 0, Math.PI * 2, 0, 0.21);
+    darkCoreMaskGeo.rotateX(Math.PI / 2);
+    darkCoreGeo.morphAttributes.position = [darkCoreMaskGeo.attributes.position];
+    darkCoreGeo.morphAttributes.normal = [darkCoreMaskGeo.attributes.normal];
     const darkCore = new THREE.Mesh(darkCoreGeo, pupilCoreMat);
+    darkCore.updateMorphTargets();
     pupil.add(white, irisDisc, darkCore);
 
-    const hiMain = new THREE.Mesh(new THREE.CircleGeometry(0.0012, 16), hiMat);
-    hiMain.position.set(0.0020, 0.0020, 0.01440);
-    const hiSub = new THREE.Mesh(new THREE.CircleGeometry(0.0006, 12), hiSoftMat);
-    hiSub.position.set(-0.0017, -0.0014, 0.01438);
+    const hiMain = new THREE.Mesh(new THREE.CircleGeometry(0.0011, 16), hiMat);
+    hiMain.position.set(0.0018, 0.0018, 0.01442);
+    const hiSub = new THREE.Mesh(new THREE.CircleGeometry(0.00055, 12), hiSoftMat);
+    hiSub.position.set(-0.0015, -0.0013, 0.01440);
+
+    const orbitalSocketLiner = new THREE.Mesh(
+      new THREE.SphereGeometry(0.0148, 24, 18),
+      new THREE.MeshStandardMaterial({ color: 0xc28a7e, roughness: 0.78, metalness: 0.0, side: THREE.BackSide })
+    );
+    orbitalSocketLiner.castShadow = false;
+    orbitalSocketLiner.receiveShadow = false;
+
+    const caruncle = new THREE.Mesh(new THREE.SphereGeometry(0.0020, 12, 10), caruncleMat);
+    caruncle.scale.set(1.1, 0.85, 1.0);
+    caruncle.position.set(-side * 0.0114, -0.0010, 0.0080);
+    caruncle.castShadow = false;
+    caruncle.receiveShadow = false;
 
 // คง dummy Group สำหรับ lid / lowerLid / eyeliner เพื่อความเข้ากันได้ 100% (เปลือกตาจริงถูกปั้นอยู่ใน headMesh SubD แล้ว)
     const lid = new THREE.Group();
@@ -1274,8 +1297,8 @@ function buildCharacter(charId) {
     const lashStrip = create3DEyelashStripMesh(side, lashStripMat);
     headAnchor.add(lashStrip);
 
-    eyeShapeGroup.add(pupil, hiMain, hiSub, lid, lowerLid);
-    return { eyeGroup, pupil, irisDisc, darkCore, lid, lowerLid, eyeliner, lashStrip };
+    eyeShapeGroup.add(pupil, hiMain, hiSub, orbitalSocketLiner, caruncle, lid, lowerLid);
+    return { eyeGroup, pupil, irisDisc, darkCore, orbitalSocketLiner, caruncle, lid, lowerLid, eyeliner, lashStrip };
   }
   const leftEye = makeEye(-1);
   const rightEye = makeEye(1);

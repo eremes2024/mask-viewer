@@ -444,13 +444,24 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   cranialShell.shellMat.bumpScale = THREE.MathUtils.lerp(0.0065, 0.0, state.shellRubberInfuse);
   cranialShell.shellMat.envMapIntensity = THREE.MathUtils.lerp(0.28, 0.24, state.shellRubberInfuse);
 
-  // 6. สัดส่วนม่านตาร่างปกติ (~11.2 มม.) และแถบขนตา 3 มิติ (ซ่อนสนิทในร่างปกติ faceM <= 0.06, แสดงเต็ม 100% ในร่างหน้ากาก)
-  const irisScale = THREE.MathUtils.lerp(0.86, 1.0, faceM);
-  const coreScale = THREE.MathUtils.lerp(0.84, 1.0, faceM);
-  if (mannequin.leftEye.irisDisc) mannequin.leftEye.irisDisc.scale.setScalar(irisScale);
-  if (mannequin.rightEye.irisDisc) mannequin.rightEye.irisDisc.scale.setScalar(irisScale);
-  if (mannequin.leftEye.darkCore) mannequin.leftEye.darkCore.scale.setScalar(coreScale);
-  if (mannequin.rightEye.darkCore) mannequin.rightEye.darkCore.scale.setScalar(coreScale);
+  // 6. มอร์ฟขนาดม่านตาและรูม่านตาบนผิวลูกตาเดิม (คงรัศมี 0.01426 / 0.01438 ไม่จมในตาขาว) + ผนังเบ้าตา/เนื้อหัวตาร่างปกติ + แถบขนตา 3 มิติ
+  if (mannequin.leftEye.irisDisc && mannequin.leftEye.irisDisc.morphTargetInfluences) {
+    mannequin.leftEye.irisDisc.morphTargetInfluences[0] = faceM;
+  }
+  if (mannequin.rightEye.irisDisc && mannequin.rightEye.irisDisc.morphTargetInfluences) {
+    mannequin.rightEye.irisDisc.morphTargetInfluences[0] = faceM;
+  }
+  if (mannequin.leftEye.darkCore && mannequin.leftEye.darkCore.morphTargetInfluences) {
+    mannequin.leftEye.darkCore.morphTargetInfluences[0] = faceM;
+  }
+  if (mannequin.rightEye.darkCore && mannequin.rightEye.darkCore.morphTargetInfluences) {
+    mannequin.rightEye.darkCore.morphTargetInfluences[0] = faceM;
+  }
+  const showNormalEyeInner = faceM < 0.55;
+  if (mannequin.leftEye.orbitalSocketLiner) mannequin.leftEye.orbitalSocketLiner.visible = showNormalEyeInner;
+  if (mannequin.rightEye.orbitalSocketLiner) mannequin.rightEye.orbitalSocketLiner.visible = showNormalEyeInner;
+  if (mannequin.leftEye.caruncle) mannequin.leftEye.caruncle.visible = showNormalEyeInner;
+  if (mannequin.rightEye.caruncle) mannequin.rightEye.caruncle.visible = showNormalEyeInner;
 
   const linerT = faceM <= 0.06 ? 0.0 : smoothstep01(clamp((faceM - 0.06) / 0.39, 0, 1));
   const showLiner = faceM > 0.06;
