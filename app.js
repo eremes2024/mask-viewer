@@ -69,7 +69,7 @@ import {
   createEyelashMaterial,
   createMorphingEyebrowGroup
 } from "./src/head-hair.js";
-import { evalHeadAnchorOffsetY, NORMAL_EYE_Z_RECESS, evalEyeballSurfaceZ } from "./src/head-sculpt.js";
+import { evalHeadAnchorOffsetY, NORMAL_EYE_X_SHIFT, NORMAL_EYE_Z_RECESS, evalEyeballSurfaceZ } from "./src/head-sculpt.js";
 import { createNormalEyelidMarginWallMesh } from "./src/head-geo.js";
 
 import {
@@ -502,7 +502,7 @@ function buildCharacter(charId) {
 
   const skinColorNormal = new THREE.Color(def.skinHex);
   const maskColorGreen = new THREE.Color(0x55cf28);
-  const irisColorNormal = new THREE.Color(0x54301b);
+  const irisColorNormal = new THREE.Color(0x3e2212);
   const irisColorMask = new THREE.Color(0xd41428);     // ดวงตาสีแดงทับทิมสดใสคมชัด
   const irisEmissiveNormal = new THREE.Color(0x000000);
   const irisEmissiveMask = new THREE.Color(0x580612);  // เรืองแสงเส้นใยม่านตาแดงเข้มละมุนไม่กลบสีม่านตา
@@ -748,7 +748,7 @@ function buildCharacter(charId) {
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb494)
   });
-  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v32');
+  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v33');
 
   const headAnchor = new THREE.Group();
   headAnchor.position.set(0, evalHeadAnchorOffsetY(HEAD_SCALE_NORM), 0.0);
@@ -1248,8 +1248,8 @@ function buildCharacter(charId) {
         float normIrisW = 1.0 - smoothstep(0.15, 0.50, uFaceMorph);
         if (normIrisW > 0.001) {
           float limbalW = smoothstep(0.0038, 0.0054, length(vIrisLocalPos.xy)) * 0.42 * normIrisW;
-          float irisTopShadow = smoothstep(0.0015, 0.0055, vIrisLocalPos.y) * 0.24 * normIrisW;
-          float lowerGlow = smoothstep(0.0015, -0.0042, vIrisLocalPos.y) * 0.26 * normIrisW;
+          float irisTopShadow = smoothstep(0.0015, 0.0055, vIrisLocalPos.y) * 0.26 * normIrisW;
+          float lowerGlow = smoothstep(0.0015, -0.0042, vIrisLocalPos.y) * 0.32 * normIrisW;
           diffuseColor.rgb *= (1.0 - limbalW) * (1.0 - irisTopShadow);
           diffuseColor.rgb += diffuseColor.rgb * vec3(1.18, 0.86, 0.58) * lowerGlow;
         }`
@@ -1264,7 +1264,7 @@ function buildCharacter(charId) {
 
   function makeEye(side) {
     const eyeGroup = new THREE.Group();
-    eyeGroup.position.set(side * HEAD_LANDMARKS.eyeX, HEAD_LANDMARKS.eyeY, HEAD_LANDMARKS.eyeZ + NORMAL_EYE_Z_RECESS);
+    eyeGroup.position.set(side * (HEAD_LANDMARKS.eyeX + NORMAL_EYE_X_SHIFT), HEAD_LANDMARKS.eyeY, HEAD_LANDMARKS.eyeZ + NORMAL_EYE_Z_RECESS);
     eyeGroup.rotation.y = side * 0.015;
 
     const eyeShapeGroup = new THREE.Group();
@@ -1275,7 +1275,7 @@ function buildCharacter(charId) {
     const white = new THREE.Mesh(new THREE.SphereGeometry(0.0141, 28, 22), eyeWhiteMat);
 
     const irisPivot = new THREE.Group();
-    const irisCapGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.38);
+    const irisCapGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.405);
     irisCapGeo.rotateX(Math.PI / 2);
     const irisCapMaskGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.48);
     irisCapMaskGeo.rotateX(Math.PI / 2);
@@ -1284,7 +1284,7 @@ function buildCharacter(charId) {
     const irisDisc = new THREE.Mesh(irisCapGeo, irisMat);
     irisDisc.updateMorphTargets();
 
-    const darkCoreGeo = new THREE.SphereGeometry(0.01438, 26, 12, 0, Math.PI * 2, 0, 0.155);
+    const darkCoreGeo = new THREE.SphereGeometry(0.01438, 26, 12, 0, Math.PI * 2, 0, 0.165);
     darkCoreGeo.rotateX(Math.PI / 2);
     const darkCoreMaskGeo = new THREE.SphereGeometry(0.01438, 26, 12, 0, Math.PI * 2, 0, 0.21);
     darkCoreMaskGeo.rotateX(Math.PI / 2);
@@ -1306,7 +1306,7 @@ function buildCharacter(charId) {
 
     const caruncle = new THREE.Mesh(new THREE.SphereGeometry(0.0014, 12, 10), caruncleMat);
     caruncle.scale.set(1.15, 0.72, 0.65);
-    caruncle.position.set(side * 0.0170, 0.0129, evalEyeballSurfaceZ(0.0170, 0.0129, 0.0) + 0.0002);
+    caruncle.position.set(side * 0.0160, 0.0126, evalEyeballSurfaceZ(0.0160, 0.0126, 0.0) + 0.00015);
     caruncle.castShadow = false;
     caruncle.receiveShadow = false;
     headAnchor.add(caruncle);
