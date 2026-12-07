@@ -320,7 +320,7 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4, fixedRows = null) {
         const eyeXCur = HEAD_LANDMARKS.eyeX + THREE.MathUtils.lerp(NORMAL_EYE_X_SHIFT, 0.0, m);
         const overEyeball = Math.hypot((ax - eyeXCur) / 1.02, (newY - HEAD_LANDMARKS.eyeY) / 0.98) < 0.0135;
         if (overEyeball && (!inSpanX || dNorm > 1.10)) {
-          const minZ = evalEyeballSurfaceZ(ax, newY, m) + THREE.MathUtils.lerp(0.00090, 0.0017, m);
+          const minZ = evalEyeballSurfaceZ(ax, newY, m) + THREE.MathUtils.lerp(0.00085, 0.0017, m);
           if (newZ < minZ) newZ = minZ;
         }
         tmp[i3 + 1] = newY;
@@ -364,7 +364,7 @@ export function enforceEyeballClearance(verts, m = 0.0, isBlink = false, blinkSi
   const nV = verts.length / 3;
   const eyeXCur = HEAD_LANDMARKS.eyeX + THREE.MathUtils.lerp(NORMAL_EYE_X_SHIFT, 0.0, m);
   const eyeZCur = HEAD_LANDMARKS.eyeZ + THREE.MathUtils.lerp(NORMAL_EYE_Z_RECESS, 0.0, m);
-  const clearance = isBlink ? 0.0014 : THREE.MathUtils.lerp(0.00090, 0.0017, m);
+  const clearance = isBlink ? 0.0014 : THREE.MathUtils.lerp(0.00085, 0.0017, m);
   for (let i = 0; i < nV; i++) {
     const i3 = i * 3;
     const x = verts[i3], y = verts[i3 + 1], z = verts[i3 + 2];
@@ -1125,10 +1125,10 @@ export function createNormalEyelidMarginWallMesh(side) {
   const colors = new Float32Array(vCount * 3);
   const indices = [];
 
-  const cUp0 = new THREE.Color(0x9c6e62);
-  const cUp1 = new THREE.Color(0x8e6056);
-  const cLo0 = new THREE.Color(0xe4b8a5);
-  const cLo1 = new THREE.Color(0xd2978b);
+  const cUp0 = new THREE.Color(0xd6a696);
+  const cUp1 = new THREE.Color(0xc99184);
+  const cLo0 = new THREE.Color(0xe8bca9);
+  const cLo1 = new THREE.Color(0xdba396);
   const cTmpA = new THREE.Color();
   const cTmpB = new THREE.Color();
 
@@ -1207,9 +1207,9 @@ export function createNormalEyelidMarginWallMesh(side) {
         vzC = (isUpper ? zFaceClosed : zFaceOpen) + zComp - 0.00014;
         colT = 0.15;
       } else if (iv <= 4) {
-        // ช่วงความหนาขอบเปลือกตา (waterline) โค้งมนเข้าหาลูกตา
+        // ช่วงความหนาขอบเปลือกตา (waterline) โค้งมนเข้าหาลูกตา ลดการห้อยของขอบบน
         const tInner = (iv - 1) / 3.0;
-        const inward = 0.00025 * Math.sin(tInner * Math.PI);
+        const inward = (isUpper ? 0.00008 : 0.00018) * Math.sin(tInner * Math.PI);
         vx = xOpen + nxIn * inward;
         vy = yOpen + nyIn * inward;
         vz = THREE.MathUtils.lerp(zFaceOpen + zComp - 0.00008, zEyeOpen + zComp - 0.00035, tInner);
@@ -1289,8 +1289,8 @@ export function createNormalEyelidMarginWallMesh(side) {
     vertexColors: true,
     roughness: 0.58,
     metalness: 0.0,
-    emissive: new THREE.Color(0x4a2e26),
-    emissiveIntensity: 0.20,
+    emissive: new THREE.Color(0x5c3a30),
+    emissiveIntensity: 0.26,
     side: THREE.DoubleSide
   });
   const mesh = new THREE.Mesh(geo, mat);
@@ -1311,7 +1311,7 @@ function getNormalNaturalLashTexture() {
   const ctx = cvs.getContext('2d');
   ctx.clearRect(0, 0, w, h);
 
-  // ขนตาบนแบบสั้นบางธรรมชาติ ~145 เส้น โคนแน่นขึ้นเล็กน้อย เรียงสม่ำเสมอ ไม่จับช่อ ไม่มีวิงหางตา
+  // ขนตาบนแบบสั้นละเอียดธรรมชาติ ~145 เส้น ปลายโปร่งนุ่ม สะอาดตาทั้งมุมตรงและมุมเงยใต้คาง
   let seed = 4219;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
@@ -1334,14 +1334,14 @@ function getNormalNaturalLashTexture() {
     const cx = x0 + tilt * 0.45;
     const cy = y0 - lenPx * 0.58;
 
-    const rootAlpha = clamp((0.70 + rand() * 0.24) * (0.58 + 0.42 * innerShort) * (0.74 + 0.26 * outerSoft), 0.28, 0.94);
+    const rootAlpha = clamp((0.68 + rand() * 0.24) * (0.58 + 0.42 * innerShort) * (0.74 + 0.26 * outerSoft), 0.26, 0.92);
     const grad = ctx.createLinearGradient(x0, y0, x1, y1);
-    grad.addColorStop(0.00, `rgba(30, 20, 15, ${rootAlpha.toFixed(3)})`);
-    grad.addColorStop(0.55, `rgba(30, 20, 15, ${(rootAlpha * 0.72).toFixed(3)})`);
-    grad.addColorStop(1.00, 'rgba(30, 20, 15, 0.00)');
+    grad.addColorStop(0.00, `rgba(36, 24, 18, ${rootAlpha.toFixed(3)})`);
+    grad.addColorStop(0.45, `rgba(36, 24, 18, ${(rootAlpha * 0.62).toFixed(3)})`);
+    grad.addColorStop(1.00, 'rgba(36, 24, 18, 0.00)');
 
     ctx.strokeStyle = grad;
-    ctx.lineWidth = 0.95 + rand() * 0.60;
+    ctx.lineWidth = 0.75 + rand() * 0.45;
     ctx.beginPath();
     ctx.moveTo(x0, y0);
     ctx.quadraticCurveTo(cx, cy, x1, y1);
@@ -1355,7 +1355,7 @@ function getNormalNaturalLashTexture() {
   return tex;
 }
 
-// ขนตาบน 3 มิติแบบบางสั้นธรรมชาติสไตล์เด็กเนิร์ดไม่แต่งหน้า + Quadratic Bezier 2-Morph ซิงก์การกะพริบตา
+// ขนตาบน 3 มิติแบบบางสั้นธรรมชาติเชิดขึ้นเล็กน้อย (<= 2.0 มม.) + Quadratic Bezier 2-Morph ซิงก์การกะพริบตา
 export function createNormalNaturalLashMesh(side) {
   const headVerts = buildHeadSubdivisionData().vertices;
   const uSegs = 36, vSegs = 3, stride = vSegs + 1;
@@ -1372,7 +1372,7 @@ export function createNormalNaturalLashMesh(side) {
     const ax = THREE.MathUtils.lerp(0.0172, 0.0416, u);
     const rim = evalEyeRimContour(ax, 0.0);
     const xRoot = side * ax;
-    const yRootOpen = rim.yUpper + 0.00012;
+    const yRootOpen = rim.yUpper + 0.00018;
     const yRootClosed = rim.yLower - 0.00015;
     const yRootMid = 0.5 * (yRootOpen + yRootClosed);
 
@@ -1380,8 +1380,8 @@ export function createNormalNaturalLashMesh(side) {
     const zFaceMid = sampleFrontHeadSurfaceZ(headVerts, xRoot, yRootMid);
     const zFaceClosed = sampleFrontHeadSurfaceZ(headVerts, xRoot, yRootClosed);
 
-    const lashLen = (0.0016 + 0.0014 * Math.pow(Math.sin(u * Math.PI), 0.75))
-      * (0.65 + 0.35 * smoothstep01(u / 0.35));
+    const lashLen = (0.0011 + 0.00085 * Math.pow(Math.sin(u * Math.PI), 0.78))
+      * (0.62 + 0.38 * smoothstep01(u / 0.35));
 
     for (let iv = 0; iv <= vSegs; iv++) {
       const v = iv / vSegs; // 0 = โคนฝังชิดขอบตาบน, 1 = ปลายขนตา
@@ -1390,16 +1390,16 @@ export function createNormalNaturalLashMesh(side) {
       const i2 = idx * 2;
 
       const vx = xRoot + side * lashLen * 0.20 * (u - 0.35) * v;
-      const vy = yRootOpen + lashLen * 0.14 * Math.pow(v, 1.35);
-      const vz = zFaceOpen + zComp + 0.00004 + lashLen * 0.92 * v;
+      const vy = yRootOpen + lashLen * 0.42 * Math.pow(v, 1.25);
+      const vz = zFaceOpen + zComp - 0.00004 + lashLen * 0.80 * v;
 
       const vxC = xRoot + side * lashLen * 0.16 * (u - 0.35) * v;
-      const vyC = yRootClosed - lashLen * 0.38 * Math.pow(v, 1.20);
-      const vzC = zFaceClosed + zComp + 0.00004 + lashLen * 0.84 * v;
+      const vyC = yRootClosed - lashLen * 0.34 * Math.pow(v, 1.20);
+      const vzC = zFaceClosed + zComp - 0.00004 + lashLen * 0.82 * v;
 
       const vxM = 0.5 * (vx + vxC);
-      const vyM = yRootMid - lashLen * 0.12 * Math.pow(v, 1.25);
-      const vzM = zFaceMid + zComp + 0.00004 + lashLen * 0.88 * v;
+      const vyM = yRootMid + lashLen * 0.04 * Math.pow(v, 1.22);
+      const vzM = zFaceMid + zComp - 0.00004 + lashLen * 0.81 * v;
 
       basePos[i3] = vx;
       basePos[i3 + 1] = vy;
@@ -1439,7 +1439,7 @@ export function createNormalNaturalLashMesh(side) {
   const mat = new THREE.MeshStandardMaterial({
     map: getNormalNaturalLashTexture(),
     transparent: true,
-    alphaTest: 0.04,
+    alphaTest: 0.08,
     depthWrite: false,
     roughness: 0.68,
     metalness: 0.0,
