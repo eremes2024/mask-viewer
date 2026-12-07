@@ -36,7 +36,7 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
       // ขยายโซนเกลี่ยพื้นใต้คางและแนวเปลี่ยนผ่านใต้กราม-คอทั้งหมดให้ผิวโค้งมนเนียน 100% ไร้สันพับสามเหลี่ยม
       const submentalBand = (1.0 - hermite01((y + 0.068) / 0.022)) * seamFade;
       const eyeKeep = Math.exp(-Math.pow((ax - HEAD_LANDMARKS.eyeX) / 0.020, 2) - Math.pow((y - HEAD_LANDMARKS.eyeY) / 0.0085, 2));
-      const noseKeep = Math.exp(-Math.pow(ax / (isMaskSurface ? 0.0165 : 0.0205), 2) - Math.pow((y + 0.006) / 0.026, 2));
+      const noseKeep = Math.exp(-Math.pow(ax / (isMaskSurface ? 0.0165 : 0.0175), 2) - Math.pow((y + 0.006) / 0.026, 2));
       const lipKeep = clamp(
         zones[i3 + 1] * (isMaskSurface ? 0.97 : 0.80)
           + (isMaskSurface ? 0.85 : 0.52) * Math.exp(-Math.pow(ax / (isMaskSurface ? 0.034 : 0.027), 2) - Math.pow((y - HEAD_LANDMARKS.mouthY) / (isMaskSurface ? 0.022 : 0.014), 2)),
