@@ -447,8 +447,8 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   cranialShell.shellMat.bumpScale = THREE.MathUtils.lerp(0.0065, 0.0, state.shellRubberInfuse);
   cranialShell.shellMat.envMapIntensity = THREE.MathUtils.lerp(0.28, 0.24, state.shellRubberInfuse);
 
-  // 6. มอร์ฟขนาดม่านตาและรูม่านตาบนผิวลูกตาเดิม + ยกกลุ่ม irisPivot (+1.6 มม. ตามผิวทรงกลม) + แถบขนตา 3 มิติ
-  const irisLiftY = THREE.MathUtils.lerp(0.0016, 0.0, faceM);
+  // 6. มอร์ฟขนาดม่านตาและรูม่านตาบนผิวลูกตาเดิม + ยกกลุ่ม irisPivot (+1.2 มม. ตามผิวทรงกลม) + แถบขนตา 3 มิติ
+  const irisLiftY = THREE.MathUtils.lerp(0.0012, 0.0, faceM);
   const irisPitchLift = Math.asin(irisLiftY / 0.01426);
   if (mannequin.leftEye.irisDisc?.morphTargetInfluences) mannequin.leftEye.irisDisc.morphTargetInfluences[0] = faceM;
   if (mannequin.rightEye.irisDisc?.morphTargetInfluences) mannequin.rightEye.irisDisc.morphTargetInfluences[0] = faceM;
@@ -1241,11 +1241,11 @@ export function applyExpression(t) {
   const wallBlinkR = smoothstep01(curBlinkR / 0.94);
   if (leftEye.eyelidWall) {
     if (leftEye.eyelidWall.morphTargetInfluences) leftEye.eyelidWall.morphTargetInfluences[0] = wallBlinkL;
-    leftEye.eyelidWall.visible = state.faceMorphCurrent < 0.25 && curBlinkL < 0.88;
+    leftEye.eyelidWall.visible = state.faceMorphCurrent < 0.25 && curBlinkL < 0.95;
   }
   if (rightEye.eyelidWall) {
     if (rightEye.eyelidWall.morphTargetInfluences) rightEye.eyelidWall.morphTargetInfluences[0] = wallBlinkR;
-    rightEye.eyelidWall.visible = state.faceMorphCurrent < 0.25 && curBlinkR < 0.88;
+    rightEye.eyelidWall.visible = state.faceMorphCurrent < 0.25 && curBlinkR < 0.95;
   }
   if (leftEye.caruncle) leftEye.caruncle.visible = state.faceMorphCurrent < 0.25 && curBlinkL < 0.80;
   if (rightEye.caruncle) rightEye.caruncle.visible = state.faceMorphCurrent < 0.25 && curBlinkR < 0.80;

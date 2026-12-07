@@ -748,7 +748,7 @@ function buildCharacter(charId) {
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb494)
   });
-  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v31');
+  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v32');
 
   const headAnchor = new THREE.Group();
   headAnchor.position.set(0, evalHeadAnchorOffsetY(HEAD_SCALE_NORM), 0.0);
@@ -1306,7 +1306,7 @@ function buildCharacter(charId) {
 
     const caruncle = new THREE.Mesh(new THREE.SphereGeometry(0.0014, 12, 10), caruncleMat);
     caruncle.scale.set(1.15, 0.72, 0.65);
-    caruncle.position.set(side * 0.0168, 0.0128, evalEyeballSurfaceZ(0.0168, 0.0128, 0.0) + 0.0001);
+    caruncle.position.set(side * 0.0170, 0.0129, evalEyeballSurfaceZ(0.0170, 0.0129, 0.0) + 0.0002);
     caruncle.castShadow = false;
     caruncle.receiveShadow = false;
     headAnchor.add(caruncle);

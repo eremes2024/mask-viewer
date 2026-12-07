@@ -317,7 +317,7 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4, fixedRows = null) {
         const dNorm = Math.abs(newY - eyeOpenMid) / halfOpen;
         const overEyeball = Math.hypot((ax - HEAD_LANDMARKS.eyeX) / 1.02, (newY - HEAD_LANDMARKS.eyeY) / 0.98) < 0.0135;
         if (overEyeball && (!inSpanX || dNorm > 1.10)) {
-          const minZ = evalEyeballSurfaceZ(ax, newY, m) + THREE.MathUtils.lerp(0.00125, 0.0017, m);
+          const minZ = evalEyeballSurfaceZ(ax, newY, m) + THREE.MathUtils.lerp(0.00105, 0.0017, m);
           if (newZ < minZ) newZ = minZ;
         }
         tmp[i3 + 1] = newY;
@@ -360,7 +360,7 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4, fixedRows = null) {
 export function enforceEyeballClearance(verts, m = 0.0, isBlink = false, blinkSide = 0) {
   const nV = verts.length / 3;
   const eyeZCur = HEAD_LANDMARKS.eyeZ + THREE.MathUtils.lerp(NORMAL_EYE_Z_RECESS, 0.0, m);
-  const clearance = isBlink ? 0.0014 : THREE.MathUtils.lerp(0.00125, 0.0017, m);
+  const clearance = isBlink ? 0.0014 : THREE.MathUtils.lerp(0.00105, 0.0017, m);
   for (let i = 0; i < nV; i++) {
     const i3 = i * 3;
     const x = verts[i3], y = verts[i3 + 1], z = verts[i3 + 2];
@@ -1107,12 +1107,12 @@ function sampleFrontHeadSurfaceZ(verts, targetX, targetY) {
   return bestZ !== null ? bestZ : fallbackZ;
 }
 
-// ปลอกขอบเปลือกตา 3 มิติปิดผนึกช่องว่างระหว่างรูตัดผิวหน้ากับลูกตา 360° (เฉพาะร่างปกติ ซ่อนหลังขอบผิวหน้า 0.15 มม. ไม่มีวันทะลุผิวแก้ม/ขมับ + Morph กะพริบตา)
+// ปลอกขอบเปลือกตา 3 มิติพร้อมปีกกันรั่วด้านนอก (6 วงลึก) ปิดผนึกช่องกลวง 360° สีเนื้อธรรมชาติรับแสงนุ่มไม่มืดเป็นโพรงดำ + Morph กะพริบตา
 export function createNormalEyelidMarginWallMesh(side) {
   const headVerts = buildHeadSubdivisionData().vertices;
   const N_HALF = 48;
   const N_RING = N_HALF * 2; // 96 รอบปิดสนิท
-  const N_DEPTH = 5;         // iv = 0..4 (t = 0..1)
+  const N_DEPTH = 6;         // iv = 0 (flange), 1 (rim), 2..4 (waterline), 5 (deep inner seal)
   const vCount = (N_RING + 1) * N_DEPTH;
 
   const basePos = new Float32Array(vCount * 3);
@@ -1120,10 +1120,10 @@ export function createNormalEyelidMarginWallMesh(side) {
   const colors = new Float32Array(vCount * 3);
   const indices = [];
 
-  const cUp0 = new THREE.Color(0x7d584f);
-  const cUp1 = new THREE.Color(0x6b4740);
-  const cLo0 = new THREE.Color(0xd8a898);
-  const cLo1 = new THREE.Color(0xc28a7e);
+  const cUp0 = new THREE.Color(0xc8988a);
+  const cUp1 = new THREE.Color(0xb47f75);
+  const cLo0 = new THREE.Color(0xe8bca9);
+  const cLo1 = new THREE.Color(0xd69b90);
   const cTmpA = new THREE.Color();
   const cTmpB = new THREE.Color();
 
@@ -1134,11 +1134,11 @@ export function createNormalEyelidMarginWallMesh(side) {
     const idxRing = i % N_RING;
     const isUpper = idxRing < N_HALF;
     const u = isUpper ? (idxRing / N_HALF) : (1.0 - (idxRing - N_HALF) / N_HALF);
-    const ax = THREE.MathUtils.lerp(0.0160, 0.0434, u);
+    const ax = THREE.MathUtils.lerp(0.0162, 0.0430, u);
     const rim = evalEyeRimContour(ax, 0.0);
     const xOpen = side * ax;
     const yOpen = isUpper ? rim.yUpper : rim.yLower;
-    const yClosed = isUpper ? (rim.yLower - 0.0002) : rim.yLower;
+    const yClosed = isUpper ? (rim.yLower - 0.0003) : rim.yLower;
 
     const zFaceOpen = sampleFrontHeadSurfaceZ(headVerts, xOpen, yOpen);
     const zEyeOpen = evalEyeballSurfaceZ(ax, yOpen, 0.0);
@@ -1151,31 +1151,77 @@ export function createNormalEyelidMarginWallMesh(side) {
     const nxIn = dxC / dC;
     const nyIn = dyC / dC;
 
-    // เกลี่ยสีขอบบน–ล่างบริเวณมุมหัวตา/หางตาไม่ให้เกิดรอยตัดสี
+    const isCorner = (u < 0.08 || u > 0.92);
+    const innerSealDepth = isCorner ? 0.0028 : 0.0022;
     const cornerBlend = Math.min(hermite01(u / 0.08), hermite01((1.0 - u) / 0.08));
     const upperColW = isUpper ? (0.5 + 0.5 * cornerBlend) : (0.5 - 0.5 * cornerBlend);
 
-    for (let iv = 0; iv < N_DEPTH; iv++) {
-      const t = iv / (N_DEPTH - 1);
-      const vIdx = (i * N_DEPTH + iv) * 3;
-      const inward = 0.00022 * Math.sin(t * Math.PI);
+    const xFlange = xOpen - nxIn * 0.00045;
+    const yFlange = yOpen - nyIn * 0.00045;
+    const zFaceFlange = sampleFrontHeadSurfaceZ(headVerts, xFlange, yFlange);
 
-      const vx = xOpen + nxIn * inward;
-      const vy = yOpen + nyIn * inward;
-      const vz = THREE.MathUtils.lerp(zFaceOpen - 0.00015, zEyeOpen - 0.0012, t);
+    const yFlangeC = yClosed - nyIn * 0.00045;
+    const zFaceFlangeC = sampleFrontHeadSurfaceZ(headVerts, xFlange, yFlangeC);
+
+    for (let iv = 0; iv < N_DEPTH; iv++) {
+      const vIdx = (i * N_DEPTH + iv) * 3;
+      let vx, vy, vz;
+      let vxC, vyC, vzC;
+      let colT;
+
+      if (iv === 0) {
+        // ปีกกันรั่วขอบนอกซ่อนหลังผิวหน้า 0.22 มม.
+        vx = xFlange;
+        vy = yFlange;
+        vz = zFaceFlange - 0.00022;
+        vxC = xFlange;
+        vyC = isUpper ? yFlangeC : yFlange;
+        vzC = (isUpper ? zFaceFlangeC : zFaceFlange) - 0.00028;
+        colT = 0.0;
+      } else if (iv === 1) {
+        // ขอบรอยตัดรูตา
+        vx = xOpen;
+        vy = yOpen;
+        vz = zFaceOpen - 0.00018;
+        vxC = xOpen;
+        vyC = isUpper ? yClosed : yOpen;
+        vzC = (isUpper ? zFaceClosed : zFaceOpen) - 0.00028;
+        colT = 0.15;
+      } else if (iv <= 4) {
+        // ช่วงความหนาขอบเปลือกตา (waterline) โค้งมนเข้าหาลูกตา
+        const tInner = (iv - 1) / 3.0; // 1/3, 2/3, 1.0
+        const inward = 0.00025 * Math.sin(tInner * Math.PI);
+        vx = xOpen + nxIn * inward;
+        vy = yOpen + nyIn * inward;
+        vz = THREE.MathUtils.lerp(zFaceOpen - 0.00018, zEyeOpen - 0.0004, tInner);
+        vxC = xOpen + nxIn * inward * 0.5;
+        vyC = isUpper ? (yClosed + nyIn * inward * 0.5) : vy;
+        const zCBase = isUpper
+          ? THREE.MathUtils.lerp(zFaceClosed - 0.00028, zEyeClosed - 0.0004, tInner)
+          : THREE.MathUtils.lerp(zFaceOpen - 0.00028, zEyeOpen - 0.0004, tInner);
+        vzC = Math.min(zCBase, (isUpper ? zFaceClosed : zFaceOpen) - 0.00028);
+        colT = THREE.MathUtils.lerp(0.25, 0.90, tInner);
+      } else {
+        // iv === 5: ขอบในสุดฝังลึกหลังผิวลูกตาปิดช่องกลวง 100%
+        vx = xOpen;
+        vy = yOpen;
+        vz = zEyeOpen - innerSealDepth;
+        vxC = xOpen;
+        vyC = isUpper ? yClosed : yOpen;
+        vzC = Math.min((isUpper ? zEyeClosed : zEyeOpen) - innerSealDepth, (isUpper ? zFaceClosed : zFaceOpen) - 0.00028);
+        colT = 1.0;
+      }
+
       basePos[vIdx] = vx;
       basePos[vIdx + 1] = vy;
       basePos[vIdx + 2] = vz;
 
-      const vxC = xOpen + nxIn * inward * 0.5;
-      const vyC = yClosed + nyIn * inward * 0.5;
-      const vzC = THREE.MathUtils.lerp(zFaceClosed - 0.00025, zEyeClosed - 0.0012, t);
-      blinkPos[vIdx] = isUpper ? vxC : vx;
-      blinkPos[vIdx + 1] = isUpper ? vyC : vy;
-      blinkPos[vIdx + 2] = isUpper ? vzC : THREE.MathUtils.lerp(zFaceOpen - 0.00025, zEyeOpen - 0.0012, t);
+      blinkPos[vIdx] = vxC;
+      blinkPos[vIdx + 1] = vyC;
+      blinkPos[vIdx + 2] = vzC;
 
-      cTmpA.copy(cUp0).lerp(cUp1, t);
-      cTmpB.copy(cLo0).lerp(cLo1, t);
+      cTmpA.copy(cUp0).lerp(cUp1, colT);
+      cTmpB.copy(cLo0).lerp(cLo1, colT);
       cTmpB.lerp(cTmpA, upperColW);
       colors[vIdx] = cTmpB.r;
       colors[vIdx + 1] = cTmpB.g;
@@ -1202,8 +1248,10 @@ export function createNormalEyelidMarginWallMesh(side) {
 
   const mat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.72,
+    roughness: 0.58,
     metalness: 0.0,
+    emissive: new THREE.Color(0x4a2e26),
+    emissiveIntensity: 0.34,
     side: THREE.DoubleSide
   });
   const mesh = new THREE.Mesh(geo, mat);
