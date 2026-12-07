@@ -321,7 +321,7 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4, fixedRows = null) {
         const eyeXCur = HEAD_LANDMARKS.eyeX + THREE.MathUtils.lerp(NORMAL_EYE_X_SHIFT, 0.0, m);
         const overEyeball = Math.hypot((ax - eyeXCur) / THREE.MathUtils.lerp(1.06, 1.02, m), (newY - HEAD_LANDMARKS.eyeY) / THREE.MathUtils.lerp(1.04, 0.98, m)) < (m < 0.5 ? 0.0141 : 0.0135);
         if (overEyeball && (!inSpanX || dNorm > 1.10)) {
-          const minZ = evalEyeballSurfaceZ(ax, newY, m) + THREE.MathUtils.lerp(0.00085, 0.0017, m);
+          const minZ = evalEyeballSurfaceZ(ax, newY, m) + THREE.MathUtils.lerp(0.00075, 0.0017, m);
           if (newZ < minZ) newZ = minZ;
         }
         tmp[i3 + 1] = newY;
@@ -365,7 +365,7 @@ export function enforceEyeballClearance(verts, m = 0.0, isBlink = false, blinkSi
   const nV = verts.length / 3;
   const eyeXCur = HEAD_LANDMARKS.eyeX + THREE.MathUtils.lerp(NORMAL_EYE_X_SHIFT, 0.0, m);
   const eyeZCur = HEAD_LANDMARKS.eyeZ + THREE.MathUtils.lerp(NORMAL_EYE_Z_RECESS, 0.0, m);
-  const clearance = isBlink ? 0.0014 : THREE.MathUtils.lerp(0.00085, 0.0017, m);
+  const clearance = isBlink ? 0.0014 : THREE.MathUtils.lerp(0.00075, 0.0017, m);
   for (let i = 0; i < nV; i++) {
     const i3 = i * 3;
     const x = verts[i3], y = verts[i3 + 1], z = verts[i3 + 2];
@@ -1126,8 +1126,8 @@ export function createNormalEyelidMarginWallMesh(side) {
   const colors = new Float32Array(vCount * 3);
   const indices = [];
 
-  const cUp0 = new THREE.Color(0xd6a696);
-  const cUp1 = new THREE.Color(0xc99184);
+  const cUp0 = new THREE.Color(0xdba998);
+  const cUp1 = new THREE.Color(0xce9688);
   const cLo0 = new THREE.Color(0xe8bca9);
   const cLo1 = new THREE.Color(0xdba396);
   const cInnerPink = new THREE.Color(0xe0aaa0);
@@ -1142,7 +1142,7 @@ export function createNormalEyelidMarginWallMesh(side) {
     const idxRing = i % N_RING;
     const isUpper = idxRing < N_HALF;
     const u = isUpper ? (idxRing / N_HALF) : (1.0 - (idxRing - N_HALF) / N_HALF);
-    const ax = THREE.MathUtils.lerp(0.0166, 0.0416, u);
+    const ax = THREE.MathUtils.lerp(0.0162, 0.0422, u);
     const rim = evalEyeRimContour(ax, 0.0);
     const xOpen = side * ax;
     const yOpen = isUpper ? rim.yUpper : rim.yLower;
@@ -1373,7 +1373,7 @@ export function createNormalNaturalLashMesh(side) {
 
   for (let iu = 0; iu <= uSegs; iu++) {
     const u = iu / uSegs;
-    const ax = THREE.MathUtils.lerp(0.0180, 0.0412, u);
+    const ax = THREE.MathUtils.lerp(0.0176, 0.0418, u);
     const rim = evalEyeRimContour(ax, 0.0);
     const xRoot = side * ax;
     const yRootOpen = rim.yUpper + 0.00018;

@@ -748,7 +748,7 @@ function buildCharacter(charId) {
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb494)
   });
-  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v43');
+  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v44');
 
   const headAnchor = new THREE.Group();
   headAnchor.position.set(0, evalHeadAnchorOffsetY(HEAD_SCALE_NORM), 0.0);
@@ -1202,7 +1202,7 @@ function buildCharacter(charId) {
     clearcoatRoughness: 0.12,
     envMapIntensity: 0.35
   });
-  eyeWhiteMat.customProgramCacheKey = () => 'eye-white-lid-shadow-v2';
+  eyeWhiteMat.customProgramCacheKey = () => 'eye-white-lid-shadow-v3';
   eyeWhiteMat.onBeforeCompile = (shader) => {
     shader.uniforms.uFaceMorph = faceUniforms.uFaceMorph;
     shader.vertexShader = shader.vertexShader
@@ -1214,9 +1214,10 @@ function buildCharacter(charId) {
         '#include <color_fragment>',
         `#include <color_fragment>
         float normScleraW = 1.0 - smoothstep(0.15, 0.65, uFaceMorph);
-        float upperLidShadow = smoothstep(0.0010, 0.0070, vEyeLocalPos.y) * 0.34;
-        float sideSocketShadow = smoothstep(0.0085, 0.0135, abs(vEyeLocalPos.x)) * 0.10;
-        float scleraAO = clamp(upperLidShadow + sideSocketShadow, 0.0, 0.42) * normScleraW;
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.95, 0.93, 0.92), normScleraW);
+        float upperLidShadow = smoothstep(0.0005, 0.0068, vEyeLocalPos.y) * 0.42;
+        float sideSocketShadow = smoothstep(0.0075, 0.0132, abs(vEyeLocalPos.x)) * 0.18;
+        float scleraAO = clamp(upperLidShadow + sideSocketShadow, 0.0, 0.50) * normScleraW;
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.76, 0.72, 0.72), scleraAO);`
       );
   };
@@ -1276,7 +1277,7 @@ function buildCharacter(charId) {
     const white = new THREE.Mesh(new THREE.SphereGeometry(0.0141, 28, 22), eyeWhiteMat);
 
     const irisPivot = new THREE.Group();
-    const irisCapGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.375);
+    const irisCapGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.385);
     irisCapGeo.rotateX(Math.PI / 2);
     const irisCapMaskGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.48);
     irisCapMaskGeo.rotateX(Math.PI / 2);
@@ -1310,7 +1311,7 @@ function buildCharacter(charId) {
 
     const caruncle = new THREE.Mesh(new THREE.SphereGeometry(0.0011, 12, 10), caruncleMat);
     caruncle.scale.set(1.15, 0.65, 0.38);
-    caruncle.position.set(side * 0.0178, 0.0128, evalEyeballSurfaceZ(0.0178, 0.0128, 0.0) + HEAD_ANCHOR_Z_COMP_NORM - 0.00022);
+    caruncle.position.set(side * 0.0174, 0.0127, evalEyeballSurfaceZ(0.0174, 0.0127, 0.0) + HEAD_ANCHOR_Z_COMP_NORM - 0.00022);
     caruncle.castShadow = false;
     caruncle.receiveShadow = false;
     headAnchor.add(caruncle);
