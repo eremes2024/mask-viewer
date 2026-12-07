@@ -96,7 +96,7 @@ function applyJawZoneSmoothing(verts, passes = 5, isMask = false) {
         : hermite01((-0.056 - y) / 0.020) * (1.0 - hermite01((-0.105 - y) / 0.018));
       const frontChinGuard = isMask
         ? (0.35 + 0.65 * hermite01((x - 0.018) / 0.022))
-        : (0.85 + 0.15 * hermite01((x - 0.015) / 0.020));
+        : (0.60 + 0.40 * hermite01((x - 0.014) / 0.020));
       const jawPreserve = hermite01((-0.046 - y) / 0.008) * (1.0 - hermite01((-0.074 - y) / 0.008)) * hermite01((z + 0.012) / 0.014);
       const subFloorGuard = isMask
         ? 1.0
