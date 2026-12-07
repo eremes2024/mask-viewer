@@ -633,7 +633,7 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
             exp(-pow((axE - 0.0215) / 0.0085, 2.0) - pow((yE - 0.0258) / 0.0046, 2.0)) * 0.06
             + exp(-pow((axE - 0.0168) / 0.0046, 2.0) - pow((yE - 0.0195) / 0.0052, 2.0)) * 0.04
           ) * normEyeW * (1.0 - 0.50 * blinkCloseT);
-          float socketTopAO = exp(-pow((axE - 0.0282) / 0.0145, 2.0) - pow((yE - 0.0248) / 0.0056, 2.0)) * normEyeW * 0.07 * (1.0 - 0.50 * blinkCloseT);
+          float socketTopAO = exp(-pow((axE - 0.0282) / 0.0145, 2.0) - pow((yE - 0.0258) / 0.0052, 2.0)) * normEyeW * 0.08 * (1.0 - 0.45 * blinkCloseT);
           float lowerLidRimAO = exp(-pow((yE - (yLoE - 0.00040)) / 0.00075, 2.0)) * smoothstep(0.22, 0.68, uEye) * openDetailW * xGateE * normEyeW * 0.20;
           float lowerRollAO = exp(-pow((yE - (yLoE - 0.0026)) / 0.0014, 2.0)) * xGateE * normEyeW * openDetailW * 0.075;
           float innerCanthus = exp(-pow((axE - 0.0170) / 0.0020, 2.0) - pow((yE - yBaseE) / 0.0016, 2.0)) * 0.14 * normEyeW;
