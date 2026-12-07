@@ -561,19 +561,19 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float noseSculptShade = clamp(noseSideAO + alarCreaseAO + underTipAO + nostrilAO + nostrilDeep, 0.0, 0.92);
 
         float noseFrontGateNorm = smoothstep(0.084, 0.100, vFaceLocalPos.z) * isMainHeadMesh;
-        float noseSideAONorm = exp(-pow((axF - 0.0094) / 0.0036, 2.0) - pow((yF - 0.0010) / 0.0130, 2.0)) * 0.10 * noseFrontGateNorm;
-        float alarCreaseAONorm = exp(-pow((axF - 0.0132) / 0.0024, 2.0) - pow((yF + 0.0174) / 0.0038, 2.0)) * 0.16 * noseFrontGateNorm;
-        float underTipAONorm = exp(-pow(axF / 0.0068, 2.0) - pow((yF + 0.0208) / 0.0024, 2.0)) * 0.10 * noseFrontGateNorm;
-        float columellaGuard = smoothstep(0.0028, 0.0046, axF);
-        float nostrilAONorm = exp(-pow((axF - 0.0058) / 0.0020, 2.0) - pow((yF + 0.0198) / 0.0013, 2.0)) * 0.56 * columellaGuard * noseFrontGateNorm;
-        float nostrilDeepNorm = exp(-pow((axF - 0.0058) / 0.0012, 2.0) - pow((yF + 0.0198) / 0.0009, 2.0)) * 0.28 * columellaGuard * noseFrontGateNorm;
-        float noseSculptShadeNorm = clamp(noseSideAONorm + alarCreaseAONorm + underTipAONorm + nostrilAONorm + nostrilDeepNorm, 0.0, 0.72);
+        float noseSideAONorm = exp(-pow((axF - 0.0088) / 0.0035, 2.0) - pow((yF - 0.0010) / 0.0130, 2.0)) * 0.13 * noseFrontGateNorm;
+        float alarCreaseAONorm = exp(-pow((axF - 0.0138) / 0.0024, 2.0) - pow((yF + 0.0186) / 0.0040, 2.0)) * 0.18 * noseFrontGateNorm;
+        float underTipAONorm = exp(-pow(axF / 0.0070, 2.0) - pow((yF + 0.0220) / 0.0024, 2.0)) * 0.11 * noseFrontGateNorm;
+        float columellaGuard = smoothstep(0.0030, 0.0048, axF);
+        float nostrilAONorm = exp(-pow((axF - 0.0062) / 0.0021, 2.0) - pow((yF + 0.0210) / 0.0014, 2.0)) * 0.62 * columellaGuard * noseFrontGateNorm;
+        float nostrilDeepNorm = exp(-pow((axF - 0.0062) / 0.0013, 2.0) - pow((yF + 0.0210) / 0.0009, 2.0)) * 0.32 * columellaGuard * noseFrontGateNorm;
+        float noseSculptShadeNorm = clamp(noseSideAONorm + alarCreaseAONorm + underTipAONorm + nostrilAONorm + nostrilDeepNorm, 0.0, 0.76);
 
         float normAnatAO = mix(anatAO, 1.0, clamp(vNeckFactor * 1.25, 0.0, 1.0));
         vAcneRoughBoost = 0.0;
         vec3 normalFaceSkin = mix(uSkinCol * vec3(0.88, 0.78, 0.75), uSkinCol, mix(1.0, normAnatAO, 0.30 * (1.0 - vNeckFactor)));
         normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(1.02, 0.84, 0.82), anatBlush * 0.24 * (1.0 - vNeckFactor));
-        normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.68, 0.48, 0.44), noseSculptShadeNorm * 0.46);
+        normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.66, 0.46, 0.42), noseSculptShadeNorm * 0.48);
 
         // เงา AO ภายในแอ่งใบหู (Concha / Scapha / โพรงรูหูลึก) เฉพาะเมชใบหู (isMainHeadMesh < 0.5)
         float earAo = mix(1.0, clamp(vZone.x, 0.02, 1.0), 1.0 - isMainHeadMesh);
