@@ -630,13 +630,13 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
           float tarsalLift = exp(-pow((yE - (yCreaseCur - 0.0013)) / 0.0010, 2.0)) * xGateE * normEyeW * openDetailW;
           float eyelidWarmTint = exp(-pow((axE - 0.0285) / 0.0135, 2.0) - pow((yE - (yUpE + 0.0030)) / 0.0046, 2.0)) * normEyeW * 0.07;
           float medialSocketShadow = (
-            exp(-pow((axE - 0.0215) / 0.0085, 2.0) - pow((yE - 0.0258) / 0.0046, 2.0)) * 0.16
-            + exp(-pow((axE - 0.0168) / 0.0046, 2.0) - pow((yE - 0.0195) / 0.0052, 2.0)) * 0.12
-          ) * normEyeW * (1.0 - 0.25 * blinkCloseT);
-          float socketTopAO = exp(-pow((axE - 0.0282) / 0.0145, 2.0) - pow((yE - 0.0248) / 0.0056, 2.0)) * normEyeW * 0.12 * (1.0 - 0.25 * blinkCloseT);
+            exp(-pow((axE - 0.0215) / 0.0085, 2.0) - pow((yE - 0.0258) / 0.0046, 2.0)) * 0.06
+            + exp(-pow((axE - 0.0168) / 0.0046, 2.0) - pow((yE - 0.0195) / 0.0052, 2.0)) * 0.04
+          ) * normEyeW * (1.0 - 0.50 * blinkCloseT);
+          float socketTopAO = exp(-pow((axE - 0.0282) / 0.0145, 2.0) - pow((yE - 0.0248) / 0.0056, 2.0)) * normEyeW * 0.07 * (1.0 - 0.50 * blinkCloseT);
           float lowerLidRimAO = exp(-pow((yE - (yLoE - 0.00040)) / 0.00075, 2.0)) * smoothstep(0.22, 0.68, uEye) * openDetailW * xGateE * normEyeW * 0.20;
           float lowerRollAO = exp(-pow((yE - (yLoE - 0.0026)) / 0.0014, 2.0)) * xGateE * normEyeW * openDetailW * 0.075;
-          float innerCanthus = exp(-pow((axE - 0.0170) / 0.0020, 2.0) - pow((yE - yBaseE) / 0.0016, 2.0)) * 0.22 * normEyeW;
+          float innerCanthus = exp(-pow((axE - 0.0170) / 0.0020, 2.0) - pow((yE - yBaseE) / 0.0016, 2.0)) * 0.14 * normEyeW;
           float cornerSocketAO = (
             exp(-pow((axE - 0.0414) / 0.0042, 2.0) - pow((yE - (yBaseE + 0.0005)) / 0.0036, 2.0)) * 0.05
             + exp(-pow((axE - 0.0170) / 0.0034, 2.0) - pow((yE - yBaseE) / 0.0032, 2.0)) * 0.04

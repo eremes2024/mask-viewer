@@ -748,7 +748,7 @@ function buildCharacter(charId) {
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb494)
   });
-  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v41');
+  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v42');
 
   const headAnchor = new THREE.Group();
   headAnchor.position.set(0, evalHeadAnchorOffsetY(HEAD_SCALE_NORM), 0.0);
@@ -1269,7 +1269,7 @@ function buildCharacter(charId) {
     eyeGroup.rotation.y = side * 0.015;
 
     const eyeShapeGroup = new THREE.Group();
-    eyeShapeGroup.scale.set(1.06, 1.04, 0.90);
+    eyeShapeGroup.scale.set(1.06, 1.04, 0.86);
     eyeGroup.add(eyeShapeGroup);
 
     const pupil = new THREE.Group();
@@ -1308,9 +1308,9 @@ function buildCharacter(charId) {
     const normalLash = createNormalNaturalLashMesh(side);
     headAnchor.add(normalLash);
 
-    const caruncle = new THREE.Mesh(new THREE.SphereGeometry(0.0018, 12, 10), caruncleMat);
-    caruncle.scale.set(1.35, 0.85, 0.70);
-    caruncle.position.set(side * 0.0173, 0.0127, evalEyeballSurfaceZ(0.0173, 0.0127, 0.0) + HEAD_ANCHOR_Z_COMP_NORM + 0.00025);
+    const caruncle = new THREE.Mesh(new THREE.SphereGeometry(0.0011, 12, 10), caruncleMat);
+    caruncle.scale.set(1.15, 0.65, 0.38);
+    caruncle.position.set(side * 0.0178, 0.0128, evalEyeballSurfaceZ(0.0178, 0.0128, 0.0) + HEAD_ANCHOR_Z_COMP_NORM - 0.00022);
     caruncle.castShadow = false;
     caruncle.receiveShadow = false;
     headAnchor.add(caruncle);

@@ -1130,7 +1130,7 @@ export function createNormalEyelidMarginWallMesh(side) {
   const cUp1 = new THREE.Color(0xc99184);
   const cLo0 = new THREE.Color(0xe8bca9);
   const cLo1 = new THREE.Color(0xdba396);
-  const cInnerPink = new THREE.Color(0xdba096);
+  const cInnerPink = new THREE.Color(0xe0aaa0);
   const cTmpA = new THREE.Color();
   const cTmpB = new THREE.Color();
 
@@ -1165,7 +1165,7 @@ export function createNormalEyelidMarginWallMesh(side) {
     const isCorner = (u < 0.08 || u > 0.92);
     const innerSealDepth = isCorner ? 0.0028 : 0.0024;
     const cornerBlend = Math.min(hermite01(u / 0.08), hermite01((1.0 - u) / 0.08));
-    const innerCornerTint = 1.0 - hermite01(u / 0.14);
+    const innerCornerTint = 1.0 - hermite01(u / 0.18);
     const upperColW = isUpper ? (0.5 + 0.5 * cornerBlend) : (0.5 - 0.5 * cornerBlend);
 
     const xFlange = xOpen - nxIn * 0.0014;
@@ -1207,7 +1207,7 @@ export function createNormalEyelidMarginWallMesh(side) {
         vzM = (isUpper ? zFaceMid : zFaceOpen) + zComp - 0.00010;
         vxC = xOpen;
         vyC = isUpper ? yClosed : yOpen;
-        vzC = (isUpper ? zFaceClosed : zFaceOpen) + zComp - 0.00014;
+        vzC = (isUpper ? zFaceClosed : zFaceOpen) + zComp - 0.00022;
         colT = 0.15;
       } else if (iv <= 4) {
         // ช่วงความหนาขอบเปลือกตา (waterline) โค้งมนเข้าหาลูกตา ลดการห้อยของขอบบน

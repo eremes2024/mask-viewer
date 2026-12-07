@@ -414,7 +414,7 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   }
   const esx = THREE.MathUtils.lerp(1.06, 1.04, faceM);
   const esy = THREE.MathUtils.lerp(1.04, 1.00, faceM);
-  const esz = THREE.MathUtils.lerp(0.90, 0.94, faceM);
+  const esz = THREE.MathUtils.lerp(0.86, 0.94, faceM);
   if (mannequin.leftEye?.eyeShapeGroup) mannequin.leftEye.eyeShapeGroup.scale.set(esx, esy, esz);
   if (mannequin.rightEye?.eyeShapeGroup) mannequin.rightEye.eyeShapeGroup.scale.set(esx, esy, esz);
 
@@ -1282,8 +1282,8 @@ export function applyExpression(t) {
     rightEye.normalLash.morphTargetInfluences[0] = 2.0 * wallBlinkR * (1.0 - wallBlinkR);
     rightEye.normalLash.morphTargetInfluences[1] = wallBlinkR * wallBlinkR;
   }
-  if (leftEye.caruncle) leftEye.caruncle.visible = state.faceMorphCurrent < 0.25 && curBlinkL < 0.80;
-  if (rightEye.caruncle) rightEye.caruncle.visible = state.faceMorphCurrent < 0.25 && curBlinkR < 0.80;
+  if (leftEye.caruncle) leftEye.caruncle.visible = state.faceMorphCurrent < 0.25 && curBlinkL < 0.65;
+  if (rightEye.caruncle) rightEye.caruncle.visible = state.faceMorphCurrent < 0.25 && curBlinkR < 0.65;
   inf[HEAD_MORPH_INDEX.smile] = THREE.MathUtils.lerp(inf[HEAD_MORPH_INDEX.smile] || 0, wSmile, kExpr);
   inf[HEAD_MORPH_INDEX.smirk] = THREE.MathUtils.lerp(inf[HEAD_MORPH_INDEX.smirk] || 0, wSmirk, kExpr);
   inf[HEAD_MORPH_INDEX.shy] = THREE.MathUtils.lerp(inf[HEAD_MORPH_INDEX.shy] || 0, wShy, kExpr);
