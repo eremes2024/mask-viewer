@@ -685,12 +685,20 @@ export function makeBodySDFEvaluator(p, restPts, opts = {}) {
         d = smin(d, dNeck, 0.026);
       } else {
         const ay0 = 1.248, az0 = -0.0095, by0 = 1.446, bz0 = 0.0235, r1 = 0.0398, r2 = 0.0362;
+        const xScale = 1.04;
         const tAxis = clamp((yt - ay0) / (by0 - ay0), 0.0, 1.0);
         const zAxis = az0 + (bz0 - az0) * tAxis;
         const tThroat = smoothstep01((yt - 1.268) / 0.072);
         const throatFront = smoothstep01((z - (zAxis - 0.008)) / 0.034) * Math.exp(-Math.pow(ax / 0.056, 2));
         const throatFlareZ = 0.0068 * tThroat * tThroat * throatFront;
-        const dNeck = sdRoundCone(ax * 1.04, yt, z - throatFlareZ, 0.0, ay0, az0, 0.0, by0, bz0, r1, r2);
+        const tNape = smoothstep01((yt - 1.298) / 0.088);
+        const napeBackGate = smoothstep01((zAxis + 0.006 - z) / 0.032) * Math.exp(-Math.pow(ax / 0.058, 2));
+        const napeFlareZ = 0.0145 * Math.pow(tNape, 1.35) * napeBackGate;
+        const napeSideGate = smoothstep01((zAxis + 0.012 - z) / 0.036);
+        const napeSideRelax = 0.10 * Math.pow(tNape, 1.25) * napeSideGate;
+        const xScaleEff = xScale - napeSideRelax;
+        const zEff = z - throatFlareZ + napeFlareZ;
+        const dNeck = sdRoundCone(ax * xScaleEff, yt, zEff, 0.0, ay0, az0, 0.0, by0, bz0, r1, r2);
         d = smin(d, dNeck, 0.020);
       }
     }

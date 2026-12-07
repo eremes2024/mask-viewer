@@ -104,7 +104,7 @@ function applyJawZoneSmoothing(verts, passes = 5, isMask = false) {
       const lower = lowerRaw * frontChinGuard;
       const side = hermite01((x - 0.038) / 0.012) * hermite01((-0.008 - y) / 0.022) * (1.0 - hermite01((-0.116 - y) / 0.020));
       const rearNapeW = !isMask
-        ? 0.72 * hermite01((-0.015 - y) / 0.016) * (1.0 - hermite01((-0.078 - y) / 0.014)) * hermite01((-0.008 - z) / 0.020)
+        ? 0.78 * hermite01((-0.006 - y) / 0.020) * (1.0 - hermite01((-0.078 - y) / 0.014)) * hermite01((0.004 - z) / 0.024)
         : 0.0;
       wJ[idx] = Math.max(Math.max(lower, side) * zFall * subFloorGuard, rearNapeW);
     }
