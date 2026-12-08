@@ -508,9 +508,9 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
     const foreheadDome = THREE.MathUtils.lerp(0.0, 0.0028, m) * gauss2(ax, 0.044, y - 0.060, 0.024);
     const browYAtX = evalBrowCenterY(ax, m);
     const browSpan = hermite01((ax - 0.0125) / 0.0045) * (1.0 - hermite01((ax - 0.0475) / 0.0055));
-    // 1) โหนกคิ้วหญิงโค้งนุ่ม (คงแนวโค้งสวยจาก v57 แต่ผ่อนความหนาเล็กน้อยให้กลมกลืน)
-    const browArchY = evalBrowCenterY(ax, 0.0) + 0.0028;
-    const browBoneNorm = 0.0030 * gauss(y - browArchY, 0.0130)
+    // 1) โหนกคิ้วหญิงโค้งนุ่ม (คงแนวโค้งสวยจาก v58 + เสริมรับหลังคาเบ้าตา v59)
+    const browArchY = evalBrowCenterY(ax, 0.0) + 0.0046;
+    const browBoneNorm = 0.0039 * gauss(y - browArchY, 0.0160)
       * hermite01((ax - 0.0095) / 0.0085)
       * (1.0 - hermite01((ax - 0.0445) / 0.0110));
     const browBoneMask = 0.0010 * gauss2(ax - 0.030, 0.024, y - 0.0335, 0.010);
@@ -575,25 +575,30 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
     );
     x += signX * alarPushX * faceMaskW;
 
-    // 4. หลุมเบ้าตาผู้หญิงเอเชีย 3 มิติเปล่าๆ ทรงวงรีแนวนอน + ยกเนินแก้มบนรับขอบล่าง (ไม่แตะสันดั้งกลาง ax <= 0.0065, คง m=1 เดิม 100%)
+    // 4. หลุมเบ้าตาผู้หญิงเอเชีย 3 มิติเปล่าๆ ทรงวงรีแนวนอน + Keystone Arch มุมหัวคิ้วเชื่อมข้างดั้ง (ไม่แตะสันดั้งกลาง ax <= 0.0065, คง m=1 เดิม 100%)
     const rim = evalEyeRimContour(ax, m);
-    // 2) แอ่งหลุมเบ้าตาวงรีแนวนอนผู้หญิงเอเชีย (กระชับความสูงไม่ให้ย้อยลงแก้ม + ยกปลายหางตาอ่อนๆ ~5° แก้ร่องทิ่มข้างจมูก)
+    // 2) แอ่งหลุมเบ้าตาวงรีแนวนอนผู้หญิงเอเชีย (ขยับศูนย์รับกลาง-หางคิ้วและลึกขึ้น +0.5 มม. จาก v58)
     const noseGuard = noseGuardOrb;
     const lowerMedialLift = 1.0 - 0.55 * (1.0 - hermite01((ax - 0.0105) / 0.0110)) * (1.0 - hermite01((y - 0.0085) / 0.0085));
     const templeFade = 1.0 - hermite01((ax - 0.0405) / 0.0095);
-    const ox = ax - 0.0272;
-    const oy = y - 0.0196;
+    const ox = ax - 0.0278;
+    const oy = y - 0.0194;
     // หมุนแกนให้ฝั่งหางตายกขึ้น ~5° (cos=0.996, sin=0.087) ล้อตามแนวเบ้าตาผู้หญิง
     const oRotX = ox * 0.996 - oy * 0.087;
     const oRotY = ox * 0.087 + oy * 0.996;
-    const rOrb2 = (oRotX / 0.0205) * (oRotX / 0.0205) + (oRotY / 0.0148) * (oRotY / 0.0148);
-    const femaleOrbitalCavityNorm = -0.0043 * Math.exp(-rOrb2) * noseGuard * lowerMedialLift * templeFade;
+    const rOrb2 = (oRotX / 0.0206) * (oRotX / 0.0206) + (oRotY / 0.0168) * (oRotY / 0.0168);
+    const femaleOrbitalCavityNorm = -0.0053 * Math.exp(-rOrb2) * noseGuard * lowerMedialLift * templeFade;
+    // 2B) Superior-Medial Keystone Arch: แอ่งโค้งนุ่มมุมหัวคิ้วเชื่อมผนังข้างสันจมูกช่วงบน (จำกัดเหนือ y=0.0185 ไม่ลากลงข้างจมูก และไม่แตะ ax <= 0.0065)
+    const keystoneArchNorm = -0.0010
+      * gauss2(ax - 0.0168, 0.0068, y - 0.0255, 0.0060)
+      * hermite01((ax - 0.0065) / 0.0065)
+      * hermite01((y - 0.0185) / 0.0060);
     // 3) ขอบเบ้าตาด้านข้างเชื่อมขมับลงโหนกแก้ม (คงเส้นโค้งสวยในมุม 3/4 Left 45°)
     const lateralOrbitalRimNorm = 0.0021 * gauss2(ax - 0.0462, 0.0105, y - 0.0155, 0.0135) * noseGuard;
     // 4) เนินโหนกแก้มบนรองรับขอบล่างเบ้าตา (ยกขึ้นที่ y=+0.0005 เพื่อตัดขอบแอ่งไม่ให้ย้อยลงแก้ม)
     const infraorbitalCheekNorm = 0.0002 * gauss2(ax - 0.0315, 0.0175, y - 0.0005, 0.0155) * noseGuard;
     const eyeSocketSoftMask = 0.0050 * gauss2(ax - HEAD_LANDMARKS.eyeX, 0.0192, y - (HEAD_LANDMARKS.eyeY + 0.0015), 0.0138);
-    z += (1.0 - m) * (femaleOrbitalCavityNorm + lateralOrbitalRimNorm + infraorbitalCheekNorm) * faceMaskW;
+    z += (1.0 - m) * (femaleOrbitalCavityNorm + keystoneArchNorm + lateralOrbitalRimNorm + infraorbitalCheekNorm) * faceMaskW;
     z -= m * eyeSocketSoftMask * faceMaskW;
 
     const dxEye = (ax - HEAD_LANDMARKS.eyeX) / 0.0162;

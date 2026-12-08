@@ -655,19 +655,23 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
           float dEwY = (yE - (yUpE + 0.0030)) / 0.0046;
           float eyelidWarmTint = exp(-(dEwX * dEwX + dEwY * dEwY)) * orbSafeGate * normEyeW * 0.07 * eyeDetailVis;
 
-          // ซิงก์ vOrbitalCavityAO กับแอ่งวงรีแนวนอนใหม่ (axE - 0.0272, yE - 0.0198, หมุนยกหางตา ~5°, รัศมี 0.0185 x 0.0096)
-          float oxS = axE - 0.0272;
-          float oyS = yE - 0.0198;
+          // ซิงก์ vOrbitalCavityAO กับแอ่งวงรีแนวนอน v59 (axE - 0.0278, yE - 0.0202, รัศมี 0.0192 x 0.0098) + เงา Keystone Arch มุมหัวคิ้วบางละมุน
+          float oxS = axE - 0.0278;
+          float oyS = yE - 0.0202;
           float oRotXS = oxS * 0.996 - oyS * 0.087;
           float oRotYS = oxS * 0.087 + oyS * 0.996;
-          float dCupX = oRotXS / 0.0185;
-          float dCupY = oRotYS / 0.0096;
+          float dCupX = oRotXS / 0.0192;
+          float dCupY = oRotYS / 0.0098;
           float cupEnv = exp(-(dCupX * dCupX + dCupY * dCupY)) * orbSafeGate;
           // เฟดเงาขอบล่างออกก่อนถึงเนินแก้มบนและไม่ลากลงข้างสันจมูกช่วงล่าง
-          float lowerCheekCutoff = smoothstep(0.0065, 0.0150, yE);
+          float lowerCheekCutoff = smoothstep(0.0068, 0.0152, yE);
           float medialLowerCutoff = 1.0 - 0.55 * (1.0 - smoothstep(0.0110, 0.0215, axE)) * (1.0 - smoothstep(0.0095, 0.0180, yE));
           float upperCupWeight = (0.35 + 0.65 * smoothstep(0.0125, 0.0245, yE)) * lowerCheekCutoff * medialLowerCutoff;
-          vOrbitalCavityAO = cupEnv * upperCupWeight * normEyeW * (1.0 - 0.25 * blinkCloseT * eyeDetailVis);
+          float dKsX = (axE - 0.0168) / 0.0068;
+          float dKsY = (yE - 0.0252) / 0.0046;
+          float keystoneShade = exp(-(dKsX * dKsX + dKsY * dKsY))
+            * smoothstep(0.0185, 0.0240, yE) * orbSafeGate * 0.28;
+          vOrbitalCavityAO = clamp(cupEnv * upperCupWeight + keystoneShade, 0.0, 1.0) * normEyeW * (1.0 - 0.25 * blinkCloseT * eyeDetailVis);
 
           // เสริมความลาดโค้งนุ่มๆ ของหลังคาเบ้าตาเฉพาะโหมดผิวคน (โหมดผิวปูน Clay ใช้ normal 3 มิติแท้ 100%)
           float roofCurveY = (yE - 0.0242) / 0.0068;
