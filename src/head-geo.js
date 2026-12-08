@@ -41,7 +41,7 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
       const eyeKeep = Math.exp(-Math.pow((ax - eyeKeepX) / (isMaskSurface ? 0.020 : 0.0185), 2) - Math.pow((y - HEAD_LANDMARKS.eyeY) / (isMaskSurface ? 0.0085 : 0.0068), 2));
       const orbitalKeep = isMaskSurface
         ? 0.0
-        : 0.58 * Math.exp(-Math.pow((ax - eyeKeepX) / 0.0215, 2) - Math.pow((y - 0.0205) / 0.0160, 2));
+        : 0.85 * Math.exp(-Math.pow((ax - eyeKeepX) / 0.0225, 2) - Math.pow((y - 0.0215) / 0.0170, 2));
       const noseKeep = Math.exp(-Math.pow(ax / (isMaskSurface ? 0.0165 : 0.0175), 2) - Math.pow((y + 0.006) / 0.026, 2));
       const lipKeep = clamp(
         zones[i3 + 1] * (isMaskSurface ? 0.97 : 0.80)
@@ -322,7 +322,7 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4, fixedRows = null) {
         const inSpanX = ax > HEAD_LANDMARKS.eyeInnerX && ax < HEAD_LANDMARKS.eyeOuterX;
         const dNorm = Math.abs(newY - eyeOpenMid) / halfOpen;
         const eyeXCur = HEAD_LANDMARKS.eyeX + THREE.MathUtils.lerp(NORMAL_EYE_X_SHIFT, 0.0, m);
-        const overEyeball = Math.hypot((ax - eyeXCur) / THREE.MathUtils.lerp(1.03, 1.02, m), (newY - HEAD_LANDMARKS.eyeY) / THREE.MathUtils.lerp(1.00, 0.98, m)) < (m < 0.5 ? 0.0141 : 0.0135);
+        const overEyeball = Math.hypot((ax - eyeXCur) / THREE.MathUtils.lerp(1.02, 1.02, m), (newY - HEAD_LANDMARKS.eyeY) / THREE.MathUtils.lerp(0.93, 0.98, m)) < (m < 0.5 ? 0.0141 : 0.0135);
         if (overEyeball && (!inSpanX || dNorm > 1.10)) {
           const minZ = evalEyeballSurfaceZ(ax, newY, m) + THREE.MathUtils.lerp(0.00075, 0.0017, m);
           if (newZ < minZ) newZ = minZ;
@@ -374,8 +374,8 @@ export function enforceEyeballClearance(verts, m = 0.0, isBlink = false, blinkSi
     const x = verts[i3], y = verts[i3 + 1], z = verts[i3 + 2];
     if (z <= eyeZCur) continue;
     const ax = Math.abs(x);
-    const dx = (ax - eyeXCur) / THREE.MathUtils.lerp(0.0162, 0.0156, m);
-    const dy = (y - HEAD_LANDMARKS.eyeY) / THREE.MathUtils.lerp(0.0154, 0.0150, m);
+    const dx = (ax - eyeXCur) / THREE.MathUtils.lerp(0.0160, 0.0156, m);
+    const dy = (y - HEAD_LANDMARKS.eyeY) / THREE.MathUtils.lerp(0.0144, 0.0150, m);
     const r2 = dx * dx + dy * dy;
     if (r2 >= 1.35) continue;
 
