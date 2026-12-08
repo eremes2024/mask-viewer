@@ -108,6 +108,8 @@ export const state = {
   outfitPieces: createDefaultOutfitPieces(), // ควบคุมการถอด/ใส่ชุดแยกชิ้นและทั้งหมด
   normalGlassesBeforeMask: false, // จำสถานะแว่นตาก่อนสวมหน้ากากเพื่อคืนค่าเมื่อถอดหน้ากาก
   inspectHideHair: true,    // ซ่อนผมชั่วคราวสำหรับตรวจโครงหน้า-ใบหูในแผง Inspect
+  hideNormalEyes: true,     // ซ่อนตาชั่วคราวเฉพาะร่างปกติ (m=0) เพื่อตรวจทรงหลุมเบ้าตาเปล่าๆ
+  socketClayMode: false,    // สลับผิวปูนเทาด้านไร้ SSS เฉพาะร่างปกติ (m=0) เพื่อตรวจแสง-เงาเมช 3 มิติ
   outfitDrawerOpen: false,  // สถานะเปิด/ปิดเมนูป๊อปโอเวอร์ชุด
   actionsOpen: false,       // สถานะพับเก็บ/กางออกของแผงปุ่มโพสและตัวเลือกเสริม
   sceneDrawerOpen: false,   // สถานะเปิด/ปิดเมนูเลือกฉากละคร

@@ -508,8 +508,9 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
     const foreheadDome = THREE.MathUtils.lerp(0.0, 0.0028, m) * gauss2(ax, 0.044, y - 0.060, 0.024);
     const browYAtX = evalBrowCenterY(ax, m);
     const browSpan = hermite01((ax - 0.0125) / 0.0045) * (1.0 - hermite01((ax - 0.0475) / 0.0055));
-    const browArchY = evalBrowCenterY(ax, 0.0) + 0.0014;
-    const browBoneNorm = 0.0020 * gauss(y - browArchY, 0.0108)
+    // 1) โหนกคิ้วหญิงโค้งนุ่ม (เหนือแนวคิ้วเล็กน้อย โค้งละมุนรับหน้าผาก)
+    const browArchY = evalBrowCenterY(ax, 0.0) + 0.0038;
+    const browBoneNorm = 0.0033 * gauss(y - browArchY, 0.0146)
       * hermite01((ax - 0.0090) / 0.0085)
       * (1.0 - hermite01((ax - 0.0445) / 0.0110));
     const browBoneMask = 0.0010 * gauss2(ax - 0.030, 0.024, y - 0.0335, 0.010);
@@ -518,7 +519,10 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
     const glabellaNasionNorm = -0.0016 * gauss2(ax, 0.0108, y - 0.0150, 0.0074);
     const glabellaNasionMask = -0.0022 * gauss2(ax, 0.012, y - 0.0155, 0.0085);
     const glabella = 0.0006 * gauss2(ax, 0.013, y - 0.033, 0.010) + THREE.MathUtils.lerp(glabellaNasionNorm, glabellaNasionMask, m);
-    const cheekApple = THREE.MathUtils.lerp(0.0030, 0.0036, m) * gauss2(ax - 0.031, 0.022, y + 0.005, 0.022);
+    // กัน cheekApple ไม่ให้ล้นขึ้นมาถมหลุมเบ้าตาเฉพาะฝั่ง m = 0 อย่างนุ่มนวลไร้ขั้นหัก (กั้น noseGuard ไม่กระทบสันดั้งกลาง ax <= 0.0062 และคงฝั่ง m = 1 เดิม)
+    const noseGuardOrb = hermite01((ax - 0.0062) / 0.0105);
+    const cheekAppleOrbCut = THREE.MathUtils.lerp(1.0 - 0.14 * hermite01((y + 0.0120) / 0.0300) * noseGuardOrb, 1.0, m);
+    const cheekApple = THREE.MathUtils.lerp(0.0030, 0.0036, m) * gauss2(ax - 0.031, 0.022, y + 0.005, 0.022) * cheekAppleOrbCut;
     const malarHigh = THREE.MathUtils.lerp(0.0016, 0.0018, m) * gauss2(ax - 0.044, 0.017, y - 0.004, 0.017);
     z += (foreheadDome + browBone + maskBrowFilm + glabella + cheekApple + malarHigh) * faceMaskW;
     x += signX * (THREE.MathUtils.lerp(0.0010, 0.0020, m) * gauss2(ax - 0.048, 0.018, y - 0.002, 0.020)) * faceMaskW;
@@ -572,24 +576,23 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
     );
     x += signX * alarPushX * faceMaskW;
 
-    // 4. แอ่งเบ้าตาผู้หญิง 3 มิติโค้งเว้าสมูทผืนเดียว (femaleOrbitalCupNorm) + กรอบ 3 เนินนุ่ม (โหนกคิ้ว/ขอบหางตา/โหนกแก้มบน) (m=1 คงเดิม 100%)
+    // 4. หลุมเบ้าตาผู้หญิง 3 มิติเปล่าๆ แบบแอ่งโค้งเว้าสมูทต่อเนื่อง 4 ด้าน (ไม่แตะสันดั้งกลาง ax <= 0.0062, คง m=1 เดิม 100%)
     const rim = evalEyeRimContour(ax, m);
-    const eyeXCur = HEAD_LANDMARKS.eyeX + THREE.MathUtils.lerp(NORMAL_EYE_X_SHIFT, 0.0, m);
-    // 1) แอ่งโค้งเว้าทรงถ้วยรีเอียงสมูทผืนเดียว (กว้างและนุ่ม ไม่ใช่ร่องแคบแข็ง และไม่แตะสันดั้งกลาง ax <= 0.0062)
-    const noseGuard = hermite01((ax - 0.0062) / 0.0105);
-    const templeFade = 1.0 - hermite01((ax - 0.0395) / 0.0095);
-    const ox = ax - (eyeXCur - 0.0010);
-    const oy = y - (HEAD_LANDMARKS.eyeY + 0.0058);
-    const oRotX = ox * 0.990 + oy * 0.139;
-    const oRotY = -ox * 0.139 + oy * 0.990;
-    const rOrb2 = (oRotX / 0.0210) * (oRotX / 0.0210) + (oRotY / 0.0148) * (oRotY / 0.0148);
-    const femaleOrbitalCupNorm = -0.0053 * Math.exp(-rOrb2 * 1.05) * noseGuard * templeFade;
-    // 2) กรอบขอบเบ้าตาด้านข้าง (เชื่อมต่อหางคิ้วลงสู่โหนกแก้ม ให้ตาฝังในกรอบหน้าในมุม Az 44°; กั้น noseGuard ไม่แตะสันดั้งกลาง)
-    const lateralOrbitalRimNorm = 0.0020 * gauss2(ax - 0.0458, 0.0110, y - 0.0125, 0.0145) * noseGuard;
-    // 3) เนินโหนกแก้มด้านหน้าใต้เบ้าตา (แยกขอบล่างของแอ่งเบ้าตาออกจากแก้มอย่างนุ่มนวลแบบผู้หญิงจริง; กั้น noseGuard ไม่แตะสันดั้งกลาง)
-    const malarCheekCushionNorm = 0.0024 * gauss2(ax - 0.0345, 0.0185, y + 0.0045, 0.0125) * noseGuard;
+    // 2) แอ่งหลุมเบ้าตาโค้งเว้าทรงถ้วยรีผู้หญิงผืนเดียว (กว้างสมูท ลึกสุดช่วงกลางค่อนหัวตา)
+    const noseGuard = noseGuardOrb;
+    const templeFade = 1.0 - hermite01((ax - 0.0405) / 0.0095);
+    const ox = ax - 0.0265;
+    const oy = y - 0.0168;
+    const oRotX = ox * 0.985 + oy * 0.174;
+    const oRotY = -ox * 0.174 + oy * 0.985;
+    const rOrb2 = (oRotX / 0.0215) * (oRotX / 0.0215) + (oRotY / 0.0180) * (oRotY / 0.0180);
+    const femaleOrbitalCavityNorm = -0.0061 * Math.exp(-rOrb2) * noseGuard * templeFade;
+    // 3) ขอบเบ้าตาด้านข้างเชื่อมขมับลงสู่โหนกแก้ม (เปิดจังหวะโค้งเว้าในมุม 3/4 Left 45°)
+    const lateralOrbitalRimNorm = 0.0022 * gauss2(ax - 0.0462, 0.0105, y - 0.0155, 0.0145) * noseGuard;
+    // 4) สันโหนกแก้มบนรับขอบล่างเบ้าตาอย่างนุ่มนวล
+    const infraorbitalCheekNorm = 0.0004 * gauss2(ax - 0.0320, 0.0175, y + 0.0075, 0.0165) * noseGuard;
     const eyeSocketSoftMask = 0.0050 * gauss2(ax - HEAD_LANDMARKS.eyeX, 0.0192, y - (HEAD_LANDMARKS.eyeY + 0.0015), 0.0138);
-    z += (1.0 - m) * (femaleOrbitalCupNorm + lateralOrbitalRimNorm + malarCheekCushionNorm) * faceMaskW;
+    z += (1.0 - m) * (femaleOrbitalCavityNorm + lateralOrbitalRimNorm + infraorbitalCheekNorm) * faceMaskW;
     z -= m * eyeSocketSoftMask * faceMaskW;
 
     const dxEye = (ax - HEAD_LANDMARKS.eyeX) / 0.0162;
@@ -604,21 +607,8 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
       const halfOpen = Math.max(0.0010, 0.5 * (rim.yUpper - rim.yLower));
       const dNormEye = Math.abs(y - eyeOpenMid) / halfOpen;
 
-      let zNormWrapped = z;
-      if (inNormSocketZone) {
-        const dXIn = Math.max(0.0, 0.0158 - ax) / 0.0068;
-        const dXOut = Math.max(0.0, ax - 0.0416) / 0.0068;
-        const dYUp = Math.max(0.0, y - rim.yUpper) / 0.0046;
-        const dYLo = Math.max(0.0, rim.yLower - y) / 0.0050;
-        const dRim = Math.hypot(dXIn + dXOut, dYUp + dYLo);
-        const smoothRimW = Math.pow(Math.max(0.0, 1.0 - hermite01(dRim)), 1.45);
-        const axClamped = clamp(ax, 0.0152, 0.0422);
-        const yClamped = clamp(y, rim.yLower - 0.0018, rim.yUpper + 0.0018);
-        const vertLidT = hermite01((y - rim.yLower) / Math.max(0.002, rim.yUpper - rim.yLower));
-        const lidThickZ = THREE.MathUtils.lerp(0.00078, 0.00128, vertLidT);
-        const lidSurfZ = evalEyeballSurfaceZ(axClamped, yClamped, m) + lidThickZ;
-        zNormWrapped = THREE.MathUtils.lerp(z, lidSurfZ, smoothRimW * faceMaskW);
-      }
+      // ชั่วคราวสำหรับขั้นตรวจหลุมเบ้าตาเปล่า (m = 0): พักการหุ้มลูกตา inNormSocketZone / smoothRimW ชั่วคราว (คงฝั่ง m = 1 เดิมทุกตัวอักษร)
+      const zNormWrapped = z;
 
       let zMaskWrapped = z;
       if (m > 0.001 && rEye2 < 2.25) {
@@ -636,28 +626,29 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
         const lidOuterX = THREE.MathUtils.lerp(0.0416, HEAD_LANDMARKS.eyeOuterX, m);
         const lidSpanX = hermite01((ax - (lidInnerX - 0.0018)) / 0.0040)
           * (1.0 - hermite01((ax - (lidOuterX + 0.0018)) / 0.0040));
+        // ชั่วคราวสำหรับขั้นตรวจหลุมเบ้าตาเปล่า (m = 0): พักสันเปลือกตาและชั้นตาเป็น 0.0 (คงฝั่ง m = 1 เดิมทุกตัวอักษร)
         const upperLidFold = THREE.MathUtils.lerp(
-          0.00042 * gauss(y - (rim.yUpper + 0.0016), 0.0022),
+          0.0,
           0.00072 * gauss(y - (rim.yUpper + 0.0016), 0.0022),
           m
         ) * lidSpanX;
         const upperCrease = THREE.MathUtils.lerp(
-          -0.00038 * gauss(y - (rim.yUpper + 0.0027), 0.0012),
+          0.0,
           -0.00075 * gauss(y - (rim.yUpper + 0.0036), 0.0018),
           m
         ) * lidSpanX;
         const lowerLidFold = THREE.MathUtils.lerp(
-          0.00028 * gauss(y - (rim.yLower - 0.0018), 0.0024),
+          0.0,
           0.00068 * gauss(y - (rim.yLower - 0.0020), 0.0024),
           m
         ) * lidSpanX;
         const tarsalUpper = THREE.MathUtils.lerp(
-          0.00022 * gauss(y - (rim.yUpper + 0.0007), 0.0011),
+          0.0,
           0.0004 * gauss(y - rim.yUpper, 0.0010),
           m
         ) * lidSpanX;
         const tarsalLower = THREE.MathUtils.lerp(
-          0.00018 * gauss(y - (rim.yLower - 0.0007), 0.0011),
+          0.0,
           0.0003 * gauss(y - rim.yLower, 0.0010),
           m
         ) * lidSpanX;

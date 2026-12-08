@@ -38,10 +38,10 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
       // ขยายโซนเกลี่ยพื้นใต้คางและแนวเปลี่ยนผ่านใต้กราม-คอทั้งหมดให้ผิวโค้งมนเนียน 100% ไร้สันพับสามเหลี่ยม
       const submentalBand = (1.0 - hermite01((y + 0.068) / 0.022)) * seamFade;
       const eyeKeepX = isMaskSurface ? HEAD_LANDMARKS.eyeX : (HEAD_LANDMARKS.eyeX + NORMAL_EYE_X_SHIFT);
-      const eyeKeep = Math.exp(-Math.pow((ax - eyeKeepX) / (isMaskSurface ? 0.020 : 0.0185), 2) - Math.pow((y - HEAD_LANDMARKS.eyeY) / (isMaskSurface ? 0.0085 : 0.0068), 2));
+      const eyeKeep = (isMaskSurface ? 1.0 : 0.35) * Math.exp(-Math.pow((ax - eyeKeepX) / (isMaskSurface ? 0.020 : 0.0185), 2) - Math.pow((y - HEAD_LANDMARKS.eyeY) / (isMaskSurface ? 0.0085 : 0.0068), 2));
       const orbitalKeep = isMaskSurface
         ? 0.0
-        : 0.80 * Math.exp(-Math.pow((ax - eyeKeepX) / 0.0240, 2) - Math.pow((y - 0.0195) / 0.0185, 2));
+        : 0.72 * Math.exp(-Math.pow((ax - eyeKeepX) / 0.0250, 2) - Math.pow((y - 0.0185) / 0.0195, 2));
       const noseKeep = Math.exp(-Math.pow(ax / (isMaskSurface ? 0.0165 : 0.0175), 2) - Math.pow((y + 0.006) / 0.026, 2));
       const lipKeep = clamp(
         zones[i3 + 1] * (isMaskSurface ? 0.97 : 0.80)
@@ -263,6 +263,8 @@ function conformEyelidRimToContour(verts, m = 0.0) {
 }
 
 function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4, fixedRows = null) {
+  // ชั่วคราวสำหรับขั้นตรวจหลุมเบ้าตาเปล่า: ข้ามการเกลี่ยขอบเปลือกตา/ดันผิวหนีลูกตาเมื่อ m < 0.5 (คงฝั่ง m >= 0.5 เดิมทุกตัวอักษร)
+  if (m < 0.5) return;
   const tmp = new Float32Array(verts.length);
   const wEye = new Float32Array(verts.length / 3);
   const rimFlag = new Uint8Array(verts.length / 3); // 1 = ivUpperFixed, 2 = ivLowerFixed (เฉพาะ m < 0.5)
@@ -365,6 +367,8 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4, fixedRows = null) {
 
 // บังคับระยะปลอดภัยเหนือผิวลูกตาและกระจกตา 100% หลัง Smoothing และในทุก Morph Target (ป้องกันลูกตาทะลุเปลือกตาทุกมุมมอง)
 export function enforceEyeballClearance(verts, m = 0.0, isBlink = false, blinkSide = 0) {
+  // ชั่วคราวสำหรับขั้นตรวจหลุมเบ้าตาเปล่า: ข้ามการดันผิวหนีลูกตาเมื่อ m < 0.5 (คงฝั่ง m >= 0.5 เดิมทุกตัวอักษร)
+  if (m < 0.5) return;
   const nV = verts.length / 3;
   const eyeXCur = HEAD_LANDMARKS.eyeX + THREE.MathUtils.lerp(NORMAL_EYE_X_SHIFT, 0.0, m);
   const eyeZCur = HEAD_LANDMARKS.eyeZ + THREE.MathUtils.lerp(NORMAL_EYE_Z_RECESS, 0.0, m);

@@ -488,15 +488,33 @@ export function applyBodyAndAppearance(bodyM, faceM) {
       mannequin.rightEye.lashStrip.material.opacity = linerT;
     }
   }
+  const hideNormEyesActive = !!state.hideNormalEyes && faceM < 0.25;
+  if (faceUniforms.uHideNormalEyes) {
+    faceUniforms.uHideNormalEyes.value = hideNormEyesActive
+      ? (1.0 - smoothstep01(clamp(faceM / 0.25, 0, 1)))
+      : 0.0;
+  }
+  if (faceUniforms.uSocketClayMode) {
+    faceUniforms.uSocketClayMode.value = (state.socketClayMode && faceM < 0.25) ? 1.0 : 0.0;
+  }
+  if (mannequin.leftEye?.eyeGroup) mannequin.leftEye.eyeGroup.visible = !hideNormEyesActive;
+  if (mannequin.rightEye?.eyeGroup) mannequin.rightEye.eyeGroup.visible = !hideNormEyesActive;
+  if (hideNormEyesActive) {
+    if (mannequin.leftEye?.eyelidWall) mannequin.leftEye.eyelidWall.visible = false;
+    if (mannequin.rightEye?.eyelidWall) mannequin.rightEye.eyelidWall.visible = false;
+    if (mannequin.leftEye?.caruncle) mannequin.leftEye.caruncle.visible = false;
+    if (mannequin.rightEye?.caruncle) mannequin.rightEye.caruncle.visible = false;
+  }
+
   const normLashOp = 1.0 - smoothstep01((faceM - 0.04) / 0.18);
   if (mannequin.leftEye.normalLash) {
-    mannequin.leftEye.normalLash.visible = normLashOp > 0.01;
+    mannequin.leftEye.normalLash.visible = !hideNormEyesActive && normLashOp > 0.01;
     if (mannequin.leftEye.normalLash.material) {
       mannequin.leftEye.normalLash.material.opacity = normLashOp;
     }
   }
   if (mannequin.rightEye.normalLash) {
-    mannequin.rightEye.normalLash.visible = normLashOp > 0.01;
+    mannequin.rightEye.normalLash.visible = !hideNormEyesActive && normLashOp > 0.01;
     if (mannequin.rightEye.normalLash.material) {
       mannequin.rightEye.normalLash.material.opacity = normLashOp;
     }
@@ -1265,6 +1283,7 @@ export function applyExpression(t) {
   inf[HEAD_MORPH_INDEX.blinkR] = curBlinkR * maskBlinkGate;
 
   // ซิงก์ปลอกขอบเปลือกตา 3 มิติ (eyelidWall Quadratic Bezier 2-Morph) และเนื้อหัวตา (caruncle) เฉพาะร่างปกติ
+  const hideNormEyesExpr = !!state.hideNormalEyes && state.faceMorphCurrent < 0.25;
   const wallBlinkL = smoothstep01(curBlinkL / 0.94);
   const wallBlinkR = smoothstep01(curBlinkR / 0.94);
   if (leftEye.eyelidWall) {
@@ -1272,14 +1291,14 @@ export function applyExpression(t) {
       leftEye.eyelidWall.morphTargetInfluences[0] = 2.0 * wallBlinkL * (1.0 - wallBlinkL);
       leftEye.eyelidWall.morphTargetInfluences[1] = wallBlinkL * wallBlinkL;
     }
-    leftEye.eyelidWall.visible = state.faceMorphCurrent < 0.25 && wallBlinkL < 0.995;
+    leftEye.eyelidWall.visible = !hideNormEyesExpr && state.faceMorphCurrent < 0.25 && wallBlinkL < 0.995;
   }
   if (rightEye.eyelidWall) {
     if (rightEye.eyelidWall.morphTargetInfluences) {
       rightEye.eyelidWall.morphTargetInfluences[0] = 2.0 * wallBlinkR * (1.0 - wallBlinkR);
       rightEye.eyelidWall.morphTargetInfluences[1] = wallBlinkR * wallBlinkR;
     }
-    rightEye.eyelidWall.visible = state.faceMorphCurrent < 0.25 && wallBlinkR < 0.995;
+    rightEye.eyelidWall.visible = !hideNormEyesExpr && state.faceMorphCurrent < 0.25 && wallBlinkR < 0.995;
   }
   if (leftEye.normalLash?.morphTargetInfluences) {
     leftEye.normalLash.morphTargetInfluences[0] = 2.0 * wallBlinkL * (1.0 - wallBlinkL);
@@ -1289,8 +1308,8 @@ export function applyExpression(t) {
     rightEye.normalLash.morphTargetInfluences[0] = 2.0 * wallBlinkR * (1.0 - wallBlinkR);
     rightEye.normalLash.morphTargetInfluences[1] = wallBlinkR * wallBlinkR;
   }
-  if (leftEye.caruncle) leftEye.caruncle.visible = state.faceMorphCurrent < 0.25 && curBlinkL < 0.65;
-  if (rightEye.caruncle) rightEye.caruncle.visible = state.faceMorphCurrent < 0.25 && curBlinkR < 0.65;
+  if (leftEye.caruncle) leftEye.caruncle.visible = !hideNormEyesExpr && state.faceMorphCurrent < 0.25 && curBlinkL < 0.65;
+  if (rightEye.caruncle) rightEye.caruncle.visible = !hideNormEyesExpr && state.faceMorphCurrent < 0.25 && curBlinkR < 0.65;
   inf[HEAD_MORPH_INDEX.smile] = THREE.MathUtils.lerp(inf[HEAD_MORPH_INDEX.smile] || 0, wSmile, kExpr);
   inf[HEAD_MORPH_INDEX.smirk] = THREE.MathUtils.lerp(inf[HEAD_MORPH_INDEX.smirk] || 0, wSmirk, kExpr);
   inf[HEAD_MORPH_INDEX.shy] = THREE.MathUtils.lerp(inf[HEAD_MORPH_INDEX.shy] || 0, wShy, kExpr);

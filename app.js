@@ -723,6 +723,8 @@ function buildCharacter(charId) {
     uBlinkR: { value: 0.0 },
     uLipReveal: { value: 1.0 },
     uLipGloss: { value: 0.0 },
+    uHideNormalEyes: { value: 1.0 },
+    uSocketClayMode: { value: 0.0 },
     uSkinCol: { value: skinColorNormal.clone() },
     uMaskCol: { value: maskColorGreen.clone() },
     uLipCol: { value: maskMouthRig.maskLipstickMat.color },
@@ -748,7 +750,7 @@ function buildCharacter(charId) {
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb494)
   });
-  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v56');
+  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v57');
 
   const headAnchor = new THREE.Group();
   headAnchor.position.set(0, evalHeadAnchorOffsetY(HEAD_SCALE_NORM), 0.0);
@@ -3016,6 +3018,8 @@ const inspectUI = {
   btnCapture: document.getElementById('btn-inspect-capture'),
   btnRecordVideo: document.getElementById('btn-inspect-record-video'),
   btnHideHair: document.getElementById('btn-inspect-hide-hair'),
+  btnHideEyes: document.getElementById('btn-inspect-hide-eyes'),
+  btnClayMode: document.getElementById('btn-inspect-clay-mode'),
   morphSlider: document.getElementById('inspect-morph-slider'),
   morphVal: document.getElementById('inspect-morph-val'),
   morphQuickBtns: document.querySelectorAll('.inspect-morph-quick'),
@@ -3045,6 +3049,18 @@ function updateInspectUI() {
     inspectUI.btnHideHair.classList.toggle('active', hidden);
     inspectUI.btnHideHair.setAttribute('aria-pressed', hidden ? 'true' : 'false');
     inspectUI.btnHideHair.textContent = hidden ? '🙈 ซ่อนผมชั่วคราว (เปิดอยู่)' : '💇 ซ่อนผมชั่วคราว (ปิดอยู่)';
+  }
+  if (inspectUI.btnHideEyes) {
+    const hideEyes = !!state.hideNormalEyes;
+    inspectUI.btnHideEyes.classList.toggle('active', hideEyes);
+    inspectUI.btnHideEyes.setAttribute('aria-pressed', hideEyes ? 'true' : 'false');
+    inspectUI.btnHideEyes.textContent = hideEyes ? '👁️ ซ่อนตา (เปิด)' : '👁️ ซ่อนตา (ปิด)';
+  }
+  if (inspectUI.btnClayMode) {
+    const clay = !!state.socketClayMode;
+    inspectUI.btnClayMode.classList.toggle('active', clay);
+    inspectUI.btnClayMode.setAttribute('aria-pressed', clay ? 'true' : 'false');
+    inspectUI.btnClayMode.textContent = clay ? '🗿 ผิวปูน (เปิด)' : '🗿 ผิวปูน (ปิด)';
   }
 }
 
@@ -3661,6 +3677,25 @@ if (inspectUI.btnRecordVideo) {
 if (inspectUI.btnHideHair) {
   inspectUI.btnHideHair.addEventListener('click', () => {
     state.inspectHideHair = !state.inspectHideHair;
+    applyBodyAndAppearance(state.morphCurrent, state.faceMorphCurrent);
+    updateInspectUI();
+    renderer.render(scene, camera);
+  });
+}
+
+if (inspectUI.btnHideEyes) {
+  inspectUI.btnHideEyes.addEventListener('click', () => {
+    state.hideNormalEyes = !state.hideNormalEyes;
+    applyBodyAndAppearance(state.morphCurrent, state.faceMorphCurrent);
+    applyExpression(0);
+    updateInspectUI();
+    renderer.render(scene, camera);
+  });
+}
+
+if (inspectUI.btnClayMode) {
+  inspectUI.btnClayMode.addEventListener('click', () => {
+    state.socketClayMode = !state.socketClayMode;
     applyBodyAndAppearance(state.morphCurrent, state.faceMorphCurrent);
     updateInspectUI();
     renderer.render(scene, camera);

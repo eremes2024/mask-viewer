@@ -356,6 +356,8 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
   const defaultLipGloss = faceUniforms.uLipGloss || { value: 0.0 };
   const defaultBlinkL = faceUniforms.uBlinkL || { value: 0.0 };
   const defaultBlinkR = faceUniforms.uBlinkR || { value: 0.0 };
+  const defaultHideNormalEyes = faceUniforms.uHideNormalEyes || { value: 0.0 };
+  const defaultSocketClayMode = faceUniforms.uSocketClayMode || { value: 0.0 };
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uFaceMorph = faceUniforms.uFaceMorph;
@@ -365,6 +367,8 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
     shader.uniforms.uBlinkR = defaultBlinkR;
     shader.uniforms.uLipReveal = defaultLipReveal;
     shader.uniforms.uLipGloss = defaultLipGloss;
+    shader.uniforms.uHideNormalEyes = defaultHideNormalEyes;
+    shader.uniforms.uSocketClayMode = defaultSocketClayMode;
     shader.uniforms.uSkinCol = faceUniforms.uSkinCol;
     shader.uniforms.uMaskCol = faceUniforms.uMaskCol;
     shader.uniforms.uLipCol = defaultLipCol;
@@ -430,6 +434,8 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         uniform float uBlinkR;
         uniform float uLipReveal;
         uniform float uLipGloss;
+        uniform float uHideNormalEyes;
+        uniform float uSocketClayMode;
         uniform vec3 uSkinCol;
         uniform vec3 uMaskCol;
         uniform vec3 uLipCol;
@@ -584,6 +590,7 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         normalFaceSkin *= mix(vec3(0.04, 0.02, 0.018), vec3(1.0), pow(max(1e-4, earAo), 0.72));
 
         // Per-Pixel Smooth Almond Eye Cutout อ้างอิง vBaseFacePos (ซิงก์ evalEyeRimContour 100%) + Tapered Asian Crease & Blink Fade เฉพาะร่างปกติ
+        // คงกรอบเงื่อนไขครอบบล็อกและ NaN Guard ของ v54 ไว้ทุกบรรทัด
         float vEyeNrmTiltY = 0.0;
         float vOrbitalCavityAO = 0.0;
         if (uFaceMorph < 0.35 && isMainHeadMesh > 0.5 && vBaseFacePos.z > 0.060 && abs(vBaseFacePos.x) < 0.048 && vBaseFacePos.y > -0.002 && vBaseFacePos.y < 0.040) {
@@ -601,9 +608,10 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
           float blinkCurveT = pow(max(1e-5, blinkCloseT), 0.88);
           float midBlinkDip = -0.00075 * sin(3.14159265 * blinkCloseT) * pow(uArch, 0.85);
           float yUpCur = mix(yUpE, yLoE - 0.00035, blinkCurveT) + midBlinkDip;
-          if (axE > 0.0160 && axE < 0.0414 && yUpCur > yLoE + 0.00012 && yE < yUpCur && yE > yLoE) {
+          if (uHideNormalEyes <= 0.5 && axE > 0.0160 && axE < 0.0414 && yUpCur > yLoE + 0.00012 && yE < yUpCur && yE > yLoE) {
             discard;
           }
+          float eyeDetailVis = clamp(1.0 - uHideNormalEyes, 0.0, 1.0);
           float xGateE = smoothstep(0.0150, 0.0172, axE) * (1.0 - smoothstep(0.0404, 0.0426, axE));
           float xGateCrease = smoothstep(0.0160, 0.0185, axE) * (1.0 - smoothstep(0.0414, 0.0452, axE));
           float normEyeW = (1.0 - maskBaseFactor) * (1.0 - smoothstep(0.18, 0.35, uFaceMorph));
@@ -614,63 +622,64 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
             * smoothstep(0.0005, 0.0075, yE)
             * (1.0 - smoothstep(0.0290, 0.0355, yE));
 
-          // ชั้นตาสองชั้นเอเชียคมละมุนสู้แสงสตูดิโอ+SSS พร้อมขอบตาล่างโค้งอิ่ม + เฟดสะอาดเป็น 0 ตอนหลับตา
+          // ชั้นตาสองชั้นเอเชียคมละมุนสู้แสงสตูดิโอ+SSS พร้อมขอบตาล่างโค้งอิ่ม + เฟดสะอาดเป็น 0 ตอนหลับตาหรือซ่อนตา
           float creaseGap = mix(0.0010, 0.0029, smoothstep(0.05, 0.58, uEye));
           float yCreaseCur = mix(yUpE + creaseGap, yLoE + 0.0006, blinkCloseT);
 
           float dUpBev = max(0.0, yE - yUpCur) / 0.0011;
-          float upperMarginBevel = (yE >= yUpCur && yE < yUpCur + 0.0018)
+          float upperMarginBevel = ((yE >= yUpCur && yE < yUpCur + 0.0018)
             ? -0.34 * exp(-(dUpBev * dUpBev)) * xGateE * openDetailW
-            : 0.0;
+            : 0.0) * eyeDetailVis;
           float dLoBev = max(0.0, yLoE - yE) / 0.0010;
-          float lowerMarginBevel = (yE <= yLoE && yE > yLoE - 0.0016)
+          float lowerMarginBevel = ((yE <= yLoE && yE > yLoE - 0.0016)
             ? 0.28 * exp(-(dLoBev * dLoBev)) * xGateE * openDetailW
-            : 0.0;
+            : 0.0) * eyeDetailVis;
           float dCreaseN = (yE - yCreaseCur) / 0.00085;
-          float doubleLidFold = -0.68 * dCreaseN * exp(-(dCreaseN * dCreaseN)) * xGateCrease * openDetailW;
+          float doubleLidFold = -0.68 * dCreaseN * exp(-(dCreaseN * dCreaseN)) * xGateCrease * openDetailW * eyeDetailVis;
           float dLoRoll = (yE - (yLoE - 0.0020)) / 0.0016;
-          float lowerRollNorm = 0.28 * dLoRoll * exp(-(dLoRoll * dLoRoll)) * xGateE * openDetailW;
+          float lowerRollNorm = 0.28 * dLoRoll * exp(-(dLoRoll * dLoRoll)) * xGateE * openDetailW * eyeDetailVis;
           vEyeNrmTiltY = (upperMarginBevel + lowerMarginBevel + doubleLidFold + lowerRollNorm) * normEyeW;
 
           float dLash = (yE - (yUpCur + 0.00022)) / 0.00060;
           float lashBand = exp(-(dLash * dLash))
             * (0.35 + 0.65 * smoothstep(0.08, 0.32, uEye))
             * (0.85 + 0.30 * smoothstep(0.42, 0.90, uEye))
-            * xGateE * normEyeW;
+            * xGateE * normEyeW * eyeDetailVis;
           float dCrAO = (yE - yCreaseCur) / 0.00078;
-          float creaseAO = exp(-(dCrAO * dCrAO)) * xGateCrease * normEyeW * openDetailW;
+          float creaseAO = exp(-(dCrAO * dCrAO)) * xGateCrease * normEyeW * openDetailW * eyeDetailVis;
           float dOrbFold = (yE - (yCreaseCur + 0.0013)) / 0.0018;
-          float orbitalFoldSoft = exp(-(dOrbFold * dOrbFold)) * xGateCrease * normEyeW * openDetailW * 0.14;
+          float orbitalFoldSoft = exp(-(dOrbFold * dOrbFold)) * xGateCrease * normEyeW * openDetailW * 0.14 * eyeDetailVis;
           float dTarsal = (yE - (yCreaseCur - 0.0013)) / 0.0010;
-          float tarsalLift = exp(-(dTarsal * dTarsal)) * xGateE * normEyeW * openDetailW;
+          float tarsalLift = exp(-(dTarsal * dTarsal)) * xGateE * normEyeW * openDetailW * eyeDetailVis;
           float dEwX = (axE - 0.0287) / 0.0135;
           float dEwY = (yE - (yUpE + 0.0030)) / 0.0046;
-          float eyelidWarmTint = exp(-(dEwX * dEwX + dEwY * dEwY)) * orbSafeGate * normEyeW * 0.07;
+          float eyelidWarmTint = exp(-(dEwX * dEwX + dEwY * dEwY)) * orbSafeGate * normEyeW * 0.07 * eyeDetailVis;
 
-          float oxS = axE - 0.0277;
-          float oyS = yE - 0.0198;
-          float oRotXS = oxS * 0.990 + oyS * 0.139;
-          float oRotYS = -oxS * 0.139 + oyS * 0.990;
-          float dCupX = oRotXS / 0.0190;
-          float dCupY = oRotYS / 0.0128;
+          // ซิงก์ vOrbitalCavityAO กับแอ่ง femaleOrbitalCavityNorm (axE - 0.0265, yE - 0.0182, รัศมี 0.0195 x 0.0130)
+          float oxS = axE - 0.0265;
+          float oyS = yE - 0.0182;
+          float oRotXS = oxS * 0.985 + oyS * 0.174;
+          float oRotYS = -oxS * 0.174 + oyS * 0.985;
+          float dCupX = oRotXS / 0.0195;
+          float dCupY = oRotYS / 0.0130;
           float cupEnv = exp(-(dCupX * dCupX + dCupY * dCupY)) * orbSafeGate;
           // เน้นการบังแสงอ้อมช่วงหลังคาเบ้าตาและแอ่งหัวตาอย่างนุ่มนวล (ไม่สร้างขอบตาดำใต้ตา)
           float upperCupWeight = 0.30 + 0.70 * smoothstep(0.0105, 0.0245, yE);
-          vOrbitalCavityAO = cupEnv * upperCupWeight * normEyeW * (1.0 - 0.25 * blinkCloseT);
+          vOrbitalCavityAO = cupEnv * upperCupWeight * normEyeW * (1.0 - 0.25 * blinkCloseT * eyeDetailVis);
 
-          // เสริมความลาดโค้งนุ่มๆ ของหลังคาเบ้าตาเพียงเล็กน้อยให้รับแสงบนสมูท (คลัมป์ปลอดภัย)
+          // เสริมความลาดโค้งนุ่มๆ ของหลังคาเบ้าตาเฉพาะโหมดผิวคน (โหมดผิวปูน Clay ใช้ normal 3 มิติแท้ 100%)
           float roofCurveY = (yE - 0.0242) / 0.0068;
-          vEyeNrmTiltY += -0.18 * roofCurveY * exp(-(roofCurveY * roofCurveY)) * cupEnv * (1.0 - 0.40 * blinkCloseT) * normEyeW;
+          vEyeNrmTiltY += -0.18 * roofCurveY * exp(-(roofCurveY * roofCurveY)) * cupEnv * (1.0 - 0.40 * blinkCloseT * eyeDetailVis) * normEyeW * (1.0 - clamp(uSocketClayMode, 0.0, 1.0));
           vEyeNrmTiltY = clamp(vEyeNrmTiltY, -0.55, 0.55) * orbSafeGate;
           float orbitalWarmTone = vOrbitalCavityAO * 0.04;
 
           float dLoRim = (yE - (yLoE - 0.00040)) / 0.00075;
-          float lowerLidRimAO = exp(-(dLoRim * dLoRim)) * smoothstep(0.22, 0.68, uEye) * openDetailW * xGateE * normEyeW * 0.20;
+          float lowerLidRimAO = exp(-(dLoRim * dLoRim)) * smoothstep(0.22, 0.68, uEye) * openDetailW * xGateE * normEyeW * 0.20 * eyeDetailVis;
           float dLoRollAO = (yE - (yLoE - 0.0026)) / 0.0014;
-          float lowerRollAO = exp(-(dLoRollAO * dLoRollAO)) * xGateE * normEyeW * openDetailW * 0.11;
+          float lowerRollAO = exp(-(dLoRollAO * dLoRollAO)) * xGateE * normEyeW * openDetailW * 0.11 * eyeDetailVis;
           float dIcX = (axE - 0.0162) / 0.0020;
           float dIcY = (yE - yBaseE) / 0.0016;
-          float innerCanthus = exp(-(dIcX * dIcX + dIcY * dIcY)) * 0.18 * orbSafeGate * normEyeW;
+          float innerCanthus = exp(-(dIcX * dIcX + dIcY * dIcY)) * 0.18 * orbSafeGate * normEyeW * eyeDetailVis;
           float dCo1X = (axE - 0.0414) / 0.0042;
           float dCo1Y = (yE - (yBaseE + 0.0005)) / 0.0036;
           float dCo2X = (axE - 0.0162) / 0.0034;
@@ -678,7 +687,7 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
           float cornerSocketAO = (
             exp(-(dCo1X * dCo1X + dCo1Y * dCo1Y)) * 0.05
             + exp(-(dCo2X * dCo2X + dCo2Y * dCo2Y)) * 0.04
-          ) * orbSafeGate * normEyeW;
+          ) * orbSafeGate * normEyeW * eyeDetailVis;
           normalFaceSkin += uSkinCol * vec3(1.06, 1.03, 1.00) * (tarsalLift * 0.030);
           normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.92, 0.78, 0.73), clamp(eyelidWarmTint, 0.0, 0.09));
           normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.86, 0.70, 0.65), clamp(orbitalWarmTone, 0.0, 0.12));
@@ -729,7 +738,8 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float lipShadeCurve = mix(mix(0.88, 0.90, vLipGlossFactor), mix(1.03, 1.15, vLipGlossFactor), vLipPlumpBell)
                             * mix(1.0, mix(0.76, 0.84, vLipGlossFactor), vLipPartDepth * mix(0.30, 0.65, max(lipMorphW, vLipGlossFactor)));
         vec3 lipShaded = uLipCol * lipShadeCurve;
-        diffuseColor.rgb = mix(skinOrMask, lipShaded, vLipVisible);`
+        diffuseColor.rgb = mix(skinOrMask, lipShaded, vLipVisible);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.76, 0.76, 0.78), clamp(uSocketClayMode, 0.0, 1.0));`
       )
       .replace(
         '#include <roughnessmap_fragment>',
@@ -740,7 +750,8 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float skinMaskRough = mix(normRoughFinal, 0.64, vLocalMaskFactor);
         float lipRough = mix(0.46, 0.05, vLipGlossFactor);
         roughnessFactor = mix(skinMaskRough, lipRough, vLipVisible);
-        roughnessFactor = mix(roughnessFactor, 0.98, vEarCanalMatte);`
+        roughnessFactor = mix(roughnessFactor, 0.98, vEarCanalMatte);
+        roughnessFactor = mix(roughnessFactor, 0.84, clamp(uSocketClayMode, 0.0, 1.0));`
       )
       .replace(
         '#include <normal_fragment_maps>',
@@ -753,13 +764,14 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
       .replace(
         '#include <lights_physical_fragment>',
         `#include <lights_physical_fragment>
+        float clayKeep = 1.0 - clamp(uSocketClayMode, 0.0, 1.0);
         #ifdef USE_CLEARCOAT
-          material.clearcoat = mix(0.08, 1.0, vLipGlossFactor) * vLipVisible;
+          material.clearcoat = mix(0.08, 1.0, vLipGlossFactor) * vLipVisible * clayKeep;
           material.clearcoatRoughness = mix(0.24, 0.025, vLipGlossFactor);
         #endif
         material.specularColor *= mix(1.0, 0.28, vLocalMaskFactor) * (1.0 - vEarCanalMatte * 0.95);
         #ifdef USE_SHEEN
-          material.sheenColor *= mix(1.0, 0.25, vLocalMaskFactor) * (1.0 - vEarCanalMatte * 0.95);
+          material.sheenColor *= mix(1.0, 0.25, vLocalMaskFactor) * (1.0 - vEarCanalMatte * 0.95) * clayKeep;
         #endif`
       )
       .replace(
@@ -770,7 +782,7 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         vec3 viewUpAxis = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
         float roofDownFacing = smoothstep(0.08, -0.32, dot(normal, viewUpAxis));
         float effOrbOcc = clamp(orbVis * (0.58 + 0.55 * roofDownFacing), 0.0, 1.0);
-        float localSss = (1.0 - vLocalMaskFactor) * (1.0 - vLipVisible * 0.55) * (1.0 - vEarCanalMatte * 0.90) * (1.0 - 0.34 * effOrbOcc);
+        float localSss = (1.0 - vLocalMaskFactor) * (1.0 - vLipVisible * 0.55) * (1.0 - vEarCanalMatte * 0.90) * (1.0 - 0.34 * effOrbOcc) * (1.0 - clamp(uSocketClayMode, 0.0, 1.0));
         vec3 sssLightDir = normalize((viewMatrix * vec4(uKeyDirWorld, 0.0)).xyz);
         float sssNdl = dot(normal, sssLightDir);
         float sssWrap = clamp((sssNdl + 0.44) / 1.44, 0.0, 1.0) - max(sssNdl, 0.0);
