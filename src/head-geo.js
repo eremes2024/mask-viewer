@@ -39,6 +39,9 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
       const submentalBand = (1.0 - hermite01((y + 0.068) / 0.022)) * seamFade;
       const eyeKeepX = isMaskSurface ? HEAD_LANDMARKS.eyeX : (HEAD_LANDMARKS.eyeX + NORMAL_EYE_X_SHIFT);
       const eyeKeep = Math.exp(-Math.pow((ax - eyeKeepX) / (isMaskSurface ? 0.020 : 0.0215), 2) - Math.pow((y - HEAD_LANDMARKS.eyeY) / (isMaskSurface ? 0.0085 : 0.0090), 2));
+      const orbitalKeep = isMaskSurface
+        ? 0.0
+        : 0.86 * Math.exp(-Math.pow((ax - eyeKeepX) / 0.0235, 2) - Math.pow((y - 0.0195) / 0.0175, 2));
       const noseKeep = Math.exp(-Math.pow(ax / (isMaskSurface ? 0.0165 : 0.0175), 2) - Math.pow((y + 0.006) / 0.026, 2));
       const lipKeep = clamp(
         zones[i3 + 1] * (isMaskSurface ? 0.97 : 0.80)
@@ -47,7 +50,7 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
         isMaskSurface ? 0.97 : 0.82
       );
       const baseSmooth = isMaskSurface ? 0.30 : 0.24;
-      const featureKeep = Math.max(0.98 * eyeKeep, 0.97 * noseKeep, (isMaskSurface ? 0.97 : 0.90) * lipKeep);
+      const featureKeep = Math.max(0.98 * eyeKeep, orbitalKeep, 0.97 * noseKeep, (isMaskSurface ? 0.97 : 0.90) * lipKeep);
       const faceW = frontRegion * (baseSmooth + 0.54 * cheekBand) * (1.0 - featureKeep);
       const subW = 0.86 * submentalBand * (1.0 - 0.95 * lipKeep);
       const submentalGuard = isMaskSurface

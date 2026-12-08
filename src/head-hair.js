@@ -586,6 +586,7 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         // Per-Pixel Smooth Almond Eye Cutout อ้างอิง vBaseFacePos (ซิงก์ evalEyeRimContour 100%) + Tapered Asian Crease & Blink Fade เฉพาะร่างปกติ
         float vEyeNrmTiltY = 0.0;
         float vEyeNrmTiltX = 0.0;
+        float vOrbitalSssDamp = 0.0;
         if (uFaceMorph < 0.35 && isMainHeadMesh > 0.5 && vBaseFacePos.z > 0.060) {
           float axE = abs(vBaseFacePos.x);
           float yE = vBaseFacePos.y;
@@ -632,11 +633,18 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
           float orbitalFoldSoft = exp(-pow((yE - (yCreaseCur + 0.0013)) / 0.0018, 2.0)) * xGateCrease * normEyeW * openDetailW * 0.14;
           float tarsalLift = exp(-pow((yE - (yCreaseCur - 0.0013)) / 0.0010, 2.0)) * xGateE * normEyeW * openDetailW;
           float eyelidWarmTint = exp(-pow((axE - 0.0287) / 0.0135, 2.0) - pow((yE - (yUpE + 0.0030)) / 0.0046, 2.0)) * normEyeW * 0.07;
-          float medialSocketShadow = (
-            exp(-pow((axE - 0.0215) / 0.0085, 2.0) - pow((yE - 0.0258) / 0.0046, 2.0)) * 0.03
-            + exp(-pow((axE - 0.0168) / 0.0046, 2.0) - pow((yE - 0.0195) / 0.0052, 2.0)) * 0.02
-          ) * normEyeW * (1.0 - 0.50 * blinkCloseT);
-          float socketTopAO = exp(-pow((axE - 0.0287) / 0.0145, 2.0) - pow((yE - 0.0248) / 0.0052, 2.0)) * normEyeW * 0.045 * (1.0 - 0.45 * blinkCloseT);
+
+          float supMedPocket = exp(-pow((axE - 0.0212) / 0.0092, 2.0) - pow((yE - 0.0242) / 0.0052, 2.0));
+          float supSocketArch = exp(-pow((axE - 0.0292) / 0.0148, 2.0) - pow((yE - 0.0252) / 0.0050, 2.0));
+          float tearTroughSoft = exp(-pow((axE - 0.0255) / 0.0115, 2.0) - pow((yE - 0.0052) / 0.0036, 2.0)) * smoothstep(0.0115, 0.0175, axE);
+          vOrbitalSssDamp = clamp((supMedPocket * 0.65 + supSocketArch * 0.45) * normEyeW, 0.0, 0.85);
+
+          float medialSocketShadow = clamp((
+            supMedPocket * 0.14
+            + exp(-pow((axE - 0.0165) / 0.0042, 2.0) - pow((yE - 0.0185) / 0.0048, 2.0)) * 0.08
+          ) * normEyeW * (1.0 - 0.25 * blinkCloseT), 0.0, 0.22);
+          float socketTopAO = supSocketArch * 0.10 * normEyeW * (1.0 - 0.25 * blinkCloseT);
+          float tearTroughAO = tearTroughSoft * 0.065 * normEyeW;
           float lowerLidRimAO = exp(-pow((yE - (yLoE - 0.00040)) / 0.00075, 2.0)) * smoothstep(0.22, 0.68, uEye) * openDetailW * xGateE * normEyeW * 0.20;
           float lowerRollAO = exp(-pow((yE - (yLoE - 0.0026)) / 0.0014, 2.0)) * xGateE * normEyeW * openDetailW * 0.11;
           float innerCanthus = exp(-pow((axE - 0.0162) / 0.0020, 2.0) - pow((yE - yBaseE) / 0.0016, 2.0)) * 0.18 * normEyeW;
@@ -650,7 +658,7 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
           normalFaceSkin = mix(normalFaceSkin, vec3(0.04, 0.025, 0.020), clamp(lashBand * mix(0.84, 0.62, blinkCloseT), 0.0, 0.86));
           normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.88, 0.62, 0.60), clamp(innerCanthus, 0.0, 0.24));
           normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.42, 0.27, 0.23), clamp(creaseAO * 0.64, 0.0, 0.66));
-          normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.68, 0.50, 0.46), clamp(orbitalFoldSoft + lowerLidRimAO + lowerRollAO + socketTopAO + cornerSocketAO, 0.0, 0.42));
+          normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.68, 0.50, 0.46), clamp(orbitalFoldSoft + lowerLidRimAO + lowerRollAO + socketTopAO + tearTroughAO + cornerSocketAO, 0.0, 0.42));
         }
 
         float faceFrontMask = smoothstep(0.035, 0.085, vFaceLocalPos.z)
@@ -730,7 +738,7 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
       .replace(
         '#include <lights_fragment_end>',
         `#include <lights_fragment_end>
-        float localSss = (1.0 - vLocalMaskFactor) * (1.0 - vLipVisible * 0.55) * (1.0 - vEarCanalMatte * 0.90);
+        float localSss = (1.0 - vLocalMaskFactor) * (1.0 - vLipVisible * 0.55) * (1.0 - vEarCanalMatte * 0.90) * (1.0 - 0.32 * vOrbitalSssDamp);
         vec3 sssLightDir = normalize((viewMatrix * vec4(uKeyDirWorld, 0.0)).xyz);
         float sssNdl = dot(normal, sssLightDir);
         float sssWrap = clamp((sssNdl + 0.44) / 1.44, 0.0, 1.0) - max(sssNdl, 0.0);
