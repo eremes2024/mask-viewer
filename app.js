@@ -502,7 +502,7 @@ function buildCharacter(charId) {
 
   const skinColorNormal = new THREE.Color(def.skinHex);
   const maskColorGreen = new THREE.Color(0x55cf28);
-  const irisColorNormal = new THREE.Color(0x7d4c2c);
+  const irisColorNormal = new THREE.Color(0x462918);
   const irisColorMask = new THREE.Color(0xd41428);     // ดวงตาสีแดงทับทิมสดใสคมชัด
   const irisEmissiveNormal = new THREE.Color(0x000000);
   const irisEmissiveMask = new THREE.Color(0x580612);  // เรืองแสงเส้นใยม่านตาแดงเข้มละมุนไม่กลบสีม่านตา
@@ -748,7 +748,7 @@ function buildCharacter(charId) {
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb494)
   });
-  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v46');
+  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v47');
 
   const headAnchor = new THREE.Group();
   headAnchor.position.set(0, evalHeadAnchorOffsetY(HEAD_SCALE_NORM), 0.0);
@@ -1202,7 +1202,7 @@ function buildCharacter(charId) {
     clearcoatRoughness: 0.12,
     envMapIntensity: 0.35
   });
-  eyeWhiteMat.customProgramCacheKey = () => 'eye-white-lid-shadow-v3';
+  eyeWhiteMat.customProgramCacheKey = () => 'eye-white-lid-shadow-v4';
   eyeWhiteMat.onBeforeCompile = (shader) => {
     shader.uniforms.uFaceMorph = faceUniforms.uFaceMorph;
     shader.vertexShader = shader.vertexShader
@@ -1214,10 +1214,10 @@ function buildCharacter(charId) {
         '#include <color_fragment>',
         `#include <color_fragment>
         float normScleraW = 1.0 - smoothstep(0.15, 0.65, uFaceMorph);
-        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.95, 0.93, 0.92), normScleraW);
-        float upperLidShadow = smoothstep(0.0005, 0.0068, vEyeLocalPos.y) * 0.42;
-        float sideSocketShadow = smoothstep(0.0075, 0.0132, abs(vEyeLocalPos.x)) * 0.18;
-        float scleraAO = clamp(upperLidShadow + sideSocketShadow, 0.0, 0.50) * normScleraW;
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.94, 0.92, 0.91), normScleraW);
+        float upperLidShadow = smoothstep(0.0002, 0.0066, vEyeLocalPos.y) * 0.46;
+        float sideSocketShadow = smoothstep(0.0068, 0.0130, abs(vEyeLocalPos.x)) * 0.24;
+        float scleraAO = clamp(upperLidShadow + sideSocketShadow, 0.0, 0.56) * normScleraW;
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.76, 0.72, 0.72), scleraAO);`
       );
   };
@@ -1235,7 +1235,7 @@ function buildCharacter(charId) {
     ior: 1.38,
     envMapIntensity: 0.35
   });
-  irisMat.customProgramCacheKey = () => 'iris-limbal-depth-v3';
+  irisMat.customProgramCacheKey = () => 'iris-limbal-depth-v4';
   irisMat.onBeforeCompile = (shader) => {
     shader.uniforms.uFaceMorph = faceUniforms.uFaceMorph;
     shader.vertexShader = shader.vertexShader
@@ -1248,18 +1248,18 @@ function buildCharacter(charId) {
         `#include <color_fragment>
         float normIrisW = 1.0 - smoothstep(0.15, 0.50, uFaceMorph);
         if (normIrisW > 0.001) {
-          float limbalW = smoothstep(0.0038, 0.0054, length(vIrisLocalPos.xy)) * 0.48 * normIrisW;
-          float irisTopShadow = smoothstep(0.0015, 0.0055, vIrisLocalPos.y) * 0.16 * normIrisW;
-          float midIrisRing = exp(-pow((length(vIrisLocalPos.xy) - 0.0029) / 0.0016, 2.0)) * 0.16 * normIrisW;
-          float lowerGlow = smoothstep(0.0015, -0.0042, vIrisLocalPos.y) * 0.42 * normIrisW;
+          float limbalW = smoothstep(0.0038, 0.0054, length(vIrisLocalPos.xy)) * 0.50 * normIrisW;
+          float irisTopShadow = smoothstep(0.0012, 0.0054, vIrisLocalPos.y) * 0.22 * normIrisW;
+          float midIrisRing = exp(-pow((length(vIrisLocalPos.xy) - 0.0029) / 0.0016, 2.0)) * 0.12 * normIrisW;
+          float lowerGlow = smoothstep(0.0015, -0.0042, vIrisLocalPos.y) * 0.26 * normIrisW;
           diffuseColor.rgb *= (1.0 - limbalW) * (1.0 - irisTopShadow);
           diffuseColor.rgb += diffuseColor.rgb * vec3(1.22, 0.88, 0.58) * (lowerGlow + midIrisRing);
         }`
       );
   };
   const pupilCoreMat = new THREE.MeshBasicMaterial({ color: 0x050608 });
-  const hiMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const hiSoftMat = new THREE.MeshBasicMaterial({ color: 0xfff5f7, transparent: true, opacity: 0.65 });
+  const hiMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.90 });
+  const hiSoftMat = new THREE.MeshBasicMaterial({ color: 0xfff5f7, transparent: true, opacity: 0.45 });
   const caruncleMat = new THREE.MeshPhysicalMaterial({ color: 0xcf8482, roughness: 0.40, clearcoat: 0.35 });
   const lashStripMat = createEyelashMaterial();
   const browMat = new THREE.MeshStandardMaterial({ color: 0x2f1f19, roughness: 0.60 });
@@ -1270,7 +1270,7 @@ function buildCharacter(charId) {
     eyeGroup.rotation.y = side * NORMAL_EYE_ORBIT_YAW;
 
     const eyeShapeGroup = new THREE.Group();
-    eyeShapeGroup.scale.set(1.02, 0.98, 0.78);
+    eyeShapeGroup.scale.set(1.03, 1.00, 0.80);
     eyeGroup.add(eyeShapeGroup);
 
     const pupil = new THREE.Group();
@@ -1278,9 +1278,9 @@ function buildCharacter(charId) {
 
     const irisPivot = new THREE.Group();
     irisPivot.rotation.order = 'YXZ';
-    const irisCounterYawNorm = Math.atan((0.78 / 1.02) * Math.tan(NORMAL_EYE_ORBIT_YAW));
+    const irisCounterYawNorm = Math.atan((0.80 / 1.03) * Math.tan(NORMAL_EYE_ORBIT_YAW));
     irisPivot.rotation.y = -side * irisCounterYawNorm;
-    const irisCapGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.380);
+    const irisCapGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.405);
     irisCapGeo.rotateX(Math.PI / 2);
     const irisCapMaskGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.48);
     irisCapMaskGeo.rotateX(Math.PI / 2);
@@ -1289,7 +1289,7 @@ function buildCharacter(charId) {
     const irisDisc = new THREE.Mesh(irisCapGeo, irisMat);
     irisDisc.updateMorphTargets();
 
-    const darkCoreGeo = new THREE.SphereGeometry(0.01438, 26, 12, 0, Math.PI * 2, 0, 0.155);
+    const darkCoreGeo = new THREE.SphereGeometry(0.01438, 26, 12, 0, Math.PI * 2, 0, 0.162);
     darkCoreGeo.rotateX(Math.PI / 2);
     const darkCoreMaskGeo = new THREE.SphereGeometry(0.01438, 26, 12, 0, Math.PI * 2, 0, 0.21);
     darkCoreMaskGeo.rotateX(Math.PI / 2);
@@ -1298,9 +1298,9 @@ function buildCharacter(charId) {
     const darkCore = new THREE.Mesh(darkCoreGeo, pupilCoreMat);
     darkCore.updateMorphTargets();
 
-    const hiMain = new THREE.Mesh(new THREE.CircleGeometry(0.00115, 16), hiMat);
+    const hiMain = new THREE.Mesh(new THREE.CircleGeometry(0.00088, 16), hiMat);
     hiMain.position.set(0.0017, 0.0017, 0.01442);
-    const hiSub = new THREE.Mesh(new THREE.CircleGeometry(0.00050, 12), hiSoftMat);
+    const hiSub = new THREE.Mesh(new THREE.CircleGeometry(0.00042, 12), hiSoftMat);
     hiSub.position.set(-0.0014, -0.0012, 0.01440);
     irisPivot.add(irisDisc, darkCore, hiMain, hiSub);
     pupil.add(white, irisPivot);
@@ -1314,7 +1314,7 @@ function buildCharacter(charId) {
 
     const caruncle = new THREE.Mesh(new THREE.SphereGeometry(0.0011, 12, 10), caruncleMat);
     caruncle.scale.set(1.15, 0.65, 0.38);
-    caruncle.position.set(side * 0.0174, 0.0128, evalEyeballSurfaceZ(0.0174, 0.0128, 0.0) + HEAD_ANCHOR_Z_COMP_NORM - 0.00038);
+    caruncle.position.set(side * 0.0168, 0.0128, evalEyeballSurfaceZ(0.0168, 0.0128, 0.0) + HEAD_ANCHOR_Z_COMP_NORM - 0.00038);
     caruncle.castShadow = false;
     caruncle.receiveShadow = false;
     headAnchor.add(caruncle);
