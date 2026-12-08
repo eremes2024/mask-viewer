@@ -637,7 +637,7 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
           m
         ) * lidSpanX;
         const upperCrease = THREE.MathUtils.lerp(
-          -0.00085 * gauss(y - (rim.yUpper + 0.0027), 0.0012),
+          -0.00055 * gauss(y - (rim.yUpper + 0.0027), 0.0012),
           -0.00075 * gauss(y - (rim.yUpper + 0.0036), 0.0018),
           m
         ) * lidSpanX;

@@ -1146,8 +1146,10 @@ export function createNormalEyelidMarginWallMesh(side) {
     const rim = evalEyeRimContour(ax, 0.0);
     const xOpen = side * ax;
     const yOpen = isUpper ? rim.yUpper : rim.yLower;
-    const yClosed = isUpper ? (rim.yLower - 0.0003) : rim.yLower;
-    const yMid = 0.5 * (yOpen + yClosed);
+    const yClosed = isUpper ? (rim.yLower - 0.00035) : rim.yLower;
+    const yMid = isUpper
+      ? (THREE.MathUtils.lerp(yOpen, yClosed, 0.5434) - 0.00075 * Math.pow(Math.sin(Math.PI * u), 0.85))
+      : yOpen;
 
     const zFaceOpen = sampleFrontHeadSurfaceZ(headVerts, xOpen, yOpen);
     const zEyeOpen = evalEyeballSurfaceZ(ax, yOpen, 0.0);
@@ -1378,7 +1380,7 @@ export function createNormalNaturalLashMesh(side) {
     const xRoot = side * ax;
     const yRootOpen = rim.yUpper + 0.00018;
     const yRootClosed = rim.yLower - 0.00015;
-    const yRootMid = 0.5 * (yRootOpen + yRootClosed);
+    const yRootMid = THREE.MathUtils.lerp(yRootOpen, yRootClosed, 0.5434) - 0.00075 * Math.pow(Math.sin(Math.PI * rim.u), 0.85);
 
     const zFaceOpen = sampleFrontHeadSurfaceZ(headVerts, xRoot, yRootOpen);
     const zFaceMid = sampleFrontHeadSurfaceZ(headVerts, xRoot, yRootMid);

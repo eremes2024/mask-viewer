@@ -502,7 +502,7 @@ function buildCharacter(charId) {
 
   const skinColorNormal = new THREE.Color(def.skinHex);
   const maskColorGreen = new THREE.Color(0x55cf28);
-  const irisColorNormal = new THREE.Color(0x462918);
+  const irisColorNormal = new THREE.Color(0x55331e);
   const irisColorMask = new THREE.Color(0xd41428);     // ดวงตาสีแดงทับทิมสดใสคมชัด
   const irisEmissiveNormal = new THREE.Color(0x000000);
   const irisEmissiveMask = new THREE.Color(0x580612);  // เรืองแสงเส้นใยม่านตาแดงเข้มละมุนไม่กลบสีม่านตา
@@ -748,7 +748,7 @@ function buildCharacter(charId) {
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb494)
   });
-  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v47');
+  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v48');
 
   const headAnchor = new THREE.Group();
   headAnchor.position.set(0, evalHeadAnchorOffsetY(HEAD_SCALE_NORM), 0.0);
@@ -1235,7 +1235,7 @@ function buildCharacter(charId) {
     ior: 1.38,
     envMapIntensity: 0.35
   });
-  irisMat.customProgramCacheKey = () => 'iris-limbal-depth-v4';
+  irisMat.customProgramCacheKey = () => 'iris-limbal-depth-v5';
   irisMat.onBeforeCompile = (shader) => {
     shader.uniforms.uFaceMorph = faceUniforms.uFaceMorph;
     shader.vertexShader = shader.vertexShader
@@ -1248,17 +1248,17 @@ function buildCharacter(charId) {
         `#include <color_fragment>
         float normIrisW = 1.0 - smoothstep(0.15, 0.50, uFaceMorph);
         if (normIrisW > 0.001) {
-          float limbalW = smoothstep(0.0038, 0.0054, length(vIrisLocalPos.xy)) * 0.50 * normIrisW;
-          float irisTopShadow = smoothstep(0.0012, 0.0054, vIrisLocalPos.y) * 0.22 * normIrisW;
-          float midIrisRing = exp(-pow((length(vIrisLocalPos.xy) - 0.0029) / 0.0016, 2.0)) * 0.12 * normIrisW;
-          float lowerGlow = smoothstep(0.0015, -0.0042, vIrisLocalPos.y) * 0.26 * normIrisW;
+          float limbalW = smoothstep(0.0038, 0.0054, length(vIrisLocalPos.xy)) * 0.52 * normIrisW;
+          float irisTopShadow = smoothstep(0.0014, 0.0054, vIrisLocalPos.y) * 0.18 * normIrisW;
+          float midIrisRing = exp(-pow((length(vIrisLocalPos.xy) - 0.0028) / 0.0015, 2.0)) * 0.20 * normIrisW;
+          float lowerGlow = smoothstep(0.0015, -0.0042, vIrisLocalPos.y) * 0.34 * normIrisW;
           diffuseColor.rgb *= (1.0 - limbalW) * (1.0 - irisTopShadow);
-          diffuseColor.rgb += diffuseColor.rgb * vec3(1.22, 0.88, 0.58) * (lowerGlow + midIrisRing);
+          diffuseColor.rgb += diffuseColor.rgb * vec3(1.16, 0.88, 0.64) * (lowerGlow + midIrisRing);
         }`
       );
   };
   const pupilCoreMat = new THREE.MeshBasicMaterial({ color: 0x050608 });
-  const hiMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.90 });
+  const hiMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92 });
   const hiSoftMat = new THREE.MeshBasicMaterial({ color: 0xfff5f7, transparent: true, opacity: 0.45 });
   const caruncleMat = new THREE.MeshPhysicalMaterial({ color: 0xcf8482, roughness: 0.40, clearcoat: 0.35 });
   const lashStripMat = createEyelashMaterial();
@@ -1298,7 +1298,7 @@ function buildCharacter(charId) {
     const darkCore = new THREE.Mesh(darkCoreGeo, pupilCoreMat);
     darkCore.updateMorphTargets();
 
-    const hiMain = new THREE.Mesh(new THREE.CircleGeometry(0.00088, 16), hiMat);
+    const hiMain = new THREE.Mesh(new THREE.CircleGeometry(0.00095, 16), hiMat);
     hiMain.position.set(0.0017, 0.0017, 0.01442);
     const hiSub = new THREE.Mesh(new THREE.CircleGeometry(0.00042, 12), hiSoftMat);
     hiSub.position.set(-0.0014, -0.0012, 0.01440);
