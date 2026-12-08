@@ -634,13 +634,23 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
           float tarsalLift = exp(-pow((yE - (yCreaseCur - 0.0013)) / 0.0010, 2.0)) * xGateE * normEyeW * openDetailW;
           float eyelidWarmTint = exp(-pow((axE - 0.0287) / 0.0135, 2.0) - pow((yE - (yUpE + 0.0030)) / 0.0046, 2.0)) * normEyeW * 0.07;
 
-          float oxS = axE - 0.0275;
-          float oyS = yE - 0.0218;
-          float oRotXS = oxS * 0.985 + oyS * 0.174;
-          float oRotYS = -oxS * 0.174 + oyS * 0.985;
-          float dishGrad = exp(-pow(oRotXS / 0.0175, 2.0) - pow(oRotYS / 0.0095, 2.0)) * smoothstep(0.0085, 0.0165, axE);
-          float orbitalDishShade = dishGrad * 0.085 * normEyeW * (1.0 - 0.35 * blinkCloseT);
-          vOrbitalSssDamp = clamp(dishGrad * 0.55 * normEyeW, 0.0, 0.65);
+          float signXE = vBaseFacePos.x < 0.0 ? -1.0 : 1.0;
+          float oxN = axE - 0.0282;
+          float oyN = yE - 0.0195;
+          float oRotXN = oxN * 0.990 + oyN * 0.139;
+          float oRotYN = -oxN * 0.139 + oyN * 0.990;
+          float uOrbX = oRotXN / 0.0185;
+          float uOrbY = oRotYN / 0.0118;
+          float orbBowlEnv = exp(-(uOrbX * uOrbX + uOrbY * uOrbY)) * smoothstep(0.0075, 0.0155, axE);
+          float lidDomeProtect = exp(-pow((axE - 0.0287) / 0.0125, 2.0) - pow((yE - 0.0148) / 0.0062, 2.0));
+          float orbNrmMask = orbBowlEnv * (1.0 - 0.55 * lidDomeProtect) * normEyeW;
+          vEyeNrmTiltY += -0.28 * uOrbY * orbNrmMask;
+          vEyeNrmTiltX = -signXE * 0.22 * uOrbX * orbNrmMask;
+
+          float dishUpperBias = smoothstep(0.0075, 0.0245, yE) * (0.72 + 0.28 * smoothstep(0.036, 0.018, axE));
+          float dishGrad = orbBowlEnv * (0.42 + 0.58 * dishUpperBias);
+          float orbitalDishShade = dishGrad * 0.15 * normEyeW * (1.0 - 0.30 * blinkCloseT);
+          vOrbitalSssDamp = clamp(orbBowlEnv * 0.72 * normEyeW, 0.0, 0.80);
 
           float lowerLidRimAO = exp(-pow((yE - (yLoE - 0.00040)) / 0.00075, 2.0)) * smoothstep(0.22, 0.68, uEye) * openDetailW * xGateE * normEyeW * 0.20;
           float lowerRollAO = exp(-pow((yE - (yLoE - 0.0026)) / 0.0014, 2.0)) * xGateE * normEyeW * openDetailW * 0.11;
@@ -651,7 +661,7 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
           ) * normEyeW;
           normalFaceSkin += uSkinCol * vec3(1.06, 1.03, 1.00) * (tarsalLift * 0.030);
           normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.92, 0.78, 0.73), clamp(eyelidWarmTint, 0.0, 0.09));
-          normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.78, 0.60, 0.54), clamp(orbitalDishShade, 0.0, 0.18));
+          normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.75, 0.56, 0.50), clamp(orbitalDishShade, 0.0, 0.22));
           normalFaceSkin = mix(normalFaceSkin, vec3(0.04, 0.025, 0.020), clamp(lashBand * mix(0.84, 0.62, blinkCloseT), 0.0, 0.86));
           normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.88, 0.62, 0.60), clamp(innerCanthus, 0.0, 0.24));
           normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.42, 0.27, 0.23), clamp(creaseAO * 0.64, 0.0, 0.66));
@@ -715,9 +725,10 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
-        if (abs(vEyeNrmTiltY) > 0.0005) {
+        if (abs(vEyeNrmTiltY) > 0.0005 || abs(vEyeNrmTiltX) > 0.0005) {
           vec3 eyeUpV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-          normal = normalize(normal + eyeUpV * vEyeNrmTiltY);
+          vec3 eyeRightV = normalize((viewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
+          normal = normalize(normal + eyeUpV * vEyeNrmTiltY + eyeRightV * vEyeNrmTiltX);
         }`
       )
       .replace(
@@ -735,7 +746,7 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
       .replace(
         '#include <lights_fragment_end>',
         `#include <lights_fragment_end>
-        float localSss = (1.0 - vLocalMaskFactor) * (1.0 - vLipVisible * 0.55) * (1.0 - vEarCanalMatte * 0.90) * (1.0 - 0.18 * vOrbitalSssDamp);
+        float localSss = (1.0 - vLocalMaskFactor) * (1.0 - vLipVisible * 0.55) * (1.0 - vEarCanalMatte * 0.90) * (1.0 - 0.28 * vOrbitalSssDamp);
         vec3 sssLightDir = normalize((viewMatrix * vec4(uKeyDirWorld, 0.0)).xyz);
         float sssNdl = dot(normal, sssLightDir);
         float sssWrap = clamp((sssNdl + 0.44) / 1.44, 0.0, 1.0) - max(sssNdl, 0.0);

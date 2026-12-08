@@ -748,7 +748,7 @@ function buildCharacter(charId) {
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb494)
   });
-  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v50');
+  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v51');
 
   const headAnchor = new THREE.Group();
   headAnchor.position.set(0, evalHeadAnchorOffsetY(HEAD_SCALE_NORM), 0.0);
@@ -1270,7 +1270,7 @@ function buildCharacter(charId) {
     eyeGroup.rotation.y = side * NORMAL_EYE_ORBIT_YAW;
 
     const eyeShapeGroup = new THREE.Group();
-    eyeShapeGroup.scale.set(1.03, 1.00, 0.82);
+    eyeShapeGroup.scale.set(1.03, 1.00, 0.80);
     eyeGroup.add(eyeShapeGroup);
 
     const pupil = new THREE.Group();
@@ -1278,7 +1278,7 @@ function buildCharacter(charId) {
 
     const irisPivot = new THREE.Group();
     irisPivot.rotation.order = 'YXZ';
-    const irisCounterYawNorm = Math.atan((0.82 / 1.03) * Math.tan(NORMAL_EYE_ORBIT_YAW));
+    const irisCounterYawNorm = Math.atan((0.80 / 1.03) * Math.tan(NORMAL_EYE_ORBIT_YAW));
     irisPivot.rotation.y = -side * irisCounterYawNorm;
     const irisCapGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.405);
     irisCapGeo.rotateX(Math.PI / 2);
