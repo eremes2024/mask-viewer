@@ -655,16 +655,18 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
           float dEwY = (yE - (yUpE + 0.0030)) / 0.0046;
           float eyelidWarmTint = exp(-(dEwX * dEwX + dEwY * dEwY)) * orbSafeGate * normEyeW * 0.07 * eyeDetailVis;
 
-          // ซิงก์ vOrbitalCavityAO กับแอ่ง femaleOrbitalCavityNorm (axE - 0.0265, yE - 0.0182, รัศมี 0.0195 x 0.0130)
-          float oxS = axE - 0.0265;
-          float oyS = yE - 0.0182;
-          float oRotXS = oxS * 0.985 + oyS * 0.174;
-          float oRotYS = -oxS * 0.174 + oyS * 0.985;
-          float dCupX = oRotXS / 0.0195;
-          float dCupY = oRotYS / 0.0130;
+          // ซิงก์ vOrbitalCavityAO กับแอ่งวงรีแนวนอนใหม่ (axE - 0.0272, yE - 0.0198, หมุนยกหางตา ~5°, รัศมี 0.0185 x 0.0096)
+          float oxS = axE - 0.0272;
+          float oyS = yE - 0.0198;
+          float oRotXS = oxS * 0.996 - oyS * 0.087;
+          float oRotYS = oxS * 0.087 + oyS * 0.996;
+          float dCupX = oRotXS / 0.0185;
+          float dCupY = oRotYS / 0.0096;
           float cupEnv = exp(-(dCupX * dCupX + dCupY * dCupY)) * orbSafeGate;
-          // เน้นการบังแสงอ้อมช่วงหลังคาเบ้าตาและแอ่งหัวตาอย่างนุ่มนวล (ไม่สร้างขอบตาดำใต้ตา)
-          float upperCupWeight = 0.30 + 0.70 * smoothstep(0.0105, 0.0245, yE);
+          // เฟดเงาขอบล่างออกก่อนถึงเนินแก้มบนและไม่ลากลงข้างสันจมูกช่วงล่าง
+          float lowerCheekCutoff = smoothstep(0.0065, 0.0150, yE);
+          float medialLowerCutoff = 1.0 - 0.55 * (1.0 - smoothstep(0.0110, 0.0215, axE)) * (1.0 - smoothstep(0.0095, 0.0180, yE));
+          float upperCupWeight = (0.35 + 0.65 * smoothstep(0.0125, 0.0245, yE)) * lowerCheekCutoff * medialLowerCutoff;
           vOrbitalCavityAO = cupEnv * upperCupWeight * normEyeW * (1.0 - 0.25 * blinkCloseT * eyeDetailVis);
 
           // เสริมความลาดโค้งนุ่มๆ ของหลังคาเบ้าตาเฉพาะโหมดผิวคน (โหมดผิวปูน Clay ใช้ normal 3 มิติแท้ 100%)
@@ -798,7 +800,7 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         reflectedLight.indirectSpecular *= mix(1.0, 0.22, vLocalMaskFactor) * (1.0 - vEarCanalMatte * 0.90);
 
         if (effOrbOcc > 0.001) {
-          vec3 cavityBounce = mix(vec3(1.0), vec3(0.82, 0.75, 0.72), effOrbOcc * 0.72);
+          vec3 cavityBounce = mix(vec3(1.0), vec3(0.84, 0.77, 0.74), effOrbOcc * 0.66);
           reflectedLight.indirectDiffuse *= cavityBounce;
           reflectedLight.indirectSpecular *= (1.0 - 0.38 * effOrbOcc);
           reflectedLight.directDiffuse *= mix(vec3(1.0), vec3(0.91, 0.87, 0.85), effOrbOcc * 0.42);

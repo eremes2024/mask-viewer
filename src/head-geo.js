@@ -41,7 +41,7 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
       const eyeKeep = (isMaskSurface ? 1.0 : 0.35) * Math.exp(-Math.pow((ax - eyeKeepX) / (isMaskSurface ? 0.020 : 0.0185), 2) - Math.pow((y - HEAD_LANDMARKS.eyeY) / (isMaskSurface ? 0.0085 : 0.0068), 2));
       const orbitalKeep = isMaskSurface
         ? 0.0
-        : 0.72 * Math.exp(-Math.pow((ax - eyeKeepX) / 0.0250, 2) - Math.pow((y - 0.0185) / 0.0195, 2));
+        : 0.68 * Math.exp(-Math.pow((ax - eyeKeepX) / 0.0235, 2) - Math.pow((y - 0.0195) / 0.0155, 2));
       const noseKeep = Math.exp(-Math.pow(ax / (isMaskSurface ? 0.0165 : 0.0175), 2) - Math.pow((y + 0.006) / 0.026, 2));
       const lipKeep = clamp(
         zones[i3 + 1] * (isMaskSurface ? 0.97 : 0.80)
