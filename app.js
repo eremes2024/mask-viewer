@@ -750,7 +750,7 @@ function buildCharacter(charId) {
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb494)
   });
-  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v60');
+  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v61');
 
   const headAnchor = new THREE.Group();
   headAnchor.position.set(0, evalHeadAnchorOffsetY(HEAD_SCALE_NORM), 0.0);
@@ -1204,7 +1204,7 @@ function buildCharacter(charId) {
     clearcoatRoughness: 0.12,
     envMapIntensity: 0.35
   });
-  eyeWhiteMat.customProgramCacheKey = () => 'eye-white-lid-shadow-v4';
+  eyeWhiteMat.customProgramCacheKey = () => 'eye-white-lid-shadow-v5';
   eyeWhiteMat.onBeforeCompile = (shader) => {
     shader.uniforms.uFaceMorph = faceUniforms.uFaceMorph;
     shader.vertexShader = shader.vertexShader
@@ -1216,10 +1216,10 @@ function buildCharacter(charId) {
         '#include <color_fragment>',
         `#include <color_fragment>
         float normScleraW = 1.0 - smoothstep(0.15, 0.65, uFaceMorph);
-        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.94, 0.92, 0.91), normScleraW);
-        float upperLidShadow = smoothstep(0.0002, 0.0066, vEyeLocalPos.y) * 0.46;
-        float sideSocketShadow = smoothstep(0.0068, 0.0130, abs(vEyeLocalPos.x)) * 0.24;
-        float scleraAO = clamp(upperLidShadow + sideSocketShadow, 0.0, 0.56) * normScleraW;
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.93, 0.91, 0.90), normScleraW);
+        float upperLidShadow = smoothstep(0.0000, 0.0064, vEyeLocalPos.y) * 0.50;
+        float sideSocketShadow = smoothstep(0.0064, 0.0128, abs(vEyeLocalPos.x)) * 0.28;
+        float scleraAO = clamp(upperLidShadow + sideSocketShadow, 0.0, 0.62) * normScleraW;
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.76, 0.72, 0.72), scleraAO);`
       );
   };

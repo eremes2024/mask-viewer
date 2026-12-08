@@ -648,29 +648,29 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
         const lidOuterX = THREE.MathUtils.lerp(0.0416, HEAD_LANDMARKS.eyeOuterX, m);
         const lidSpanX = hermite01((ax - (lidInnerX - 0.0018)) / 0.0040)
           * (1.0 - hermite01((ax - (lidOuterX + 0.0018)) / 0.0040));
-        // เปิดคืนสันพับเปลือกตาบน-ล่างแบบนุ่มละเอียดเฉพาะฝั่ง m = 0 (คงฝั่ง m = 1 เดิมทุกตัวอักษร)
+        // เพิ่มมิติ 3 มิติของพับเปลือกตาบน-ล่างและสันขอบตาเฉพาะฝั่ง m = 0 (คงฝั่ง m = 1 เดิมทุกตัวอักษร)
         const upperLidFold = THREE.MathUtils.lerp(
-          0.00045 * gauss(y - (rim.yUpper + 0.0015), 0.0019),
+          0.00068 * gauss(y - (rim.yUpper + 0.0022), 0.0020),
           0.00072 * gauss(y - (rim.yUpper + 0.0016), 0.0022),
           m
         ) * lidSpanX;
         const upperCrease = THREE.MathUtils.lerp(
-          -0.00040 * gauss(y - (rim.yUpper + 0.0026), 0.0011),
+          -0.00065 * gauss(y - (rim.yUpper + 0.0031), 0.0011),
           -0.00075 * gauss(y - (rim.yUpper + 0.0036), 0.0018),
           m
         ) * lidSpanX;
         const lowerLidFold = THREE.MathUtils.lerp(
-          0.00032 * gauss(y - (rim.yLower - 0.0017), 0.0020),
+          0.00048 * gauss(y - (rim.yLower - 0.0016), 0.0019),
           0.00068 * gauss(y - (rim.yLower - 0.0020), 0.0024),
           m
         ) * lidSpanX;
         const tarsalUpper = THREE.MathUtils.lerp(
-          0.00022 * gauss(y - (rim.yUpper + 0.0007), 0.0010),
+          0.00028 * gauss(y - (rim.yUpper + 0.0008), 0.0010),
           0.0004 * gauss(y - rim.yUpper, 0.0010),
           m
         ) * lidSpanX;
         const tarsalLower = THREE.MathUtils.lerp(
-          0.00018 * gauss(y - (rim.yLower - 0.0007), 0.0010),
+          0.00030 * gauss(y - (rim.yLower - 0.0006), 0.0010),
           0.0003 * gauss(y - rim.yLower, 0.0010),
           m
         ) * lidSpanX;
