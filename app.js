@@ -723,7 +723,7 @@ function buildCharacter(charId) {
     uBlinkR: { value: 0.0 },
     uLipReveal: { value: 1.0 },
     uLipGloss: { value: 0.0 },
-    uHideNormalEyes: { value: 1.0 },
+    uHideNormalEyes: { value: 0.0 },
     uSocketClayMode: { value: 0.0 },
     uSkinCol: { value: skinColorNormal.clone() },
     uMaskCol: { value: maskColorGreen.clone() },
@@ -750,7 +750,7 @@ function buildCharacter(charId) {
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb494)
   });
-  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v59');
+  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v60');
 
   const headAnchor = new THREE.Group();
   headAnchor.position.set(0, evalHeadAnchorOffsetY(HEAD_SCALE_NORM), 0.0);

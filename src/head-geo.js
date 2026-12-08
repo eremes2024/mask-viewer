@@ -38,7 +38,7 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
       // ขยายโซนเกลี่ยพื้นใต้คางและแนวเปลี่ยนผ่านใต้กราม-คอทั้งหมดให้ผิวโค้งมนเนียน 100% ไร้สันพับสามเหลี่ยม
       const submentalBand = (1.0 - hermite01((y + 0.068) / 0.022)) * seamFade;
       const eyeKeepX = isMaskSurface ? HEAD_LANDMARKS.eyeX : (HEAD_LANDMARKS.eyeX + NORMAL_EYE_X_SHIFT);
-      const eyeKeep = (isMaskSurface ? 1.0 : 0.35) * Math.exp(-Math.pow((ax - eyeKeepX) / (isMaskSurface ? 0.020 : 0.0185), 2) - Math.pow((y - HEAD_LANDMARKS.eyeY) / (isMaskSurface ? 0.0085 : 0.0068), 2));
+      const eyeKeep = Math.exp(-Math.pow((ax - eyeKeepX) / (isMaskSurface ? 0.020 : 0.0225), 2) - Math.pow((y - HEAD_LANDMARKS.eyeY) / (isMaskSurface ? 0.0085 : 0.0065), 2));
       const orbitalKeep = isMaskSurface
         ? 0.0
         : 0.70 * Math.exp(-Math.pow((ax - eyeKeepX) / 0.0240, 2) - Math.pow((y - 0.0200) / 0.0160, 2));
@@ -263,8 +263,6 @@ function conformEyelidRimToContour(verts, m = 0.0) {
 }
 
 function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4, fixedRows = null) {
-  // ชั่วคราวสำหรับขั้นตรวจหลุมเบ้าตาเปล่า: ข้ามการเกลี่ยขอบเปลือกตา/ดันผิวหนีลูกตาเมื่อ m < 0.5 (คงฝั่ง m >= 0.5 เดิมทุกตัวอักษร)
-  if (m < 0.5) return;
   const tmp = new Float32Array(verts.length);
   const wEye = new Float32Array(verts.length / 3);
   const rimFlag = new Uint8Array(verts.length / 3); // 1 = ivUpperFixed, 2 = ivLowerFixed (เฉพาะ m < 0.5)
@@ -276,6 +274,7 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4, fixedRows = null) {
       const z = verts[i3 + 2];
       if (z < 0.055) continue;
       const ax = Math.abs(verts[i3]), y = verts[i3 + 1];
+      if (m < 0.5 && y > 0.0245) continue; // คงหลังคาเบ้าตา v59 ที่ y > 0.0245 เดิม 100%
       const dx = (ax - HEAD_LANDMARKS.eyeX) / 0.019;
       const dy = (y - HEAD_LANDMARKS.eyeY) / 0.013;
       const r2 = dx * dx + dy * dy;
@@ -287,7 +286,8 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4, fixedRows = null) {
         }
       }
       if (r2 < 1.85 && !isEyeAperture(ax, y, m)) {
-        wEye[idx] = Math.exp(-r2 * 0.95) * hermite01((1.85 - r2) / 0.75);
+        const roofFade = m < 0.5 ? (1.0 - hermite01((y - 0.0210) / 0.0035)) : 1.0;
+        wEye[idx] = Math.exp(-r2 * 0.95) * hermite01((1.85 - r2) / 0.75) * roofFade;
       }
     }
   }
@@ -325,7 +325,7 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4, fixedRows = null) {
         const dNorm = Math.abs(newY - eyeOpenMid) / halfOpen;
         const eyeXCur = HEAD_LANDMARKS.eyeX + THREE.MathUtils.lerp(NORMAL_EYE_X_SHIFT, 0.0, m);
         const overEyeball = Math.hypot((ax - eyeXCur) / THREE.MathUtils.lerp(1.02, 1.02, m), (newY - HEAD_LANDMARKS.eyeY) / THREE.MathUtils.lerp(0.94, 0.98, m)) < (m < 0.5 ? 0.0141 : 0.0135);
-        if (overEyeball && (!inSpanX || dNorm > 1.10)) {
+        if (overEyeball && (m >= 0.5 || newY <= 0.0245) && (!inSpanX || dNorm > 1.10)) {
           const minZ = evalEyeballSurfaceZ(ax, newY, m) + THREE.MathUtils.lerp(0.00075, 0.0017, m);
           if (newZ < minZ) newZ = minZ;
         }
@@ -367,8 +367,6 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4, fixedRows = null) {
 
 // บังคับระยะปลอดภัยเหนือผิวลูกตาและกระจกตา 100% หลัง Smoothing และในทุก Morph Target (ป้องกันลูกตาทะลุเปลือกตาทุกมุมมอง)
 export function enforceEyeballClearance(verts, m = 0.0, isBlink = false, blinkSide = 0) {
-  // ชั่วคราวสำหรับขั้นตรวจหลุมเบ้าตาเปล่า: ข้ามการดันผิวหนีลูกตาเมื่อ m < 0.5 (คงฝั่ง m >= 0.5 เดิมทุกตัวอักษร)
-  if (m < 0.5) return;
   const nV = verts.length / 3;
   const eyeXCur = HEAD_LANDMARKS.eyeX + THREE.MathUtils.lerp(NORMAL_EYE_X_SHIFT, 0.0, m);
   const eyeZCur = HEAD_LANDMARKS.eyeZ + THREE.MathUtils.lerp(NORMAL_EYE_Z_RECESS, 0.0, m);
@@ -377,6 +375,7 @@ export function enforceEyeballClearance(verts, m = 0.0, isBlink = false, blinkSi
     const i3 = i * 3;
     const x = verts[i3], y = verts[i3 + 1], z = verts[i3 + 2];
     if (z <= eyeZCur) continue;
+    if (m < 0.5 && y > 0.0245) continue; // ห้ามดันหลังคาเบ้าตา v59 ที่ y > 0.0245 (คงฝั่ง m >= 0.5 เดิม 100%)
     const ax = Math.abs(x);
     const dx = (ax - eyeXCur) / THREE.MathUtils.lerp(0.0160, 0.0156, m);
     const dy = (y - HEAD_LANDMARKS.eyeY) / THREE.MathUtils.lerp(0.0146, 0.0150, m);
@@ -613,7 +612,7 @@ export function buildHeadSubdivisionData(opts = {}) {
   applySelectiveTaubinSmoothing(maskVerts, maskZones, 18, true);
   applyJawZoneSmoothing(baseVerts, 6, false);
   applyJawZoneSmoothing(maskVerts, 5, true);
-  applyEyelidRimSmoothing(baseVerts, 0.0, 5);
+  applyEyelidRimSmoothing(baseVerts, 0.0, 2);
   applyEyelidRimSmoothing(maskVerts, 1.0, 4);
   enforceEyeballClearance(baseVerts, 0.0, false);
   enforceEyeballClearance(maskVerts, 1.0, false);

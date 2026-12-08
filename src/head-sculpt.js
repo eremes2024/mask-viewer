@@ -16,7 +16,7 @@ export function evalHeadAnchorOffsetY(scale) {
 }
 
 export const NORMAL_EYE_X_SHIFT = -0.0016;
-export const NORMAL_EYE_Z_RECESS = -0.0018;
+export const NORMAL_EYE_Z_RECESS = -0.0010;
 export const NORMAL_EYE_ORBIT_YAW = 0.28;
 export const HEAD_ANCHOR_Z_COMP_NORM = 0.003 / HEAD_SCALE_NORM;
 
@@ -606,15 +606,31 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
     const rEye2 = dxEye * dxEye + dyEye * dyEye;
 
     const eyeOpenMid = 0.5 * (rim.yUpper + rim.yLower);
-    const inNormSocketZone = m < 0.999 && ax >= 0.0080 && ax <= 0.0495 && y >= 0.0035 && y <= 0.0275;
+    const inNormLidZone = m < 0.999 && ax >= 0.0090 && ax <= 0.0480 && y >= 0.0045 && y <= 0.0252;
 
-    if (rEye2 < 2.25 || inNormSocketZone) {
+    if (rEye2 < 2.25 || inNormLidZone) {
       const eyeSurfZ = evalEyeballSurfaceZ(ax, y, m);
       const halfOpen = Math.max(0.0010, 0.5 * (rim.yUpper - rim.yLower));
       const dNormEye = Math.abs(y - eyeOpenMid) / halfOpen;
 
-      // ชั่วคราวสำหรับขั้นตรวจหลุมเบ้าตาเปล่า (m = 0): พักการหุ้มลูกตา inNormSocketZone / smoothRimW ชั่วคราว (คงฝั่ง m = 1 เดิมทุกตัวอักษร)
-      const zNormWrapped = z;
+      // Localized Eyelid Wrap (m = 0): โอบแนบขอบตาไร้ช่องอุโมงค์ และเฟดเป็น 0 ก่อนถึงหลังคาเบ้าตา v59 (y >= 0.0250) และเนินแก้มบน (y <= 0.0050)
+      let zNormWrapped = z;
+      if (inNormLidZone) {
+        const dXIn = Math.max(0.0, 0.0158 - ax) / 0.0062;
+        const dXOut = Math.max(0.0, ax - 0.0416) / 0.0062;
+        const dYUp = Math.max(0.0, y - rim.yUpper) / 0.0038;
+        const dYLo = Math.max(0.0, rim.yLower - y) / 0.0042;
+        const dRim = Math.hypot(dXIn + dXOut, dYUp + dYLo);
+        const lidRoofGuard = 1.0 - hermite01((y - (rim.yUpper + 0.0018)) / 0.0034);
+        const lidCheekGuard = hermite01((y - (rim.yLower - 0.0045)) / 0.0042);
+        const smoothRimW = Math.pow(Math.max(0.0, 1.0 - hermite01(dRim)), 1.35) * lidRoofGuard * lidCheekGuard;
+        const axClamped = clamp(ax, 0.0152, 0.0422);
+        const yClamped = clamp(y, rim.yLower - 0.0015, rim.yUpper + 0.0015);
+        const vertLidT = hermite01((y - rim.yLower) / Math.max(0.002, rim.yUpper - rim.yLower));
+        const lidThickZ = THREE.MathUtils.lerp(0.00072, 0.00138, vertLidT);
+        const lidSurfZ = evalEyeballSurfaceZ(axClamped, yClamped, m) + lidThickZ;
+        zNormWrapped = THREE.MathUtils.lerp(z, lidSurfZ, smoothRimW * faceMaskW);
+      }
 
       let zMaskWrapped = z;
       if (m > 0.001 && rEye2 < 2.25) {
@@ -632,29 +648,29 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
         const lidOuterX = THREE.MathUtils.lerp(0.0416, HEAD_LANDMARKS.eyeOuterX, m);
         const lidSpanX = hermite01((ax - (lidInnerX - 0.0018)) / 0.0040)
           * (1.0 - hermite01((ax - (lidOuterX + 0.0018)) / 0.0040));
-        // ชั่วคราวสำหรับขั้นตรวจหลุมเบ้าตาเปล่า (m = 0): พักสันเปลือกตาและชั้นตาเป็น 0.0 (คงฝั่ง m = 1 เดิมทุกตัวอักษร)
+        // เปิดคืนสันพับเปลือกตาบน-ล่างแบบนุ่มละเอียดเฉพาะฝั่ง m = 0 (คงฝั่ง m = 1 เดิมทุกตัวอักษร)
         const upperLidFold = THREE.MathUtils.lerp(
-          0.0,
+          0.00045 * gauss(y - (rim.yUpper + 0.0015), 0.0019),
           0.00072 * gauss(y - (rim.yUpper + 0.0016), 0.0022),
           m
         ) * lidSpanX;
         const upperCrease = THREE.MathUtils.lerp(
-          0.0,
+          -0.00040 * gauss(y - (rim.yUpper + 0.0026), 0.0011),
           -0.00075 * gauss(y - (rim.yUpper + 0.0036), 0.0018),
           m
         ) * lidSpanX;
         const lowerLidFold = THREE.MathUtils.lerp(
-          0.0,
+          0.00032 * gauss(y - (rim.yLower - 0.0017), 0.0020),
           0.00068 * gauss(y - (rim.yLower - 0.0020), 0.0024),
           m
         ) * lidSpanX;
         const tarsalUpper = THREE.MathUtils.lerp(
-          0.0,
+          0.00022 * gauss(y - (rim.yUpper + 0.0007), 0.0010),
           0.0004 * gauss(y - rim.yUpper, 0.0010),
           m
         ) * lidSpanX;
         const tarsalLower = THREE.MathUtils.lerp(
-          0.0,
+          0.00018 * gauss(y - (rim.yLower - 0.0007), 0.0010),
           0.0003 * gauss(y - rim.yLower, 0.0010),
           m
         ) * lidSpanX;
