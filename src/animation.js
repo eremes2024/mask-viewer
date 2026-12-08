@@ -413,8 +413,8 @@ export function applyBodyAndAppearance(bodyM, faceM) {
     mannequin.rightEye.eyeGroup.rotation.y = eyeYawBase;
   }
   const esx = THREE.MathUtils.lerp(1.02, 1.04, faceM);
-  const esy = THREE.MathUtils.lerp(0.93, 1.00, faceM);
-  const esz = THREE.MathUtils.lerp(0.76, 0.94, faceM);
+  const esy = THREE.MathUtils.lerp(0.96, 1.00, faceM);
+  const esz = THREE.MathUtils.lerp(0.80, 0.94, faceM);
   if (mannequin.leftEye?.eyeShapeGroup) mannequin.leftEye.eyeShapeGroup.scale.set(esx, esy, esz);
   if (mannequin.rightEye?.eyeShapeGroup) mannequin.rightEye.eyeShapeGroup.scale.set(esx, esy, esz);
 
@@ -458,7 +458,7 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   // 6. มอร์ฟขนาดม่านตาและรูม่านตาบนผิวลูกตาเดิม + ยกกลุ่ม irisPivot (+0.5 มม. ตามผิวทรงกลม) + แถบขนตา 3 มิติ
   const irisLiftY = THREE.MathUtils.lerp(0.0003, 0.0, faceM);
   const irisPitchLift = Math.asin(irisLiftY / 0.01426);
-  const irisCounterYaw = THREE.MathUtils.lerp(Math.atan((0.76 / 1.02) * Math.tan(NORMAL_EYE_ORBIT_YAW)), 0.0, faceM);
+  const irisCounterYaw = THREE.MathUtils.lerp(Math.atan((0.80 / 1.02) * Math.tan(NORMAL_EYE_ORBIT_YAW)), 0.0, faceM);
   if (mannequin.leftEye.irisDisc?.morphTargetInfluences) mannequin.leftEye.irisDisc.morphTargetInfluences[0] = faceM;
   if (mannequin.rightEye.irisDisc?.morphTargetInfluences) mannequin.rightEye.irisDisc.morphTargetInfluences[0] = faceM;
   if (mannequin.leftEye.darkCore?.morphTargetInfluences) mannequin.leftEye.darkCore.morphTargetInfluences[0] = faceM;
