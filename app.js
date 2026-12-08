@@ -750,7 +750,7 @@ function buildCharacter(charId) {
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb494)
   });
-  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v61');
+  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v62');
 
   const headAnchor = new THREE.Group();
   headAnchor.position.set(0, evalHeadAnchorOffsetY(HEAD_SCALE_NORM), 0.0);
@@ -1272,7 +1272,7 @@ function buildCharacter(charId) {
     eyeGroup.rotation.y = side * NORMAL_EYE_ORBIT_YAW;
 
     const eyeShapeGroup = new THREE.Group();
-    eyeShapeGroup.scale.set(1.02, 0.94, 0.78);
+    eyeShapeGroup.scale.set(1.03, 0.98, 0.84);
     eyeGroup.add(eyeShapeGroup);
 
     const pupil = new THREE.Group();
@@ -1280,9 +1280,9 @@ function buildCharacter(charId) {
 
     const irisPivot = new THREE.Group();
     irisPivot.rotation.order = 'YXZ';
-    const irisCounterYawNorm = Math.atan((0.78 / 1.02) * Math.tan(NORMAL_EYE_ORBIT_YAW));
+    const irisCounterYawNorm = Math.atan((0.84 / 1.03) * Math.tan(NORMAL_EYE_ORBIT_YAW));
     irisPivot.rotation.y = -side * irisCounterYawNorm;
-    const irisCapGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.405);
+    const irisCapGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.435);
     irisCapGeo.rotateX(Math.PI / 2);
     const irisCapMaskGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.48);
     irisCapMaskGeo.rotateX(Math.PI / 2);
@@ -1291,7 +1291,7 @@ function buildCharacter(charId) {
     const irisDisc = new THREE.Mesh(irisCapGeo, irisMat);
     irisDisc.updateMorphTargets();
 
-    const darkCoreGeo = new THREE.SphereGeometry(0.01438, 26, 12, 0, Math.PI * 2, 0, 0.162);
+    const darkCoreGeo = new THREE.SphereGeometry(0.01438, 26, 12, 0, Math.PI * 2, 0, 0.175);
     darkCoreGeo.rotateX(Math.PI / 2);
     const darkCoreMaskGeo = new THREE.SphereGeometry(0.01438, 26, 12, 0, Math.PI * 2, 0, 0.21);
     darkCoreMaskGeo.rotateX(Math.PI / 2);

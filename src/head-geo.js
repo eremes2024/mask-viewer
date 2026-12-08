@@ -38,10 +38,10 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
       // ขยายโซนเกลี่ยพื้นใต้คางและแนวเปลี่ยนผ่านใต้กราม-คอทั้งหมดให้ผิวโค้งมนเนียน 100% ไร้สันพับสามเหลี่ยม
       const submentalBand = (1.0 - hermite01((y + 0.068) / 0.022)) * seamFade;
       const eyeKeepX = isMaskSurface ? HEAD_LANDMARKS.eyeX : (HEAD_LANDMARKS.eyeX + NORMAL_EYE_X_SHIFT);
-      const eyeKeep = Math.exp(-Math.pow((ax - eyeKeepX) / (isMaskSurface ? 0.020 : 0.0225), 2) - Math.pow((y - HEAD_LANDMARKS.eyeY) / (isMaskSurface ? 0.0085 : 0.0065), 2));
+      const eyeKeep = Math.exp(-Math.pow((ax - eyeKeepX) / (isMaskSurface ? 0.020 : 0.0185), 2) - Math.pow((y - HEAD_LANDMARKS.eyeY) / (isMaskSurface ? 0.0085 : 0.0065), 2));
       const orbitalKeep = isMaskSurface
         ? 0.0
-        : 0.70 * Math.exp(-Math.pow((ax - eyeKeepX) / 0.0240, 2) - Math.pow((y - 0.0200) / 0.0160, 2));
+        : 0.68 * Math.exp(-Math.pow((ax - eyeKeepX) / 0.0240, 2) - Math.pow((y - 0.0200) / 0.0160, 2));
       const noseKeep = Math.exp(-Math.pow(ax / (isMaskSurface ? 0.0165 : 0.0175), 2) - Math.pow((y + 0.006) / 0.026, 2));
       const lipKeep = clamp(
         zones[i3 + 1] * (isMaskSurface ? 0.97 : 0.80)
@@ -324,7 +324,7 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4, fixedRows = null) {
         const inSpanX = ax > HEAD_LANDMARKS.eyeInnerX && ax < HEAD_LANDMARKS.eyeOuterX;
         const dNorm = Math.abs(newY - eyeOpenMid) / halfOpen;
         const eyeXCur = HEAD_LANDMARKS.eyeX + THREE.MathUtils.lerp(NORMAL_EYE_X_SHIFT, 0.0, m);
-        const overEyeball = Math.hypot((ax - eyeXCur) / THREE.MathUtils.lerp(1.02, 1.02, m), (newY - HEAD_LANDMARKS.eyeY) / THREE.MathUtils.lerp(0.94, 0.98, m)) < (m < 0.5 ? 0.0141 : 0.0135);
+        const overEyeball = Math.hypot((ax - eyeXCur) / THREE.MathUtils.lerp(1.03, 1.02, m), (newY - HEAD_LANDMARKS.eyeY) / THREE.MathUtils.lerp(0.98, 0.98, m)) < (m < 0.5 ? 0.0141 : 0.0135);
         if (overEyeball && (m >= 0.5 || newY <= 0.0245) && (!inSpanX || dNorm > 1.10)) {
           const minZ = evalEyeballSurfaceZ(ax, newY, m) + THREE.MathUtils.lerp(0.00075, 0.0017, m);
           if (newZ < minZ) newZ = minZ;
@@ -377,8 +377,8 @@ export function enforceEyeballClearance(verts, m = 0.0, isBlink = false, blinkSi
     if (z <= eyeZCur) continue;
     if (m < 0.5 && y > 0.0245) continue; // ห้ามดันหลังคาเบ้าตา v59 ที่ y > 0.0245 (คงฝั่ง m >= 0.5 เดิม 100%)
     const ax = Math.abs(x);
-    const dx = (ax - eyeXCur) / THREE.MathUtils.lerp(0.0160, 0.0156, m);
-    const dy = (y - HEAD_LANDMARKS.eyeY) / THREE.MathUtils.lerp(0.0146, 0.0150, m);
+    const dx = (ax - eyeXCur) / THREE.MathUtils.lerp(0.0161, 0.0156, m);
+    const dy = (y - HEAD_LANDMARKS.eyeY) / THREE.MathUtils.lerp(0.0152, 0.0150, m);
     const r2 = dx * dx + dy * dy;
     if (r2 >= 1.35) continue;
 
