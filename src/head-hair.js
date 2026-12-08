@@ -585,7 +585,6 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
 
         // Per-Pixel Smooth Almond Eye Cutout อ้างอิง vBaseFacePos (ซิงก์ evalEyeRimContour 100%) + Tapered Asian Crease & Blink Fade เฉพาะร่างปกติ
         float vEyeNrmTiltY = 0.0;
-        float vEyeNrmTiltX = 0.0;
         float vOrbitalSssDamp = 0.0;
         if (uFaceMorph < 0.35 && isMainHeadMesh > 0.5 && vBaseFacePos.z > 0.060) {
           float axE = abs(vBaseFacePos.x);
@@ -608,6 +607,11 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
           float xGateCrease = smoothstep(0.0160, 0.0185, axE) * (1.0 - smoothstep(0.0414, 0.0452, axE));
           float normEyeW = (1.0 - maskBaseFactor) * (1.0 - smoothstep(0.18, 0.35, uFaceMorph));
           float openDetailW = 1.0 - smoothstep(0.10, 0.80, blinkCloseT);
+          float orbSafeGate = smoothstep(0.063, 0.072, vBaseFacePos.z)
+            * smoothstep(0.0075, 0.0145, axE)
+            * (1.0 - smoothstep(0.0405, 0.0465, axE))
+            * smoothstep(0.0010, 0.0075, yE)
+            * (1.0 - smoothstep(0.0285, 0.0345, yE));
 
           // ชั้นตาสองชั้นเอเชียคมละมุนสู้แสงสตูดิโอ+SSS พร้อมขอบตาล่างโค้งอิ่ม + เฟดสะอาดเป็น 0 ตอนหลับตา
           float creaseGap = mix(0.0010, 0.0029, smoothstep(0.05, 0.58, uEye));
@@ -632,36 +636,26 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
           float creaseAO = exp(-pow((yE - yCreaseCur) / 0.00078, 2.0)) * xGateCrease * normEyeW * openDetailW;
           float orbitalFoldSoft = exp(-pow((yE - (yCreaseCur + 0.0013)) / 0.0018, 2.0)) * xGateCrease * normEyeW * openDetailW * 0.14;
           float tarsalLift = exp(-pow((yE - (yCreaseCur - 0.0013)) / 0.0010, 2.0)) * xGateE * normEyeW * openDetailW;
-          float eyelidWarmTint = exp(-pow((axE - 0.0287) / 0.0135, 2.0) - pow((yE - (yUpE + 0.0030)) / 0.0046, 2.0)) * normEyeW * 0.07;
+          float eyelidWarmTint = exp(-pow((axE - 0.0287) / 0.0135, 2.0) - pow((yE - (yUpE + 0.0030)) / 0.0046, 2.0)) * orbSafeGate * normEyeW * 0.07;
 
-          float signXE = vBaseFacePos.x < 0.0 ? -1.0 : 1.0;
-          float oxN = axE - 0.0282;
-          float oyN = yE - 0.0195;
-          float oRotXN = oxN * 0.990 + oyN * 0.139;
-          float oRotYN = -oxN * 0.139 + oyN * 0.990;
-          float uOrbX = oRotXN / 0.0185;
-          float uOrbY = oRotYN / 0.0118;
-          float orbBowlEnv = exp(-(uOrbX * uOrbX + uOrbY * uOrbY)) * smoothstep(0.0075, 0.0155, axE);
-          float lidDomeProtect = exp(-pow((axE - 0.0287) / 0.0125, 2.0) - pow((yE - 0.0148) / 0.0062, 2.0));
-          float orbNrmMask = orbBowlEnv * (1.0 - 0.55 * lidDomeProtect) * normEyeW;
-          vEyeNrmTiltY += -0.28 * uOrbY * orbNrmMask;
-          vEyeNrmTiltX = -signXE * 0.22 * uOrbX * orbNrmMask;
-
-          float dishUpperBias = smoothstep(0.0075, 0.0245, yE) * (0.72 + 0.28 * smoothstep(0.036, 0.018, axE));
-          float dishGrad = orbBowlEnv * (0.42 + 0.58 * dishUpperBias);
-          float orbitalDishShade = dishGrad * 0.15 * normEyeW * (1.0 - 0.30 * blinkCloseT);
-          vOrbitalSssDamp = clamp(orbBowlEnv * 0.72 * normEyeW, 0.0, 0.80);
+          float upperArcYS = 0.0252 + 0.0016 * sin(clamp((axE - 0.014) / 0.030, 0.0, 1.0) * 3.14159265);
+          float dArcY = (yE - upperArcYS) / 0.0055;
+          float upperArcGrad = exp(-dArcY * dArcY) * (0.70 + 0.30 * smoothstep(0.036, 0.018, axE)) * orbSafeGate;
+          float orbitalDishShade = upperArcGrad * 0.13 * normEyeW * (1.0 - 0.30 * blinkCloseT);
+          vOrbitalSssDamp = clamp(upperArcGrad * 0.75 * normEyeW, 0.0, 0.75);
+          vEyeNrmTiltY += -0.22 * dArcY * exp(-dArcY * dArcY) * orbSafeGate * (1.0 - 0.50 * blinkCloseT) * normEyeW;
+          vEyeNrmTiltY = clamp(vEyeNrmTiltY, -0.55, 0.55) * orbSafeGate;
 
           float lowerLidRimAO = exp(-pow((yE - (yLoE - 0.00040)) / 0.00075, 2.0)) * smoothstep(0.22, 0.68, uEye) * openDetailW * xGateE * normEyeW * 0.20;
           float lowerRollAO = exp(-pow((yE - (yLoE - 0.0026)) / 0.0014, 2.0)) * xGateE * normEyeW * openDetailW * 0.11;
-          float innerCanthus = exp(-pow((axE - 0.0162) / 0.0020, 2.0) - pow((yE - yBaseE) / 0.0016, 2.0)) * 0.18 * normEyeW;
+          float innerCanthus = exp(-pow((axE - 0.0162) / 0.0020, 2.0) - pow((yE - yBaseE) / 0.0016, 2.0)) * 0.18 * orbSafeGate * normEyeW;
           float cornerSocketAO = (
             exp(-pow((axE - 0.0414) / 0.0042, 2.0) - pow((yE - (yBaseE + 0.0005)) / 0.0036, 2.0)) * 0.05
             + exp(-pow((axE - 0.0162) / 0.0034, 2.0) - pow((yE - yBaseE) / 0.0032, 2.0)) * 0.04
-          ) * normEyeW;
+          ) * orbSafeGate * normEyeW;
           normalFaceSkin += uSkinCol * vec3(1.06, 1.03, 1.00) * (tarsalLift * 0.030);
           normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.92, 0.78, 0.73), clamp(eyelidWarmTint, 0.0, 0.09));
-          normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.75, 0.56, 0.50), clamp(orbitalDishShade, 0.0, 0.22));
+          normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.76, 0.57, 0.51), clamp(orbitalDishShade, 0.0, 0.20));
           normalFaceSkin = mix(normalFaceSkin, vec3(0.04, 0.025, 0.020), clamp(lashBand * mix(0.84, 0.62, blinkCloseT), 0.0, 0.86));
           normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.88, 0.62, 0.60), clamp(innerCanthus, 0.0, 0.24));
           normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.42, 0.27, 0.23), clamp(creaseAO * 0.64, 0.0, 0.66));
@@ -725,10 +719,9 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
-        if (abs(vEyeNrmTiltY) > 0.0005 || abs(vEyeNrmTiltX) > 0.0005) {
+        if (abs(vEyeNrmTiltY) > 0.0005) {
           vec3 eyeUpV = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-          vec3 eyeRightV = normalize((viewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
-          normal = normalize(normal + eyeUpV * vEyeNrmTiltY + eyeRightV * vEyeNrmTiltX);
+          normal = normalize(normal + eyeUpV * vEyeNrmTiltY);
         }`
       )
       .replace(
@@ -746,7 +739,7 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
       .replace(
         '#include <lights_fragment_end>',
         `#include <lights_fragment_end>
-        float localSss = (1.0 - vLocalMaskFactor) * (1.0 - vLipVisible * 0.55) * (1.0 - vEarCanalMatte * 0.90) * (1.0 - 0.28 * vOrbitalSssDamp);
+        float localSss = (1.0 - vLocalMaskFactor) * (1.0 - vLipVisible * 0.55) * (1.0 - vEarCanalMatte * 0.90) * (1.0 - 0.24 * vOrbitalSssDamp);
         vec3 sssLightDir = normalize((viewMatrix * vec4(uKeyDirWorld, 0.0)).xyz);
         float sssNdl = dot(normal, sssLightDir);
         float sssWrap = clamp((sssNdl + 0.44) / 1.44, 0.0, 1.0) - max(sssNdl, 0.0);
