@@ -1404,8 +1404,8 @@ export function createNormalNaturalLashMesh(side) {
       const i2 = idx * 2;
 
       const vx = xRoot + side * lashLen * 0.24 * (u - 0.30) * v;
-      const vy = yRootOpen + lashLen * (0.18 * v + 0.44 * v * v);
-      const vz = zFaceOpen + zComp - 0.00004 + lashLen * (0.78 * v - 0.14 * v * v);
+      const vy = yRootOpen + lashLen * (0.24 * v + 0.48 * v * v);
+      const vz = zFaceOpen + zComp - 0.00004 + lashLen * (0.74 * v - 0.16 * v * v);
 
       const vxC = xRoot + side * lashLen * 0.18 * (u - 0.30) * v;
       const vyC = yRootClosed - lashLen * (0.28 * v + 0.16 * v * v);
@@ -1413,7 +1413,7 @@ export function createNormalNaturalLashMesh(side) {
 
       const vxM = 0.5 * (vx + vxC);
       const vyM = yRootMid + lashLen * 0.04 * Math.pow(v, 1.22);
-      const vzM = zFaceMid + zComp - 0.00004 + lashLen * (0.79 * v - 0.12 * v * v);
+      const vzM = zFaceMid + zComp - 0.00004 + lashLen * (0.77 * v - 0.13 * v * v);
 
       basePos[i3] = vx;
       basePos[i3 + 1] = vy;
@@ -1468,7 +1468,7 @@ export function createNormalNaturalLashMesh(side) {
   return mesh;
 }
 
-// ขนตาล่าง 3 มิติบางละมุนธรรมชาติ (0.9..1.55 มม.) เติมเต็มชุดตาผู้หญิงให้สมจริงโดยไม่หนักตา
+// ขนตาล่าง 3 มิติบางละมุนธรรมชาติ (0.8..1.35 มม.) เติมเต็มชุดตาผู้หญิงให้สมจริงโดยไม่หนักตา
 export function createNormalLowerLashMesh(side) {
   const headVerts = buildHeadSubdivisionData().vertices;
   const uSegs = 28, vSegs = 2, stride = vSegs + 1;
@@ -1485,7 +1485,7 @@ export function createNormalLowerLashMesh(side) {
     const xRoot = side * ax;
     const yRoot = rim.yLower - 0.00022;
     const zFace = sampleFrontHeadSurfaceZ(headVerts, xRoot, yRoot);
-    const lashLen = (0.00090 + 0.00065 * Math.pow(Math.sin(u * Math.PI), 0.78))
+    const lashLen = (0.00080 + 0.00055 * Math.pow(Math.sin(u * Math.PI), 0.78))
       * (0.55 + 0.45 * smoothstep01(u / 0.35));
 
     for (let iv = 0; iv <= vSegs; iv++) {
@@ -1518,7 +1518,7 @@ export function createNormalLowerLashMesh(side) {
   const mat = new THREE.MeshStandardMaterial({
     map: getNormalNaturalLashTexture(),
     transparent: true,
-    opacity: 0.55,
+    opacity: 0.42,
     alphaTest: 0.12,
     depthWrite: false,
     roughness: 0.68,

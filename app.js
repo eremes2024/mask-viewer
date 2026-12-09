@@ -750,7 +750,7 @@ function buildCharacter(charId) {
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb494)
   });
-  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v63');
+  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v64');
 
   const headAnchor = new THREE.Group();
   headAnchor.position.set(0, evalHeadAnchorOffsetY(HEAD_SCALE_NORM), 0.0);
@@ -1276,7 +1276,7 @@ function buildCharacter(charId) {
     eyeGroup.rotation.y = side * NORMAL_EYE_ORBIT_YAW;
 
     const eyeShapeGroup = new THREE.Group();
-    eyeShapeGroup.scale.set(1.04, 1.00, 0.86);
+    eyeShapeGroup.scale.set(1.04, 1.00, 0.85);
     eyeGroup.add(eyeShapeGroup);
 
     const pupil = new THREE.Group();
@@ -1284,7 +1284,7 @@ function buildCharacter(charId) {
 
     const irisPivot = new THREE.Group();
     irisPivot.rotation.order = 'YXZ';
-    const irisCounterYawNorm = Math.atan((0.86 / 1.04) * Math.tan(NORMAL_EYE_ORBIT_YAW));
+    const irisCounterYawNorm = Math.atan((0.85 / 1.04) * Math.tan(NORMAL_EYE_ORBIT_YAW));
     irisPivot.rotation.y = -side * irisCounterYawNorm;
     const irisCapGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.455);
     irisCapGeo.rotateX(Math.PI / 2);
@@ -1304,10 +1304,10 @@ function buildCharacter(charId) {
     const darkCore = new THREE.Mesh(darkCoreGeo, pupilCoreMat);
     darkCore.updateMorphTargets();
 
-    const hiMain = new THREE.Mesh(new THREE.CircleGeometry(0.00115, 16), hiMat);
-    hiMain.position.set(0.0018, 0.0018, 0.01444);
-    const hiSub = new THREE.Mesh(new THREE.CircleGeometry(0.00052, 12), hiSoftMat);
-    hiSub.position.set(-0.0016, -0.0014, 0.01442);
+    const hiMain = new THREE.Mesh(new THREE.CircleGeometry(0.00110, 16), hiMat);
+    hiMain.position.set(0.0017, 0.0015, 0.01444);
+    const hiSub = new THREE.Mesh(new THREE.CircleGeometry(0.00048, 12), hiSoftMat);
+    hiSub.position.set(-0.0015, -0.0013, 0.01442);
     irisPivot.add(irisDisc, darkCore, hiMain, hiSub);
     pupil.add(white, irisPivot);
 

@@ -414,7 +414,7 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   }
   const esx = THREE.MathUtils.lerp(1.04, 1.04, faceM);
   const esy = THREE.MathUtils.lerp(1.00, 1.00, faceM);
-  const esz = THREE.MathUtils.lerp(0.86, 0.94, faceM);
+  const esz = THREE.MathUtils.lerp(0.85, 0.94, faceM);
   if (mannequin.leftEye?.eyeShapeGroup) mannequin.leftEye.eyeShapeGroup.scale.set(esx, esy, esz);
   if (mannequin.rightEye?.eyeShapeGroup) mannequin.rightEye.eyeShapeGroup.scale.set(esx, esy, esz);
 
@@ -455,10 +455,10 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   cranialShell.shellMat.bumpScale = THREE.MathUtils.lerp(0.0065, 0.0, state.shellRubberInfuse);
   cranialShell.shellMat.envMapIntensity = THREE.MathUtils.lerp(0.28, 0.24, state.shellRubberInfuse);
 
-  // 6. มอร์ฟขนาดม่านตาและรูม่านตาบนผิวลูกตาเดิม + ยกกลุ่ม irisPivot (+0.55 มม. ตามผิวทรงกลม) + แถบขนตา 3 มิติ
-  const irisLiftY = THREE.MathUtils.lerp(0.00055, 0.0, faceM);
+  // 6. มอร์ฟขนาดม่านตาและรูม่านตาบนผิวลูกตาเดิม + ยกกลุ่ม irisPivot (+0.75 มม. ตามผิวทรงกลมให้เปลือกตาบนคลุม ~18%) + แถบขนตา 3 มิติ
+  const irisLiftY = THREE.MathUtils.lerp(0.00075, 0.0, faceM);
   const irisPitchLift = Math.asin(irisLiftY / 0.01426);
-  const irisCounterYaw = THREE.MathUtils.lerp(Math.atan((0.86 / 1.04) * Math.tan(NORMAL_EYE_ORBIT_YAW)), 0.0, faceM);
+  const irisCounterYaw = THREE.MathUtils.lerp(Math.atan((0.85 / 1.04) * Math.tan(NORMAL_EYE_ORBIT_YAW)), 0.0, faceM);
   if (mannequin.leftEye.irisDisc?.morphTargetInfluences) mannequin.leftEye.irisDisc.morphTargetInfluences[0] = faceM;
   if (mannequin.rightEye.irisDisc?.morphTargetInfluences) mannequin.rightEye.irisDisc.morphTargetInfluences[0] = faceM;
   if (mannequin.leftEye.darkCore?.morphTargetInfluences) mannequin.leftEye.darkCore.morphTargetInfluences[0] = faceM;
@@ -522,13 +522,13 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   if (mannequin.leftEye.normalLowerLash) {
     mannequin.leftEye.normalLowerLash.visible = !hideNormEyesActive && normLashOp > 0.01;
     if (mannequin.leftEye.normalLowerLash.material) {
-      mannequin.leftEye.normalLowerLash.material.opacity = 0.55 * normLashOp;
+      mannequin.leftEye.normalLowerLash.material.opacity = 0.42 * normLashOp;
     }
   }
   if (mannequin.rightEye.normalLowerLash) {
     mannequin.rightEye.normalLowerLash.visible = !hideNormEyesActive && normLashOp > 0.01;
     if (mannequin.rightEye.normalLowerLash.material) {
-      mannequin.rightEye.normalLowerLash.material.opacity = 0.55 * normLashOp;
+      mannequin.rightEye.normalLowerLash.material.opacity = 0.42 * normLashOp;
     }
   }
 
