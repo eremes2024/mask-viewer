@@ -750,7 +750,7 @@ function buildCharacter(charId) {
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb494)
   });
-  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v64');
+  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v65');
 
   const headAnchor = new THREE.Group();
   headAnchor.position.set(0, evalHeadAnchorOffsetY(HEAD_SCALE_NORM), 0.0);
@@ -1204,7 +1204,7 @@ function buildCharacter(charId) {
     clearcoatRoughness: 0.10,
     envMapIntensity: 0.38
   });
-  eyeWhiteMat.customProgramCacheKey = () => 'eye-white-lid-shadow-v6';
+  eyeWhiteMat.customProgramCacheKey = () => 'eye-white-lid-shadow-v7';
   eyeWhiteMat.onBeforeCompile = (shader) => {
     shader.uniforms.uFaceMorph = faceUniforms.uFaceMorph;
     shader.vertexShader = shader.vertexShader
@@ -1220,8 +1220,8 @@ function buildCharacter(charId) {
         float canthusWarm = smoothstep(0.0058, 0.0124, abs(vEyeLocalPos.x)) * 0.22 * normScleraW;
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.00, 0.88, 0.87), canthusWarm);
         float upperLidShadow = smoothstep(0.0002, 0.0066, vEyeLocalPos.y) * 0.52;
-        float sideSocketShadow = smoothstep(0.0068, 0.0130, abs(vEyeLocalPos.x)) * 0.24;
-        float scleraAO = clamp(upperLidShadow + sideSocketShadow, 0.0, 0.62) * normScleraW;
+        float sideSocketShadow = smoothstep(0.0064, 0.0128, abs(vEyeLocalPos.x)) * 0.32;
+        float scleraAO = clamp(upperLidShadow + sideSocketShadow, 0.0, 0.64) * normScleraW;
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.75, 0.71, 0.71), scleraAO);`
       );
   };
@@ -1323,7 +1323,7 @@ function buildCharacter(charId) {
 
     const caruncle = new THREE.Mesh(new THREE.SphereGeometry(0.00115, 12, 10), caruncleMat);
     caruncle.scale.set(1.15, 0.65, 0.38);
-    caruncle.position.set(side * 0.0164, 0.0130, evalEyeballSurfaceZ(0.0164, 0.0130, 0.0) + HEAD_ANCHOR_Z_COMP_NORM - 0.00042);
+    caruncle.position.set(side * 0.0156, 0.0130, evalEyeballSurfaceZ(0.0156, 0.0130, 0.0) + HEAD_ANCHOR_Z_COMP_NORM - 0.00042);
     caruncle.castShadow = false;
     caruncle.receiveShadow = false;
     headAnchor.add(caruncle);
