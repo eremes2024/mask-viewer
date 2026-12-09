@@ -412,9 +412,9 @@ export function applyBodyAndAppearance(bodyM, faceM) {
     mannequin.rightEye.eyeGroup.position.z = eyeZCur;
     mannequin.rightEye.eyeGroup.rotation.y = eyeYawBase;
   }
-  const esx = THREE.MathUtils.lerp(1.03, 1.04, faceM);
-  const esy = THREE.MathUtils.lerp(0.98, 1.00, faceM);
-  const esz = THREE.MathUtils.lerp(0.84, 0.94, faceM);
+  const esx = THREE.MathUtils.lerp(1.04, 1.04, faceM);
+  const esy = THREE.MathUtils.lerp(1.00, 1.00, faceM);
+  const esz = THREE.MathUtils.lerp(0.86, 0.94, faceM);
   if (mannequin.leftEye?.eyeShapeGroup) mannequin.leftEye.eyeShapeGroup.scale.set(esx, esy, esz);
   if (mannequin.rightEye?.eyeShapeGroup) mannequin.rightEye.eyeShapeGroup.scale.set(esx, esy, esz);
 
@@ -427,7 +427,7 @@ export function applyBodyAndAppearance(bodyM, faceM) {
 
   mannequin.irisMat.color.lerpColors(colors.irisColorNormal, colors.irisColorMask, faceM);
   mannequin.irisMat.emissive.lerpColors(colors.irisEmissiveNormal, colors.irisEmissiveMask, faceM);
-  mannequin.irisMat.emissiveIntensity = THREE.MathUtils.lerp(0.0, 0.42, faceM);
+  mannequin.irisMat.emissiveIntensity = THREE.MathUtils.lerp(0.18, 0.42, faceM);
 
   // เกลี่ยสีและความฉ่ำวาวของริมฝีปากต่อเนื่องจาก lipstickNormal (ค่าเริ่มต้น none) -> lipstickMask (ค่าเริ่มต้น red) ซิงก์กับ uLipReveal
   const normLipPreset = LIPSTICK_PRESETS[state.lipstickNormal] || LIPSTICK_PRESETS.none;
@@ -455,10 +455,10 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   cranialShell.shellMat.bumpScale = THREE.MathUtils.lerp(0.0065, 0.0, state.shellRubberInfuse);
   cranialShell.shellMat.envMapIntensity = THREE.MathUtils.lerp(0.28, 0.24, state.shellRubberInfuse);
 
-  // 6. มอร์ฟขนาดม่านตาและรูม่านตาบนผิวลูกตาเดิม + ยกกลุ่ม irisPivot (+0.45 มม. ตามผิวทรงกลม) + แถบขนตา 3 มิติ
-  const irisLiftY = THREE.MathUtils.lerp(0.00045, 0.0, faceM);
+  // 6. มอร์ฟขนาดม่านตาและรูม่านตาบนผิวลูกตาเดิม + ยกกลุ่ม irisPivot (+0.55 มม. ตามผิวทรงกลม) + แถบขนตา 3 มิติ
+  const irisLiftY = THREE.MathUtils.lerp(0.00055, 0.0, faceM);
   const irisPitchLift = Math.asin(irisLiftY / 0.01426);
-  const irisCounterYaw = THREE.MathUtils.lerp(Math.atan((0.84 / 1.03) * Math.tan(NORMAL_EYE_ORBIT_YAW)), 0.0, faceM);
+  const irisCounterYaw = THREE.MathUtils.lerp(Math.atan((0.86 / 1.04) * Math.tan(NORMAL_EYE_ORBIT_YAW)), 0.0, faceM);
   if (mannequin.leftEye.irisDisc?.morphTargetInfluences) mannequin.leftEye.irisDisc.morphTargetInfluences[0] = faceM;
   if (mannequin.rightEye.irisDisc?.morphTargetInfluences) mannequin.rightEye.irisDisc.morphTargetInfluences[0] = faceM;
   if (mannequin.leftEye.darkCore?.morphTargetInfluences) mannequin.leftEye.darkCore.morphTargetInfluences[0] = faceM;
@@ -517,6 +517,18 @@ export function applyBodyAndAppearance(bodyM, faceM) {
     mannequin.rightEye.normalLash.visible = !hideNormEyesActive && normLashOp > 0.01;
     if (mannequin.rightEye.normalLash.material) {
       mannequin.rightEye.normalLash.material.opacity = normLashOp;
+    }
+  }
+  if (mannequin.leftEye.normalLowerLash) {
+    mannequin.leftEye.normalLowerLash.visible = !hideNormEyesActive && normLashOp > 0.01;
+    if (mannequin.leftEye.normalLowerLash.material) {
+      mannequin.leftEye.normalLowerLash.material.opacity = 0.55 * normLashOp;
+    }
+  }
+  if (mannequin.rightEye.normalLowerLash) {
+    mannequin.rightEye.normalLowerLash.visible = !hideNormEyesActive && normLashOp > 0.01;
+    if (mannequin.rightEye.normalLowerLash.material) {
+      mannequin.rightEye.normalLowerLash.material.opacity = 0.55 * normLashOp;
     }
   }
 
