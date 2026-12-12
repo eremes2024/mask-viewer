@@ -379,8 +379,8 @@ export function evalEyeRimContour(ax, m = 0.0) {
   const uNorm = clamp((ax - 0.0146) / (0.0426 - 0.0146), 0.0, 1.0);
   const innerTearDip = -0.00065 * Math.exp(-Math.pow(uNorm / 0.15, 2));
   const yBaseNorm = 0.0134 + 0.0020 * smoothstep01(uNorm) + innerTearDip;
-  const yUpperNorm = yBaseNorm + 0.0052 * Math.pow(Math.max(0.0, Math.sin(Math.PI * Math.pow(uNorm, 0.72))), 0.76);
-  const yLowerNorm = yBaseNorm - 0.0034 * Math.pow(Math.max(0.0, Math.sin(Math.PI * Math.pow(uNorm, 1.06))), 0.84);
+  const yUpperNorm = yBaseNorm + 0.0066 * Math.pow(Math.max(0.0, Math.sin(Math.PI * Math.pow(uNorm, 0.72))), 0.76);
+  const yLowerNorm = yBaseNorm - 0.0040 * Math.pow(Math.max(0.0, Math.sin(Math.PI * Math.pow(uNorm, 1.06))), 0.84);
 
   const uMask = clamp((ax - HEAD_LANDMARKS.eyeInnerX) / (HEAD_LANDMARKS.eyeOuterX - HEAD_LANDMARKS.eyeInnerX), 0.0, 1.0);
   const sinUpperMask = Math.sin(Math.PI * Math.pow(uMask, 0.78));
@@ -587,7 +587,7 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
     const oRotX = ox * 0.996 - oy * 0.087;
     const oRotY = ox * 0.087 + oy * 0.996;
     const rOrb2 = (oRotX / 0.0212) * (oRotX / 0.0212) + (oRotY / 0.0166) * (oRotY / 0.0166);
-    const femaleOrbitalCavityNorm = -0.0062 * Math.exp(-rOrb2) * noseGuard * lowerMedialLift * templeFade;
+    const femaleOrbitalCavityNorm = -0.0082 * Math.exp(-rOrb2) * noseGuard * lowerMedialLift * templeFade;
     // 2B) Superior-Medial Keystone Arch: แอ่งโค้งนุ่มมุมหัวคิ้วเชื่อมผนังข้างสันจมูกช่วงบน (จำกัดเหนือ y=0.0185 ไม่ลากลงข้างจมูก และไม่แตะ ax <= 0.0065)
     const keystoneArchNorm = -0.0011
       * gauss2(ax - 0.0168, 0.0068, y - 0.0258, 0.0060)
