@@ -1286,7 +1286,7 @@ function buildCharacter(charId) {
     irisPivot.rotation.order = 'YXZ';
     const irisCounterYawNorm = Math.atan((0.85 / 1.04) * Math.tan(NORMAL_EYE_ORBIT_YAW));
     irisPivot.rotation.y = -side * irisCounterYawNorm;
-    const irisCapGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.48);
+    const irisCapGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.455);
     irisCapGeo.rotateX(Math.PI / 2);
     const irisCapMaskGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.48);
     irisCapMaskGeo.rotateX(Math.PI / 2);
@@ -1323,7 +1323,7 @@ function buildCharacter(charId) {
 
     const caruncle = new THREE.Mesh(new THREE.SphereGeometry(0.00115, 12, 10), caruncleMat);
     caruncle.scale.set(1.15, 0.65, 0.38);
-    caruncle.position.set(side * 0.0156, 0.0130, evalEyeballSurfaceZ(0.0156, 0.0130, 0.0) + HEAD_ANCHOR_Z_COMP_NORM - 0.00042);
+    caruncle.position.set(side * 0.0156, 0.0130, Math.max(evalEyeballSurfaceZ(0.0156, 0.0130, 0.0) - 0.00042, 0.0868) + HEAD_ANCHOR_Z_COMP_NORM);
     caruncle.castShadow = false;
     caruncle.receiveShadow = false;
     headAnchor.add(caruncle);
