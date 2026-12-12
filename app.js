@@ -1286,7 +1286,7 @@ function buildCharacter(charId) {
     irisPivot.rotation.order = 'YXZ';
     const irisCounterYawNorm = Math.atan((0.85 / 1.04) * Math.tan(NORMAL_EYE_ORBIT_YAW));
     irisPivot.rotation.y = -side * irisCounterYawNorm;
-    const irisCapGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.455);
+    const irisCapGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.52);
     irisCapGeo.rotateX(Math.PI / 2);
     const irisCapMaskGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.48);
     irisCapMaskGeo.rotateX(Math.PI / 2);

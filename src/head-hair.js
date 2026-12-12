@@ -600,8 +600,8 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
           float uTear = uEye / 0.15;
           float innerTearDip = -0.00065 * exp(-(uTear * uTear));
           float yBaseE = 0.0134 + 0.0020 * smoothstep(0.0, 1.0, uEye) + innerTearDip;
-          float yUpE = yBaseE + 0.0066 * pow(max(1e-5, sin(3.14159265 * pow(uEye, 0.72))), 0.76);
-          float yLoE = yBaseE - 0.0040 * pow(max(1e-5, sin(3.14159265 * pow(uEye, 1.06))), 0.84);
+          float yUpE = yBaseE + 0.0090 * pow(max(1e-5, sin(3.14159265 * pow(uEye, 0.72))), 0.76);
+          float yLoE = yBaseE - 0.0056 * pow(max(1e-5, sin(3.14159265 * pow(uEye, 1.06))), 0.84);
           float bEye = vBaseFacePos.x < 0.0 ? uBlinkL : uBlinkR;
           float blinkCloseT = smoothstep(0.0, 0.94, clamp(bEye, 0.0, 1.0));
           float uArch = max(1e-5, sin(3.14159265 * uEye));

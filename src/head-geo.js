@@ -974,9 +974,9 @@ export function create3DEyelashStripMesh(side, lashMat) {
       const rM = evalEyeRimContour(axLid, 1.0);
 
       // แนววิงหางตาเชิดขึ้นนุ่มนวลและโค้งลู่แนบแก้มด้านข้าง ไม่ยื่นลอยออกนอกผิวหน้า
-      const wingLiftY = uWing * 0.0020;
+      const wingLiftY = uWing * 0.0032;
       const wingBackZ = -uWing * 0.0020;
-      const bandH = (0.00065 + 0.0014 * Math.pow(uLid, 1.15)) * (1.0 - 0.80 * uWing);
+      const bandH = (0.0010 + 0.0022 * Math.pow(uLid, 1.15)) * (1.0 - 0.80 * uWing);
 
       const xPos = side * ax;
       const yPosN = rN.yUpper - 0.0001 + wingLiftY + bandH * v;
@@ -1518,7 +1518,7 @@ export function createNormalLowerLashMesh(side) {
   const mat = new THREE.MeshStandardMaterial({
     map: getNormalNaturalLashTexture(),
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.72,
     alphaTest: 0.12,
     depthWrite: false,
     roughness: 0.68,

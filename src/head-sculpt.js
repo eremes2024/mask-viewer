@@ -57,8 +57,8 @@ export const hermite01 = (t) => {
 // แนวโค้งกลางคิ้วผู้หญิงเอเชียอ่อนหวานโค้งเรียวละมุน (รับกับดวงตาอัลมอนด์เอเชีย; คง m=1 เดิม 100%)
 export function evalBrowCenterY(ax, m = 0.0) {
   const uNorm = clamp((ax - 0.0132) / (0.0492 - 0.0132), 0.0, 1.0);
-  const browNorm = (HEAD_LANDMARKS.browY - 0.0043)
-    + 0.0036 * Math.sin(Math.pow(uNorm, 0.85) * Math.PI)
+  const browNorm = (HEAD_LANDMARKS.browY - 0.0030)
+    + 0.0056 * Math.sin(Math.pow(uNorm, 0.85) * Math.PI)
     - 0.0016 * Math.pow(Math.max(0.0, uNorm - 0.66) / 0.34, 1.40);
   const uMask = clamp((ax - 0.0138) / (0.0486 - 0.0138), 0.0, 1.0);
   const browMask = HEAD_LANDMARKS.browY - 0.0010
@@ -379,8 +379,8 @@ export function evalEyeRimContour(ax, m = 0.0) {
   const uNorm = clamp((ax - 0.0146) / (0.0426 - 0.0146), 0.0, 1.0);
   const innerTearDip = -0.00065 * Math.exp(-Math.pow(uNorm / 0.15, 2));
   const yBaseNorm = 0.0134 + 0.0020 * smoothstep01(uNorm) + innerTearDip;
-  const yUpperNorm = yBaseNorm + 0.0066 * Math.pow(Math.max(0.0, Math.sin(Math.PI * Math.pow(uNorm, 0.72))), 0.76);
-  const yLowerNorm = yBaseNorm - 0.0040 * Math.pow(Math.max(0.0, Math.sin(Math.PI * Math.pow(uNorm, 1.06))), 0.84);
+  const yUpperNorm = yBaseNorm + 0.0090 * Math.pow(Math.max(0.0, Math.sin(Math.PI * Math.pow(uNorm, 0.72))), 0.76);
+  const yLowerNorm = yBaseNorm - 0.0056 * Math.pow(Math.max(0.0, Math.sin(Math.PI * Math.pow(uNorm, 1.06))), 0.84);
 
   const uMask = clamp((ax - HEAD_LANDMARKS.eyeInnerX) / (HEAD_LANDMARKS.eyeOuterX - HEAD_LANDMARKS.eyeInnerX), 0.0, 1.0);
   const sinUpperMask = Math.sin(Math.PI * Math.pow(uMask, 0.78));
