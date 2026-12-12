@@ -16,7 +16,7 @@ export function evalHeadAnchorOffsetY(scale) {
 }
 
 export const NORMAL_EYE_X_SHIFT = -0.0017;
-export const NORMAL_EYE_Z_RECESS = -0.0042;
+export const NORMAL_EYE_Z_RECESS = -0.0030;
 export const NORMAL_EYE_ORBIT_YAW = 0.24;
 export const HEAD_ANCHOR_Z_COMP_NORM = 0.003 / HEAD_SCALE_NORM;
 
@@ -510,7 +510,7 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
     const browSpan = hermite01((ax - 0.0125) / 0.0045) * (1.0 - hermite01((ax - 0.0475) / 0.0055));
     // 1) โหนกคิ้วหญิงโค้งนุ่ม (ต่อเนื่องข้ามหหว่างคิ้วและจำกัดเฉพาะแนวสันคิ้ว หน้าผากด้านบนเรียบเนียน 100%)
     const browArchY = evalBrowCenterY(ax, 0.0) + 0.0028;
-    const browBoneNorm = 0.0058 * gauss(y - browArchY, 0.0105)
+    const browBoneNorm = 0.0038 * gauss(y - browArchY, 0.0105)
       * (0.42 + 0.58 * hermite01((ax - 0.0040) / 0.0180))
       * (1.0 - hermite01((ax - 0.0455) / 0.0110));
     const browBoneMask = 0.0010 * gauss2(ax - 0.030, 0.024, y - 0.0335, 0.010);
@@ -586,11 +586,11 @@ export function evalAnalyticalHeadPoint(theta, v, m, neckCal, outPos, outZone) {
     // หมุนแกนให้ฝั่งหางตายกขึ้น ~5° (cos=0.996, sin=0.087) ล้อตามแนวเบ้าตาผู้หญิง
     const oRotX = ox * 0.996 - oy * 0.087;
     const oRotY = ox * 0.087 + oy * 0.996;
-    const rOrb2 = (oRotX / 0.0240) * (oRotX / 0.0240) + (oRotY / 0.0196) * (oRotY / 0.0196);
-    const femaleOrbitalCavityNorm = -0.0155 * Math.exp(-rOrb2) * noseGuard * lowerMedialLift * templeFade;
+    const rOrb2 = (oRotX / 0.0300) * (oRotX / 0.0300) + (oRotY / 0.0230) * (oRotY / 0.0230);
+    const femaleOrbitalCavityNorm = -0.0040 * Math.exp(-rOrb2) * noseGuard * lowerMedialLift * templeFade;
     // ร่องเหนือเปลือกตาบน (superior sulcus) ลึกต่อเนื่องใต้โหนกคิ้ว + ขอบเบ้าตาล่างยกรับ ให้เห็นเบ้าตา 3 มิติชัด
-    const sulcusUpperNorm = -0.0030 * gauss2(ax - 0.0290, 0.0165, y - (rim.yUpper + 0.0085), 0.0042) * noseGuard * templeFade;
-    const lowerOrbRimNorm = 0.0016 * gauss2(ax - 0.0290, 0.0150, y - (rim.yLower - 0.0100), 0.0038) * noseGuard * templeFade;
+    const sulcusUpperNorm = -0.0011 * gauss2(ax - 0.0290, 0.0165, y - (rim.yUpper + 0.0085), 0.0042) * noseGuard * templeFade;
+    const lowerOrbRimNorm = 0.0006 * gauss2(ax - 0.0290, 0.0150, y - (rim.yLower - 0.0100), 0.0038) * noseGuard * templeFade;
     // 2B) Superior-Medial Keystone Arch: แอ่งโค้งนุ่มมุมหัวคิ้วเชื่อมผนังข้างสันจมูกช่วงบน (จำกัดเหนือ y=0.0185 ไม่ลากลงข้างจมูก และไม่แตะ ax <= 0.0065)
     const keystoneArchNorm = -0.0011
       * gauss2(ax - 0.0168, 0.0068, y - 0.0258, 0.0060)
