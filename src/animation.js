@@ -22,7 +22,7 @@ import {
   getMannequin
 } from "./config.js";
 import { HEAD_MORPH_INDEX, HEAD_LANDMARKS } from "./head-geo.js";
-import { HEAD_BONE_LOCAL_Y, evalHeadAnchorOffsetY, NORMAL_EYE_X_SHIFT, NORMAL_EYE_Z_RECESS, NORMAL_EYE_ORBIT_YAW, HEAD_ANCHOR_Z_COMP_NORM } from "./head-sculpt.js";
+import { HEAD_BONE_LOCAL_Y, evalHeadAnchorOffsetY, NORMAL_EYE_X_SHIFT, NORMAL_EYE_Z_RECESS, NORMAL_EYE_ORBIT_YAW, NORMAL_IRIS_VERGENCE_YAW, HEAD_ANCHOR_Z_COMP_NORM } from "./head-sculpt.js";
 
 const _browColNorm = new THREE.Color(0x2f1f19);
 const _browColMask = new THREE.Color(0x1b110f);
@@ -456,9 +456,9 @@ export function applyBodyAndAppearance(bodyM, faceM) {
   cranialShell.shellMat.envMapIntensity = THREE.MathUtils.lerp(0.28, 0.24, state.shellRubberInfuse);
 
   // 6. มอร์ฟขนาดม่านตาและรูม่านตาบนผิวลูกตาเดิม + ยกกลุ่ม irisPivot (+0.75 มม. ตามผิวทรงกลมให้เปลือกตาบนคลุม ~18%) + แถบขนตา 3 มิติ
-  const irisLiftY = THREE.MathUtils.lerp(0.00075, 0.0, faceM);
+  const irisLiftY = THREE.MathUtils.lerp(0.00060, 0.0, faceM);
   const irisPitchLift = Math.asin(irisLiftY / 0.01426);
-  const irisCounterYaw = THREE.MathUtils.lerp(Math.atan((0.85 / 1.04) * Math.tan(NORMAL_EYE_ORBIT_YAW)), 0.0, faceM);
+  const irisCounterYaw = THREE.MathUtils.lerp(Math.atan((0.85 / 1.04) * Math.tan(NORMAL_EYE_ORBIT_YAW)) + NORMAL_IRIS_VERGENCE_YAW, 0.0, faceM);
   if (mannequin.leftEye.irisDisc?.morphTargetInfluences) mannequin.leftEye.irisDisc.morphTargetInfluences[0] = faceM;
   if (mannequin.rightEye.irisDisc?.morphTargetInfluences) mannequin.rightEye.irisDisc.morphTargetInfluences[0] = faceM;
   if (mannequin.leftEye.darkCore?.morphTargetInfluences) mannequin.leftEye.darkCore.morphTargetInfluences[0] = faceM;
@@ -1320,8 +1320,8 @@ export function applyExpression(t) {
     rightEye.normalLash.morphTargetInfluences[0] = 2.0 * wallBlinkR * (1.0 - wallBlinkR);
     rightEye.normalLash.morphTargetInfluences[1] = wallBlinkR * wallBlinkR;
   }
-  if (leftEye.caruncle) leftEye.caruncle.visible = !hideNormEyesExpr && state.faceMorphCurrent < 0.25 && curBlinkL < 0.65;
-  if (rightEye.caruncle) rightEye.caruncle.visible = !hideNormEyesExpr && state.faceMorphCurrent < 0.25 && curBlinkR < 0.65;
+  if (leftEye.caruncle) leftEye.caruncle.visible = false;
+  if (rightEye.caruncle) rightEye.caruncle.visible = false;
   inf[HEAD_MORPH_INDEX.smile] = THREE.MathUtils.lerp(inf[HEAD_MORPH_INDEX.smile] || 0, wSmile, kExpr);
   inf[HEAD_MORPH_INDEX.smirk] = THREE.MathUtils.lerp(inf[HEAD_MORPH_INDEX.smirk] || 0, wSmirk, kExpr);
   inf[HEAD_MORPH_INDEX.shy] = THREE.MathUtils.lerp(inf[HEAD_MORPH_INDEX.shy] || 0, wShy, kExpr);

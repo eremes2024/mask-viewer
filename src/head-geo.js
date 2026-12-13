@@ -38,19 +38,19 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
       // ขยายโซนเกลี่ยพื้นใต้คางและแนวเปลี่ยนผ่านใต้กราม-คอทั้งหมดให้ผิวโค้งมนเนียน 100% ไร้สันพับสามเหลี่ยม
       const submentalBand = (1.0 - hermite01((y + 0.068) / 0.022)) * seamFade;
       const eyeKeepX = isMaskSurface ? HEAD_LANDMARKS.eyeX : (HEAD_LANDMARKS.eyeX + NORMAL_EYE_X_SHIFT);
-      const eyeKeep = Math.exp(-Math.pow((ax - eyeKeepX) / (isMaskSurface ? 0.020 : 0.0195), 2) - Math.pow((y - HEAD_LANDMARKS.eyeY) / (isMaskSurface ? 0.0085 : 0.0078), 2));
+      const eyeKeep = Math.exp(-Math.pow((ax - eyeKeepX) / (isMaskSurface ? 0.020 : 0.0175), 2) - Math.pow((y - HEAD_LANDMARKS.eyeY) / (isMaskSurface ? 0.0085 : 0.0068), 2));
       const orbitalKeep = isMaskSurface
         ? 0.0
-        : 0.72 * Math.exp(-Math.pow((ax - eyeKeepX) / 0.0245, 2) - Math.pow((y - 0.0202) / 0.0165, 2));
-      const noseKeep = Math.exp(-Math.pow(ax / (isMaskSurface ? 0.0165 : 0.0175), 2) - Math.pow((y + 0.006) / 0.026, 2));
+        : 0.42 * Math.exp(-Math.pow((ax - eyeKeepX) / 0.0230, 2) - Math.pow((y - 0.0198) / 0.0155, 2));
+      const noseKeep = Math.exp(-Math.pow(ax / (isMaskSurface ? 0.0165 : 0.0125), 2) - Math.pow((y + 0.006) / 0.026, 2));
       const lipKeep = clamp(
         zones[i3 + 1] * (isMaskSurface ? 0.97 : 0.80)
-          + (isMaskSurface ? 0.85 : 0.52) * Math.exp(-Math.pow(ax / (isMaskSurface ? 0.034 : 0.027), 2) - Math.pow((y - HEAD_LANDMARKS.mouthY) / (isMaskSurface ? 0.022 : 0.014), 2)),
+          + (isMaskSurface ? 0.85 : 0.52) * Math.exp(-Math.pow(ax / (isMaskSurface ? 0.034 : 0.027), 2) - Math.pow((y - (isMaskSurface ? HEAD_LANDMARKS.mouthY : -0.0392)) / (isMaskSurface ? 0.022 : 0.014), 2)),
         0.0,
         isMaskSurface ? 0.97 : 0.82
       );
-      const baseSmooth = isMaskSurface ? 0.30 : 0.24;
-      const featureKeep = Math.max(0.98 * eyeKeep, orbitalKeep, 0.97 * noseKeep, (isMaskSurface ? 0.97 : 0.90) * lipKeep);
+      const baseSmooth = isMaskSurface ? 0.30 : 0.28;
+      const featureKeep = Math.max((isMaskSurface ? 0.98 : 0.72) * eyeKeep, orbitalKeep, 0.95 * noseKeep, (isMaskSurface ? 0.97 : 0.88) * lipKeep);
       const faceW = frontRegion * (baseSmooth + 0.54 * cheekBand) * (1.0 - featureKeep);
       const subW = 0.86 * submentalBand * (1.0 - 0.95 * lipKeep);
       const submentalGuard = isMaskSurface
@@ -268,15 +268,16 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4, fixedRows = null) {
   const rimFlag = new Uint8Array(verts.length / 3); // 1 = ivUpperFixed, 2 = ivLowerFixed (เฉพาะ m < 0.5)
   const xMinRim = HEAD_LANDMARKS.eyeInnerX - 0.002;
   const xMaxRim = HEAD_LANDMARKS.eyeOuterX + 0.002;
+  const eyeXRef = HEAD_LANDMARKS.eyeX + THREE.MathUtils.lerp(NORMAL_EYE_X_SHIFT, 0.0, m);
   for (let iv = 2; iv < NV - 2; iv++) {
     for (let iu = 1; iu < NU; iu++) {
       const idx = iv * STRIDE + iu, i3 = idx * 3;
       const z = verts[i3 + 2];
       if (z < 0.055) continue;
       const ax = Math.abs(verts[i3]), y = verts[i3 + 1];
-      if (m < 0.5 && y > 0.0255) continue; // คงหลังคาเบ้าตาที่ y > 0.0255 เดิม 100%
-      const dx = (ax - HEAD_LANDMARKS.eyeX) / 0.019;
-      const dy = (y - HEAD_LANDMARKS.eyeY) / 0.013;
+      if (m < 0.5 && y > 0.0335) continue;
+      const dx = (ax - eyeXRef) / THREE.MathUtils.lerp(0.0215, 0.0190, m);
+      const dy = (y - THREE.MathUtils.lerp(0.0165, HEAD_LANDMARKS.eyeY, m)) / THREE.MathUtils.lerp(0.0155, 0.0130, m);
       const r2 = dx * dx + dy * dy;
       if (m < 0.5 && fixedRows && ax >= xMinRim && ax <= xMaxRim) {
         if (iv === fixedRows.ivUpperFixed) { wEye[idx] = 1.0; rimFlag[idx] = 1; continue; }
@@ -285,9 +286,10 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4, fixedRows = null) {
           continue; // ห้ามเกลี่ยแถวด้านในช่องเปิดตา
         }
       }
-      if (r2 < 1.85 && !isEyeAperture(ax, y, m)) {
-        const roofFade = m < 0.5 ? (1.0 - hermite01((y - 0.0220) / 0.0035)) : 1.0;
-        wEye[idx] = Math.exp(-r2 * 0.95) * hermite01((1.85 - r2) / 0.75) * roofFade;
+      if (r2 < 2.15 && !isEyeAperture(ax, y, m)) {
+        const roofFade = m < 0.5 ? (1.0 - hermite01((y - 0.0265) / 0.0065)) : 1.0;
+        const bridgeProt = m < 0.5 ? hermite01((ax - 0.0065) / 0.0055) : 1.0;
+        wEye[idx] = Math.exp(-r2 * 0.72) * hermite01((2.15 - r2) / 0.85) * roofFade * bridgeProt;
       }
     }
   }
@@ -300,9 +302,8 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4, fixedRows = null) {
         const n0 = (iv - 1) * STRIDE + iu, n1 = (iv + 1) * STRIDE + iu;
         const n2 = iv * STRIDE + (iu - 1), n3 = iv * STRIDE + (iu + 1);
         const i3 = idx * 3;
-        const k = 0.34 * w;
+        const k = (m < 0.5 ? 0.38 : 0.34) * w;
         if (m < 0.5 && rimFlag[idx] > 0) {
-          // เกลี่ยเฉพาะแนวแกน iu (ซ้าย-ขวา) บนแถวขอบตาคงที่เพื่อความโค้งเนียนไร้คลื่นหยัก
           const avgZHoriz = 0.5 * (verts[n2 * 3 + 2] + verts[n3 * 3 + 2]);
           const ax = Math.abs(verts[i3]);
           const yCur = verts[i3 + 1];
@@ -312,23 +313,27 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4, fixedRows = null) {
           tmp[i3 + 2] = newZ;
           continue;
         }
-        // เกลี่ยเฉพาะแกน Z และ Y เล็กน้อยเพื่อลบคลื่นบนขอบเปลือกตาโดยไม่หดความกว้างตา
+        const avgX = 0.25 * (verts[n0 * 3] + verts[n1 * 3] + verts[n2 * 3] + verts[n3 * 3]);
         const avgY = 0.25 * (verts[n0 * 3 + 1] + verts[n1 * 3 + 1] + verts[n2 * 3 + 1] + verts[n3 * 3 + 1]);
         const avgZ = 0.25 * (verts[n0 * 3 + 2] + verts[n1 * 3 + 2] + verts[n2 * 3 + 2] + verts[n3 * 3 + 2]);
+        const newX = m < 0.5 ? (verts[i3] + k * 0.22 * (avgX - verts[i3])) : verts[i3];
         const newY = verts[i3 + 1] + k * 0.28 * (avgY - verts[i3 + 1]);
         let newZ = verts[i3 + 2] + k * (avgZ - verts[i3 + 2]);
-        const ax = Math.abs(verts[i3]);
+        const ax = Math.abs(newX);
         const rim = evalEyeRimContour(ax, m);
         const eyeOpenMid = 0.5 * (rim.yUpper + rim.yLower);
         const halfOpen = Math.max(0.0012, 0.5 * (rim.yUpper - rim.yLower));
         const inSpanX = ax > HEAD_LANDMARKS.eyeInnerX && ax < HEAD_LANDMARKS.eyeOuterX;
         const dNorm = Math.abs(newY - eyeOpenMid) / halfOpen;
         const eyeXCur = HEAD_LANDMARKS.eyeX + THREE.MathUtils.lerp(NORMAL_EYE_X_SHIFT, 0.0, m);
-        const overEyeball = Math.hypot((ax - eyeXCur) / THREE.MathUtils.lerp(1.04, 1.02, m), (newY - HEAD_LANDMARKS.eyeY) / THREE.MathUtils.lerp(1.00, 0.98, m)) < (m < 0.5 ? 0.0143 : 0.0135);
-        if (overEyeball && (m >= 0.5 || newY <= 0.0255) && (!inSpanX || dNorm > 1.10)) {
-          const minZ = evalEyeballSurfaceZ(ax, newY, m) + THREE.MathUtils.lerp(0.00085, 0.0017, m);
-          if (newZ < minZ) newZ = minZ;
+        if (m >= 0.5) {
+          const overEyeball = Math.hypot((ax - eyeXCur) / 1.02, (newY - HEAD_LANDMARKS.eyeY) / 0.98) < 0.0135;
+          if (overEyeball && (!inSpanX || dNorm > 1.10)) {
+            const minZ = evalEyeballSurfaceZ(ax, newY, m) + 0.0017;
+            if (newZ < minZ) newZ = minZ;
+          }
         }
+        tmp[i3] = newX;
         tmp[i3 + 1] = newY;
         tmp[i3 + 2] = newZ;
       }
@@ -343,7 +348,6 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4, fixedRows = null) {
       if (verts[iRef + 2] <= 0.055) continue;
       const ax = Math.abs(verts[iRef]);
       if (ax < xMinRim - 0.004 || ax > xMaxRim + 0.004) continue;
-      // Preserve fixed rim Y and keep rows above strictly increasing upward, below strictly decreasing downward
       for (let iv = fixedRows.ivUpperFixed - 1; iv >= ivStart; iv--) {
         const yBelow = verts[((iv + 1) * STRIDE + iu) * 3 + 1];
         const iCur = (iv * STRIDE + iu) * 3 + 1;
@@ -365,22 +369,22 @@ function applyEyelidRimSmoothing(verts, m = 0.0, passes = 4, fixedRows = null) {
   }
 }
 
-// บังคับระยะปลอดภัยเหนือผิวลูกตาและกระจกตา 100% หลัง Smoothing และในทุก Morph Target (ป้องกันลูกตาทะลุเปลือกตาทุกมุมมอง)
+// บังคับระยะปลอดภัยเหนือผิวลูกตาและกระจกตา 100% หลัง Smoothing และในทุก Morph Target (ฝั่ง m < 0.5 ใช้ C2 soft-blend ไร้สันขอบแข็ง 100%)
 export function enforceEyeballClearance(verts, m = 0.0, isBlink = false, blinkSide = 0) {
   const nV = verts.length / 3;
   const eyeXCur = HEAD_LANDMARKS.eyeX + THREE.MathUtils.lerp(NORMAL_EYE_X_SHIFT, 0.0, m);
   const eyeZCur = HEAD_LANDMARKS.eyeZ + THREE.MathUtils.lerp(NORMAL_EYE_Z_RECESS, 0.0, m);
-  const clearance = isBlink ? 0.0014 : THREE.MathUtils.lerp(0.00085, 0.0017, m);
+  const clearance = isBlink ? 0.00135 : THREE.MathUtils.lerp(0.00075, 0.0017, m);
   for (let i = 0; i < nV; i++) {
     const i3 = i * 3;
     const x = verts[i3], y = verts[i3 + 1], z = verts[i3 + 2];
     if (z <= eyeZCur) continue;
-    if (m < 0.5 && y > 0.0255) continue; // ห้ามดันหลังคาเบ้าตาที่ y > 0.0255 (คงฝั่ง m >= 0.5 เดิม 100%)
+    if (m < 0.5 && y > 0.0265) continue;
     const ax = Math.abs(x);
-    const dx = (ax - eyeXCur) / THREE.MathUtils.lerp(0.0164, 0.0156, m);
-    const dy = (y - HEAD_LANDMARKS.eyeY) / THREE.MathUtils.lerp(0.0155, 0.0150, m);
+    const dx = (ax - eyeXCur) / THREE.MathUtils.lerp(0.0148, 0.0156, m);
+    const dy = (y - HEAD_LANDMARKS.eyeY) / THREE.MathUtils.lerp(0.0125, 0.0150, m);
     const r2 = dx * dx + dy * dy;
-    if (r2 >= 1.35) continue;
+    if (r2 >= 1.25) continue;
 
     if (!isBlink && isEyeAperture(ax, y, m)) continue;
     const activeBlinkHere = isBlink && (blinkSide === 0 || (x * blinkSide > 0.0));
@@ -396,10 +400,17 @@ export function enforceEyeballClearance(verts, m = 0.0, isBlink = false, blinkSi
       if (apertureMask > 0.15) continue;
     }
 
-    const edgeSoft = hermite01((1.35 - r2) / 0.45);
-    const minZ = evalEyeballSurfaceZ(ax, y, m) + clearance * edgeSoft;
-    if (z < minZ) {
-      verts[i3 + 2] = minZ;
+    const roofSoft = m < 0.5 ? (1.0 - hermite01((y - 0.0205) / 0.0058)) : 1.0;
+    const edgeSoft = hermite01((1.25 - r2) / 0.50) * roofSoft;
+    if (edgeSoft <= 0.001) continue;
+    const minZ = evalEyeballSurfaceZ(ax, y, m) + clearance;
+    if (m < 0.5) {
+      // C1/C2 soft-max blend เพื่อไม่ให้เกิดสันหักตรงรอยต่อผิวลูกตากับเบ้าตา
+      const diff = minZ - z;
+      const softLift = 0.5 * (diff + Math.hypot(diff, 0.00045));
+      verts[i3 + 2] = z + softLift * edgeSoft;
+    } else if (z < minZ) {
+      verts[i3 + 2] = THREE.MathUtils.lerp(z, minZ, edgeSoft);
     }
   }
 }
@@ -612,7 +623,7 @@ export function buildHeadSubdivisionData(opts = {}) {
   applySelectiveTaubinSmoothing(maskVerts, maskZones, 18, true);
   applyJawZoneSmoothing(baseVerts, 6, false);
   applyJawZoneSmoothing(maskVerts, 5, true);
-  applyEyelidRimSmoothing(baseVerts, 0.0, 2);
+  applyEyelidRimSmoothing(baseVerts, 0.0, 5);
   applyEyelidRimSmoothing(maskVerts, 1.0, 4);
   enforceEyeballClearance(baseVerts, 0.0, false);
   enforceEyeballClearance(maskVerts, 1.0, false);
@@ -1148,7 +1159,7 @@ export function createNormalEyelidMarginWallMesh(side) {
     const idxRing = i % N_RING;
     const isUpper = idxRing < N_HALF;
     const u = isUpper ? (idxRing / N_HALF) : (1.0 - (idxRing - N_HALF) / N_HALF);
-    const ax = THREE.MathUtils.lerp(0.0146, 0.0426, u);
+    const ax = THREE.MathUtils.lerp(0.0135, 0.0405, u);
     const rim = evalEyeRimContour(ax, 0.0);
     const xOpen = side * ax;
     const yOpen = isUpper ? rim.yUpper : rim.yLower;
@@ -1383,7 +1394,7 @@ export function createNormalNaturalLashMesh(side) {
 
   for (let iu = 0; iu <= uSegs; iu++) {
     const u = iu / uSegs;
-    const ax = THREE.MathUtils.lerp(0.0156, 0.0424, u);
+    const ax = THREE.MathUtils.lerp(0.0145, 0.0403, u);
     const rim = evalEyeRimContour(ax, 0.0);
     const xRoot = side * ax;
     const yRootOpen = rim.yUpper + 0.00018;
@@ -1394,7 +1405,7 @@ export function createNormalNaturalLashMesh(side) {
     const zFaceMid = sampleFrontHeadSurfaceZ(headVerts, xRoot, yRootMid);
     const zFaceClosed = sampleFrontHeadSurfaceZ(headVerts, xRoot, yRootClosed);
 
-    const lashLen = (0.0030 + 0.0024 * Math.pow(Math.sin(u * Math.PI), 0.70))
+    const lashLen = (0.0028 + 0.0022 * Math.pow(Math.sin(u * Math.PI), 0.70))
       * (0.56 + 0.44 * smoothstep01(u / 0.28));
 
     for (let iv = 0; iv <= vSegs; iv++) {
@@ -1480,12 +1491,12 @@ export function createNormalLowerLashMesh(side) {
 
   for (let iu = 0; iu <= uSegs; iu++) {
     const u = iu / uSegs;
-    const ax = THREE.MathUtils.lerp(0.0196, 0.0420, u);
+    const ax = THREE.MathUtils.lerp(0.0182, 0.0398, u);
     const rim = evalEyeRimContour(ax, 0.0);
     const xRoot = side * ax;
     const yRoot = rim.yLower - 0.00022;
     const zFace = sampleFrontHeadSurfaceZ(headVerts, xRoot, yRoot);
-    const lashLen = (0.00100 + 0.00065 * Math.pow(Math.sin(u * Math.PI), 0.78))
+    const lashLen = (0.00095 + 0.00060 * Math.pow(Math.sin(u * Math.PI), 0.78))
       * (0.55 + 0.45 * smoothstep01(u / 0.35));
 
     for (let iv = 0; iv <= vSegs; iv++) {
@@ -1518,7 +1529,7 @@ export function createNormalLowerLashMesh(side) {
   const mat = new THREE.MeshStandardMaterial({
     map: getNormalNaturalLashTexture(),
     transparent: true,
-    opacity: 0.56,
+    opacity: 0.50,
     alphaTest: 0.12,
     depthWrite: false,
     roughness: 0.68,
@@ -1557,7 +1568,7 @@ export function createMorphingEyebrowGroup(side, browMat) {
   const pos = [], uvs = [], indices = [];
   for (let iu = 0; iu <= uSegs; iu++) {
     const u = iu / uSegs;
-    const ax = THREE.MathUtils.lerp(0.0108, 0.0530, u);
+    const ax = THREE.MathUtils.lerp(0.0098, 0.0505, u);
     const xW = side * ax;
     const yMid = evalBrowCenterY(ax, 0.0);
     const headTaper = 0.82 + 0.18 * smoothstep01(u / 0.24);

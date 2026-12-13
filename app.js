@@ -69,7 +69,7 @@ import {
   createEyelashMaterial,
   createMorphingEyebrowGroup
 } from "./src/head-hair.js";
-import { evalHeadAnchorOffsetY, NORMAL_EYE_X_SHIFT, NORMAL_EYE_Z_RECESS, NORMAL_EYE_ORBIT_YAW, HEAD_ANCHOR_Z_COMP_NORM, evalEyeballSurfaceZ } from "./src/head-sculpt.js";
+import { evalHeadAnchorOffsetY, NORMAL_EYE_X_SHIFT, NORMAL_EYE_Z_RECESS, NORMAL_EYE_ORBIT_YAW, NORMAL_IRIS_VERGENCE_YAW, HEAD_ANCHOR_Z_COMP_NORM, evalEyeballSurfaceZ } from "./src/head-sculpt.js";
 import { createNormalEyelidMarginWallMesh, createNormalNaturalLashMesh, createNormalLowerLashMesh } from "./src/head-geo.js";
 
 import {
@@ -750,7 +750,7 @@ function buildCharacter(charId) {
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb494)
   });
-  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v65');
+  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v66');
 
   const headAnchor = new THREE.Group();
   headAnchor.position.set(0, evalHeadAnchorOffsetY(HEAD_SCALE_NORM), 0.0);
@@ -1204,7 +1204,7 @@ function buildCharacter(charId) {
     clearcoatRoughness: 0.10,
     envMapIntensity: 0.38
   });
-  eyeWhiteMat.customProgramCacheKey = () => 'eye-white-lid-shadow-v8';
+  eyeWhiteMat.customProgramCacheKey = () => 'eye-white-lid-shadow-v9';
   eyeWhiteMat.onBeforeCompile = (shader) => {
     shader.uniforms.uFaceMorph = faceUniforms.uFaceMorph;
     shader.vertexShader = shader.vertexShader
@@ -1216,13 +1216,13 @@ function buildCharacter(charId) {
         '#include <color_fragment>',
         `#include <color_fragment>
         float normScleraW = 1.0 - smoothstep(0.15, 0.65, uFaceMorph);
-        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.94, 0.92, 0.91), normScleraW);
-        float canthusWarm = smoothstep(0.0056, 0.0124, abs(vEyeLocalPos.x)) * 0.24 * normScleraW;
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.00, 0.87, 0.86), canthusWarm);
-        float upperLidShadow = smoothstep(-0.0008, 0.0056, vEyeLocalPos.y) * 0.68;
-        float sideSocketShadow = smoothstep(0.0056, 0.0124, abs(vEyeLocalPos.x)) * 0.40;
-        float scleraAO = clamp(upperLidShadow + sideSocketShadow, 0.0, 0.78) * normScleraW;
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.58, 0.59), scleraAO);`
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.95, 0.93, 0.92), normScleraW);
+        float canthusWarm = smoothstep(0.0058, 0.0124, abs(vEyeLocalPos.x)) * 0.20 * normScleraW;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.00, 0.88, 0.87), canthusWarm);
+        float upperLidShadow = smoothstep(0.0006, 0.0062, vEyeLocalPos.y) * 0.54;
+        float sideSocketShadow = smoothstep(0.0060, 0.0126, abs(vEyeLocalPos.x)) * 0.30;
+        float scleraAO = clamp(upperLidShadow + sideSocketShadow, 0.0, 0.68) * normScleraW;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.70, 0.66, 0.67), scleraAO);`
       );
   };
   const irisTex = getDetailedIrisTexture();
@@ -1264,9 +1264,8 @@ function buildCharacter(charId) {
       );
   };
   const pupilCoreMat = new THREE.MeshBasicMaterial({ color: 0x050608 });
-  const hiMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.96 });
-  const hiSoftMat = new THREE.MeshBasicMaterial({ color: 0xfff7f9, transparent: true, opacity: 0.52 });
-  const caruncleMat = new THREE.MeshPhysicalMaterial({ color: 0xd48886, roughness: 0.36, clearcoat: 0.42 });
+  const hiMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.88 });
+  const hiSoftMat = new THREE.MeshBasicMaterial({ color: 0xfff7f9, transparent: true, opacity: 0.46 });
   const lashStripMat = createEyelashMaterial();
   const browMat = new THREE.MeshStandardMaterial({ color: 0x2f1f19, roughness: 0.60 });
 
@@ -1284,9 +1283,9 @@ function buildCharacter(charId) {
 
     const irisPivot = new THREE.Group();
     irisPivot.rotation.order = 'YXZ';
-    const irisCounterYawNorm = Math.atan((0.85 / 1.04) * Math.tan(NORMAL_EYE_ORBIT_YAW));
+    const irisCounterYawNorm = Math.atan((0.85 / 1.04) * Math.tan(NORMAL_EYE_ORBIT_YAW)) + NORMAL_IRIS_VERGENCE_YAW;
     irisPivot.rotation.y = -side * irisCounterYawNorm;
-    const irisCapGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.455);
+    const irisCapGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.445);
     irisCapGeo.rotateX(Math.PI / 2);
     const irisCapMaskGeo = new THREE.SphereGeometry(0.01426, 36, 18, 0, Math.PI * 2, 0, 0.48);
     irisCapMaskGeo.rotateX(Math.PI / 2);
@@ -1295,7 +1294,7 @@ function buildCharacter(charId) {
     const irisDisc = new THREE.Mesh(irisCapGeo, irisMat);
     irisDisc.updateMorphTargets();
 
-    const darkCoreGeo = new THREE.SphereGeometry(0.01438, 26, 12, 0, Math.PI * 2, 0, 0.180);
+    const darkCoreGeo = new THREE.SphereGeometry(0.01438, 26, 12, 0, Math.PI * 2, 0, 0.175);
     darkCoreGeo.rotateX(Math.PI / 2);
     const darkCoreMaskGeo = new THREE.SphereGeometry(0.01438, 26, 12, 0, Math.PI * 2, 0, 0.21);
     darkCoreMaskGeo.rotateX(Math.PI / 2);
@@ -1304,14 +1303,14 @@ function buildCharacter(charId) {
     const darkCore = new THREE.Mesh(darkCoreGeo, pupilCoreMat);
     darkCore.updateMorphTargets();
 
-    const hiMain = new THREE.Mesh(new THREE.CircleGeometry(0.00110, 16), hiMat);
-    hiMain.position.set(0.0017, 0.0015, 0.01444);
-    const hiSub = new THREE.Mesh(new THREE.CircleGeometry(0.00048, 12), hiSoftMat);
-    hiSub.position.set(-0.0015, -0.0013, 0.01442);
+    const hiMain = new THREE.Mesh(new THREE.CircleGeometry(0.00088, 16), hiMat);
+    hiMain.position.set(0.0014, 0.0014, 0.01444);
+    const hiSub = new THREE.Mesh(new THREE.CircleGeometry(0.00044, 12), hiSoftMat);
+    hiSub.position.set(-0.0014, -0.0012, 0.01442);
     irisPivot.add(irisDisc, darkCore, hiMain, hiSub);
     pupil.add(white, irisPivot);
 
-    // ปลอกขอบเปลือกตา 3 มิติปิดผนึกช่องกลวง 360°, ขนตาบน-ล่างธรรมชาติ 3 มิติ และเนื้อหัวตา 3 มิติยึดกับ headAnchor (ชดเชย Z ตรง headMesh 0.000 มม.)
+    // ปลอกขอบเปลือกตา 3 มิติปิดผนึกช่องกลวง 360° และขนตาบน-ล่างธรรมชาติ 3 มิติ (ถอด Lacrimal caruncle ออกตามคำสั่งผู้ใช้)
     const eyelidWall = createNormalEyelidMarginWallMesh(side);
     headAnchor.add(eyelidWall);
 
@@ -1321,12 +1320,8 @@ function buildCharacter(charId) {
     const normalLowerLash = createNormalLowerLashMesh(side);
     headAnchor.add(normalLowerLash);
 
-    const caruncle = new THREE.Mesh(new THREE.SphereGeometry(0.00115, 12, 10), caruncleMat);
-    caruncle.scale.set(1.15, 0.65, 0.38);
-    caruncle.position.set(side * 0.0156, 0.0130, Math.max(evalEyeballSurfaceZ(0.0156, 0.0130, 0.0) - 0.00042, 0.0868) + HEAD_ANCHOR_Z_COMP_NORM);
-    caruncle.castShadow = false;
-    caruncle.receiveShadow = false;
-    headAnchor.add(caruncle);
+    const caruncle = new THREE.Group();
+    caruncle.visible = false;
 
 // คง dummy Group สำหรับ lid / lowerLid / eyeliner เพื่อความเข้ากันได้ 100% (เปลือกตาจริงถูกปั้นอยู่ใน headMesh SubD แล้ว)
     const lid = new THREE.Group();

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 // 1. คลังข้อมูลตัวละครและบทพูดจังหวะสวม/ถอดหน้ากาก
 // ======================================================
 export const LIPSTICK_PRESETS = {
-  none:  { id: 'none',  label: 'ไม่มีสี',        color: 0xdfa298, sheen: 0xf2c0b6, gloss: 0.0, swatch: 'none' },
+  none:  { id: 'none',  label: 'ไม่มีสี',        color: 0xc9827b, sheen: 0xe6b0a8, gloss: 0.0, swatch: 'none' },
   red:   { id: 'red',   label: 'แดงสดฉ่ำ',      color: 0xe61438, sheen: 0xff6685, gloss: 1.0, swatch: '#e61438' },
   pink:  { id: 'pink',  label: 'ชมพูเบอร์รีฉ่ำ', color: 0xf23082, sheen: 0xff94c4, gloss: 1.0, swatch: '#f23082' },
   coral: { id: 'coral', label: 'ส้มพีชแดงฉ่ำ',   color: 0xff4b3a, sheen: 0xffa090, gloss: 1.0, swatch: '#ff4b3a' },
