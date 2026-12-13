@@ -1394,8 +1394,8 @@ export function createNormalNaturalLashMesh(side) {
     const zFaceMid = sampleFrontHeadSurfaceZ(headVerts, xRoot, yRootMid);
     const zFaceClosed = sampleFrontHeadSurfaceZ(headVerts, xRoot, yRootClosed);
 
-    const lashLen = (0.0024 + 0.0019 * Math.pow(Math.sin(u * Math.PI), 0.72))
-      * (0.58 + 0.42 * smoothstep01(u / 0.30));
+    const lashLen = (0.0030 + 0.0024 * Math.pow(Math.sin(u * Math.PI), 0.70))
+      * (0.56 + 0.44 * smoothstep01(u / 0.28));
 
     for (let iv = 0; iv <= vSegs; iv++) {
       const v = iv / vSegs; // 0 = โคนฝังชิดขอบตาบน, 1 = ปลายขนตา
@@ -1468,7 +1468,7 @@ export function createNormalNaturalLashMesh(side) {
   return mesh;
 }
 
-// ขนตาล่าง 3 มิติบางละมุนธรรมชาติ (0.8..1.35 มม.) เติมเต็มชุดตาผู้หญิงให้สมจริงโดยไม่หนักตา
+// ขนตาล่าง 3 มิติบางละมุนธรรมชาติ (1.0..1.65 มม.) เติมเต็มชุดตาผู้หญิงให้สมจริงโดยไม่หนักตา
 export function createNormalLowerLashMesh(side) {
   const headVerts = buildHeadSubdivisionData().vertices;
   const uSegs = 28, vSegs = 2, stride = vSegs + 1;
@@ -1485,7 +1485,7 @@ export function createNormalLowerLashMesh(side) {
     const xRoot = side * ax;
     const yRoot = rim.yLower - 0.00022;
     const zFace = sampleFrontHeadSurfaceZ(headVerts, xRoot, yRoot);
-    const lashLen = (0.00080 + 0.00055 * Math.pow(Math.sin(u * Math.PI), 0.78))
+    const lashLen = (0.00100 + 0.00065 * Math.pow(Math.sin(u * Math.PI), 0.78))
       * (0.55 + 0.45 * smoothstep01(u / 0.35));
 
     for (let iv = 0; iv <= vSegs; iv++) {
@@ -1518,7 +1518,7 @@ export function createNormalLowerLashMesh(side) {
   const mat = new THREE.MeshStandardMaterial({
     map: getNormalNaturalLashTexture(),
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.56,
     alphaTest: 0.12,
     depthWrite: false,
     roughness: 0.68,
@@ -1557,12 +1557,12 @@ export function createMorphingEyebrowGroup(side, browMat) {
   const pos = [], uvs = [], indices = [];
   for (let iu = 0; iu <= uSegs; iu++) {
     const u = iu / uSegs;
-    const ax = THREE.MathUtils.lerp(0.0132, 0.0492, u);
+    const ax = THREE.MathUtils.lerp(0.0108, 0.0530, u);
     const xW = side * ax;
     const yMid = evalBrowCenterY(ax, 0.0);
-    const headTaper = 0.84 + 0.16 * smoothstep01(u / 0.22);
-    const tailTaper = u < 0.60 ? 1.0 : Math.max(0.14, Math.pow(1.0 - (u - 0.60) / 0.40, 1.15));
-    const halfH = 0.0039 * headTaper * tailTaper;
+    const headTaper = 0.82 + 0.18 * smoothstep01(u / 0.24);
+    const tailTaper = u < 0.56 ? 1.0 : Math.max(0.09, Math.pow(1.0 - (u - 0.56) / 0.44, 1.22));
+    const halfH = 0.0042 * headTaper * tailTaper;
     for (let iv = 0; iv <= vSegs; iv++) {
       const v = iv / vSegs; // 0 = ล่าง, 1 = บน
       const yW = yMid + (v * 2.0 - 1.0) * halfH;

@@ -56,10 +56,10 @@ export const hermite01 = (t) => {
 
 // แนวโค้งกลางคิ้วผู้หญิงเอเชียอ่อนหวานโค้งเรียวละมุน (รับกับดวงตาอัลมอนด์เอเชีย; คง m=1 เดิม 100%)
 export function evalBrowCenterY(ax, m = 0.0) {
-  const uNorm = clamp((ax - 0.0132) / (0.0492 - 0.0132), 0.0, 1.0);
+  const uNorm = clamp((ax - 0.0108) / (0.0530 - 0.0108), 0.0, 1.0);
   const browNorm = (HEAD_LANDMARKS.browY - 0.0040)
-    + 0.0036 * Math.sin(Math.pow(uNorm, 0.85) * Math.PI)
-    - 0.0016 * Math.pow(Math.max(0.0, uNorm - 0.66) / 0.34, 1.40);
+    + 0.0038 * Math.sin(Math.pow(uNorm, 0.82) * Math.PI)
+    - 0.0020 * Math.pow(Math.max(0.0, uNorm - 0.62) / 0.38, 1.35);
   const uMask = clamp((ax - 0.0138) / (0.0486 - 0.0138), 0.0, 1.0);
   const browMask = HEAD_LANDMARKS.browY - 0.0010
     + 0.0023 * Math.sin(Math.pow(uMask, 0.78) * Math.PI)

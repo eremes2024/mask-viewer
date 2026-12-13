@@ -1204,7 +1204,7 @@ function buildCharacter(charId) {
     clearcoatRoughness: 0.10,
     envMapIntensity: 0.38
   });
-  eyeWhiteMat.customProgramCacheKey = () => 'eye-white-lid-shadow-v7';
+  eyeWhiteMat.customProgramCacheKey = () => 'eye-white-lid-shadow-v8';
   eyeWhiteMat.onBeforeCompile = (shader) => {
     shader.uniforms.uFaceMorph = faceUniforms.uFaceMorph;
     shader.vertexShader = shader.vertexShader
@@ -1216,13 +1216,13 @@ function buildCharacter(charId) {
         '#include <color_fragment>',
         `#include <color_fragment>
         float normScleraW = 1.0 - smoothstep(0.15, 0.65, uFaceMorph);
-        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.95, 0.93, 0.92), normScleraW);
-        float canthusWarm = smoothstep(0.0058, 0.0124, abs(vEyeLocalPos.x)) * 0.22 * normScleraW;
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.00, 0.88, 0.87), canthusWarm);
-        float upperLidShadow = smoothstep(0.0002, 0.0066, vEyeLocalPos.y) * 0.52;
-        float sideSocketShadow = smoothstep(0.0064, 0.0128, abs(vEyeLocalPos.x)) * 0.32;
-        float scleraAO = clamp(upperLidShadow + sideSocketShadow, 0.0, 0.64) * normScleraW;
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.75, 0.71, 0.71), scleraAO);`
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.94, 0.92, 0.91), normScleraW);
+        float canthusWarm = smoothstep(0.0056, 0.0124, abs(vEyeLocalPos.x)) * 0.24 * normScleraW;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.00, 0.87, 0.86), canthusWarm);
+        float upperLidShadow = smoothstep(-0.0008, 0.0056, vEyeLocalPos.y) * 0.68;
+        float sideSocketShadow = smoothstep(0.0056, 0.0124, abs(vEyeLocalPos.x)) * 0.40;
+        float scleraAO = clamp(upperLidShadow + sideSocketShadow, 0.0, 0.78) * normScleraW;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.58, 0.59), scleraAO);`
       );
   };
   const irisTex = getDetailedIrisTexture();
