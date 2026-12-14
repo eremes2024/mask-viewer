@@ -502,11 +502,11 @@ function buildCharacter(charId) {
 
   const skinColorNormal = new THREE.Color(def.skinHex);
   const maskColorGreen = new THREE.Color(0x55cf28);
-  const irisColorNormal = new THREE.Color(0x7a4a2a);
+  const irisColorNormal = new THREE.Color(0x5c3a24);
   const irisColorMask = new THREE.Color(0xd41428);     // ดวงตาสีแดงทับทิมสดใสคมชัด
-  const irisEmissiveNormal = new THREE.Color(0x160a05);
+  const irisEmissiveNormal = new THREE.Color(0x140904);
   const irisEmissiveMask = new THREE.Color(0x580612);  // เรืองแสงเส้นใยม่านตาแดงเข้มละมุนไม่กลบสีม่านตา
-  const lipColorNormal = new THREE.Color(0xc8827d);
+  const lipColorNormal = new THREE.Color(0xd99e94);
   const nailColorNormal = new THREE.Color(0xf2cbbd);
   const nailColorMask = new THREE.Color(0x0a0a0e);
 
@@ -750,7 +750,7 @@ function buildCharacter(charId) {
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb494)
   });
-  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v66');
+  enhanceFaceMaterialWithPeelAndSSS(faceMat, faceUniforms, 'face-peel-ultramatte-sculpt-v67');
 
   const headAnchor = new THREE.Group();
   headAnchor.position.set(0, evalHeadAnchorOffsetY(HEAD_SCALE_NORM), 0.0);
@@ -1041,17 +1041,17 @@ function buildCharacter(charId) {
   ponytailMesh.receiveShadow = true;
   const ponytailBones = ponyData.bones;
 
-  // แกนปิดโคนรัดผมและยางรัดผมแนบสนิทท้ายทอยใหม่ไร้ช่องว่าง
+  // แกนปิดโคนรัดผมและยางรัดผมแนบสนิทท้ายทอยสำหรับหางม้าต่ำหลวมตามภาพต้นแบบ
   const ponytailRootCore = new THREE.Mesh(new THREE.SphereGeometry(0.017, 18, 14), ponytailMat);
-  ponytailRootCore.scale.set(1.00, 0.88, 0.86);
-  ponytailRootCore.position.set(0.0, 0.059, -0.074);
+  ponytailRootCore.scale.set(1.04, 0.90, 0.88);
+  ponytailRootCore.position.set(0.0, -0.020, -0.069);
   ponytailRootCore.castShadow = true;
   ponytailRootCore.receiveShadow = true;
 
   const bunTieMat = new THREE.MeshStandardMaterial({ color: 0x151216, roughness: 0.72, transparent: false, opacity: 1.0 });
-  const ponytailTie = new THREE.Mesh(new THREE.TorusGeometry(0.020, 0.0044, 12, 28), bunTieMat);
-  ponytailTie.position.set(0.0, 0.060, -0.080);
-  ponytailTie.rotation.x = Math.PI * 0.36;
+  const ponytailTie = new THREE.Mesh(new THREE.TorusGeometry(0.019, 0.0040, 12, 28), bunTieMat);
+  ponytailTie.position.set(0.0, -0.023, -0.075);
+  ponytailTie.rotation.x = Math.PI * 0.42;
   ponytailTie.castShadow = true;
   ponytailGroup.add(ponytailMesh, ponytailRootCore, ponytailTie);
   normalHairGroup.add(ponytailGroup);
@@ -1204,7 +1204,7 @@ function buildCharacter(charId) {
     clearcoatRoughness: 0.10,
     envMapIntensity: 0.38
   });
-  eyeWhiteMat.customProgramCacheKey = () => 'eye-white-lid-shadow-v9';
+  eyeWhiteMat.customProgramCacheKey = () => 'eye-white-lid-shadow-v10';
   eyeWhiteMat.onBeforeCompile = (shader) => {
     shader.uniforms.uFaceMorph = faceUniforms.uFaceMorph;
     shader.vertexShader = shader.vertexShader
@@ -1216,13 +1216,13 @@ function buildCharacter(charId) {
         '#include <color_fragment>',
         `#include <color_fragment>
         float normScleraW = 1.0 - smoothstep(0.15, 0.65, uFaceMorph);
-        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.95, 0.93, 0.92), normScleraW);
-        float canthusWarm = smoothstep(0.0058, 0.0124, abs(vEyeLocalPos.x)) * 0.20 * normScleraW;
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.00, 0.88, 0.87), canthusWarm);
-        float upperLidShadow = smoothstep(0.0006, 0.0062, vEyeLocalPos.y) * 0.54;
-        float sideSocketShadow = smoothstep(0.0060, 0.0126, abs(vEyeLocalPos.x)) * 0.30;
-        float scleraAO = clamp(upperLidShadow + sideSocketShadow, 0.0, 0.68) * normScleraW;
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.70, 0.66, 0.67), scleraAO);`
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.94, 0.92, 0.91), normScleraW);
+        float canthusWarm = smoothstep(0.0056, 0.0124, abs(vEyeLocalPos.x)) * 0.22 * normScleraW;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.00, 0.87, 0.86), canthusWarm);
+        float upperLidShadow = smoothstep(0.0002, 0.0058, vEyeLocalPos.y) * 0.66;
+        float sideSocketShadow = smoothstep(0.0058, 0.0124, abs(vEyeLocalPos.x)) * 0.36;
+        float scleraAO = clamp(upperLidShadow + sideSocketShadow, 0.0, 0.76) * normScleraW;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.64, 0.60, 0.62), scleraAO);`
       );
   };
   const irisTex = getDetailedIrisTexture();
@@ -1231,7 +1231,7 @@ function buildCharacter(charId) {
     map: irisTex,
     emissive: irisEmissiveNormal.clone(),
     emissiveMap: irisTex,
-    emissiveIntensity: 0.18,
+    emissiveIntensity: 0.10,
     roughness: 0.18,
     metalness: 0.0,
     clearcoat: 0.65,
@@ -1240,7 +1240,7 @@ function buildCharacter(charId) {
     ior: 1.38,
     envMapIntensity: 0.42
   });
-  irisMat.customProgramCacheKey = () => 'iris-limbal-depth-v6';
+  irisMat.customProgramCacheKey = () => 'iris-limbal-depth-v7';
   irisMat.onBeforeCompile = (shader) => {
     shader.uniforms.uFaceMorph = faceUniforms.uFaceMorph;
     shader.vertexShader = shader.vertexShader
@@ -1254,12 +1254,12 @@ function buildCharacter(charId) {
         float normIrisW = 1.0 - smoothstep(0.15, 0.50, uFaceMorph);
         if (normIrisW > 0.001) {
           float irisRad = length(vIrisLocalPos.xy);
-          float limbalW = smoothstep(0.0040, 0.0058, irisRad) * 0.56 * normIrisW;
-          float irisTopShadow = smoothstep(0.0016, 0.0056, vIrisLocalPos.y) * 0.22 * normIrisW;
-          float midIrisRing = exp(-pow((irisRad - 0.0030) / 0.0016, 2.0)) * 0.26 * normIrisW;
-          float lowerGlow = smoothstep(0.0016, -0.0044, vIrisLocalPos.y) * 0.44 * normIrisW;
+          float limbalW = smoothstep(0.0038, 0.0058, irisRad) * 0.66 * normIrisW;
+          float irisTopShadow = smoothstep(0.0010, 0.0052, vIrisLocalPos.y) * 0.38 * normIrisW;
+          float midIrisRing = exp(-pow((irisRad - 0.0030) / 0.0016, 2.0)) * 0.22 * normIrisW;
+          float lowerGlow = smoothstep(0.0016, -0.0044, vIrisLocalPos.y) * 0.34 * normIrisW;
           diffuseColor.rgb *= (1.0 - limbalW) * (1.0 - irisTopShadow);
-          diffuseColor.rgb += diffuseColor.rgb * vec3(1.24, 0.94, 0.68) * (lowerGlow + midIrisRing);
+          diffuseColor.rgb += diffuseColor.rgb * vec3(1.18, 0.90, 0.66) * (lowerGlow + midIrisRing);
         }`
       );
   };

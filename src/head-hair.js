@@ -471,32 +471,32 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float axLip = abs(vBaseFacePos.x);
         float lipRevealClamped = clamp(uLipReveal, 0.0, 1.0);
         float lipMorphW = clamp(uFaceMorph * lipRevealClamped, 0.0, 1.0);
-        float mouthHalfW = mix(0.0212, 0.0258, lipMorphW);
+        float mouthHalfW = mix(0.0226, 0.0258, lipMorphW);
         float uLip = clamp(axLip / mouthHalfW, 0.0, 1.35);
-        float cornerLift = mix(0.00045, 0.0011, lipMorphW) * smoothstep(0.44, 1.0, uLip) * exp(-pow((uLip - 0.90) / 0.34, 2.0));
-        float mWaveNorm = -0.00050 * exp(-pow(axLip / 0.0038, 2.0)) + 0.00032 * exp(-pow((axLip - 0.0076) / 0.0044, 2.0));
-        float yPartBase = mix(-0.0392, -0.0462, clamp(uFaceMorph, 0.0, 1.0));
+        float cornerLift = mix(0.00035, 0.0011, lipMorphW) * smoothstep(0.44, 1.0, uLip) * exp(-pow((uLip - 0.90) / 0.34, 2.0));
+        float mWaveNorm = -0.00045 * exp(-pow(axLip / 0.0038, 2.0)) + 0.00028 * exp(-pow((axLip - 0.0078) / 0.0046, 2.0));
+        float yPartBase = mix(-0.0382, -0.0462, clamp(uFaceMorph, 0.0, 1.0));
         float yPart = yPartBase + cornerLift + (1.0 - clamp(uFaceMorph, 0.0, 1.0)) * mWaveNorm;
-        float bowDip = mix(0.28, 0.34, lipMorphW);
-        float bowLobe = mix(0.24, 0.32, lipMorphW);
-        float lobeW = mix(0.0038, 0.0056, lipMorphW);
-        float upperExp = mix(1.68, 2.24, lipMorphW);
-        float lowerExp = mix(1.88, 2.38, lipMorphW);
-        float upperPow = mix(0.88, 0.58, lipMorphW);
-        float lowerPow = mix(0.76, 0.56, lipMorphW);
+        float bowDip = mix(0.24, 0.34, lipMorphW);
+        float bowLobe = mix(0.22, 0.32, lipMorphW);
+        float lobeW = mix(0.0040, 0.0056, lipMorphW);
+        float upperExp = mix(1.74, 2.24, lipMorphW);
+        float lowerExp = mix(1.92, 2.38, lipMorphW);
+        float upperPow = mix(0.84, 0.58, lipMorphW);
+        float lowerPow = mix(0.74, 0.56, lipMorphW);
         float uLipC = min(1.0, uLip);
         float upperArch = pow(max(0.0, 1.0 - pow(uLipC, upperExp)), upperPow);
         float lowerArch = pow(max(0.0, 1.0 - pow(uLipC, lowerExp)), lowerPow);
-        float upperShape = (1.0 - bowDip * exp(-pow(axLip / 0.0032, 2.0)) + bowLobe * exp(-pow((axLip - mix(0.0045, 0.0066, lipMorphW)) / lobeW, 2.0))) * upperArch;
-        float lowerShape = (1.0 + mix(0.11, 0.16, lipMorphW) * exp(-pow((axLip - mix(0.0052, 0.0062, lipMorphW)) / 0.0068, 2.0))) * lowerArch;
-        float cupidH = mix(0.0056, 0.0082, lipMorphW) * upperShape;
-        float lowerH = mix(0.0072, 0.0102, lipMorphW) * lowerShape;
+        float upperShape = (1.0 - bowDip * exp(-pow(axLip / 0.0032, 2.0)) + bowLobe * exp(-pow((axLip - mix(0.0048, 0.0066, lipMorphW)) / lobeW, 2.0))) * upperArch;
+        float lowerShape = (1.0 + mix(0.11, 0.16, lipMorphW) * exp(-pow((axLip - mix(0.0054, 0.0062, lipMorphW)) / 0.0068, 2.0))) * lowerArch;
+        float cupidH = mix(0.0057, 0.0082, lipMorphW) * upperShape;
+        float lowerH = mix(0.0074, 0.0102, lipMorphW) * lowerShape;
         float yRelLip = vBaseFacePos.y - yPart;
         float lipFrontGate = smoothstep(0.055, 0.085, vBaseFacePos.z) * isMainHeadMesh;
 
         // จำกัดการเจาะช่องปากเฉพาะร่องกลางด้านในสุดไม่ตัดแหว่งเนื้อริมฝีปากแดง (ขอบในเชื่อมปลอกเนื้อ Mucosa Collar ปิดทึบ 100%)
         if (uMouthOpenCut > 0.16 && lipFrontGate > 0.5 && vBaseFacePos.z > 0.075) {
-          float openW = mix(0.0180, 0.0205, lipMorphW) * smoothstep(0.16, 0.40, uMouthOpenCut);
+          float openW = mix(0.0185, 0.0205, lipMorphW) * smoothstep(0.16, 0.40, uMouthOpenCut);
           if (axLip < openW) {
             float uOpen = axLip / max(0.001, openW);
             float openArch = pow(max(0.0, 1.0 - uOpen * uOpen), 0.72);
@@ -513,14 +513,14 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float dLipSDF = max(max(dUpper, dLower), dSide) + 0.0011 * cornerSoft * cornerSoft;
         float aaLip = clamp(fwidth(dLipSDF), 0.00028, 0.00090);
         float naturalSoftEdge = (1.0 - lipMorphW) * (1.0 - smoothstep(0.05, 0.40, uLipGloss));
-        float aaLipEff = mix(aaLip, max(aaLip, 0.00085), naturalSoftEdge);
+        float aaLipEff = mix(aaLip, max(aaLip, 0.00145), naturalSoftEdge);
         float xLipBound = 1.0 - smoothstep(mouthHalfW - 0.0004, mouthHalfW + 0.0004, axLip);
         vLipMask = (1.0 - smoothstep(-aaLipEff * 0.85, aaLipEff * 1.25, dLipSDF)) * xLipBound * lipFrontGate;
         vLipPartDepth = exp(-pow(yRelLip / 0.00115, 2.0)) * smoothstep(0.98, 0.16, uLip) * xLipBound;
         float tLipNorm = (yRelLip >= 0.0)
           ? (clamp(yRelLip / max(0.0012, cupidH), 0.0, 1.0) * 2.0 - 1.0)
           : (clamp(-yRelLip / max(0.0012, lowerH), 0.0, 1.0) * 2.0 - 1.0);
-        vLipPlumpBell = pow(max(0.0, 1.0 - tLipNorm * tLipNorm), mix(0.82, 0.56, lipMorphW));
+        vLipPlumpBell = pow(max(0.0, 1.0 - tLipNorm * tLipNorm), mix(0.78, 0.56, lipMorphW));
 
         vNeckFactor = clamp(vZone.z, 0.0, 1.0);
         // เส้นขอบหน้ากากยางสีเขียว Per-Pixel C2 เส้นเดียวลาดขึ้นต่อเนื่องตามแนวสันกรามจริง ไร้หน้าผาตัดตรงหน้าหู (ซิงก์ 3 จุด 100%)
@@ -570,24 +570,24 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         float noseSculptShade = clamp(noseSideAO + alarCreaseAO + underTipAO + nostrilAO + nostrilDeep, 0.0, 0.92);
 
         float noseFrontGateNorm = smoothstep(0.084, 0.100, vFaceLocalPos.z) * isMainHeadMesh;
-        float noseSideAONorm = exp(-pow((axF - 0.0088) / 0.0038, 2.0) - pow((yF - 0.0010) / 0.0140, 2.0)) * 0.14 * noseFrontGateNorm;
-        float alarCreaseAONorm = exp(-pow((axF - 0.0128) / 0.0024, 2.0) - pow((yF + 0.0176) / 0.0040, 2.0)) * 0.22 * noseFrontGateNorm;
-        float underTipAONorm = exp(-pow(axF / 0.0070, 2.0) - pow((yF + 0.0208) / 0.0024, 2.0)) * 0.14 * noseFrontGateNorm;
+        float noseSideAONorm = exp(-pow((axF - 0.0094) / 0.0038, 2.0) - pow((yF - 0.0005) / 0.0145, 2.0)) * 0.18 * noseFrontGateNorm;
+        float alarCreaseAONorm = exp(-pow((axF - 0.0138) / 0.0026, 2.0) - pow((yF + 0.0172) / 0.0042, 2.0)) * 0.26 * noseFrontGateNorm;
+        float underTipAONorm = exp(-pow(axF / 0.0074, 2.0) - pow((yF + 0.0202) / 0.0024, 2.0)) * 0.16 * noseFrontGateNorm;
         float columellaGuard = smoothstep(0.0026, 0.0044, axF);
-        float nostrilAONorm = exp(-pow((axF - 0.0057) / 0.0019, 2.0) - pow((yF + 0.0198) / 0.0013, 2.0)) * 0.68 * columellaGuard * noseFrontGateNorm;
-        float nostrilDeepNorm = exp(-pow((axF - 0.0057) / 0.0012, 2.0) - pow((yF + 0.0198) / 0.0008, 2.0)) * 0.34 * columellaGuard * noseFrontGateNorm;
-        float noseSculptShadeNorm = clamp(noseSideAONorm + alarCreaseAONorm + underTipAONorm + nostrilAONorm + nostrilDeepNorm, 0.0, 0.78);
+        float nostrilAONorm = exp(-pow((axF - 0.0060) / 0.0020, 2.0) - pow((yF + 0.0194) / 0.0013, 2.0)) * 0.70 * columellaGuard * noseFrontGateNorm;
+        float nostrilDeepNorm = exp(-pow((axF - 0.0060) / 0.0012, 2.0) - pow((yF + 0.0194) / 0.0008, 2.0)) * 0.36 * columellaGuard * noseFrontGateNorm;
+        float noseSculptShadeNorm = clamp(noseSideAONorm + alarCreaseAONorm + underTipAONorm + nostrilAONorm + nostrilDeepNorm, 0.0, 0.80);
 
         // เงาร่องมุมปากจิกนุ่ม (oral commissure AO) เฉพาะร่างปกติให้ริมฝีปากฝังกลืนกับแก้มเหมือนภาพปั้น 3D คนจริง
-        float mouthCornerAO = exp(-pow((axF - 0.0212) / 0.0032, 2.0) - pow((yF + 0.0388) / 0.0028, 2.0)) * 0.22 * (1.0 - maskBaseFactor) * isMainHeadMesh;
+        float mouthCornerAO = exp(-pow((axF - 0.0226) / 0.0034, 2.0) - pow((yF + 0.0382) / 0.0028, 2.0)) * 0.26 * (1.0 - maskBaseFactor) * isMainHeadMesh;
         float upperLipShadow = smoothstep(-0.0005, 0.0035, yRelLip) * (1.0 - lipMorphW);
 
-        float eyeSocketCleanNorm = exp(-pow((axF - 0.0270) / 0.0185, 2.0) - pow((yF - 0.0185) / 0.0135, 2.0)) * 0.64 * (1.0 - maskBaseFactor);
+        float eyeSocketCleanNorm = exp(-pow((axF - 0.0271) / 0.0185, 2.0) - pow((yF - 0.0185) / 0.0135, 2.0)) * 0.64 * (1.0 - maskBaseFactor);
         float normAnatAO = mix(anatAO, 1.0, clamp(max(vNeckFactor * 1.25, eyeSocketCleanNorm), 0.0, 1.0));
         vAcneRoughBoost = 0.0;
         vec3 normalFaceSkin = mix(uSkinCol * vec3(0.88, 0.78, 0.75), uSkinCol, mix(1.0, normAnatAO, 0.28 * (1.0 - vNeckFactor)));
         normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(1.02, 0.84, 0.82), anatBlush * 0.22 * (1.0 - vNeckFactor));
-        normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.66, 0.46, 0.42), noseSculptShadeNorm * 0.46);
+        normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.64, 0.45, 0.41), noseSculptShadeNorm * 0.48);
         normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.60, 0.42, 0.38), mouthCornerAO);
 
         // เงา AO ภายในแอ่งใบหู (Concha / Scapha / โพรงรูหูลึก) เฉพาะเมชใบหู (isMainHeadMesh < 0.5)
@@ -595,112 +595,112 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         vEarCanalMatte = (1.0 - isMainHeadMesh) * (1.0 - smoothstep(0.08, 0.35, earAo));
         normalFaceSkin *= mix(vec3(0.04, 0.02, 0.018), vec3(1.0), pow(max(1e-4, earAo), 0.72));
 
-        // Per-Pixel Smooth Almond Eye Cutout อ้างอิง vBaseFacePos (ซิงก์ evalEyeRimContour 0.0135..0.0405 100%) + Smooth Crease & Blink Fade
+        // Per-Pixel Smooth Almond Eye Cutout อ้างอิง vBaseFacePos (ซิงก์ evalEyeRimContour 0.0138..0.0406 100%) + Smooth Crease & Blink Fade
         // คงกรอบเงื่อนไขครอบบล็อกและ NaN Guard ของ v54 ไว้ทุกบรรทัด
         float vEyeNrmTiltY = 0.0;
         float vOrbitalCavityAO = 0.0;
         if (uFaceMorph < 0.35 && isMainHeadMesh > 0.5 && vBaseFacePos.z > 0.060 && abs(vBaseFacePos.x) < 0.049 && vBaseFacePos.y > -0.002 && vBaseFacePos.y < 0.041) {
           float axE = abs(vBaseFacePos.x);
           float yE = vBaseFacePos.y;
-          float uEye = clamp((axE - 0.0135) / (0.0405 - 0.0135), 0.0001, 0.9999);
+          float uEye = clamp((axE - 0.0138) / (0.0406 - 0.0138), 0.0001, 0.9999);
           float uTear = uEye / 0.16;
-          float innerTearDip = -0.00045 * exp(-(uTear * uTear));
-          float yBaseE = 0.0136 + 0.0018 * smoothstep(0.0, 1.0, uEye) + innerTearDip;
-          float yUpE = yBaseE + 0.0055 * pow(max(1e-5, sin(3.14159265 * pow(uEye, 0.72))), 0.78);
-          float yLoE = yBaseE - 0.0035 * pow(max(1e-5, sin(3.14159265 * pow(uEye, 1.06))), 0.86);
+          float innerTearDip = -0.00050 * exp(-(uTear * uTear));
+          float yBaseE = 0.0134 + 0.0022 * smoothstep(0.0, 1.0, uEye) + innerTearDip;
+          float yUpE = yBaseE + 0.0049 * pow(max(1e-5, sin(3.14159265 * pow(uEye, 0.70))), 0.78);
+          float yLoE = yBaseE - 0.0031 * pow(max(1e-5, sin(3.14159265 * pow(uEye, 1.06))), 0.86);
           float bEye = vBaseFacePos.x < 0.0 ? uBlinkL : uBlinkR;
           float blinkCloseT = smoothstep(0.0, 0.94, clamp(bEye, 0.0, 1.0));
           float uArch = max(1e-5, sin(3.14159265 * uEye));
           float blinkCurveT = pow(max(1e-5, blinkCloseT), 0.88);
           float midBlinkDip = -0.00075 * sin(3.14159265 * blinkCloseT) * pow(uArch, 0.85);
           float yUpCur = mix(yUpE, yLoE - 0.00035, blinkCurveT) + midBlinkDip;
-          if (uHideNormalEyes <= 0.5 && axE > 0.0137 && axE < 0.0403 && yUpCur > yLoE + 0.00012 && yE < yUpCur && yE > yLoE) {
+          if (uHideNormalEyes <= 0.5 && axE > 0.0140 && axE < 0.0404 && yUpCur > yLoE + 0.00012 && yE < yUpCur && yE > yLoE) {
             discard;
           }
           float eyeDetailVis = clamp(1.0 - uHideNormalEyes, 0.0, 1.0);
-          float xGateE = smoothstep(0.0126, 0.0150, axE) * (1.0 - smoothstep(0.0392, 0.0416, axE));
-          float xGateCrease = smoothstep(0.0132, 0.0165, axE) * (1.0 - smoothstep(0.0398, 0.0438, axE));
+          float xGateE = smoothstep(0.0128, 0.0152, axE) * (1.0 - smoothstep(0.0394, 0.0418, axE));
+          float xGateCrease = smoothstep(0.0134, 0.0166, axE) * (1.0 - smoothstep(0.0400, 0.0440, axE));
           float normEyeW = (1.0 - maskBaseFactor) * (1.0 - smoothstep(0.18, 0.35, uFaceMorph));
           float openDetailW = 1.0 - smoothstep(0.10, 0.80, blinkCloseT);
           float orbSafeGate = smoothstep(0.062, 0.073, vBaseFacePos.z)
             * smoothstep(0.0065, 0.0135, axE)
-            * (1.0 - smoothstep(0.0395, 0.0475, axE))
+            * (1.0 - smoothstep(0.0400, 0.0480, axE))
             * smoothstep(-0.0005, 0.0070, yE)
             * (1.0 - smoothstep(0.0295, 0.0375, yE));
 
           // ชั้นตาสองชั้นผู้หญิงเรียบเนียนคมละมุนไร้จุดด่างแข็ง + ขอบตาล่างโค้งอิ่มธรรมชาติ
-          float creaseGap = mix(0.0015, 0.0028, smoothstep(0.06, 0.56, uEye));
+          float creaseGap = mix(0.0016, 0.0030, smoothstep(0.06, 0.56, uEye));
           float yCreaseCur = mix(yUpE + creaseGap, yLoE + 0.0006, blinkCloseT);
 
           float dUpBev = max(0.0, yE - yUpCur) / 0.0011;
           float upperMarginBevel = ((yE >= yUpCur && yE < yUpCur + 0.0019)
-            ? -0.32 * exp(-(dUpBev * dUpBev)) * xGateE * openDetailW
+            ? -0.36 * exp(-(dUpBev * dUpBev)) * xGateE * openDetailW
             : 0.0) * eyeDetailVis;
           float dLoBev = max(0.0, yLoE - yE) / 0.0010;
           float lowerMarginBevel = ((yE <= yLoE && yE > yLoE - 0.0016)
-            ? 0.26 * exp(-(dLoBev * dLoBev)) * xGateE * openDetailW
+            ? 0.30 * exp(-(dLoBev * dLoBev)) * xGateE * openDetailW
             : 0.0) * eyeDetailVis;
           float dCreaseN = (yE - yCreaseCur) / 0.00105;
-          float doubleLidFold = -0.56 * dCreaseN * exp(-(dCreaseN * dCreaseN)) * xGateCrease * openDetailW * eyeDetailVis;
+          float doubleLidFold = -0.72 * dCreaseN * exp(-(dCreaseN * dCreaseN)) * xGateCrease * openDetailW * eyeDetailVis;
           float dLoRoll = (yE - (yLoE - 0.0023)) / 0.0018;
-          float lowerRollNorm = 0.32 * dLoRoll * exp(-(dLoRoll * dLoRoll)) * xGateE * openDetailW * eyeDetailVis;
+          float lowerRollNorm = 0.36 * dLoRoll * exp(-(dLoRoll * dLoRoll)) * xGateE * openDetailW * eyeDetailVis;
           vEyeNrmTiltY = (upperMarginBevel + lowerMarginBevel + doubleLidFold + lowerRollNorm) * normEyeW;
 
-          float dLash = (yE - (yUpCur + 0.00024)) / 0.00072;
+          float dLash = (yE - (yUpCur + 0.00024)) / 0.00078;
           float lashBand = exp(-(dLash * dLash))
-            * (0.34 + 0.66 * smoothstep(0.05, 0.28, uEye))
-            * (0.88 + 0.30 * smoothstep(0.40, 0.92, uEye))
+            * (0.38 + 0.62 * smoothstep(0.05, 0.28, uEye))
+            * (0.90 + 0.28 * smoothstep(0.40, 0.92, uEye))
             * xGateE * normEyeW * eyeDetailVis;
           float dCrAO = (yE - yCreaseCur) / 0.00095;
           float creaseAO = exp(-(dCrAO * dCrAO)) * xGateCrease * normEyeW * openDetailW * eyeDetailVis;
-          float dOrbFold = (yE - (yCreaseCur + 0.0016)) / 0.0022;
-          float orbitalFoldSoft = exp(-(dOrbFold * dOrbFold)) * xGateCrease * normEyeW * openDetailW * 0.16 * eyeDetailVis;
+          float dOrbFold = (yE - (yCreaseCur + 0.0018)) / 0.0024;
+          float orbitalFoldSoft = exp(-(dOrbFold * dOrbFold)) * xGateCrease * normEyeW * openDetailW * 0.24 * eyeDetailVis;
           float dTarsal = (yE - (yCreaseCur - 0.0014)) / 0.00110;
           float tarsalLift = exp(-(dTarsal * dTarsal)) * xGateE * normEyeW * openDetailW * eyeDetailVis;
-          float dEwX = (axE - 0.0270) / 0.0140;
-          float dEwY = (yE - (yUpE + 0.0032)) / 0.0048;
-          float eyelidWarmTint = exp(-(dEwX * dEwX + dEwY * dEwY)) * orbSafeGate * normEyeW * 0.08 * eyeDetailVis;
+          float dEwX = (axE - 0.0271) / 0.0145;
+          float dEwY = (yE - (yUpE + 0.0034)) / 0.0052;
+          float eyelidWarmTint = exp(-(dEwX * dEwX + dEwY * dEwY)) * orbSafeGate * normEyeW * 0.12 * eyeDetailVis;
 
-          // ซิงก์ vOrbitalCavityAO กับแอ่งเบ้าตาวงรีแนวนอนผู้หญิงแบบเกลี่ยนุ่มไร้รอยด่างแข็ง
-          float oxS = axE - 0.0268;
-          float oyS = yE - 0.0202;
+          // ซิงก์ vOrbitalCavityAO กับแอ่งเบ้าตาวงรีแนวนอนผู้หญิงลึกสมจริงตามภาพต้นแบบ
+          float oxS = axE - 0.0271;
+          float oyS = yE - 0.0200;
           float oRotXS = oxS * 0.996 - oyS * 0.087;
           float oRotYS = oxS * 0.087 + oyS * 0.996;
-          float dCupX = oRotXS / 0.0195;
-          float dCupY = oRotYS / 0.0105;
+          float dCupX = oRotXS / 0.0200;
+          float dCupY = oRotYS / 0.0110;
           float cupEnv = exp(-(dCupX * dCupX + dCupY * dCupY)) * orbSafeGate;
-          float lowerCheekCutoff = smoothstep(0.0068, 0.0152, yE);
+          float lowerCheekCutoff = smoothstep(0.0065, 0.0150, yE);
           float medialLowerCutoff = 1.0 - 0.55 * (1.0 - smoothstep(0.0105, 0.0205, axE)) * (1.0 - smoothstep(0.0095, 0.0180, yE));
-          float upperCupWeight = (0.35 + 0.65 * smoothstep(0.0125, 0.0245, yE)) * lowerCheekCutoff * medialLowerCutoff;
-          float dKsX = (axE - 0.0158) / 0.0078;
-          float dKsY = (yE - 0.0242) / 0.0056;
+          float upperCupWeight = (0.38 + 0.62 * smoothstep(0.0120, 0.0242, yE)) * lowerCheekCutoff * medialLowerCutoff;
+          float dKsX = (axE - 0.0158) / 0.0080;
+          float dKsY = (yE - 0.0240) / 0.0058;
           float keystoneShade = exp(-(dKsX * dKsX + dKsY * dKsY))
-            * smoothstep(0.0170, 0.0235, yE) * orbSafeGate * 0.28;
+            * smoothstep(0.0165, 0.0230, yE) * orbSafeGate * 0.36;
           vOrbitalCavityAO = clamp(cupEnv * upperCupWeight + keystoneShade, 0.0, 1.0) * normEyeW * (1.0 - 0.25 * blinkCloseT * eyeDetailVis);
 
-          float roofCurveY = (yE - 0.0244) / 0.0072;
-          vEyeNrmTiltY += -0.16 * roofCurveY * exp(-(roofCurveY * roofCurveY)) * cupEnv * (1.0 - 0.40 * blinkCloseT * eyeDetailVis) * normEyeW * (1.0 - clamp(uSocketClayMode, 0.0, 1.0));
-          vEyeNrmTiltY = clamp(vEyeNrmTiltY, -0.54, 0.54) * orbSafeGate;
-          float orbitalWarmTone = vOrbitalCavityAO * 0.08;
+          float roofCurveY = (yE - 0.0242) / 0.0072;
+          vEyeNrmTiltY += -0.22 * roofCurveY * exp(-(roofCurveY * roofCurveY)) * cupEnv * (1.0 - 0.40 * blinkCloseT * eyeDetailVis) * normEyeW * (1.0 - clamp(uSocketClayMode, 0.0, 1.0));
+          vEyeNrmTiltY = clamp(vEyeNrmTiltY, -0.58, 0.58) * orbSafeGate;
+          float orbitalWarmTone = vOrbitalCavityAO * 0.14;
 
           float dLoRim = (yE - (yLoE - 0.00042)) / 0.00080;
-          float lowerLidRimAO = exp(-(dLoRim * dLoRim)) * smoothstep(0.16, 0.62, uEye) * openDetailW * xGateE * normEyeW * 0.18 * eyeDetailVis;
+          float lowerLidRimAO = exp(-(dLoRim * dLoRim)) * smoothstep(0.16, 0.62, uEye) * openDetailW * xGateE * normEyeW * 0.22 * eyeDetailVis;
           float dLoRollAO = (yE - (yLoE - 0.0025)) / 0.0018;
-          float lowerRollAO = exp(-(dLoRollAO * dLoRollAO)) * xGateE * normEyeW * openDetailW * 0.10 * eyeDetailVis;
-          float dCo1X = (axE - 0.0403) / 0.0040;
+          float lowerRollAO = exp(-(dLoRollAO * dLoRollAO)) * xGateE * normEyeW * openDetailW * 0.14 * eyeDetailVis;
+          float dCo1X = (axE - 0.0404) / 0.0040;
           float dCo1Y = (yE - (yBaseE + 0.0005)) / 0.0034;
-          float dCo2X = (axE - 0.0138) / 0.0032;
+          float dCo2X = (axE - 0.0140) / 0.0032;
           float dCo2Y = (yE - yBaseE) / 0.0030;
           float cornerSocketAO = (
-            exp(-(dCo1X * dCo1X + dCo1Y * dCo1Y)) * 0.06
-            + exp(-(dCo2X * dCo2X + dCo2Y * dCo2Y)) * 0.05
+            exp(-(dCo1X * dCo1X + dCo1Y * dCo1Y)) * 0.08
+            + exp(-(dCo2X * dCo2X + dCo2Y * dCo2Y)) * 0.07
           ) * orbSafeGate * normEyeW * eyeDetailVis;
-          normalFaceSkin += uSkinCol * vec3(1.06, 1.03, 1.00) * (tarsalLift * 0.036);
-          normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.90, 0.76, 0.72), clamp(eyelidWarmTint, 0.0, 0.11));
-          normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.80, 0.64, 0.60), clamp(orbitalWarmTone, 0.0, 0.14));
-          normalFaceSkin = mix(normalFaceSkin, vec3(0.030, 0.019, 0.016), clamp(lashBand * mix(0.90, 0.64, blinkCloseT), 0.0, 0.90));
-          normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.45, 0.30, 0.26), clamp(creaseAO * 0.58, 0.0, 0.60));
-          normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.66, 0.49, 0.45), clamp(orbitalFoldSoft + lowerLidRimAO + lowerRollAO + cornerSocketAO, 0.0, 0.42));
+          normalFaceSkin += uSkinCol * vec3(1.06, 1.03, 1.00) * (tarsalLift * 0.040);
+          normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.88, 0.74, 0.70), clamp(eyelidWarmTint, 0.0, 0.15));
+          normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.76, 0.60, 0.56), clamp(orbitalWarmTone, 0.0, 0.20));
+          normalFaceSkin = mix(normalFaceSkin, vec3(0.025, 0.016, 0.014), clamp(lashBand * mix(0.92, 0.64, blinkCloseT), 0.0, 0.92));
+          normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.42, 0.28, 0.24), clamp(creaseAO * 0.68, 0.0, 0.68));
+          normalFaceSkin = mix(normalFaceSkin, uSkinCol * vec3(0.62, 0.46, 0.42), clamp(orbitalFoldSoft + lowerLidRimAO + lowerRollAO + cornerSocketAO, 0.0, 0.48));
         }
 
         float faceFrontMask = smoothstep(0.035, 0.085, vFaceLocalPos.z)
@@ -742,9 +742,9 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
 
         // สีและมิติริมฝีปาก 3 มิติธรรมชาติ (ริมฝีปากบนคว่ำลงเข้มกว่าริมฝีปากล่าง + ร่องประกบปากคมสมจริง) -> ลิปแล็กเกอร์เงาฉ่ำอวบอิ่ม
         float upperPlaneDarken = 1.0 - 0.11 * upperLipShadow;
-        float lipShadeCurve = mix(mix(0.86, 0.90, vLipGlossFactor), mix(1.02, 1.15, vLipGlossFactor), vLipPlumpBell)
+        float lipShadeCurve = mix(mix(0.89, 0.90, vLipGlossFactor), mix(1.03, 1.15, vLipGlossFactor), vLipPlumpBell)
                             * upperPlaneDarken
-                            * mix(1.0, mix(0.44, 0.82, vLipGlossFactor), vLipPartDepth * mix(0.78, 0.65, max(lipMorphW, vLipGlossFactor)));
+                            * mix(1.0, mix(0.58, 0.82, vLipGlossFactor), vLipPartDepth * mix(0.72, 0.65, max(lipMorphW, vLipGlossFactor)));
         vec3 lipShaded = uLipCol * lipShadeCurve;
         diffuseColor.rgb = mix(skinOrMask, lipShaded, vLipVisible);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.76, 0.76, 0.78), clamp(uSocketClayMode, 0.0, 1.0));`
@@ -806,10 +806,10 @@ export function enhanceFaceMaterialWithPeelAndSSS(mat, faceUniforms, cacheTag) {
         reflectedLight.indirectSpecular *= mix(1.0, 0.22, vLocalMaskFactor) * (1.0 - vEarCanalMatte * 0.90);
 
         if (effOrbOcc > 0.001) {
-          vec3 cavityBounce = mix(vec3(1.0), vec3(0.84, 0.77, 0.74), effOrbOcc * 0.66);
+          vec3 cavityBounce = mix(vec3(1.0), vec3(0.78, 0.70, 0.67), effOrbOcc * 0.74);
           reflectedLight.indirectDiffuse *= cavityBounce;
-          reflectedLight.indirectSpecular *= (1.0 - 0.38 * effOrbOcc);
-          reflectedLight.directDiffuse *= mix(vec3(1.0), vec3(0.91, 0.87, 0.85), effOrbOcc * 0.42);
+          reflectedLight.indirectSpecular *= (1.0 - 0.44 * effOrbOcc);
+          reflectedLight.directDiffuse *= mix(vec3(1.0), vec3(0.88, 0.84, 0.82), effOrbOcc * 0.48);
         }
 
         // เงาแล็กเกอร์ฉ่ำวาวของริมฝีปาก (ร่างปกติเงาซาตินอ่อนธรรมชาติ 0.045 ไม่เกิดแถบขาวพาดปาก -> ร่างหน้ากากฉ่ำวาว 0.96)
@@ -1924,57 +1924,57 @@ export function createClosedPoleHairCapGeometry(opts) {
   return geo;
 }
 
-// 1A. พื้นผมร่างปกติ: แสกธรรมชาติคลุมท้ายทอยและหลังใบหูเต็มสนิท เส้นไรผมหลังหู-ท้ายทอยโค้งนุ่มธรรมชาติ
+// 1A. พื้นผมร่างปกติ: แสกกลางธรรมชาติคลุมท้ายทอยและหลังใบหูเต็มสนิทตามภาพต้นแบบ
 function evalNormalCapMinNy(az) {
   const a = Math.abs(az);
-  const partV = 0.012 * Math.exp(-Math.pow((az - 0.06) / 0.24, 2));
-  const foreheadClear = 0.015 * Math.exp(-Math.pow(az / 0.62, 2));
-  const frontToTemple = THREE.MathUtils.lerp(0.57, 0.28, hermite01(a / 1.18)) + partV + foreheadClear;
-  const sideburnDip = -0.036 * Math.exp(-Math.pow((a - 1.28) / 0.18, 2));
-  const earArch = 0.058 * Math.exp(-Math.pow((a - 1.56) / 0.22, 2));
+  const partV = 0.018 * Math.exp(-Math.pow(az / 0.22, 2));
+  const foreheadClear = 0.012 * Math.exp(-Math.pow(az / 0.58, 2));
+  const frontToTemple = THREE.MathUtils.lerp(0.54, 0.22, hermite01(a / 1.15)) + partV + foreheadClear;
+  const sideburnDip = -0.042 * Math.exp(-Math.pow((a - 1.24) / 0.19, 2));
+  const earArch = 0.064 * Math.exp(-Math.pow((a - 1.56) / 0.22, 2));
   const backDrop = hermite01((a - 1.62) / 0.48);
   const napeRound = 0.042 * Math.exp(-Math.pow((a - Math.PI) / 0.66, 2));
-  return THREE.MathUtils.lerp(frontToTemple + sideburnDip + earArch, -0.65, backDrop) + napeRound * backDrop;
+  return THREE.MathUtils.lerp(frontToTemple + sideburnDip + earArch, -0.66, backDrop) + napeRound * backDrop;
 }
 
 export function createNormalPonytailCapGeometry() {
   return createClosedPoleHairCapGeometry({
-    crownRadius: 0.1312,
-    frontPuff: 0.0030,
-    backPuff: 0.0030,
-    sidePuff: 0.0030,
-    partGroove: 0.0026,
-    partAz: 0.06,
-    clumpAmp: 0.0012,
+    crownRadius: 0.1322,
+    frontPuff: 0.0046,
+    backPuff: 0.0040,
+    sidePuff: 0.0048,
+    partGroove: 0.0036,
+    partAz: 0.0,
+    clumpAmp: 0.0014,
     earCoverWeight: 0.0,
     minNyFn: evalNormalCapMinNy
   });
 }
 
-// 1A-2. ช่อผมปัดหน้าและปอยกรอบหน้าร่างปกติแบบ Layered 3D Hair Locks (แนบสนิทโดมผมไร้ช่องว่างลอยเหนือขมับ เคลียร์ขาแว่น 100%)
+// 1A-2. ช่อผมแสกกลางปัดข้าง + ปอยกรอบหน้าพริ้วละมุนทั้ง 2 ฝั่ง (ตรงตามทรงผมภาพต้นแบบ 3D)
 export function createNormalSweptFrontLocksGeometries() {
   const geos = [];
-  const pAz = 0.06;
+  const pAz = 0.0;
 
-  // 1) ปอยหน้าผากปัดซ้าย-ขวาแนบสนิทกับโดมผม (r=0.1302..0.1306, midBoost=0.0004 ไร้ช่องว่างลอยเหนือขมับ)
+  // 1) ช่อผมแสกกลางปัดโอบขมับลงหลังหูอย่างเป็นธรรมชาติ
   const sweepSpecs = [
     // ฝั่งซ้าย (az ลบ)
-    { azs: [pAz, -0.18, -0.52, -0.92, -1.32, -1.68], nys: [0.80, 0.65, 0.52, 0.30, 0.16, 0.10], w: 0.024, t: 0.0024, r: 0.1303 },
-    { azs: [pAz - 0.04, -0.26, -0.64, -1.04, -1.44, -1.82], nys: [0.74, 0.62, 0.50, 0.26, 0.12, 0.04], w: 0.022, t: 0.0023, r: 0.1305 },
-    { azs: [pAz + 0.02, -0.10, -0.34, -0.66, -0.96], nys: [0.70, 0.62, 0.52, 0.32, 0.18], w: 0.016, t: 0.0021, r: 0.1306 },
-    { azs: [-0.36, -0.74, -1.18, -1.62, -2.10, -2.58], nys: [0.64, 0.54, 0.36, 0.22, 0.24, 0.34], w: 0.026, t: 0.0022, r: 0.1302 },
+    { azs: [pAz, -0.22, -0.58, -0.98, -1.38, -1.78], nys: [0.82, 0.66, 0.50, 0.26, 0.10, -0.02], w: 0.026, t: 0.0028, r: 0.1318 },
+    { azs: [pAz - 0.04, -0.30, -0.68, -1.08, -1.48, -1.92], nys: [0.76, 0.62, 0.46, 0.20, 0.04, -0.08], w: 0.024, t: 0.0026, r: 0.1320 },
+    { azs: [pAz - 0.02, -0.16, -0.44, -0.78, -1.12], nys: [0.70, 0.58, 0.44, 0.24, 0.08], w: 0.018, t: 0.0024, r: 0.1322 },
+    { azs: [-0.40, -0.82, -1.26, -1.70, -2.18, -2.66], nys: [0.64, 0.48, 0.28, 0.08, -0.06, -0.14], w: 0.028, t: 0.0025, r: 0.1316 },
     // ฝั่งขวา (az บวก)
-    { azs: [pAz, 0.28, 0.62, 1.00, 1.38, 1.72], nys: [0.80, 0.65, 0.52, 0.30, 0.16, 0.10], w: 0.024, t: 0.0024, r: 0.1303 },
-    { azs: [pAz + 0.05, 0.36, 0.72, 1.12, 1.50, 1.86], nys: [0.74, 0.62, 0.50, 0.26, 0.12, 0.04], w: 0.022, t: 0.0023, r: 0.1305 },
-    { azs: [pAz + 0.02, 0.18, 0.44, 0.76, 1.04], nys: [0.70, 0.62, 0.52, 0.32, 0.18], w: 0.016, t: 0.0021, r: 0.1306 },
-    { azs: [0.44, 0.82, 1.24, 1.66, 2.12, 2.60], nys: [0.64, 0.54, 0.36, 0.22, 0.24, 0.34], w: 0.026, t: 0.0022, r: 0.1302 }
+    { azs: [pAz, 0.22, 0.58, 0.98, 1.38, 1.78], nys: [0.82, 0.66, 0.50, 0.26, 0.10, -0.02], w: 0.026, t: 0.0028, r: 0.1318 },
+    { azs: [pAz + 0.04, 0.30, 0.68, 1.08, 1.48, 1.92], nys: [0.76, 0.62, 0.46, 0.20, 0.04, -0.08], w: 0.024, t: 0.0026, r: 0.1320 },
+    { azs: [pAz + 0.02, 0.16, 0.44, 0.78, 1.12], nys: [0.70, 0.58, 0.44, 0.24, 0.08], w: 0.018, t: 0.0024, r: 0.1322 },
+    { azs: [0.40, 0.82, 1.26, 1.70, 2.18, 2.66], nys: [0.64, 0.48, 0.28, 0.08, -0.06, -0.14], w: 0.028, t: 0.0025, r: 0.1316 }
   ];
 
   for (const sp of sweepSpecs) {
     const pts = sp.azs.map((az, idx) => {
-      if (idx === 0) return sampleHairPointOnHead(az, sp.nys[idx], 0.1292, false);
-      if (idx === sp.azs.length - 1) return sampleHairPointOnHead(az, sp.nys[idx], 0.1290, false); // ฝังปลายช่อแนบหัวไม่ชี้ลอย
-      const midBoost = Math.sin((idx / (sp.azs.length - 1)) * Math.PI) * 0.0004;
+      if (idx === 0) return sampleHairPointOnHead(az, sp.nys[idx], 0.1304, false);
+      if (idx === sp.azs.length - 1) return sampleHairPointOnHead(az, sp.nys[idx], 0.1302, false);
+      const midBoost = Math.sin((idx / (sp.azs.length - 1)) * Math.PI) * 0.0014;
       return sampleHairPointOnHead(az, sp.nys[idx], sp.r + midBoost, false);
     });
     geos.push(buildSculptedRibbonLockGeometry(pts, {
@@ -1990,21 +1990,44 @@ export function createNormalSweptFrontLocksGeometries() {
     }));
   }
 
+  // 2) ปอยผมกรอบหน้าพริ้วอ่อนช้อยซ้าย-ขวา (Wispy Face-Framing Strands โค้งข้างหน้าผาก-โหนกแก้ม-ปลายกรามตามภาพต้นแบบ)
+  for (const side of [-1, 1]) {
+    const pRootOuter = sampleHairPointOnHead(side * 0.36, 0.62, 0.1312, false);
+    geos.push(buildSculptedRibbonLockGeometry([
+      pRootOuter,
+      new THREE.Vector3(side * 0.056, 0.058, 0.072),
+      new THREE.Vector3(side * 0.068, 0.022, 0.056),
+      new THREE.Vector3(side * 0.070, -0.016, 0.044),
+      new THREE.Vector3(side * 0.064, -0.052, 0.036),
+      new THREE.Vector3(side * 0.056, -0.082, 0.030)
+    ], { width: 0.0135, thick: 0.0024, lengthSegs: 28, crossSegs: 10, rootTaper: 0.32, tipTaper: 0.08, fluteAmp: 0.16 }));
+
+    const pRootInner = sampleHairPointOnHead(side * 0.22, 0.66, 0.1315, false);
+    geos.push(buildSculptedRibbonLockGeometry([
+      pRootInner,
+      new THREE.Vector3(side * 0.046, 0.062, 0.080),
+      new THREE.Vector3(side * 0.060, 0.026, 0.066),
+      new THREE.Vector3(side * 0.062, -0.012, 0.054),
+      new THREE.Vector3(side * 0.054, -0.046, 0.046),
+      new THREE.Vector3(side * 0.048, -0.072, 0.040)
+    ], { width: 0.0085, thick: 0.0018, lengthSegs: 26, crossSegs: 8, rootTaper: 0.28, tipTaper: 0.06, fluteAmp: 0.18 }));
+  }
+
   return geos;
 }
 
-// 1B. ช่อผมหางม้าผู้หญิงแบบ Multi-Layered Flowing Cascade (แกนหลัก + 6 ช่อย่อยพริ้วซ้อนชั้น ผูกกระดูก ponytailBones ชุดเดียวกันทั้งหมด)
+// 1B. ช่อผมหางม้าต่ำหลวมที่ท้ายทอยผู้หญิงแบบ Multi-Layered Flowing Cascade (ตรงตามภาพต้นแบบ ผูกกระดูก ponytailBones ชุดเดิม 100%)
 export function createHighPonytailGeometry() {
   const mainCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.0, 0.056, -0.062),
-    new THREE.Vector3(0.0, 0.062, -0.080),
-    new THREE.Vector3(0.002, 0.054, -0.112),
-    new THREE.Vector3(0.005, 0.016, -0.136),
-    new THREE.Vector3(0.002, -0.044, -0.146),
-    new THREE.Vector3(-0.005, -0.108, -0.134),
-    new THREE.Vector3(-0.003, -0.170, -0.146),
-    new THREE.Vector3(0.004, -0.226, -0.134),
-    new THREE.Vector3(0.001, -0.272, -0.146)
+    new THREE.Vector3(0.0, -0.018, -0.064),
+    new THREE.Vector3(0.0, -0.026, -0.078),
+    new THREE.Vector3(0.002, -0.044, -0.094),
+    new THREE.Vector3(0.004, -0.078, -0.102),
+    new THREE.Vector3(0.002, -0.118, -0.106),
+    new THREE.Vector3(-0.004, -0.158, -0.100),
+    new THREE.Vector3(-0.002, -0.194, -0.106),
+    new THREE.Vector3(0.003, -0.222, -0.100),
+    new THREE.Vector3(0.001, -0.246, -0.106)
   ]);
 
   const positions = [];

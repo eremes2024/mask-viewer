@@ -36,27 +36,27 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
       const frontRegion = hermite01((z + 0.035) / 0.055);
       const cheekBand = hermite01((ax - 0.0155) / 0.0075) * (1.0 - hermite01((y - 0.014) / 0.014)) * (1.0 - hermite01((-0.098 - y) / 0.014));
       // ขยายโซนเกลี่ยพื้นใต้คางและแนวเปลี่ยนผ่านใต้กราม-คอทั้งหมดให้ผิวโค้งมนเนียน 100% ไร้สันพับสามเหลี่ยม
-      const submentalBand = (1.0 - hermite01((y + 0.068) / 0.022)) * seamFade;
+      const submentalBand = (1.0 - hermite01((y + (isMaskSurface ? 0.068 : 0.066)) / 0.020)) * seamFade;
       const eyeKeepX = isMaskSurface ? HEAD_LANDMARKS.eyeX : (HEAD_LANDMARKS.eyeX + NORMAL_EYE_X_SHIFT);
       const eyeKeep = Math.exp(-Math.pow((ax - eyeKeepX) / (isMaskSurface ? 0.020 : 0.0175), 2) - Math.pow((y - HEAD_LANDMARKS.eyeY) / (isMaskSurface ? 0.0085 : 0.0068), 2));
       const orbitalKeep = isMaskSurface
         ? 0.0
-        : 0.42 * Math.exp(-Math.pow((ax - eyeKeepX) / 0.0230, 2) - Math.pow((y - 0.0198) / 0.0155, 2));
-      const noseKeep = Math.exp(-Math.pow(ax / (isMaskSurface ? 0.0165 : 0.0125), 2) - Math.pow((y + 0.006) / 0.026, 2));
+        : 0.78 * Math.exp(-Math.pow((ax - eyeKeepX) / 0.0235, 2) - Math.pow((y - 0.0205) / 0.0165, 2));
+      const noseKeep = Math.exp(-Math.pow(ax / (isMaskSurface ? 0.0165 : 0.0142), 2) - Math.pow((y + 0.005) / 0.026, 2));
       const lipKeep = clamp(
         zones[i3 + 1] * (isMaskSurface ? 0.97 : 0.80)
-          + (isMaskSurface ? 0.85 : 0.52) * Math.exp(-Math.pow(ax / (isMaskSurface ? 0.034 : 0.027), 2) - Math.pow((y - (isMaskSurface ? HEAD_LANDMARKS.mouthY : -0.0392)) / (isMaskSurface ? 0.022 : 0.014), 2)),
+          + (isMaskSurface ? 0.85 : 0.56) * Math.exp(-Math.pow(ax / (isMaskSurface ? 0.034 : 0.028), 2) - Math.pow((y - (isMaskSurface ? HEAD_LANDMARKS.mouthY : -0.0382)) / (isMaskSurface ? 0.022 : 0.014), 2)),
         0.0,
-        isMaskSurface ? 0.97 : 0.82
+        isMaskSurface ? 0.97 : 0.84
       );
-      const baseSmooth = isMaskSurface ? 0.30 : 0.28;
-      const featureKeep = Math.max((isMaskSurface ? 0.98 : 0.72) * eyeKeep, orbitalKeep, 0.95 * noseKeep, (isMaskSurface ? 0.97 : 0.88) * lipKeep);
-      const faceW = frontRegion * (baseSmooth + 0.54 * cheekBand) * (1.0 - featureKeep);
-      const subW = 0.86 * submentalBand * (1.0 - 0.95 * lipKeep);
+      const baseSmooth = isMaskSurface ? 0.30 : 0.24;
+      const featureKeep = Math.max((isMaskSurface ? 0.98 : 0.78) * eyeKeep, orbitalKeep, 0.95 * noseKeep, (isMaskSurface ? 0.97 : 0.88) * lipKeep);
+      const faceW = frontRegion * (baseSmooth + 0.48 * cheekBand) * (1.0 - featureKeep);
+      const subW = 0.82 * submentalBand * (1.0 - 0.95 * lipKeep);
       const submentalGuard = isMaskSurface
         ? 1.0
-        : (0.75 + 0.25 * (1.0 - hermite01((-0.070 - y) / 0.006) * hermite01((z - 0.025) / 0.020)));
-      wMask[idx] = clamp(Math.max(faceW, subW) * seamFade * submentalGuard, 0.0, 0.92);
+        : (0.70 + 0.30 * (1.0 - hermite01((-0.068 - y) / 0.006) * hermite01((z - 0.025) / 0.020)));
+      wMask[idx] = clamp(Math.max(faceW, subW) * seamFade * submentalGuard, 0.0, 0.90);
     }
   }
   const stepPass = (src, dst, factor) => {
@@ -1159,7 +1159,7 @@ export function createNormalEyelidMarginWallMesh(side) {
     const idxRing = i % N_RING;
     const isUpper = idxRing < N_HALF;
     const u = isUpper ? (idxRing / N_HALF) : (1.0 - (idxRing - N_HALF) / N_HALF);
-    const ax = THREE.MathUtils.lerp(0.0135, 0.0405, u);
+    const ax = THREE.MathUtils.lerp(0.0138, 0.0406, u);
     const rim = evalEyeRimContour(ax, 0.0);
     const xOpen = side * ax;
     const yOpen = isUpper ? rim.yUpper : rim.yLower;
@@ -1394,7 +1394,7 @@ export function createNormalNaturalLashMesh(side) {
 
   for (let iu = 0; iu <= uSegs; iu++) {
     const u = iu / uSegs;
-    const ax = THREE.MathUtils.lerp(0.0145, 0.0403, u);
+    const ax = THREE.MathUtils.lerp(0.0148, 0.0405, u);
     const rim = evalEyeRimContour(ax, 0.0);
     const xRoot = side * ax;
     const yRootOpen = rim.yUpper + 0.00018;
@@ -1568,12 +1568,12 @@ export function createMorphingEyebrowGroup(side, browMat) {
   const pos = [], uvs = [], indices = [];
   for (let iu = 0; iu <= uSegs; iu++) {
     const u = iu / uSegs;
-    const ax = THREE.MathUtils.lerp(0.0098, 0.0505, u);
+    const ax = THREE.MathUtils.lerp(0.0095, 0.0495, u);
     const xW = side * ax;
     const yMid = evalBrowCenterY(ax, 0.0);
-    const headTaper = 0.82 + 0.18 * smoothstep01(u / 0.24);
-    const tailTaper = u < 0.56 ? 1.0 : Math.max(0.09, Math.pow(1.0 - (u - 0.56) / 0.44, 1.22));
-    const halfH = 0.0042 * headTaper * tailTaper;
+    const headTaper = 0.86 + 0.14 * smoothstep01(u / 0.22);
+    const tailTaper = u < 0.62 ? 1.0 : Math.max(0.22, Math.pow(1.0 - (u - 0.62) / 0.38, 1.15));
+    const halfH = 0.0049 * headTaper * tailTaper;
     for (let iv = 0; iv <= vSegs; iv++) {
       const v = iv / vSegs; // 0 = ล่าง, 1 = บน
       const yW = yMid + (v * 2.0 - 1.0) * halfH;
