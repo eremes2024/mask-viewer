@@ -2019,15 +2019,15 @@ export function createNormalSweptFrontLocksGeometries() {
 // 1B. ช่อผมหางม้าต่ำหลวมที่ท้ายทอยผู้หญิงแบบ Multi-Layered Flowing Cascade (ตรงตามภาพต้นแบบ ผูกกระดูก ponytailBones ชุดเดิม 100%)
 export function createHighPonytailGeometry() {
   const mainCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.0, -0.018, -0.048),
-    new THREE.Vector3(0.0, -0.026, -0.064),
-    new THREE.Vector3(0.002, -0.044, -0.084),
-    new THREE.Vector3(0.004, -0.078, -0.094),
-    new THREE.Vector3(0.002, -0.118, -0.098),
-    new THREE.Vector3(-0.004, -0.158, -0.094),
-    new THREE.Vector3(-0.002, -0.194, -0.100),
-    new THREE.Vector3(0.003, -0.222, -0.096),
-    new THREE.Vector3(0.001, -0.246, -0.102)
+    new THREE.Vector3(0.0, -0.018, -0.052),
+    new THREE.Vector3(0.0, -0.026, -0.068),
+    new THREE.Vector3(0.002, -0.044, -0.088),
+    new THREE.Vector3(0.004, -0.078, -0.096),
+    new THREE.Vector3(0.002, -0.118, -0.100),
+    new THREE.Vector3(-0.004, -0.158, -0.096),
+    new THREE.Vector3(-0.002, -0.194, -0.102),
+    new THREE.Vector3(0.003, -0.222, -0.098),
+    new THREE.Vector3(0.001, -0.246, -0.104)
   ]);
 
   const positions = [];

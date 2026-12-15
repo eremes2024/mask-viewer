@@ -1044,13 +1044,13 @@ function buildCharacter(charId) {
   // แกนปิดโคนรัดผมและยางรัดผมแนบสนิทท้ายทอยสำหรับหางม้าต่ำหลวมตามภาพต้นแบบ
   const ponytailRootCore = new THREE.Mesh(new THREE.SphereGeometry(0.017, 18, 14), ponytailMat);
   ponytailRootCore.scale.set(1.04, 0.90, 0.88);
-  ponytailRootCore.position.set(0.0, -0.020, -0.053);
+  ponytailRootCore.position.set(0.0, -0.020, -0.057);
   ponytailRootCore.castShadow = true;
   ponytailRootCore.receiveShadow = true;
 
   const bunTieMat = new THREE.MeshStandardMaterial({ color: 0x151216, roughness: 0.72, transparent: false, opacity: 1.0 });
   const ponytailTie = new THREE.Mesh(new THREE.TorusGeometry(0.019, 0.0040, 12, 28), bunTieMat);
-  ponytailTie.position.set(0.0, -0.023, -0.059);
+  ponytailTie.position.set(0.0, -0.023, -0.063);
   ponytailTie.rotation.x = Math.PI * 0.42;
   ponytailTie.castShadow = true;
   ponytailGroup.add(ponytailMesh, ponytailRootCore, ponytailTie);
