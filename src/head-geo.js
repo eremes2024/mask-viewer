@@ -33,15 +33,15 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
       const ax = Math.abs(verts[i3]), y = verts[i3 + 1], z = verts[i3 + 2];
       if (z > 0.055 && isEyeAperture(ax, y, isMaskSurface ? 1.0 : 0.0)) { wMask[idx] = 0.0; continue; }
       const seamFade = 1.0 - hermite01((iv - (NV - 10)) / 6.0);
-      const frontRegion = hermite01((z + 0.035) / 0.055);
+      const frontRegion = hermite01((z + (isMaskSurface ? 0.035 : 0.055)) / 0.055);
       const cheekBand = hermite01((ax - 0.0155) / 0.0075) * (1.0 - hermite01((y - 0.014) / 0.014)) * (1.0 - hermite01((-0.098 - y) / 0.014));
       // ขยายโซนเกลี่ยพื้นใต้คางและแนวเปลี่ยนผ่านใต้กราม-คอทั้งหมดให้ผิวโค้งมนเนียน 100% ไร้สันพับสามเหลี่ยม
-      const submentalBand = (1.0 - hermite01((y + (isMaskSurface ? 0.068 : 0.066)) / 0.020)) * seamFade;
+      const submentalBand = (1.0 - hermite01((y + (isMaskSurface ? 0.068 : 0.056)) / (isMaskSurface ? 0.020 : 0.022))) * seamFade;
       const eyeKeepX = isMaskSurface ? HEAD_LANDMARKS.eyeX : (HEAD_LANDMARKS.eyeX + NORMAL_EYE_X_SHIFT);
       const eyeKeep = Math.exp(-Math.pow((ax - eyeKeepX) / (isMaskSurface ? 0.020 : 0.0175), 2) - Math.pow((y - HEAD_LANDMARKS.eyeY) / (isMaskSurface ? 0.0085 : 0.0068), 2));
       const orbitalKeep = isMaskSurface
         ? 0.0
-        : 0.78 * Math.exp(-Math.pow((ax - eyeKeepX) / 0.0235, 2) - Math.pow((y - 0.0205) / 0.0165, 2));
+        : 0.72 * Math.exp(-Math.pow((ax - eyeKeepX) / 0.0215, 2) - Math.pow((y - 0.0190) / 0.0125, 2));
       const noseKeep = Math.exp(-Math.pow(ax / (isMaskSurface ? 0.0165 : 0.0142), 2) - Math.pow((y + 0.005) / 0.026, 2));
       const lipKeep = clamp(
         zones[i3 + 1] * (isMaskSurface ? 0.97 : 0.80)
@@ -49,14 +49,12 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
         0.0,
         isMaskSurface ? 0.97 : 0.84
       );
-      const baseSmooth = isMaskSurface ? 0.30 : 0.24;
+      const baseSmooth = isMaskSurface ? 0.30 : 0.34;
       const featureKeep = Math.max((isMaskSurface ? 0.98 : 0.78) * eyeKeep, orbitalKeep, 0.95 * noseKeep, (isMaskSurface ? 0.97 : 0.88) * lipKeep);
-      const faceW = frontRegion * (baseSmooth + 0.48 * cheekBand) * (1.0 - featureKeep);
-      const subW = 0.82 * submentalBand * (1.0 - 0.95 * lipKeep);
-      const submentalGuard = isMaskSurface
-        ? 1.0
-        : (0.70 + 0.30 * (1.0 - hermite01((-0.068 - y) / 0.006) * hermite01((z - 0.025) / 0.020)));
-      wMask[idx] = clamp(Math.max(faceW, subW) * seamFade * submentalGuard, 0.0, 0.90);
+      const faceW = frontRegion * (baseSmooth + (isMaskSurface ? 0.48 : 0.44) * cheekBand) * (1.0 - featureKeep);
+      const subW = (isMaskSurface ? 0.82 : 0.92) * submentalBand * (1.0 - 0.95 * lipKeep);
+      const backW = isMaskSurface ? 0.0 : (0.36 * (1.0 - frontRegion) * seamFade);
+      wMask[idx] = clamp(Math.max(faceW, subW, backW) * seamFade, 0.0, isMaskSurface ? 0.90 : 0.92);
     }
   }
   const stepPass = (src, dst, factor) => {
@@ -81,44 +79,76 @@ function applySelectiveTaubinSmoothing(verts, zones, passes = 10, isMaskSurface 
       dst[a + 2] = dst[b + 2] = 0.5 * (dst[a + 2] + dst[b + 2]);
     }
   };
+  const mu = isMaskSurface ? -0.472 : -0.468;
   for (let p = 0; p < passes; p++) {
     stepPass(verts, tmp, 0.45);
-    stepPass(tmp, verts, -0.472);
+    stepPass(tmp, verts, mu);
   }
 }
 
 // เกลี่ยขอบเปลือกตาอย่างนุ่มนวลเพื่อขจัดคลื่นฟันปลาจากตารางเมช โดยยังคงความโค้งแนบเหนือลูกตาจริง
-// เกลี่ยผิวเฉพาะโซนแนวกราม-ใต้คาง (Laplacian) ไม่แตะตา จมูก ปาก และไม่แตะแนวต่อคอ
+// เกลี่ยผิวเฉพาะโซนแนวกราม-ใต้คาง (ฝั่งปกติใช้ Volume-Preserving Taubin ไร้รอยหักขอบ, ฝั่งหน้ากากคง Laplacian เดิม 100%)
 function applyJawZoneSmoothing(verts, passes = 5, isMask = false) {
   const nTot = verts.length / 3;
   const wJ = new Float32Array(nTot);
+  if (isMask) {
+    for (let iv = 2; iv < NV - 2; iv++) {
+      for (let iu = 0; iu < NU; iu++) {
+        const idx = iv * STRIDE + iu, i3 = idx * 3;
+        const x = Math.abs(verts[i3]), y = verts[i3 + 1], z = verts[i3 + 2];
+        const zFall = hermite01((z + 0.065) / 0.045);
+        const lower = hermite01((-0.072 - y) / 0.018) * (1.0 - hermite01((-0.114 - y) / 0.018))
+          * (0.35 + 0.65 * hermite01((x - 0.018) / 0.022));
+        const side = hermite01((x - 0.038) / 0.012) * hermite01((-0.008 - y) / 0.022) * (1.0 - hermite01((-0.116 - y) / 0.020));
+        wJ[idx] = Math.max(lower, side) * zFall;
+      }
+      wJ[iv * STRIDE + NU] = wJ[iv * STRIDE];
+    }
+    const tmp = new Float32Array(verts.length);
+    for (let p = 0; p < passes; p++) {
+      tmp.set(verts);
+      for (let iv = 2; iv < NV - 2; iv++) {
+        for (let iu = 0; iu < NU; iu++) {
+          const idx = iv * STRIDE + iu, w = wJ[idx];
+          if (w <= 1e-4) continue;
+          const n0 = (iv - 1) * STRIDE + iu, n1 = (iv + 1) * STRIDE + iu;
+          const iuPrev = iu === 0 ? NU - 1 : iu - 1;
+          const iuNext = iu === NU - 1 ? 0 : iu + 1;
+          const n2 = iv * STRIDE + iuPrev, n3 = iv * STRIDE + iuNext;
+          const i3 = idx * 3, k = 0.42 * w;
+          for (let c = 0; c < 3; c++) {
+            const avg = 0.25 * (verts[n0 * 3 + c] + verts[n1 * 3 + c] + verts[n2 * 3 + c] + verts[n3 * 3 + c]);
+            tmp[i3 + c] = verts[i3 + c] + k * (avg - verts[i3 + c]);
+          }
+          if (iu === 0 || iu === NU / 2) tmp[i3] = 0.0;
+        }
+        const a0 = (iv * STRIDE) * 3, aN = (iv * STRIDE + NU) * 3;
+        tmp[a0] = 0.0;
+        tmp[aN] = 0.0;
+        tmp[aN + 1] = tmp[a0 + 1];
+        tmp[aN + 2] = tmp[a0 + 2];
+      }
+      verts.set(tmp);
+    }
+    return;
+  }
+
   for (let iv = 2; iv < NV - 2; iv++) {
+    const seamFade = 1.0 - hermite01((iv - (NV - 8)) / 5.0);
     for (let iu = 0; iu < NU; iu++) {
       const idx = iv * STRIDE + iu, i3 = idx * 3;
       const x = Math.abs(verts[i3]), y = verts[i3 + 1], z = verts[i3 + 2];
       const zFall = hermite01((z + 0.065) / 0.045);
-      const lowerRaw = isMask
-        ? hermite01((-0.072 - y) / 0.018) * (1.0 - hermite01((-0.114 - y) / 0.018))
-        : hermite01((-0.056 - y) / 0.020) * (1.0 - hermite01((-0.105 - y) / 0.018));
-      const frontChinGuard = isMask
-        ? (0.35 + 0.65 * hermite01((x - 0.018) / 0.022))
-        : (0.72 + 0.28 * hermite01((x - 0.014) / 0.020));
-      const jawPreserve = hermite01((-0.046 - y) / 0.008) * (1.0 - hermite01((-0.074 - y) / 0.008)) * hermite01((z + 0.012) / 0.014);
-      const subFloorGuard = isMask
-        ? 1.0
-        : (0.90 + 0.10 * (1.0 - jawPreserve));
-      const lower = lowerRaw * frontChinGuard;
-      const side = hermite01((x - 0.038) / 0.012) * hermite01((-0.008 - y) / 0.022) * (1.0 - hermite01((-0.116 - y) / 0.020));
-      const rearNapeW = !isMask
-        ? 0.78 * hermite01((-0.006 - y) / 0.020) * (1.0 - hermite01((-0.078 - y) / 0.014)) * hermite01((0.004 - z) / 0.024)
-        : 0.0;
-      wJ[idx] = Math.max(Math.max(lower, side) * zFall * subFloorGuard, rearNapeW);
+      const lower = hermite01((-0.052 - y) / 0.022) * (1.0 - hermite01((-0.098 - y) / 0.014));
+      const sideUnder = hermite01((x - 0.032) / 0.016) * hermite01((-0.036 - y) / 0.024) * (1.0 - hermite01((-0.102 - y) / 0.016)) * 0.65;
+      const rearNapeW = 0.72 * hermite01((-0.012 - y) / 0.026) * (1.0 - hermite01((-0.080 - y) / 0.014)) * hermite01((0.012 - z) / 0.028);
+      wJ[idx] = Math.max(Math.max(lower, sideUnder) * zFall, rearNapeW) * seamFade;
     }
     wJ[iv * STRIDE + NU] = wJ[iv * STRIDE];
   }
   const tmp = new Float32Array(verts.length);
-  for (let p = 0; p < passes; p++) {
-    tmp.set(verts);
+  const stepJaw = (src, dst, factor) => {
+    dst.set(src);
     for (let iv = 2; iv < NV - 2; iv++) {
       for (let iu = 0; iu < NU; iu++) {
         const idx = iv * STRIDE + iu, w = wJ[idx];
@@ -127,20 +157,23 @@ function applyJawZoneSmoothing(verts, passes = 5, isMask = false) {
         const iuPrev = iu === 0 ? NU - 1 : iu - 1;
         const iuNext = iu === NU - 1 ? 0 : iu + 1;
         const n2 = iv * STRIDE + iuPrev, n3 = iv * STRIDE + iuNext;
-        const i3 = idx * 3, k = 0.42 * w;
+        const i3 = idx * 3, k = factor * w;
         for (let c = 0; c < 3; c++) {
-          const avg = 0.25 * (verts[n0 * 3 + c] + verts[n1 * 3 + c] + verts[n2 * 3 + c] + verts[n3 * 3 + c]);
-          tmp[i3 + c] = verts[i3 + c] + k * (avg - verts[i3 + c]);
+          const avg = 0.25 * (src[n0 * 3 + c] + src[n1 * 3 + c] + src[n2 * 3 + c] + src[n3 * 3 + c]);
+          dst[i3 + c] = src[i3 + c] + k * (avg - src[i3 + c]);
         }
-        if (iu === 0 || iu === NU / 2) tmp[i3] = 0.0;
+        if (iu === 0 || iu === NU / 2) dst[i3] = 0.0;
       }
       const a0 = (iv * STRIDE) * 3, aN = (iv * STRIDE + NU) * 3;
-      tmp[a0] = 0.0;
-      tmp[aN] = 0.0;
-      tmp[aN + 1] = tmp[a0 + 1];
-      tmp[aN + 2] = tmp[a0 + 2];
+      dst[a0] = 0.0;
+      dst[aN] = 0.0;
+      dst[aN + 1] = dst[a0 + 1];
+      dst[aN + 2] = dst[a0 + 2];
     }
-    verts.set(tmp);
+  };
+  for (let p = 0; p < passes; p++) {
+    stepJaw(verts, tmp, 0.44);
+    stepJaw(tmp, verts, -0.452);
   }
 }
 
@@ -619,9 +652,9 @@ export function buildHeadSubdivisionData(opts = {}) {
     }
   }
 
-  applySelectiveTaubinSmoothing(baseVerts, zones, 14, false);
+  applySelectiveTaubinSmoothing(baseVerts, zones, 16, false);
   applySelectiveTaubinSmoothing(maskVerts, maskZones, 18, true);
-  applyJawZoneSmoothing(baseVerts, 6, false);
+  applyJawZoneSmoothing(baseVerts, 8, false);
   applyJawZoneSmoothing(maskVerts, 5, true);
   applyEyelidRimSmoothing(baseVerts, 0.0, 5);
   applyEyelidRimSmoothing(maskVerts, 1.0, 4);
