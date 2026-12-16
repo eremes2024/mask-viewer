@@ -97,10 +97,10 @@ export function evalLipContour(ax, m = 0.0) {
   return { mouthHalfW, uLip, yPart, cupidPeak, lowerThick };
 }
 
-// โปรไฟล์ความกว้างซีกหน้าและแนวโค้งท้ายทอยร่างปกติ (m=0) ซิงก์สัดส่วนไข่เรียบ-แก้มละมุน-แนวกรามโอบรับคอไม่คอดกิ่วตามภาพต้นแบบ
+// โปรไฟล์ความกว้างซีกหน้าและแนวโค้งท้ายทอยร่างปกติ (m=0) ซิงก์สัดส่วนไข่เรียบ-แก้มละมุน-มุมกรามต่ำสมจริง (-55mm) ตามภาพต้นแบบ
 const _spFaceHalfWNorm = createMonotoneSpline(
-  [-0.088, -0.0740, -0.0680, -0.0600, -0.0500, -0.0400, -0.0280, -0.0140,  0.0040,  0.0200,  0.0360,  0.1145],
-  [0.0320,  0.0340,  0.0405,  0.0485,  0.0550,  0.0592,  0.0625,  0.0648,  0.0665,  0.0678,  0.0685,  0.0685]
+  [-0.088, -0.0780, -0.0710, -0.0640, -0.0550, -0.0440, -0.0300, -0.0140,  0.0040,  0.0200,  0.0360,  0.1145],
+  [0.0300,  0.0310,  0.0335,  0.0415,  0.0488,  0.0542,  0.0588,  0.0626,  0.0656,  0.0674,  0.0685,  0.0685]
 );
 const _spBackZNorm = createMonotoneSpline(
   [-0.088, -0.0700, -0.0560, -0.0420, -0.0280, -0.0140,  0.0000,  0.0120,  0.0240,  0.0360,  0.1145],
@@ -332,13 +332,13 @@ export function evalMaskBorderDist(ax, y, z) {
   return y - evalMaskLineY(z, ax);
 }
 
-// แนวสันกรามผู้หญิงจริง (คางมนกระชับ -70.5mm -> มุมกรามอ่อน -44.5mm -> หลังหู/ท้ายทอย -24.0mm โค้งรับลำคอเนียนฝั่ง m=0, คง m=1 เดิม 100%)
+// แนวสันกรามผู้หญิงจริง (คางมน -71.5mm -> มุมกรามใต้ติ่งหู -55.0mm -> หลังหู/ท้ายทอย -26.0mm โค้งรับลำคอเนียนฝั่ง m=0, คง m=1 เดิม 100%)
 export function jawLineCurveFn(th, m = 0.0) {
-  const uJawN = clamp(th / 1.45, 0.0, 1.0);
-  const uRearN = clamp((th - 1.28) / 1.18, 0.0, 1.0);
-  const jawCurveNorm = -0.0705
-    + 0.0260 * (0.30 * Math.pow(uJawN, 1.38) + 0.70 * hermite01(uJawN))
-    + 0.0205 * hermite01(uRearN);
+  const uJawN = clamp(th / 1.38, 0.0, 1.0);
+  const uRearN = clamp((th - 1.32) / 1.15, 0.0, 1.0);
+  const jawCurveNorm = -0.0715
+    + 0.0165 * (0.28 * Math.pow(uJawN, 1.35) + 0.72 * hermite01(uJawN))
+    + 0.0290 * hermite01(uRearN);
   const uBodyMask = clamp(th / 1.26, 0.0, 1.0);
   const jawCurveMask = (HEAD_LANDMARKS.chinY + 0.0024)
     + 0.0405 * (0.48 * uBodyMask + 0.52 * hermite01(uBodyMask))
@@ -347,10 +347,10 @@ export function jawLineCurveFn(th, m = 0.0) {
   return m < 0.001 ? jawCurveNorm : (m > 0.999 ? jawCurveMask : THREE.MathUtils.lerp(jawCurveNorm, jawCurveMask, m));
 }
 
-// โซนเปลี่ยนผ่านใต้คาง-ใต้กราม-ท้ายทอยระดับ C2 (ม้วนโค้งใต้กรามนุ่มนวลจบก่อน -81.5mm ไร้สันคมและไร้ขั้นรอยต่อคอ คง m=1 เดิม 100%)
+// โซนเปลี่ยนผ่านใต้คาง-ใต้กราม-ท้ายทอยระดับ C2 (ใต้คางกระชับแนวราบ 7.5mm จบก่อน -79.0mm, ใต้กราม 15mm ม้วนเนียน คง m=1 เดิม 100%)
 export function evalNeckFoldSpan(th, m = 0.0) {
-  const sFrontToJawNorm = THREE.MathUtils.lerp(0.0110, 0.0225, hermite01((th - 0.14) / 1.25));
-  const spanNorm = THREE.MathUtils.lerp(sFrontToJawNorm, 0.0380, hermite01((th - 1.28) / 1.18));
+  const sFrontToJawNorm = THREE.MathUtils.lerp(0.0075, 0.0150, hermite01((th - 0.14) / 1.24));
+  const spanNorm = THREE.MathUtils.lerp(sFrontToJawNorm, 0.0360, hermite01((th - 1.32) / 1.15));
   const frontToJawMask = THREE.MathUtils.lerp(0.0195, 0.0265, hermite01((th - 0.25) / 1.10));
   const spanMask = THREE.MathUtils.lerp(frontToJawMask, 0.0440, hermite01((th - 1.10) / 0.95));
   return m < 0.001 ? spanNorm : (m > 0.999 ? spanMask : THREE.MathUtils.lerp(spanNorm, spanMask, m));
