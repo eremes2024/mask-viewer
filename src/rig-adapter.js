@@ -7,10 +7,13 @@ import * as THREE from 'three';
 // 1. Each loaded GLB has its own completely isolated boneMap, restQuaternion, restPosition.
 // 2. Supports Honey Select 2 (cf_J_*) by default + Blender/VRM/Mixamo bone name mapping.
 // 3. NEVER touches or rotates any finger bones (locked strictly to restQuaternion).
-// 4. Locks shoulder bones (cf_J_Shoulder_L/R) strictly to restQuaternion (max cap <= ±4 deg).
-// 5. NEVER uses setFromUnitVectors guessing formulas that fold arms into the torso.
-// 6. 'rest' = exact T-Pose / bind pose; 'idle' = natural relaxed standing arms + visible gentle
-//    chest breathing & subtle head sway with verified hip/bustier clearance (zero clipping).
+// 4. Locks ALL shoulder bones (cf_J_Shoulder_L/R, cf_J_ShoulderIK_*, cf_J_Shoulder02_*,
+//    cf_s_Shoulder*, cf_d_Shoulder*) 100% to restQuaternion (0 deg in Idle) to prevent shoulder collapse.
+// 5. Lowers cf_J_ArmUp00_L/R by 58 deg (55-62 deg range) with zero twist, and counter-rotates
+//    deltoid damping bone cf_J_ArmUp01_dam_L/R by ~46% to eliminate deltoid pinch/bumps.
+// 6. Bends elbow cf_J_ArmLow01_L/R forward gently by 8 deg (6-10 deg range).
+// 7. For unskinned static T-Pose GLBs (e.g. student_01.glb), precomputes a smooth anatomical
+//    58-deg relaxed-arm Idle state (with sleeves & wrist accessories) and toggles cleanly with Rest Pose.
 
 export const BONE_ALIASES = {
   hips: ['cf_J_Hips', 'Hips', 'mixamorigHips', 'J_Bip_C_Hips', 'pelvis', 'hips'],
@@ -23,6 +26,8 @@ export const BONE_ALIASES = {
   shoulderR: ['cf_J_Shoulder_R', 'RightShoulder', 'mixamorigRightShoulder', 'J_Bip_R_Shoulder', 'shoulder.R', 'shoulder_R'],
   upperArmL: ['cf_J_ArmUp00_L', 'LeftUpperArm', 'mixamorigLeftArm', 'J_Bip_L_UpperArm', 'upper_arm.L'],
   upperArmR: ['cf_J_ArmUp00_R', 'RightUpperArm', 'mixamorigRightArm', 'J_Bip_R_UpperArm', 'upper_arm.R'],
+  upperArmDamL: ['cf_J_ArmUp01_dam_L', 'cf_J_ArmUp01_L', 'cf_s_ArmUp00_L'],
+  upperArmDamR: ['cf_J_ArmUp01_dam_R', 'cf_J_ArmUp01_R', 'cf_s_ArmUp00_R'],
   lowerArmL: ['cf_J_ArmLow01_L', 'LeftLowerArm', 'mixamorigLeftForeArm', 'J_Bip_L_LowerArm', 'forearm.L'],
   lowerArmR: ['cf_J_ArmLow01_R', 'RightLowerArm', 'mixamorigRightForeArm', 'J_Bip_R_LowerArm', 'forearm.R'],
   handL: ['cf_J_Hand_L', 'LeftHand', 'mixamorigLeftHand', 'J_Bip_L_Hand', 'hand.L'],
@@ -37,19 +42,30 @@ export const BONE_ALIASES = {
 
 const FINGER_REGEX = /(thumb|index|middle|ring|little|pinky|finger|hand_.*0[1-3])/i;
 const SHOULDER_REGEX = /(shoulder|clavicle)/i;
-const MAX_SHOULDER_RAD = THREE.MathUtils.degToRad(4.0);
+const STATIC_ARM_SKIP_REGEX = /(head|hair|eye|lash|glasses|megane|tooth|tang|skirt|bot_|shorts|panst|shoes|sneak|pump)/i;
+
+// Safe anatomical Idle arm angles (within 55-62 deg drop, 6-10 deg forward elbow bend)
+const IDLE_ARM_DROP_RAD = THREE.MathUtils.degToRad(58.0);
+const IDLE_DELTOID_COUNTER_RATIO = 0.46; // Counter-rotate cf_J_ArmUp01_dam_L/R to keep shoulder cap smooth
+const IDLE_ELBOW_BEND_RAD = THREE.MathUtils.degToRad(8.0);
 
 const _tmpEuler = new THREE.Euler(0, 0, 0, 'XYZ');
 const _tmpQuat = new THREE.Quaternion();
 const _tmpBox = new THREE.Box3();
 const _tmpCenter = new THREE.Vector3();
 const _tmpV = new THREE.Vector3();
-const _tmpAxisX = new THREE.Vector3();
+const _tmpAxisZ = new THREE.Vector3();
 const _tmpBonePosA = new THREE.Vector3();
 const _tmpBonePosB = new THREE.Vector3();
+const _tmpInvMat = new THREE.Matrix4();
 
 function clamp(v, min, max) {
   return v < min ? min : (v > max ? max : v);
+}
+
+function smoothstep(edge0, edge1, x) {
+  const t = clamp((x - edge0) / Math.max(1e-6, edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
 }
 
 /**
@@ -80,6 +96,165 @@ export function computeAccurateMeshWorldBox(mesh, targetBox = new THREE.Box3()) 
     }
   }
   return targetBox;
+}
+
+/**
+ * For unskinned static T-Pose GLB models (e.g. student_01.glb), precompute smooth anatomical
+ * 58-deg relaxed-arm Idle vertex buffers (plus exact Rest T-Pose buffers) so both forms load
+ * into matching relaxed standing Idle and can toggle Rest Pose (T-Pose) cleanly.
+ */
+function buildStaticTPoseRelaxer(modelRoot, totalHeight) {
+  modelRoot.updateMatrixWorld(true);
+
+  // Measure arm-band horizontal span to verify this static model is in T-Pose
+  const bandYMin = totalHeight * 0.725;
+  const bandYMax = totalHeight * 0.885;
+  let maxArmAbsX = 0;
+  let armYSum = 0;
+  let armZSum = 0;
+  let armSampleCount = 0;
+
+  const candidateMeshes = [];
+  modelRoot.traverse((obj) => {
+    if (!obj.isMesh || obj.isSkinnedMesh) return;
+    if (STATIC_ARM_SKIP_REGEX.test(obj.name || '')) return;
+    if (!obj.geometry?.attributes?.position) return;
+    candidateMeshes.push(obj);
+
+    const posAttr = obj.geometry.attributes.position;
+    const step = posAttr.count > 12000 ? 4 : 1;
+    for (let i = 0; i < posAttr.count; i += step) {
+      _tmpV.fromBufferAttribute(posAttr, i).applyMatrix4(obj.matrixWorld);
+      if (_tmpV.y >= bandYMin && _tmpV.y <= bandYMax) {
+        const ax = Math.abs(_tmpV.x);
+        if (ax > maxArmAbsX) maxArmAbsX = ax;
+        if (ax > totalHeight * 0.16 && ax < totalHeight * 0.34) {
+          armYSum += _tmpV.y;
+          armZSum += _tmpV.z;
+          armSampleCount++;
+        }
+      }
+    }
+  });
+
+  // Not a T-Pose static model if arm span is already narrow
+  if (maxArmAbsX < totalHeight * 0.30 || candidateMeshes.length === 0) {
+    return null;
+  }
+
+  const pivotY = armSampleCount > 0 ? (armYSum / armSampleCount) : (totalHeight * 0.818);
+  const pivotZ = armSampleCount > 0 ? (armZSum / armSampleCount) : -0.015;
+  const shoulderPivotX = totalHeight * 0.080;  // ~0.132m (matches cf_J_ArmUp00_L/R)
+  const blendStartX = totalHeight * 0.068;     // ~0.112m (outer collarbone/shoulder cap stays intact)
+  const blendFullX = totalHeight * 0.140;      // ~0.231m (12cm smooth deltoid transition zone — zero pinch)
+  const elbowStartX = totalHeight * 0.220;     // ~0.363m
+  const elbowFullX = totalHeight * 0.265;      // ~0.437m
+
+  const entries = [];
+
+  for (const mesh of candidateMeshes) {
+    const posAttr = mesh.geometry.attributes.position;
+    const count = posAttr.count;
+    const restArray = new Float32Array(posAttr.array.length);
+    restArray.set(posAttr.array);
+    const idleArray = new Float32Array(posAttr.array.length);
+    idleArray.set(posAttr.array);
+
+    _tmpInvMat.copy(mesh.matrixWorld).invert();
+    let modified = false;
+
+    for (let i = 0; i < count; i++) {
+      _tmpV.fromBufferAttribute(posAttr, i).applyMatrix4(mesh.matrixWorld);
+      if (_tmpV.y < bandYMin || _tmpV.y > bandYMax) continue;
+
+      const ax = Math.abs(_tmpV.x);
+      if (ax <= blendStartX) continue;
+
+      const side = _tmpV.x >= 0 ? 1 : -1;
+      // Smooth vertical falloff near lower sleeve/armpit boundary so torso/ribcage never tears
+      const vyWeight = smoothstep(bandYMin, bandYMin + totalHeight * 0.035, _tmpV.y);
+      const wShoulder = smoothstep(blendStartX, blendFullX, ax) * vyWeight;
+      if (wShoulder <= 1e-4) continue;
+
+      const px = side * shoulderPivotX;
+      let rx = _tmpV.x - px;
+      let ry = _tmpV.y - pivotY;
+      let rz = _tmpV.z - pivotZ;
+
+      // 1. Subtle forward elbow bend (8 deg) on forearm/wrist before lowering arm
+      const wElbow = smoothstep(elbowStartX, elbowFullX, ax) * vyWeight;
+      if (wElbow > 1e-4) {
+        const elbowPivotRelX = side * (elbowStartX - shoulderPivotX);
+        const ex = rx - elbowPivotRelX;
+        const ez = rz;
+        const angY = -side * IDLE_ELBOW_BEND_RAD * wElbow;
+        const cy = Math.cos(angY);
+        const sy = Math.sin(angY);
+        rx = elbowPivotRelX + (ex * cy + ez * sy);
+        rz = -ex * sy + ez * cy;
+      }
+
+      // 2. Lower arm smoothly by 58 deg around Z axis (zero twist, smooth deltoid blend)
+      const angZ = -side * IDLE_ARM_DROP_RAD * wShoulder;
+      const cz = Math.cos(angZ);
+      const sz = Math.sin(angZ);
+      const nx = rx * cz - ry * sz;
+      const ny = rx * sz + ry * cz;
+
+      _tmpV.set(px + nx, pivotY + ny, pivotZ + rz).applyMatrix4(_tmpInvMat);
+      const base = i * 3;
+      idleArray[base] = _tmpV.x;
+      idleArray[base + 1] = _tmpV.y;
+      idleArray[base + 2] = _tmpV.z;
+      modified = true;
+    }
+
+    if (modified) {
+      // Precompute normals for both states so lighting on sleeves/arms stays crisp
+      const restNormals = mesh.geometry.attributes.normal
+        ? new Float32Array(mesh.geometry.attributes.normal.array)
+        : null;
+
+      posAttr.array.set(idleArray);
+      posAttr.needsUpdate = true;
+      mesh.geometry.computeVertexNormals();
+      const idleNormals = mesh.geometry.attributes.normal
+        ? new Float32Array(mesh.geometry.attributes.normal.array)
+        : null;
+
+      // Restore rest initially until update() applies active mode
+      posAttr.array.set(restArray);
+      posAttr.needsUpdate = true;
+      if (restNormals && mesh.geometry.attributes.normal) {
+        mesh.geometry.attributes.normal.array.set(restNormals);
+        mesh.geometry.attributes.normal.needsUpdate = true;
+      }
+
+      entries.push({ mesh, restArray, idleArray, restNormals, idleNormals });
+    }
+  }
+
+  if (entries.length === 0) return null;
+
+  let currentMode = 'rest';
+  return {
+    apply(mode) {
+      const target = mode === 'rest' ? 'rest' : 'idle';
+      if (target === currentMode) return;
+      currentMode = target;
+      for (const e of entries) {
+        const posAttr = e.mesh.geometry.attributes.position;
+        posAttr.array.set(target === 'idle' ? e.idleArray : e.restArray);
+        posAttr.needsUpdate = true;
+        const nrmAttr = e.mesh.geometry.attributes.normal;
+        const srcNrm = target === 'idle' ? e.idleNormals : e.restNormals;
+        if (nrmAttr && srcNrm) {
+          nrmAttr.array.set(srcNrm);
+          nrmAttr.needsUpdate = true;
+        }
+      }
+    }
+  };
 }
 
 /**
@@ -170,8 +345,10 @@ export function createRigAdapter(modelRoot, meta = {}) {
   const hasRig = rawBoneMap.size > 0;
   const totalHeight = meta.totalHeight || 1.65;
 
-  // Detect whether upper arms are in horizontal T-Pose at rest (so Idle gently lowers them
-  // along the verified local Z axis without ever guessing with setFromUnitVectors)
+  // For unskinned static T-Pose models (like student_01.glb), build smooth anatomical arm relaxer
+  const staticTPoseRelaxer = !hasRig ? buildStaticTPoseRelaxer(modelRoot, totalHeight) : null;
+
+  // Detect whether rigged upper arms are in horizontal T-Pose at rest
   let armsAreTPose = false;
   let leftArmDownSignZ = -1;
   let rightArmDownSignZ = 1;
@@ -180,14 +357,13 @@ export function createRigAdapter(modelRoot, meta = {}) {
     bones.lowerArmL.getWorldPosition(_tmpBonePosB);
     const dxL = _tmpBonePosB.x - _tmpBonePosA.x;
     const dyL = _tmpBonePosB.y - _tmpBonePosA.y;
-    // Horizontal T-pose if |dx| >> |dy|
     armsAreTPose = Math.abs(dxL) > Math.abs(dyL) * 2.0;
 
-    // Verify local Z axis direction in world space so arm lowers toward -Y (never upward)
-    _tmpAxisX.set(0, 0, 1).transformDirection(bones.upperArmL.matrixWorld);
-    leftArmDownSignZ = (_tmpAxisX.z >= 0 ? -1 : 1) * (dxL >= 0 ? 1 : -1);
-    _tmpAxisX.set(0, 0, 1).transformDirection(bones.upperArmR.matrixWorld);
-    rightArmDownSignZ = (_tmpAxisX.z >= 0 ? 1 : -1) * (dxL >= 0 ? 1 : -1);
+    // Verify local Z axis direction in world space so arm lowers toward -Y
+    _tmpAxisZ.set(0, 0, 1).transformDirection(bones.upperArmL.matrixWorld);
+    leftArmDownSignZ = (_tmpAxisZ.z >= 0 ? -1 : 1) * (dxL >= 0 ? 1 : -1);
+    _tmpAxisZ.set(0, 0, 1).transformDirection(bones.upperArmR.matrixWorld);
+    rightArmDownSignZ = (_tmpAxisZ.z >= 0 ? 1 : -1) * (dxL >= 0 ? 1 : -1);
   }
 
   // Snapshot accurate face/head center offset relative to cf_J_Head so Inspect frames chin + face
@@ -197,35 +373,24 @@ export function createRigAdapter(modelRoot, meta = {}) {
     computeAccurateMeshWorldBox(headMesh, _tmpBox);
     if (!_tmpBox.isEmpty()) {
       _tmpBox.getCenter(restHeadWorldPos);
-      // Slight downward bias toward mid-face/chin so Low Chin-Jaw never crops chin
       restHeadWorldPos.y -= (_tmpBox.max.y - _tmpBox.min.y) * 0.06;
     }
   }
   if (bones.head) {
     bones.head.getWorldPosition(_tmpBonePosA);
     if (_tmpBonePosA.y > totalHeight * 0.55 && _tmpBonePosA.y < totalHeight * 1.15) {
-      headBoneToFaceOffsetY = restHeadWorldPos.y - _tmpBonePosA.y;
-      // Guard reasonable range (-0.14m .. +0.06m)
-      headBoneToFaceOffsetY = clamp(headBoneToFaceOffsetY, -0.14, 0.06);
+      headBoneToFaceOffsetY = clamp(restHeadWorldPos.y - _tmpBonePosA.y, -0.14, 0.06);
     }
   }
 
   // Safely apply a local delta rotation relative to the bone's own restQuaternion
+  // Strictly refuses to rotate ANY finger bone or ANY shoulder bone
   function applySafeDeltaEuler(bone, rx, ry, rz) {
-    if (!bone || fingerBones.has(bone)) return;
+    if (!bone || fingerBones.has(bone) || shoulderBones.has(bone)) return;
     const restQ = restQuaternions.get(bone);
     if (!restQ) return;
 
-    let crx = rx;
-    let cry = ry;
-    let crz = rz;
-    if (shoulderBones.has(bone)) {
-      crx = clamp(crx, -MAX_SHOULDER_RAD, MAX_SHOULDER_RAD);
-      cry = clamp(cry, -MAX_SHOULDER_RAD, MAX_SHOULDER_RAD);
-      crz = clamp(crz, -MAX_SHOULDER_RAD, MAX_SHOULDER_RAD);
-    }
-
-    _tmpEuler.set(crx, cry, crz, 'XYZ');
+    _tmpEuler.set(rx, ry, rz, 'XYZ');
     _tmpQuat.setFromEuler(_tmpEuler);
     bone.quaternion.copy(restQ).multiply(_tmpQuat);
   }
@@ -237,11 +402,14 @@ export function createRigAdapter(modelRoot, meta = {}) {
     for (const [bone, p] of restPositions.entries()) {
       bone.position.copy(p);
     }
+    if (staticTPoseRelaxer) {
+      staticTPoseRelaxer.apply('rest');
+    }
     modelRoot.rotation.set(0, 0, 0);
   }
 
   function lockProtectedBones() {
-    // Strictly lock all finger bones & shoulder bones to restQuaternion
+    // Strictly lock ALL finger bones & ALL shoulder bones (including cf_J_Shoulder02_s, cf_s_Shoulder*, cf_d_Shoulder*)
     for (const fb of fingerBones) {
       const rq = restQuaternions.get(fb);
       if (rq) fb.quaternion.copy(rq);
@@ -260,10 +428,13 @@ export function createRigAdapter(modelRoot, meta = {}) {
    */
   function update(poseMode, elapsed, mouseNDC = null) {
     if (!hasRig) {
+      if (staticTPoseRelaxer) {
+        staticTPoseRelaxer.apply(poseMode === 'rest' ? 'rest' : 'idle');
+      }
       if (poseMode === 'rest') {
         modelRoot.rotation.set(0, 0, 0);
       } else {
-        modelRoot.rotation.set(0, Math.sin(elapsed * 1.0) * 0.010, 0);
+        modelRoot.rotation.set(0, Math.sin(elapsed * 0.95) * 0.012, 0);
       }
       return;
     }
@@ -273,93 +444,81 @@ export function createRigAdapter(modelRoot, meta = {}) {
       return;
     }
 
-    // Always start from exact restQuaternion to prevent cumulative drift
+    // Start from exact restQuaternion every frame to prevent cumulative drift
     resetToRestPose();
 
-    // Natural breathing rhythm (~0.27 Hz / ~3.7s per breath cycle)
     const breath = Math.sin(elapsed * 1.7);
     const swaySlow = Math.sin(elapsed * 0.72);
     const swayCos = Math.cos(elapsed * 0.58);
 
-    // 1. Torso / Chest breathing (visible, natural, zero garment distortion)
+    // 1. Subtle torso & chest breathing
     if (bones.spine01) {
-      applySafeDeltaEuler(bones.spine01, breath * 0.008, swaySlow * 0.012, swayCos * 0.008);
+      applySafeDeltaEuler(bones.spine01, breath * 0.008, swaySlow * 0.010, swayCos * 0.006);
     }
     if (bones.spine02) {
-      applySafeDeltaEuler(bones.spine02, breath * 0.028, swaySlow * 0.014, 0);
+      applySafeDeltaEuler(bones.spine02, breath * 0.024, swaySlow * 0.012, 0);
     }
     if (bones.spine03) {
-      applySafeDeltaEuler(bones.spine03, breath * 0.034, 0, swayCos * 0.010);
+      applySafeDeltaEuler(bones.spine03, breath * 0.028, 0, swayCos * 0.008);
     }
 
-    // 2. Natural relaxed standing arms (only upper arm & gentle elbow bend; shoulders & fingers STAY LOCKED)
-    //    66.5 deg (1.16 rad) downward from T-pose leaves >10cm lateral clearance from bustier & curvy hips (zero clipping)
+    // 2. Relaxed Idle Arms (58 deg drop from T-Pose, zero twist, smooth deltoid damping, 8 deg elbow bend)
+    //    All shoulder bones stay 100% locked at restQuaternion!
     if (armsAreTPose) {
-      const armDownRad = 1.16;
-      const breathArmSway = breath * 0.022;
+      const dropRad = IDLE_ARM_DROP_RAD - breath * 0.016;
+
       if (bones.upperArmL) {
-        applySafeDeltaEuler(
-          bones.upperArmL,
-          0.03,
-          -0.06,
-          leftArmDownSignZ * (armDownRad - breathArmSway)
-        );
+        applySafeDeltaEuler(bones.upperArmL, 0, -0.035, leftArmDownSignZ * dropRad);
       }
       if (bones.upperArmR) {
-        applySafeDeltaEuler(
-          bones.upperArmR,
-          0.03,
-          0.06,
-          rightArmDownSignZ * (armDownRad - breathArmSway)
-        );
+        applySafeDeltaEuler(bones.upperArmR, 0, 0.035, rightArmDownSignZ * dropRad);
       }
-      // Subtle natural elbow bend forward (+Z) + slight outward hang to stay well clear of skirt/hips
+
+      // Counter-rotate deltoid damping bones (cf_J_ArmUp01_dam_L/R) ~46% back toward shoulder cap
+      // so the deltoid stays rounded and smooth with zero shoulder collapse or pinch bump
+      if (bones.upperArmDamL) {
+        applySafeDeltaEuler(bones.upperArmDamL, 0, 0, -leftArmDownSignZ * dropRad * IDLE_DELTOID_COUNTER_RATIO);
+      }
+      if (bones.upperArmDamR) {
+        applySafeDeltaEuler(bones.upperArmDamR, 0, 0, -rightArmDownSignZ * dropRad * IDLE_DELTOID_COUNTER_RATIO);
+      }
+
+      // Gentle forward elbow bend (8 deg) — no twist, no inward fold
       if (bones.lowerArmL) {
-        applySafeDeltaEuler(bones.lowerArmL, 0, -0.18, leftArmDownSignZ * 0.06);
+        applySafeDeltaEuler(bones.lowerArmL, 0, -IDLE_ELBOW_BEND_RAD, 0);
       }
       if (bones.lowerArmR) {
-        applySafeDeltaEuler(bones.lowerArmR, 0, 0.18, rightArmDownSignZ * 0.06);
-      }
-      // Relaxed wrist alignment (does not touch finger bones)
-      if (bones.handL) {
-        applySafeDeltaEuler(bones.handL, 0.04, 0, leftArmDownSignZ * -0.05);
-      }
-      if (bones.handR) {
-        applySafeDeltaEuler(bones.handR, 0.04, 0, rightArmDownSignZ * -0.05);
+        applySafeDeltaEuler(bones.lowerArmR, 0, IDLE_ELBOW_BEND_RAD, 0);
       }
     }
 
     // 3. Natural neck & head micro-motion + gentle pointer look-at
-    const lookYaw = mouseNDC ? clamp(mouseNDC.x * 0.14, -0.14, 0.14) : 0;
-    const lookPitch = mouseNDC ? clamp(-mouseNDC.y * 0.08, -0.08, 0.08) : 0;
+    const lookYaw = mouseNDC ? clamp(mouseNDC.x * 0.13, -0.13, 0.13) : 0;
+    const lookPitch = mouseNDC ? clamp(-mouseNDC.y * 0.07, -0.07, 0.07) : 0;
 
     if (bones.neck) {
       applySafeDeltaEuler(
         bones.neck,
-        breath * 0.014 + lookPitch * 0.35,
-        Math.sin(elapsed * 0.55) * 0.032 + lookYaw * 0.35,
-        Math.sin(elapsed * 0.44) * 0.018
+        breath * 0.012 + lookPitch * 0.35,
+        Math.sin(elapsed * 0.55) * 0.028 + lookYaw * 0.35,
+        Math.sin(elapsed * 0.44) * 0.016
       );
     }
     if (bones.head) {
       applySafeDeltaEuler(
         bones.head,
-        -breath * 0.012 + Math.sin(elapsed * 0.85) * 0.018 + lookPitch * 0.65,
-        Math.sin(elapsed * 0.62) * 0.048 + lookYaw * 0.65,
-        Math.cos(elapsed * 0.48) * 0.024
+        -breath * 0.010 + Math.sin(elapsed * 0.85) * 0.016 + lookPitch * 0.65,
+        Math.sin(elapsed * 0.62) * 0.042 + lookYaw * 0.65,
+        Math.cos(elapsed * 0.48) * 0.020
       );
     }
 
-    // 4. Enforce ironclad lock on shoulders & all finger bones
+    // 4. Enforce ironclad lock on ALL shoulder & finger bones
     lockProtectedBones();
   }
 
   /**
    * Returns world-space face/head center for Inspect camera & wooden mask attachment.
-   * Priority:
-   *  1. cf_J_Head world position adjusted to visual face center (so chin & jawline are framed cleanly)
-   *  2. Skinned o_head mesh Box3 center
-   *  3. Fallback at 88% of total character height
    */
   function getHeadWorldPosition(out = new THREE.Vector3()) {
     modelRoot.updateMatrixWorld(true);
@@ -394,6 +553,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
   return {
     hasRig,
+    hasStaticArmRelaxer: !!staticTPoseRelaxer,
     boneCount: rawBoneMap.size,
     rawBoneMap,
     bones,

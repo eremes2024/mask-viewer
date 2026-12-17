@@ -776,9 +776,11 @@ function updatePoseUI() {
     if (!formObj) {
       ui.rigStatusNote.textContent = 'กำลังโหลดโครงกระดูก...';
     } else if (formObj.rig.hasRig) {
-      ui.rigStatusNote.textContent = `Rig: ${formObj.rig.boneCount} กระดูก | ล็อกไหล่ & นิ้วมือไว้ที่ Rest Pose`;
+      ui.rigStatusNote.textContent = `Rig: ${formObj.rig.boneCount} กระดูก | ล็อกไหล่ & นิ้วมือ 100% | หุบแขน 58°`;
+    } else if (formObj.rig.hasStaticArmRelaxer) {
+      ui.rigStatusNote.textContent = 'โหมด Idle หุบแขนผ่อนคลาย 58° (กดสลับ Rest Pose เทียบได้)';
     } else {
-      ui.rigStatusNote.textContent = 'โมเดลนี้เป็น Static Mesh (ไม่มีกระดูก Skin) — ยืนระดับพื้นปกติ';
+      ui.rigStatusNote.textContent = 'Static Mesh — ยืนระดับพื้นปกติ';
     }
   }
 }
@@ -917,6 +919,8 @@ async function loadAndActivateCharacter(charId) {
     ]);
 
     state.bundle = bundle;
+    bundle.forms.normal.rig.update(state.poseMode, 0, state.mouseNDC);
+    bundle.forms.mask.rig.update(state.poseMode, 0, state.mouseNDC);
     bundle.forms.normal.root.visible = true;
     bundle.forms.mask.root.visible = false;
     scene.add(bundle.forms.normal.root);
