@@ -1,0 +1,432 @@
+import * as THREE from 'three';
+
+// ======================================================
+// GLB Material & Green Rubber Mask Shader Tuner
+// ======================================================
+// - Normal form: dark brown/black hair tint, transparent glasses lenses (opacity ~0.18, depthWrite: false),
+//   clean alphaTest/transparent eyelashes & stockings with no black halo edges.
+// - Mask form: dark brown-black hair, vivid red iris (0xe61919, roughness 0.08),
+//   MeshPhysicalMaterial + onBeforeCompile green glossy rubber mask (roughness ~0.18, clearcoat ~0.85)
+//   covering face + ears in green with a crisp jawline/chin cutoff so green NEVER bleeds onto the neck.
+
+const _box = new THREE.Box3();
+const _size = new THREE.Vector3();
+const _center = new THREE.Vector3();
+const _headPos = new THREE.Vector3();
+const _headQuat = new THREE.Quaternion();
+const _headScale = new THREE.Vector3();
+const _restHeadQuatInv = new THREE.Quaternion();
+const _deltaQuat = new THREE.Quaternion();
+const _invDeltaMatrix = new THREE.Matrix4();
+const _tmpMatA = new THREE.Matrix4();
+const _tmpMatB = new THREE.Matrix4();
+
+function isHairMesh(name, matName) {
+  const s = `${name} ${matName}`.toLowerCase();
+  return s.includes('hair');
+}
+
+function isGlassesMesh(name, matName) {
+  const s = `${name} ${matName}`.toLowerCase();
+  return s.includes('glasses') || s.includes('megane');
+}
+
+function isGlassesLensMesh(mesh, name, matName) {
+  const lower = `${name} ${matName}`.toLowerCase();
+  if (lower.includes('lens') || lower.includes('_r.') || lower.endsWith('_r')) return true;
+  // In Honey Select 2, lens mesh has far fewer vertices than the frame
+  const vCount = mesh?.geometry?.attributes?.position?.count || 0;
+  return vCount > 0 && vCount < 600;
+}
+
+function isEyelashMesh(name, matName) {
+  const s = `${name} ${matName}`.toLowerCase();
+  return s.includes('eyelash') || s.includes('lash');
+}
+
+function isEyeIrisMesh(name, matName) {
+  const s = `${name} ${matName}`.toLowerCase();
+  return s.includes('eyebase') || s.includes('eyelacrimal') || s.includes('iris') || s.includes('cornea');
+}
+
+function isStockingMesh(name, matName) {
+  const s = `${name} ${matName}`.toLowerCase();
+  return s.includes('panst') || s.includes('stocking') || s.includes('tights');
+}
+
+function isHeadMesh(name, matName) {
+  const s = `${name} ${matName}`.toLowerCase();
+  return s.includes('o_head') || /(^|_)head(\.|$|_)/.test(name.toLowerCase());
+}
+
+function isBodySkinMesh(name, matName) {
+  const s = `${name} ${matName}`.toLowerCase();
+  return s.includes('o_body') || s.includes('body_cf');
+}
+
+/**
+ * Upgrade a standard/PBR material to MeshPhysicalMaterial preserving textures & skinning flags,
+ * then inject crisp jawline cutoff shader for the glossy lime-green rubber mask.
+ */
+function buildMaskHeadMaterial(origMat, cfg, headBounds) {
+  const greenCol = new THREE.Color(cfg.maskGreenColor || '#46d835');
+  const skinCol = new THREE.Color(cfg.neckSkinColor || '#e5b89e');
+  const jawCut = cfg.jawCut || {};
+
+  const physMat = new THREE.MeshPhysicalMaterial({
+    name: `${origMat?.name || 'Mat_o_head'}_GreenMask`,
+    color: new THREE.Color(0xffffff),
+    map: origMat?.map || null,
+    normalMap: origMat?.normalMap || null,
+    normalScale: origMat?.normalScale ? origMat.normalScale.clone() : new THREE.Vector2(1, 1),
+    roughnessMap: origMat?.roughnessMap || null,
+    aoMap: origMat?.aoMap || null,
+    roughness: cfg.maskRoughness ?? 0.18,
+    metalness: 0.04,
+    clearcoat: cfg.maskClearcoat ?? 0.85,
+    clearcoatRoughness: cfg.maskClearcoatRoughness ?? 0.14,
+    sheen: 0.12,
+    sheenColor: new THREE.Color(0x9eff8a),
+    sheenRoughness: 0.42,
+    side: origMat?.side ?? THREE.FrontSide
+  });
+
+  const uniforms = {
+    uHeadDeltaInv: { value: new THREE.Matrix4() },
+    uHeadMinY: { value: headBounds.minY },
+    uHeadHeight: { value: Math.max(0.05, headBounds.height) },
+    uHeadCenterX: { value: headBounds.centerX },
+    uHeadHalfW: { value: Math.max(0.03, headBounds.halfW) },
+    uHeadCenterZ: { value: headBounds.centerZ },
+    uHeadHalfD: { value: Math.max(0.03, headBounds.halfD) },
+    uMaskGreen: { value: greenCol },
+    uNeckSkin: { value: skinCol },
+    uMaskRough: { value: cfg.maskRoughness ?? 0.18 },
+    uSkinRough: { value: cfg.neckSkinRoughness ?? 0.56 },
+    uMaskClearcoat: { value: cfg.maskClearcoat ?? 0.85 },
+    uChinY: { value: jawCut.chinY ?? 0.24 },
+    uEarUnderY: { value: jawCut.earUnderY ?? 0.39 },
+    uNapeY: { value: jawCut.napeY ?? 0.43 },
+    uEdgeSoft: { value: jawCut.edgeSoftness ?? 0.016 }
+  };
+
+  physMat.userData.maskShaderUniforms = uniforms;
+  physMat.customProgramCacheKey = () => 'glb-green-rubber-mask-jawcut-v1';
+
+  physMat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform mat4 uHeadDeltaInv;
+        varying vec3 vMaskWorldRestPos;`
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        vec4 mWp = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          mWp = instanceMatrix * mWp;
+        #endif
+        mWp = modelMatrix * mWp;
+        vMaskWorldRestPos = (uHeadDeltaInv * mWp).xyz;`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uHeadMinY;
+        uniform float uHeadHeight;
+        uniform float uHeadCenterX;
+        uniform float uHeadHalfW;
+        uniform float uHeadCenterZ;
+        uniform float uHeadHalfD;
+        uniform vec3 uMaskGreen;
+        uniform vec3 uNeckSkin;
+        uniform float uMaskRough;
+        uniform float uSkinRough;
+        uniform float uMaskClearcoat;
+        uniform float uChinY;
+        uniform float uEarUnderY;
+        uniform float uNapeY;
+        uniform float uEdgeSoft;
+        varying vec3 vMaskWorldRestPos;
+
+        float evalGreenMaskFactor(vec3 p) {
+          float ny = (p.y - uHeadMinY) / uHeadHeight;
+          float nx = abs(p.x - uHeadCenterX) / uHeadHalfW;
+          float nz = (p.z - uHeadCenterZ) / uHeadHalfD;
+
+          // Jawline curve in normalized head coordinates:
+          // Front chin (nz >= 0.25): low cutoff at uChinY so full chin is green
+          // Sides under jaw/ears (nz ~ -0.15..0.25): rises cleanly under jaw to uEarUnderY
+          // Back nape (nz <= -0.25): rises to uNapeY so green never bleeds down back of neck
+          float tSide = smoothstep(0.42, -0.18, nz);
+          float tBack = smoothstep(-0.08, -0.58, nz);
+          float jawCutY = mix(uChinY, uEarUnderY, tSide);
+          jawCutY = mix(jawCutY, uNapeY, tBack);
+
+          // Keep ears (high nx around mid-side) solidly inside green mask
+          float earKeep = smoothstep(0.66, 0.88, nx) * smoothstep(-0.35, 0.28, nz) * (1.0 - smoothstep(0.45, 0.82, nz));
+          jawCutY -= earKeep * 0.055;
+
+          // Keep inner neck column strictly skin-colored below jawCutY
+          return smoothstep(jawCutY - uEdgeSoft, jawCutY + uEdgeSoft, ny);
+        }`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float maskF = evalGreenMaskFactor(vMaskWorldRestPos);
+        // Preserve subtle texture detail (lips/eyes/shading) while tinting green mask vs skin neck
+        float luma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+        float detail = mix(0.84, 1.12, clamp(luma, 0.0, 1.0));
+        vec3 greenRubberRgb = uMaskGreen * detail;
+        vec3 neckSkinRgb = uNeckSkin * mix(0.88, 1.08, clamp(luma, 0.0, 1.0));
+        diffuseColor.rgb = mix(neckSkinRgb, greenRubberRgb, maskF);`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        float maskFRough = evalGreenMaskFactor(vMaskWorldRestPos);
+        roughnessFactor = mix(uSkinRough, uMaskRough, maskFRough);`
+      )
+      .replace(
+        '#include <clearcoat_roughness_fragment>',
+        `#include <clearcoat_roughness_fragment>
+        float maskFCc = evalGreenMaskFactor(vMaskWorldRestPos);
+        clearcoat *= maskFCc;`
+      );
+  };
+
+  return physMat;
+}
+
+/**
+ * Tune all materials on a loaded GLB form ('normal' or 'mask').
+ * Returns a controller object for per-frame shader head-matrix updates & Inspect toggles.
+ */
+export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
+  const matCfg = charConfig?.materials?.[formKey] || {};
+  const hairMeshes = [];
+  const eyeMeshes = [];
+  const allMeshes = [];
+  const originalMaterials = new Map();
+  let maskHeadShader = null;
+
+  modelRoot.updateMatrixWorld(true);
+
+  // Measure o_head rest world bounds for accurate normalized jawline cut
+  let headBounds = {
+    minY: 1.43,
+    height: 0.21,
+    centerX: 0,
+    halfW: 0.075,
+    centerZ: 0,
+    halfD: 0.085
+  };
+  if (rigAdapter.headMesh) {
+    _box.setFromObject(rigAdapter.headMesh);
+    if (!_box.isEmpty()) {
+      _box.getSize(_size);
+      _box.getCenter(_center);
+      headBounds = {
+        minY: _box.min.y,
+        height: Math.max(0.06, _size.y),
+        centerX: _center.x,
+        halfW: Math.max(0.03, _size.x * 0.5),
+        centerZ: _center.z,
+        halfD: Math.max(0.03, _size.z * 0.5)
+      };
+    }
+  }
+
+  // Snapshot head bone rest world transform so mask shader tracks head rotation cleanly
+  const headBone = rigAdapter.bones.head || null;
+  const restHeadBonePos = new THREE.Vector3();
+  const restHeadBoneQuat = new THREE.Quaternion();
+  if (headBone) {
+    headBone.getWorldPosition(restHeadBonePos);
+    headBone.getWorldQuaternion(restHeadBoneQuat);
+    _restHeadQuatInv.copy(restHeadBoneQuat).invert();
+  }
+
+  modelRoot.traverse((obj) => {
+    if (!obj.isMesh) return;
+    allMeshes.push(obj);
+
+    const meshName = obj.name || '';
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    const tunedMats = mats.map((m) => {
+      if (!m) return m;
+      const matName = m.name || '';
+      const cloned = m.clone();
+
+      // 1. Hair tuning (both forms)
+      if (isHairMesh(meshName, matName)) {
+        hairMeshes.push(obj);
+        const hairHex = matCfg.hairColor || (formKey === 'mask' ? '#140d09' : '#1e130d');
+        cloned.color = new THREE.Color(hairHex);
+        if (cloned.roughness !== undefined) cloned.roughness = matCfg.hairRoughness ?? 0.60;
+        if (cloned.metalness !== undefined) cloned.metalness = 0.05;
+        cloned.side = THREE.DoubleSide;
+        cloned.alphaTest = 0.35;
+        cloned.transparent = false;
+        cloned.depthWrite = true;
+        cloned.needsUpdate = true;
+        return cloned;
+      }
+
+      // 2. Eyelashes (prevent black halo edges)
+      if (isEyelashMesh(meshName, matName)) {
+        eyeMeshes.push(obj);
+        cloned.alphaTest = matCfg.eyelashAlphaTest ?? 0.34;
+        cloned.transparent = true;
+        cloned.depthWrite = false;
+        cloned.side = THREE.DoubleSide;
+        cloned.needsUpdate = true;
+        return cloned;
+      }
+
+      // 3. Eyes / Iris
+      if (isEyeIrisMesh(meshName, matName)) {
+        eyeMeshes.push(obj);
+        if (formKey === 'mask') {
+          cloned.color = new THREE.Color(matCfg.irisColor || '#e61919');
+          if (cloned.roughness !== undefined) cloned.roughness = matCfg.irisRoughness ?? 0.08;
+          if (cloned.metalness !== undefined) cloned.metalness = 0.04;
+          cloned.envMapIntensity = 1.25;
+          cloned.transparent = false;
+          cloned.depthWrite = true;
+        } else {
+          if (cloned.roughness !== undefined) cloned.roughness = 0.12;
+          cloned.alphaTest = 0.12;
+          cloned.depthWrite = true;
+        }
+        cloned.needsUpdate = true;
+        return cloned;
+      }
+
+      // 4. Glasses (Normal form)
+      if (isGlassesMesh(meshName, matName)) {
+        if (isGlassesLensMesh(obj, meshName, matName)) {
+          cloned.color = new THREE.Color(matCfg.glassesLensColor || '#eef6ff');
+          cloned.opacity = matCfg.glassesLensOpacity ?? 0.18;
+          cloned.transparent = true;
+          cloned.depthWrite = false;
+          if (cloned.roughness !== undefined) cloned.roughness = 0.06;
+          if (cloned.metalness !== undefined) cloned.metalness = 0.1;
+          obj.renderOrder = 4;
+        } else {
+          cloned.color = new THREE.Color(matCfg.glassesFrameColor || '#23262e');
+          cloned.opacity = 1.0;
+          cloned.transparent = false;
+          cloned.depthWrite = true;
+          if (cloned.roughness !== undefined) cloned.roughness = 0.32;
+          if (cloned.metalness !== undefined) cloned.metalness = 0.45;
+        }
+        cloned.needsUpdate = true;
+        return cloned;
+      }
+
+      // 5. Stockings / Pantyhose (prevent black edge artifacts & z-fighting)
+      if (isStockingMesh(meshName, matName)) {
+        cloned.transparent = true;
+        cloned.depthWrite = false;
+        cloned.alphaTest = matCfg.stockingAlphaTest ?? 0.02;
+        cloned.polygonOffset = true;
+        cloned.polygonOffsetFactor = -1;
+        cloned.polygonOffsetUnits = -1;
+        if (cloned.roughness !== undefined) cloned.roughness = 0.38;
+        obj.renderOrder = 2;
+        cloned.needsUpdate = true;
+        return cloned;
+      }
+
+      // 6. Head (Mask form gets Physical Green Rubber + Jawline Cutoff Shader)
+      if (isHeadMesh(meshName, matName)) {
+        if (formKey === 'mask') {
+          const maskPhys = buildMaskHeadMaterial(cloned, matCfg, headBounds);
+          maskHeadShader = maskPhys.userData.maskShaderUniforms;
+          return maskPhys;
+        } else {
+          if (cloned.roughness !== undefined) cloned.roughness = matCfg.skinRoughness ?? 0.56;
+          if (cloned.metalness !== undefined) cloned.metalness = 0.02;
+          cloned.needsUpdate = true;
+          return cloned;
+        }
+      }
+
+      // 7. Body skin
+      if (isBodySkinMesh(meshName, matName)) {
+        if (cloned.roughness !== undefined) cloned.roughness = matCfg.skinRoughness ?? 0.56;
+        if (cloned.metalness !== undefined) cloned.metalness = 0.02;
+        cloned.needsUpdate = true;
+        return cloned;
+      }
+
+      // Default PBR polish
+      cloned.needsUpdate = true;
+      return cloned;
+    });
+
+    obj.material = Array.isArray(obj.material) ? tunedMats : tunedMats[0];
+    originalMaterials.set(obj, obj.material);
+  });
+
+  // Shared clay material for Inspect Clay Mode
+  const clayMaterial = new THREE.MeshStandardMaterial({
+    color: 0xb8bdc6,
+    roughness: 0.82,
+    metalness: 0.02
+  });
+
+  function updateFrame() {
+    if (!maskHeadShader) return;
+    if (headBone) {
+      modelRoot.updateMatrixWorld(true);
+      headBone.getWorldPosition(_headPos);
+      headBone.getWorldQuaternion(_headQuat);
+      // Compute inverse delta from animated head bone back to rest head world space
+      _deltaQuat.copy(_headQuat).multiply(_restHeadQuatInv);
+      _tmpMatA.makeTranslation(-_headPos.x, -_headPos.y, -_headPos.z);
+      _tmpMatB.makeRotationFromQuaternion(_deltaQuat.invert());
+      _invDeltaMatrix.makeTranslation(restHeadBonePos.x, restHeadBonePos.y, restHeadBonePos.z);
+      _invDeltaMatrix.multiply(_tmpMatB).multiply(_tmpMatA);
+      maskHeadShader.uHeadDeltaInv.value.copy(_invDeltaMatrix);
+    } else {
+      maskHeadShader.uHeadDeltaInv.value.identity();
+    }
+  }
+
+  function setHairHidden(hidden) {
+    for (const m of hairMeshes) {
+      m.visible = !hidden;
+    }
+  }
+
+  function setEyesHidden(hidden) {
+    for (const m of eyeMeshes) {
+      m.visible = !hidden;
+    }
+  }
+
+  function setClayMode(enabled) {
+    for (const m of allMeshes) {
+      m.material = enabled ? clayMaterial : originalMaterials.get(m);
+    }
+  }
+
+  return {
+    hairMeshes,
+    eyeMeshes,
+    headBounds,
+    updateFrame,
+    setHairHidden,
+    setEyesHidden,
+    setClayMode
+  };
+}

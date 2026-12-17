@@ -27,20 +27,30 @@
 <body>
   <div id="canvas-container"></div>
 
-  <!-- เลเยอร์เสียงประกอบลอยด้านข้างตัวละคร (จัดวางในโซนว่างข้างลำตัว ไม่ทับตัวละครและไม่ทับหลอดอารมณ์ซ้าย) -->
+  <!-- หน้าจอโหลดโมเดล GLB พื้นหลังมืดสะอาด (0-100%) ไม่มีหุ่นเก่าโผล่ค้าง -->
+  <div id="loading-overlay" class="loading-overlay" role="status" aria-live="polite">
+    <div class="loading-card">
+      <div class="loading-title">LIFE 3D</div>
+      <div id="loading-status" class="loading-status">กำลังโหลดโมเดล 3 มิติ (.glb)...</div>
+      <div class="loading-bar-track">
+        <div id="loading-bar-fill" class="loading-bar-fill" style="width: 0%;"></div>
+      </div>
+      <div id="loading-percent" class="loading-percent">0%</div>
+    </div>
+  </div>
+
+  <!-- เลเยอร์เสียงประกอบลอยด้านข้างตัวละคร -->
   <div id="sfx-layer" class="sfx-layer" aria-hidden="true"></div>
 
-  <!-- เลเยอร์คำพูดลอยเหนือศีรษะสลับซ้าย-ขวา (Alternating Overhead Floating Speech Bubbles) -->
+  <!-- เลเยอร์คำพูดลอยเหนือศีรษะสลับซ้าย-ขวา -->
   <div id="speech-layer" class="speech-layer" aria-live="polite"></div>
 
-  <!-- ปุ่มสลับตัวละครด้านบน (ซ่อนอัตโนมัติเมื่อมีตัวละครหลักตัวเดียว) -->
+  <!-- ปุ่มสลับตัวละครด้านบน (สร้างอัตโนมัติจาก characters.json และซ่อนเมื่อมีตัวละครเดียว) -->
   <header class="top-hud">
-    <div class="char-switcher" id="char-switcher" style="display: none;">
-      <button class="char-btn active" data-char="nerd">เกด</button>
-    </div>
+    <div class="char-switcher" id="char-switcher" style="display: none;"></div>
   </header>
 
-  <!-- แถบเครื่องมือมุมบนขวาแบบกะทัดรัด: แผง Inspect + เมนูมุมกล้องตรวจงาน + ซ่อน UI ชั่วคราว -->
+  <!-- แถบเครื่องมือมุมบนขวา: Inspect + มุมกล้อง + ซ่อน UI -->
   <div id="top-right-tools" class="top-right-tools">
     <button id="btn-inspect-drawer" type="button" class="btn-tool-chip btn-inspect-drawer" aria-expanded="false" aria-controls="inspect-drawer" aria-label="เปิดแผงตรวจโมเดล Inspect">
       🔬 Inspect
@@ -53,7 +63,7 @@
     </button>
   </div>
 
-  <!-- ลิ้นชักรวมมุมกล้อง (7 องศา × 12 จุดซูม) และท่าโพส แบ่ง 2 แท็บด้านบนขวา ไม่ล้นขอบจอ -->
+  <!-- ลิ้นชักมุมกล้อง -->
   <section id="camera-drawer" class="camera-drawer" aria-hidden="true" aria-label="มุมกล้อง">
     <div id="cam-tab-camera" class="cam-tab-panel active" role="tabpanel">
       <div class="cam-section-label">องศา</div>
@@ -70,30 +80,22 @@
       <div class="cam-section-label">จุดซูม</div>
       <div class="cam-focus-grid" role="group" aria-label="เลือกจุดโฟกัส">
         <button type="button" class="cam-chip cam-focus-btn active" data-focus="full">เต็มตัว</button>
-        <button type="button" class="cam-chip cam-focus-btn" data-focus="face">หน้า</button>
-        <button type="button" class="cam-chip cam-focus-btn" data-focus="neck">คอ/กราม</button>
-        <button type="button" class="cam-chip cam-focus-btn" data-focus="head">หัว/ผม</button>
+        <button type="button" class="cam-chip cam-focus-btn" data-focus="face">ใบหน้า</button>
         <button type="button" class="cam-chip cam-focus-btn" data-focus="upper">ช่วงบน</button>
-        <button type="button" class="cam-chip cam-focus-btn" data-focus="wrist">มือ/ข้อมือ</button>
         <button type="button" class="cam-chip cam-focus-btn" data-focus="lower">ช่วงล่าง</button>
-        <button type="button" class="cam-chip cam-focus-btn" data-focus="intimate">เนินลับ</button>
-        <button type="button" class="cam-chip cam-focus-btn" data-focus="glutes">ตูด</button>
-        <button type="button" class="cam-chip cam-focus-btn" data-focus="thigh">ต้นขา</button>
-        <button type="button" class="cam-chip cam-focus-btn" data-focus="legs">ขา/เข่า</button>
-        <button type="button" class="cam-chip cam-focus-btn" data-focus="feet">เท้า</button>
+        <button type="button" class="cam-chip cam-focus-btn" data-focus="feet">รองเท้า/พื้น</button>
       </div>
 
       <button id="btn-camera-reset" type="button" class="cam-reset-btn">🔄 รีเซ็ตมุมเริ่มต้น</button>
     </div>
+  </section>
 
-    </section>
-
-  <!-- แผงตรวจโมเดล Inspect แบบพับเก็บได้ (Focus, 6 มุมมาตรฐาน, Turntable, จับภาพ 6 มุม PNG, Morph Scrubber) -->
+  <!-- แผงตรวจโมเดล Inspect -->
   <section id="inspect-drawer" class="camera-drawer inspect-drawer" aria-hidden="true" aria-label="แผงตรวจโมเดล Inspect">
     <div class="inspect-section">
       <div class="cam-section-label">จุดโฟกัส (Focus Mode)</div>
       <div class="inspect-focus-row" role="group" aria-label="เลือกจุดโฟกัสตรวจโมเดล">
-        <button type="button" class="cam-chip inspect-focus-btn active" data-inspect-focus="head">หัว-คอ (Head/Neck)</button>
+        <button type="button" class="cam-chip inspect-focus-btn active" data-inspect-focus="head">ใบหน้า (Head)</button>
         <button type="button" class="cam-chip inspect-focus-btn" data-inspect-focus="full">ทั้งตัว (Full Body)</button>
       </div>
     </div>
@@ -105,13 +107,13 @@
         <button type="button" class="cam-chip inspect-angle-btn" data-inspect-angle="left45">เฉียงซ้าย 45°</button>
         <button type="button" class="cam-chip inspect-angle-btn" data-inspect-angle="left90">ข้างซ้าย 90°</button>
         <button type="button" class="cam-chip inspect-angle-btn" data-inspect-angle="back180">หลังคอ 180°</button>
-        <button type="button" class="cam-chip inspect-angle-btn" data-inspect-angle="lowChin">เสยใต้คาง-คอ</button>
+        <button type="button" class="cam-chip inspect-angle-btn" data-inspect-angle="lowChin">เสยใต้คาง-กราม</button>
         <button type="button" class="cam-chip inspect-angle-btn" data-inspect-angle="topCrown">บนกระหม่อม</button>
       </div>
     </div>
 
     <div class="inspect-section">
-      <div class="cam-section-label">หมุนช้าอัตโนมัติ (Turntable)</div>
+      <div class="cam-section-label">หมุนช้าอัตโนมัติ (360° Orbit)</div>
       <div class="inspect-turntable-row">
         <button id="btn-inspect-turntable" type="button" class="cam-chip inspect-turntable-btn" aria-pressed="false">🔄 หมุนช้า 360°</button>
         <div class="inspect-speed-group" role="group" aria-label="ความเร็วหมุนรอบตัว">
@@ -122,54 +124,40 @@
     </div>
 
     <div class="inspect-section">
-      <button id="btn-inspect-capture" type="button" class="inspect-capture-btn">📸 จับภาพ 6 มุม PNG</button>
-      <button id="btn-inspect-record-video" type="button" class="inspect-capture-btn inspect-record-btn">🎥 อัดวิดีโอตรวจรอบหัว (10 วิ)</button>
-      <button id="btn-inspect-hide-hair" type="button" class="cam-chip inspect-hair-btn" aria-pressed="false" style="width:100%;margin-top:6px;">🙈 ซ่อนผมชั่วคราว (ปิด)</button>
+      <div class="cam-section-label">สลับตรวจวัสดุ / ร่าง</div>
+      <button id="btn-inspect-hide-hair" type="button" class="cam-chip inspect-hair-btn" aria-pressed="false" style="width:100%;">💇 ซ่อนผมชั่วคราว (ปิด)</button>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px;">
         <button id="btn-inspect-hide-eyes" type="button" class="cam-chip" aria-pressed="false">👁️ ซ่อนตา (ปิด)</button>
         <button id="btn-inspect-clay-mode" type="button" class="cam-chip" aria-pressed="false">🗿 ผิวปูน (ปิด)</button>
       </div>
     </div>
-
-    <div class="inspect-section inspect-morph-box">
-      <div class="inspect-morph-header">
-        <span class="cam-section-label">⏱️ Morph Scrubber 0-100%</span>
-        <span id="inspect-morph-val" class="inspect-morph-val">Live (0%)</span>
-      </div>
-      <input id="inspect-morph-slider" class="inspect-morph-slider" type="range" min="0" max="100" step="1" value="0" aria-label="เลื่อนจังหวะแปลงร่าง 0 ถึง 100 เปอร์เซ็นต์" />
-      <div class="inspect-morph-quick-row" role="group" aria-label="ข้ามจังหวะแปลงร่างด่วน">
-        <button type="button" class="cam-chip inspect-morph-quick" data-inspect-morph="0">0%</button>
-        <button type="button" class="cam-chip inspect-morph-quick" data-inspect-morph="25">25%</button>
-        <button type="button" class="cam-chip inspect-morph-quick" data-inspect-morph="50">50%</button>
-        <button type="button" class="cam-chip inspect-morph-quick" data-inspect-morph="75">75%</button>
-        <button type="button" class="cam-chip inspect-morph-quick" data-inspect-morph="100">100%</button>
-      </div>
-      <button id="btn-inspect-morph-live" type="button" class="cam-reset-btn inspect-morph-live-btn">คืนค่าปกติ (Live)</button>
-    </div>
   </section>
 
-  <!-- แผงท่าโพสและลิ้น (เปิดด้วยปุ่มไอคอนล้วน 💃) -->
-  <section id="pose-drawer" class="camera-drawer pose-drawer" aria-hidden="true" aria-label="ท่าโพสและลิ้น">
+  <!-- แผงท่าทาง (สลับเทียบ ท่ายืนผ่อนคลาย Idle กับ ท่า Rest Pose / T-Pose) -->
+  <section id="pose-drawer" class="camera-drawer pose-drawer" aria-hidden="true" aria-label="ท่าทางและโครงกระดูก">
     <div class="cam-tab-panel active">
-      <div class="cam-section-label">ท่าโพส</div>
-      <div class="cam-pose-grid" role="group" aria-label="เลือกท่าโพสตัวละคร">
-        <button type="button" class="btn btn-action btn-pose" data-action="pose_glam">ยกแขน</button>
-        <button type="button" class="btn btn-action btn-pose" data-action="pose_sit">นั่งยอง</button>
-        <button type="button" class="btn btn-action btn-pose" data-action="pose_puppy">แอ่นโค้ง</button>
-        <button type="button" class="btn btn-action btn-pose" data-action="pose_walk">เดิน</button>
+      <div class="cam-section-label">โหมดท่าทางโครงกระดูก</div>
+      <div class="pose-mode-grid" role="group" aria-label="เลือกโหมดท่าทาง">
+        <button type="button" class="cam-chip pose-mode-btn active" data-pose-mode="idle">🧍 ท่ายืนผ่อนคลาย (Idle)</button>
+        <button type="button" class="cam-chip pose-mode-btn" data-pose-mode="rest">✝️ ท่า Rest Pose (T-Pose)</button>
       </div>
-      <div class="cam-section-label">ลิ้น</div>
-      <div class="cam-tongue-grid" role="group" aria-label="เลือกท่าแลบลิ้น">
-        <button type="button" class="cam-chip btn-tongue" data-tongue="playful">😛 ทะเล้น</button>
-        <button type="button" class="cam-chip btn-tongue" data-tongue="seductive">👅 ยั่วยวน</button>
-        <button type="button" class="cam-chip btn-tongue" data-tongue="hungry">🤤 หิวกระหาย</button>
-      </div>
-      <button id="btn-pose-reset" type="button" class="cam-reset-btn">🧍 พักท่า</button>
+      <div id="rig-status-note" class="rig-status-note">ล็อกไหล่ &amp; นิ้วมือไว้ที่ Rest Pose</div>
     </div>
   </section>
 
+  <!-- แผงเสื้อผ้าแบบสแกน Mesh จริงของร่างปัจจุบันอัตโนมัติ -->
+  <section id="outfit-drawer" class="camera-drawer outfit-drawer" aria-hidden="true" aria-label="เสื้อผ้าและเครื่องประดับ">
+    <div class="cam-tab-panel active">
+      <div class="cam-section-label">เสื้อผ้า &amp; เครื่องประดับ (Mesh จริง)</div>
+      <div id="clothing-list" class="clothing-list" role="group" aria-label="รายการเสื้อผ้าของร่างปัจจุบัน"></div>
+      <div class="clothing-quick-row">
+        <button id="btn-outfit-all-on" type="button" class="cam-chip">✨ ใส่หมด</button>
+        <button id="btn-outfit-all-off" type="button" class="cam-chip">🔓 ถอดหมด</button>
+      </div>
+    </div>
+  </section>
 
-  <!-- หลอดอารมณ์แนวตั้งไร้พื้นหลังแบบลากขึ้นลงได้ + อิโมชันอารมณ์ด้านล่าง -->
+  <!-- หลอดอารมณ์แนวตั้งด้านซ้าย + ปุ่มสวม/ถอดหน้ากาก 4 จังหวะ -->
   <aside class="left-mood-hud" id="left-mood-hud" aria-label="ระดับอารมณ์">
     <button id="btn-mask" type="button" class="btn btn-mask" aria-label="สวมหน้ากาก" title="สวมหน้ากาก">🎭</button>
     <div id="mood-bar-track" class="mood-bar-vertical-bg" role="slider" aria-label="ปรับระดับอารมณ์" aria-valuemin="1" aria-valuemax="100" aria-valuenow="50" tabindex="0">
@@ -178,31 +166,15 @@
     <span id="mood-emoji" class="mood-emoji" aria-label="ระดับอารมณ์">🙂</span>
   </aside>
 
-  <!-- ระบบปุ่มเสื้อผ้าลอยรอบตัวละครแบบ Interactive Callout Pins พร้อมเส้นโยงหัวกลม -->
-  <div id="outfit-callout-overlay" class="outfit-callout-overlay" aria-hidden="true">
-    <svg id="outfit-lines-layer" class="outfit-lines-layer" aria-hidden="true"></svg>
-    <div id="outfit-pins-layer" class="outfit-pins-layer" role="group" aria-label="จุดสวมใส่เสื้อผ้า"></div>
-    <div id="outfit-slot-popover" class="outfit-slot-popover" aria-hidden="true"></div>
-    <div id="outfit-quick-bar" class="outfit-quick-bar" role="group" aria-label="คำสั่งชุดด่วน">
-      <button id="btn-outfit-all-on" type="button" class="outfit-quick-chip outfit-quick-on">✨ ใส่หมด</button>
-      <button id="btn-outfit-all-off" type="button" class="outfit-quick-chip outfit-quick-off">🔓 ถอดหมด</button>
-      <button id="btn-outfit-close" type="button" class="outfit-quick-chip outfit-quick-close" aria-label="ปิดโหมดชุด">✕</button>
-    </div>
-  </div>
-
-  <!-- แผงควบคุมแนวตั้งชิดขอบขวาแบบโปร่งโล่งและพับเก็บได้ -->
+  <!-- แผงควบคุมแนวตั้งชิดขอบขวา -->
   <footer class="bottom-hud" id="bottom-hud">
-    <!-- แถวปุ่มหลักแสดงตลอดเวลาแบบไอคอนล้วนไม่มีข้อความ: สวม/ถอดหน้ากาก + ชุด + ฉากละคร -->
     <div class="primary-controls-row">
-      
-      <button id="btn-outfit" type="button" class="btn btn-outfit" aria-expanded="false" aria-controls="outfit-callout-overlay" aria-label="ชุด" title="ชุด">
+      <button id="btn-outfit" type="button" class="btn btn-outfit" aria-expanded="false" aria-controls="outfit-drawer" aria-label="ชุด" title="เสื้อผ้าและเครื่องประดับ">
         <span id="outfit-btn-label">👗</span>
       </button>
-      <button id="btn-pose-drawer" type="button" class="btn btn-pose-toggle" aria-expanded="false" aria-controls="pose-drawer" aria-label="โพสท่า" title="โพสท่า">💃</button>
+      <button id="btn-pose-drawer" type="button" class="btn btn-pose-toggle" aria-expanded="false" aria-controls="pose-drawer" aria-label="ท่าทาง" title="ท่าทางและโครงกระดูก">💃</button>
     </div>
   </footer>
-
-  
 
   <script type="module" src="app.js"></script>
 </body>
