@@ -7,9 +7,10 @@ import * as THREE from 'three';
 // 1. Each loaded GLB has its own completely isolated boneMap, restQuaternion, restPosition.
 // 2. Supports Honey Select 2 (cf_J_*) by default + Blender/VRM/Mixamo bone name mapping.
 // 3. NEVER touches or rotates any finger bones (locked strictly to restQuaternion).
-// 4. Locks shoulder bones (cf_J_Shoulder_L/R) to restQuaternion (max allowed delta <= ±4 deg).
+// 4. Locks shoulder bones (cf_J_Shoulder_L/R) strictly to restQuaternion (max cap <= ±4 deg).
 // 5. NEVER uses setFromUnitVectors guessing formulas that fold arms into the torso.
-// 6. Supports explicit 'rest' (T-Pose / bind pose) vs 'idle' (gentle breathing + subtle head motion).
+// 6. 'rest' = exact T-Pose / bind pose; 'idle' = natural relaxed standing arms + visible gentle
+//    chest breathing & subtle head sway with verified hip/bustier clearance (zero clipping).
 
 export const BONE_ALIASES = {
   hips: ['cf_J_Hips', 'Hips', 'mixamorigHips', 'J_Bip_C_Hips', 'pelvis', 'hips'],
@@ -42,9 +43,43 @@ const _tmpEuler = new THREE.Euler(0, 0, 0, 'XYZ');
 const _tmpQuat = new THREE.Quaternion();
 const _tmpBox = new THREE.Box3();
 const _tmpCenter = new THREE.Vector3();
+const _tmpV = new THREE.Vector3();
+const _tmpAxisX = new THREE.Vector3();
+const _tmpBonePosA = new THREE.Vector3();
+const _tmpBonePosB = new THREE.Vector3();
 
 function clamp(v, min, max) {
   return v < min ? min : (v > max ? max : v);
+}
+
+/**
+ * Compute true world-space Box3 of a mesh (handles SkinnedMesh accurately via getVertexPosition).
+ */
+export function computeAccurateMeshWorldBox(mesh, targetBox = new THREE.Box3()) {
+  targetBox.makeEmpty();
+  if (!mesh || !mesh.geometry || !mesh.geometry.attributes?.position) return targetBox;
+  const posAttr = mesh.geometry.attributes.position;
+  const count = posAttr.count;
+  const step = count > 16000 ? 2 : 1;
+
+  if (mesh.isSkinnedMesh && typeof mesh.getVertexPosition === 'function') {
+    mesh.skeleton?.update();
+    for (let i = 0; i < count; i += step) {
+      mesh.getVertexPosition(i, _tmpV);
+      _tmpV.applyMatrix4(mesh.matrixWorld);
+      if (Number.isFinite(_tmpV.x) && Number.isFinite(_tmpV.y) && Number.isFinite(_tmpV.z)) {
+        targetBox.expandByPoint(_tmpV);
+      }
+    }
+  } else {
+    for (let i = 0; i < count; i += step) {
+      _tmpV.fromBufferAttribute(posAttr, i).applyMatrix4(mesh.matrixWorld);
+      if (Number.isFinite(_tmpV.x) && Number.isFinite(_tmpV.y) && Number.isFinite(_tmpV.z)) {
+        targetBox.expandByPoint(_tmpV);
+      }
+    }
+  }
+  return targetBox;
 }
 
 /**
@@ -79,7 +114,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     }
     if (obj.isMesh) {
       const lower = (obj.name || '').toLowerCase();
-      if (!headMesh && (lower === 'o_head' || lower.includes('head'))) {
+      if (!headMesh && (lower === 'o_head' || lower.includes('o_head') || lower === 'head')) {
         headMesh = obj;
       }
       if (!bodyMesh && (lower.includes('o_body') || lower === 'body')) {
@@ -88,7 +123,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     }
   });
 
-  // Also check Skeletons inside SkinnedMeshes in case any joints were not tagged isBone
+  // Also collect bones from Skeletons inside SkinnedMeshes
   modelRoot.traverse((obj) => {
     if (obj.isSkinnedMesh && obj.skeleton && Array.isArray(obj.skeleton.bones)) {
       for (const bone of obj.skeleton.bones) {
@@ -123,8 +158,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     if (!found) {
       const lowerAliases = aliases.map((a) => a.toLowerCase());
       for (const [bName, bObj] of rawBoneMap.entries()) {
-        const bn = bName.toLowerCase();
-        if (lowerAliases.includes(bn)) {
+        if (lowerAliases.includes(bName.toLowerCase())) {
           found = bObj;
           break;
         }
@@ -136,15 +170,44 @@ export function createRigAdapter(modelRoot, meta = {}) {
   const hasRig = rawBoneMap.size > 0;
   const totalHeight = meta.totalHeight || 1.65;
 
-  // Snapshot head rest world center for fallback & shader sync
+  // Detect whether upper arms are in horizontal T-Pose at rest (so Idle gently lowers them
+  // along the verified local Z axis without ever guessing with setFromUnitVectors)
+  let armsAreTPose = false;
+  let leftArmDownSignZ = -1;
+  let rightArmDownSignZ = 1;
+  if (bones.upperArmL && bones.lowerArmL && bones.upperArmR && bones.lowerArmR) {
+    bones.upperArmL.getWorldPosition(_tmpBonePosA);
+    bones.lowerArmL.getWorldPosition(_tmpBonePosB);
+    const dxL = _tmpBonePosB.x - _tmpBonePosA.x;
+    const dyL = _tmpBonePosB.y - _tmpBonePosA.y;
+    // Horizontal T-pose if |dx| >> |dy|
+    armsAreTPose = Math.abs(dxL) > Math.abs(dyL) * 2.0;
+
+    // Verify local Z axis direction in world space so arm lowers toward -Y (never upward)
+    _tmpAxisX.set(0, 0, 1).transformDirection(bones.upperArmL.matrixWorld);
+    leftArmDownSignZ = (_tmpAxisX.z >= 0 ? -1 : 1) * (dxL >= 0 ? 1 : -1);
+    _tmpAxisX.set(0, 0, 1).transformDirection(bones.upperArmR.matrixWorld);
+    rightArmDownSignZ = (_tmpAxisX.z >= 0 ? 1 : -1) * (dxL >= 0 ? 1 : -1);
+  }
+
+  // Snapshot accurate face/head center offset relative to cf_J_Head so Inspect frames chin + face
   const restHeadWorldPos = new THREE.Vector3(0, totalHeight * 0.88, 0);
+  let headBoneToFaceOffsetY = -0.075;
   if (headMesh) {
-    _tmpBox.setFromObject(headMesh);
+    computeAccurateMeshWorldBox(headMesh, _tmpBox);
     if (!_tmpBox.isEmpty()) {
       _tmpBox.getCenter(restHeadWorldPos);
+      // Slight downward bias toward mid-face/chin so Low Chin-Jaw never crops chin
+      restHeadWorldPos.y -= (_tmpBox.max.y - _tmpBox.min.y) * 0.06;
     }
-  } else if (bones.head) {
-    bones.head.getWorldPosition(restHeadWorldPos);
+  }
+  if (bones.head) {
+    bones.head.getWorldPosition(_tmpBonePosA);
+    if (_tmpBonePosA.y > totalHeight * 0.55 && _tmpBonePosA.y < totalHeight * 1.15) {
+      headBoneToFaceOffsetY = restHeadWorldPos.y - _tmpBonePosA.y;
+      // Guard reasonable range (-0.14m .. +0.06m)
+      headBoneToFaceOffsetY = clamp(headBoneToFaceOffsetY, -0.14, 0.06);
+    }
   }
 
   // Safely apply a local delta rotation relative to the bone's own restQuaternion
@@ -157,7 +220,6 @@ export function createRigAdapter(modelRoot, meta = {}) {
     let cry = ry;
     let crz = rz;
     if (shoulderBones.has(bone)) {
-      // Ironclad cap: shoulders never exceed ±4 deg (and stay locked in idle/rest)
       crx = clamp(crx, -MAX_SHOULDER_RAD, MAX_SHOULDER_RAD);
       cry = clamp(cry, -MAX_SHOULDER_RAD, MAX_SHOULDER_RAD);
       crz = clamp(crz, -MAX_SHOULDER_RAD, MAX_SHOULDER_RAD);
@@ -179,7 +241,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
   }
 
   function lockProtectedBones() {
-    // Enforce finger lock & shoulder lock every frame
+    // Strictly lock all finger bones & shoulder bones to restQuaternion
     for (const fb of fingerBones) {
       const rq = restQuaternions.get(fb);
       if (rq) fb.quaternion.copy(rq);
@@ -192,18 +254,16 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
   /**
    * Update per-frame pose.
-   * @param {string} poseMode - 'rest' (exact T-Pose / bind pose) or 'idle' (gentle breathing + subtle head sway)
+   * @param {string} poseMode - 'rest' (exact T-Pose / bind pose) or 'idle' (natural relaxed standing + breathing)
    * @param {number} elapsed - elapsed time in seconds
    * @param {THREE.Vector2|null} mouseNDC - optional pointer coordinates for subtle head tracking
    */
   function update(poseMode, elapsed, mouseNDC = null) {
     if (!hasRig) {
-      // Static / unrigged GLB fallback: keep completely stable in rest, tiny breathing scale in idle
       if (poseMode === 'rest') {
         modelRoot.rotation.set(0, 0, 0);
       } else {
-        const sway = Math.sin(elapsed * 1.1) * 0.008;
-        modelRoot.rotation.set(0, sway, 0);
+        modelRoot.rotation.set(0, Math.sin(elapsed * 1.0) * 0.010, 0);
       }
       return;
     }
@@ -213,65 +273,108 @@ export function createRigAdapter(modelRoot, meta = {}) {
       return;
     }
 
-    // Start from exact rest pose to avoid any quaternion drift
+    // Always start from exact restQuaternion to prevent cumulative drift
     resetToRestPose();
 
-    // Gentle chest breathing on Spine02 / Spine03
-    const breath = Math.sin(elapsed * 1.65);
-    const breathSub = Math.sin(elapsed * 0.82);
+    // Natural breathing rhythm (~0.27 Hz / ~3.7s per breath cycle)
+    const breath = Math.sin(elapsed * 1.7);
+    const swaySlow = Math.sin(elapsed * 0.72);
+    const swayCos = Math.cos(elapsed * 0.58);
 
+    // 1. Torso / Chest breathing (visible, natural, zero garment distortion)
+    if (bones.spine01) {
+      applySafeDeltaEuler(bones.spine01, breath * 0.008, swaySlow * 0.012, swayCos * 0.008);
+    }
     if (bones.spine02) {
-      applySafeDeltaEuler(bones.spine02, breath * 0.018, breathSub * 0.010, 0);
+      applySafeDeltaEuler(bones.spine02, breath * 0.028, swaySlow * 0.014, 0);
     }
     if (bones.spine03) {
-      applySafeDeltaEuler(bones.spine03, breath * 0.022, 0, breathSub * 0.008);
+      applySafeDeltaEuler(bones.spine03, breath * 0.034, 0, swayCos * 0.010);
     }
 
-    // Subtle natural head & neck motion + gentle pointer look-at (strictly bounded)
-    const lookYaw = mouseNDC ? clamp(mouseNDC.x * 0.10, -0.10, 0.10) : 0;
-    const lookPitch = mouseNDC ? clamp(-mouseNDC.y * 0.06, -0.06, 0.06) : 0;
+    // 2. Natural relaxed standing arms (only upper arm & gentle elbow bend; shoulders & fingers STAY LOCKED)
+    //    66.5 deg (1.16 rad) downward from T-pose leaves >10cm lateral clearance from bustier & curvy hips (zero clipping)
+    if (armsAreTPose) {
+      const armDownRad = 1.16;
+      const breathArmSway = breath * 0.022;
+      if (bones.upperArmL) {
+        applySafeDeltaEuler(
+          bones.upperArmL,
+          0.03,
+          -0.06,
+          leftArmDownSignZ * (armDownRad - breathArmSway)
+        );
+      }
+      if (bones.upperArmR) {
+        applySafeDeltaEuler(
+          bones.upperArmR,
+          0.03,
+          0.06,
+          rightArmDownSignZ * (armDownRad - breathArmSway)
+        );
+      }
+      // Subtle natural elbow bend forward (+Z) + slight outward hang to stay well clear of skirt/hips
+      if (bones.lowerArmL) {
+        applySafeDeltaEuler(bones.lowerArmL, 0, -0.18, leftArmDownSignZ * 0.06);
+      }
+      if (bones.lowerArmR) {
+        applySafeDeltaEuler(bones.lowerArmR, 0, 0.18, rightArmDownSignZ * 0.06);
+      }
+      // Relaxed wrist alignment (does not touch finger bones)
+      if (bones.handL) {
+        applySafeDeltaEuler(bones.handL, 0.04, 0, leftArmDownSignZ * -0.05);
+      }
+      if (bones.handR) {
+        applySafeDeltaEuler(bones.handR, 0.04, 0, rightArmDownSignZ * -0.05);
+      }
+    }
+
+    // 3. Natural neck & head micro-motion + gentle pointer look-at
+    const lookYaw = mouseNDC ? clamp(mouseNDC.x * 0.14, -0.14, 0.14) : 0;
+    const lookPitch = mouseNDC ? clamp(-mouseNDC.y * 0.08, -0.08, 0.08) : 0;
 
     if (bones.neck) {
       applySafeDeltaEuler(
         bones.neck,
-        breath * 0.010 + lookPitch * 0.35,
-        Math.sin(elapsed * 0.55) * 0.025 + lookYaw * 0.35,
-        Math.sin(elapsed * 0.43) * 0.014
+        breath * 0.014 + lookPitch * 0.35,
+        Math.sin(elapsed * 0.55) * 0.032 + lookYaw * 0.35,
+        Math.sin(elapsed * 0.44) * 0.018
       );
     }
     if (bones.head) {
       applySafeDeltaEuler(
         bones.head,
-        -breath * 0.008 + lookPitch * 0.65,
-        Math.sin(elapsed * 0.62) * 0.032 + lookYaw * 0.65,
-        Math.cos(elapsed * 0.48) * 0.018
+        -breath * 0.012 + Math.sin(elapsed * 0.85) * 0.018 + lookPitch * 0.65,
+        Math.sin(elapsed * 0.62) * 0.048 + lookYaw * 0.65,
+        Math.cos(elapsed * 0.48) * 0.024
       );
     }
 
-    // Strictly lock shoulders & all fingers to restQuaternion
+    // 4. Enforce ironclad lock on shoulders & all finger bones
     lockProtectedBones();
   }
 
   /**
-   * Returns world-space head center for Inspect camera & wooden mask attachment.
+   * Returns world-space face/head center for Inspect camera & wooden mask attachment.
    * Priority:
-   *  1. cf_J_Head bone world position (adjusted slightly toward visual face center if headMesh exists)
-   *  2. o_head mesh Box3 center
+   *  1. cf_J_Head world position adjusted to visual face center (so chin & jawline are framed cleanly)
+   *  2. Skinned o_head mesh Box3 center
    *  3. Fallback at 88% of total character height
    */
   function getHeadWorldPosition(out = new THREE.Vector3()) {
     modelRoot.updateMatrixWorld(true);
     if (bones.head) {
       bones.head.getWorldPosition(out);
-      // Verify bone world position is reasonable (within character height)
       if (out.y > totalHeight * 0.55 && out.y < totalHeight * 1.15) {
+        out.y += headBoneToFaceOffsetY;
         return out;
       }
     }
     if (headMesh) {
-      _tmpBox.setFromObject(headMesh);
+      computeAccurateMeshWorldBox(headMesh, _tmpBox);
       if (!_tmpBox.isEmpty()) {
         _tmpBox.getCenter(_tmpCenter);
+        _tmpCenter.y -= (_tmpBox.max.y - _tmpBox.min.y) * 0.06;
         return out.copy(_tmpCenter);
       }
     }

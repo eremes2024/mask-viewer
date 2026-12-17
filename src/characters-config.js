@@ -36,10 +36,10 @@ export const DEFAULT_CHARACTERS_CONFIG = {
           neckSkinColor: '#e5b89e',
           neckSkinRoughness: 0.56,
           jawCut: {
-            chinY: 0.24,
-            earUnderY: 0.39,
-            napeY: 0.43,
-            edgeSoftness: 0.016
+            chinY: 0.03,
+            earUnderY: 0.14,
+            napeY: 0.22,
+            edgeSoftness: 0.014
           }
         }
       },

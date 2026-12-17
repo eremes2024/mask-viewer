@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { computeAccurateMeshWorldBox } from './rig-adapter.js';
 
 // ======================================================
 // GLB Material & Green Rubber Mask Shader Tuner
@@ -104,14 +105,14 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds) {
     uMaskRough: { value: cfg.maskRoughness ?? 0.18 },
     uSkinRough: { value: cfg.neckSkinRoughness ?? 0.56 },
     uMaskClearcoat: { value: cfg.maskClearcoat ?? 0.85 },
-    uChinY: { value: jawCut.chinY ?? 0.24 },
-    uEarUnderY: { value: jawCut.earUnderY ?? 0.39 },
-    uNapeY: { value: jawCut.napeY ?? 0.43 },
-    uEdgeSoft: { value: jawCut.edgeSoftness ?? 0.016 }
+    uChinY: { value: jawCut.chinY ?? 0.03 },
+    uEarUnderY: { value: jawCut.earUnderY ?? 0.14 },
+    uNapeY: { value: jawCut.napeY ?? 0.22 },
+    uEdgeSoft: { value: jawCut.edgeSoftness ?? 0.014 }
   };
 
   physMat.userData.maskShaderUniforms = uniforms;
-  physMat.customProgramCacheKey = () => 'glb-green-rubber-mask-jawcut-v1';
+  physMat.customProgramCacheKey = () => 'glb-green-rubber-mask-jawcut-v2';
 
   physMat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -229,7 +230,7 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
     halfD: 0.085
   };
   if (rigAdapter.headMesh) {
-    _box.setFromObject(rigAdapter.headMesh);
+    computeAccurateMeshWorldBox(rigAdapter.headMesh, _box);
     if (!_box.isEmpty()) {
       _box.getSize(_size);
       _box.getCenter(_center);
