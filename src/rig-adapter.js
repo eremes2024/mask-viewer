@@ -50,12 +50,12 @@ const FORM_ARM_PROFILES = {
     staticDropDeg: 70.0
   },
   normal: {
-    targetAngleFromDownDeg: 24.0,  // Total 66 deg drop = 8 deg shoulder slope + 58 deg upper arm drop
-    shoulderShareDeg: 8.0,         // Gentle 8 deg clavicle/shoulder slope from neck base (removes coat-hanger edge)
-    armForwardDeg: 4.0,            // Bring upper arm 4 deg forward to soften front armpit hollow in 3/4 view
+    targetAngleFromDownDeg: 24.0,  // Total 66 deg drop = 12 deg shoulder slope + 54 deg upper arm drop
+    shoulderShareDeg: 12.0,        // +4 deg rounder top shoulder slope (8 -> 12 deg) for rigged normal GLB
+    armForwardDeg: 4.0,            // Keep +4 deg forward upper arm alignment
     elbowForwardBendDeg: 13.0,     // Gentle forward elbow relaxation
-    staticShoulderSlopeDeg: 8.0,   // Static student_01.glb clavicle/shoulder slope (8 deg)
-    staticDropDeg: 58.0            // Static student_01.glb upper-arm drop (58 deg, reduced 8 deg from 66 deg)
+    staticShoulderSlopeDeg: 12.0,  // +4 deg rounder top shoulder slope (8 -> 12 deg)
+    staticDropDeg: 54.0            // -4 deg eased arm drop (58 -> 54 deg) to keep total 66 deg clearance
   }
 };
 
@@ -250,13 +250,16 @@ function buildStaticTPoseRelaxer(modelRoot, totalHeight, profile) {
   // Stage 1: Clavicle/trapezius slopes gently 8 deg from neck base (0.032..0.072 * H), rigidly carrying outer shoulder & arm
   // Stage 2: Upper arm drops 58 deg + shifts 4 deg forward around shoulder ball joint (0.062..0.094 * H),
   //          staying 100% rigid (w=1.0) along the entire bicep (zero S-curve, zero coat-hanger edge).
-  const neckPivotX = totalHeight * 0.032;      // ~0.053m (base of neck)
+  const neckPivotX = totalHeight * 0.030;      // ~0.050m (base of neck)
   const collarFullX = totalHeight * 0.072;     // ~0.119m (outer shoulder cap)
   const shoulderPivotX = totalHeight * 0.0765; // ~0.126m (glenohumeral ball joint)
-  const blendStartX = totalHeight * 0.062;     // ~0.102m (ribcage/armpit edge)
-  const blendFullX = totalHeight * 0.094;      // ~0.155m (outer deltoid -> rigid straight upper arm)
+  const blendStartX = totalHeight * 0.064;     // ~0.106m (strictly outside ribcage wall)
+  const blendFullX = totalHeight * 0.095;      // ~0.157m (outer deltoid -> rigid straight upper arm)
   const elbowStartX = totalHeight * 0.228;     // ~0.376m
   const elbowFullX = totalHeight * 0.252;      // ~0.416m
+  // Vertical guard: keep torso/ribcage/waist (y < 0.795 * H inside ribcage) 100% untouched!
+  const shoulderTopYMin = totalHeight * 0.795; // ~1.312m (above armpit crease)
+  const shoulderTopYFull = totalHeight * 0.825;// ~1.361m (trapezius/clavicle top ridge)
 
   const entries = [];
 
@@ -279,15 +282,24 @@ function buildStaticTPoseRelaxer(modelRoot, totalHeight, profile) {
       if (ax <= neckPivotX) continue;
 
       const side = _tmpV.x >= 0 ? 1 : -1;
-      const vyWeight = smoothstep(bandYMin, bandYMin + totalHeight * 0.035, _tmpV.y);
-      if (vyWeight <= 1e-4) continue;
+      // Arm zone mask applies ONLY outside ribcage (ax > blendStartX)
+      const armYWeight = smoothstep(bandYMin + totalHeight * 0.015, bandYMin + totalHeight * 0.045, _tmpV.y);
+      const wArm = smoothstep(blendStartX, blendFullX, ax) * armYWeight;
+
+      // Top-shoulder trapezius/clavicle slope mask:
+      // - Inside ribcage width (ax < blendFullX): strictly ABOVE armpit (y > shoulderTopYMin) so ribcage/waist NEVER deforms!
+      // - Outside ribcage (on the arm itself): follows armYWeight seamlessly so arm stays attached to sloped shoulder.
+      const topRidgeYWeight = smoothstep(shoulderTopYMin, shoulderTopYFull, _tmpV.y);
+      const slopeYWeight = Math.max(topRidgeYWeight, wArm);
+      const wSlope = smoothstep(neckPivotX, collarFullX, ax) * slopeYWeight;
+
+      if (wArm <= 1e-4 && wSlope <= 1e-4) continue;
 
       let wx = _tmpV.x;
       let wy = _tmpV.y;
       let wz = _tmpV.z;
 
-      // Stage 2 (inner/child space first): Elbow bend (13 deg) + Upper arm drop (58 deg) + Forward shift (4 deg)
-      const wArm = smoothstep(blendStartX, blendFullX, ax) * vyWeight;
+      // Stage 2 (inner/child space first): Elbow bend (13 deg) + Upper arm drop (54 deg) + Forward shift (4 deg)
       if (wArm > 1e-4) {
         const px = side * shoulderPivotX;
         let rx = wx - px;
@@ -295,7 +307,7 @@ function buildStaticTPoseRelaxer(modelRoot, totalHeight, profile) {
         let rz = wz - pivotZ;
 
         // 2a. Gentle forward elbow bend confined to 4cm elbow joint
-        const wElbow = smoothstep(elbowStartX, elbowFullX, ax) * vyWeight;
+        const wElbow = smoothstep(elbowStartX, elbowFullX, ax) * armYWeight;
         if (wElbow > 1e-4) {
           const elbowPivotRelX = side * (elbowStartX - shoulderPivotX);
           const ex = rx - elbowPivotRelX;
@@ -318,7 +330,7 @@ function buildStaticTPoseRelaxer(modelRoot, totalHeight, profile) {
           rz = fz;
         }
 
-        // 2c. Drop upper arm 58 deg around shoulder ball joint (rigid w=1.0 along entire bicep)
+        // 2c. Drop upper arm 54 deg around shoulder ball joint (rigid w=1.0 along entire bicep)
         const angZ = -side * dropRad * wArm;
         const cz = Math.cos(angZ);
         const sz = Math.sin(angZ);
@@ -327,8 +339,7 @@ function buildStaticTPoseRelaxer(modelRoot, totalHeight, profile) {
         wz = pivotZ + rz;
       }
 
-      // Stage 1 (parent/clavicle space): Gentle 8-deg shoulder slope from neck base -> removes coat-hanger edge
-      const wSlope = smoothstep(neckPivotX, collarFullX, ax) * vyWeight;
+      // Stage 1 (parent/clavicle space): Gentle 12-deg top-shoulder slope from neck base (ribcage/waist untouched!)
       if (shoulderSlopeRad > 1e-4 && wSlope > 1e-4) {
         const nx0 = side * neckPivotX;
         const sx = wx - nx0;

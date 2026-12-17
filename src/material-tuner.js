@@ -281,13 +281,21 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
         return cloned;
       }
 
-      // 2. Eyelashes (prevent black halo edges)
+      // Zero any stuck eyelid/blink morph targets on head/eye meshes
+      if (Array.isArray(obj.morphTargetInfluences) && obj.morphTargetInfluences.length > 0) {
+        for (let mi = 0; mi < obj.morphTargetInfluences.length; mi++) {
+          obj.morphTargetInfluences[mi] = 0;
+        }
+      }
+
+      // 2. Eyelashes (prevent black halo edges, render after eyes and before glasses)
       if (isEyelashMesh(meshName, matName)) {
         eyeMeshes.push(obj);
         cloned.alphaTest = matCfg.eyelashAlphaTest ?? 0.34;
         cloned.transparent = true;
         cloned.depthWrite = false;
         cloned.side = THREE.DoubleSide;
+        obj.renderOrder = 3;
         cloned.needsUpdate = true;
         return cloned;
       }
@@ -295,6 +303,7 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
       // 3. Eyes / Iris
       if (isEyeIrisMesh(meshName, matName)) {
         eyeMeshes.push(obj);
+        const lowerEye = meshName.toLowerCase();
         if (formKey === 'mask') {
           cloned.color = new THREE.Color(matCfg.irisColor || '#e61919');
           if (cloned.roughness !== undefined) cloned.roughness = matCfg.irisRoughness ?? 0.08;
@@ -302,16 +311,90 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
           cloned.envMapIntensity = 1.25;
           cloned.transparent = false;
           cloned.depthWrite = true;
+          obj.renderOrder = 1;
+        } else if (lowerEye.includes('lacrimal')) {
+          // Tear-line highlight only — never obscure iris/pupil behind it
+          cloned.transparent = true;
+          cloned.opacity = 0.25;
+          cloned.depthWrite = false;
+          obj.renderOrder = 2;
         } else {
-          if (cloned.roughness !== undefined) cloned.roughness = 0.12;
-          cloned.alphaTest = 0.12;
-          cloned.depthWrite = true;
+          // Normal form o_eyebase_L/R: student_01.glb exported pale eyekage shadow texture without iris;
+          // synthesize crisp dark-brown iris + black pupil + twin catchlights in eyeball world space
+          const eyeBox = computeAccurateMeshWorldBox(obj, new THREE.Box3());
+          const eyeCenter = new THREE.Vector3();
+          const eyeSize = new THREE.Vector3();
+          if (!eyeBox.isEmpty()) {
+            eyeBox.getCenter(eyeCenter);
+            eyeBox.getSize(eyeSize);
+          }
+          const eyeHalfW = Math.max(0.006, eyeSize.x * 0.5);
+          const eyeHalfH = Math.max(0.005, eyeSize.y * 0.5);
+
+          const eyeMat = new THREE.MeshPhysicalMaterial({
+            name: `${matName}_NaturalIris`,
+            color: new THREE.Color(0xffffff),
+            roughness: 0.10,
+            metalness: 0.02,
+            clearcoat: 0.90,
+            clearcoatRoughness: 0.06,
+            transparent: false,
+            depthWrite: true
+          });
+          const eyeUniforms = {
+            uEyeCenter: { value: eyeCenter },
+            uEyeHalfSize: { value: new THREE.Vector2(eyeHalfW, eyeHalfH) }
+          };
+          eyeMat.customProgramCacheKey = () => 'glb-normal-natural-iris-v1';
+          eyeMat.onBeforeCompile = (shader) => {
+            Object.assign(shader.uniforms, eyeUniforms);
+            shader.vertexShader = shader.vertexShader
+              .replace('#include <common>', '#include <common>\nvarying vec3 vEyeWorldPos;')
+              .replace(
+                '#include <worldpos_vertex>',
+                '#include <worldpos_vertex>\nvEyeWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;'
+              );
+            shader.fragmentShader = shader.fragmentShader
+              .replace(
+                '#include <common>',
+                `#include <common>
+                uniform vec3 uEyeCenter;
+                uniform vec2 uEyeHalfSize;
+                varying vec3 vEyeWorldPos;`
+              )
+              .replace(
+                '#include <color_fragment>',
+                `#include <color_fragment>
+                vec2 ep = (vEyeWorldPos.xy - uEyeCenter.xy) / uEyeHalfSize;
+                float r = length(vec2(ep.x * 0.92, ep.y * 1.08));
+                float pupilF = 1.0 - smoothstep(0.20, 0.25, r);
+                float irisF = 1.0 - smoothstep(0.49, 0.55, r);
+                float limbalF = smoothstep(0.40, 0.50, r) * irisF;
+                float upperShade = smoothstep(0.10, 0.85, ep.y);
+
+                vec3 scleraCol = mix(vec3(0.95, 0.93, 0.91), vec3(0.76, 0.72, 0.72), upperShade * 0.48);
+                vec3 irisInner = vec3(0.38, 0.22, 0.12);
+                vec3 irisOuter = vec3(0.18, 0.10, 0.06);
+                vec3 irisCol = mix(irisInner, irisOuter, smoothstep(0.20, 0.48, r));
+                irisCol = mix(irisCol, vec3(0.08, 0.05, 0.04), limbalF * 0.75);
+                vec3 eyeCol = mix(scleraCol, irisCol, irisF);
+                eyeCol = mix(eyeCol, vec3(0.03, 0.025, 0.025), pupilF);
+
+                // Twin crisp white catchlights
+                float hl1 = 1.0 - smoothstep(0.05, 0.11, length(ep - vec2(0.15, 0.18)));
+                float hl2 = 1.0 - smoothstep(0.03, 0.07, length(ep - vec2(-0.14, -0.10)));
+                eyeCol = mix(eyeCol, vec3(1.0), clamp(hl1 * 0.92 + hl2 * 0.45, 0.0, 1.0));
+                diffuseColor.rgb = eyeCol;`
+              );
+          };
+          obj.renderOrder = 1;
+          return eyeMat;
         }
         cloned.needsUpdate = true;
         return cloned;
       }
 
-      // 4. Glasses (Normal form)
+      // 4. Glasses (Normal form — lens strictly renders AFTER eyes & lashes with depthWrite: false)
       if (isGlassesMesh(meshName, matName)) {
         if (isGlassesLensMesh(obj, meshName, matName)) {
           cloned.color = new THREE.Color(matCfg.glassesLensColor || '#eef6ff');
@@ -320,7 +403,7 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
           cloned.depthWrite = false;
           if (cloned.roughness !== undefined) cloned.roughness = 0.06;
           if (cloned.metalness !== undefined) cloned.metalness = 0.1;
-          obj.renderOrder = 4;
+          obj.renderOrder = 6;
         } else {
           cloned.color = new THREE.Color(matCfg.glassesFrameColor || '#23262e');
           cloned.opacity = 1.0;
@@ -328,6 +411,7 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
           cloned.depthWrite = true;
           if (cloned.roughness !== undefined) cloned.roughness = 0.32;
           if (cloned.metalness !== undefined) cloned.metalness = 0.45;
+          obj.renderOrder = 5;
         }
         cloned.needsUpdate = true;
         return cloned;

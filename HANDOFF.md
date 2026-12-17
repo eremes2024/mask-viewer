@@ -8,12 +8,13 @@
 
 ## 2. สเปกที่ผ่านแล้ว
 - **Isolated Safe Rig Adapter (`src/rig-adapter.js`)**:
-  - **ร่างหน้ากาก (`student_01_mask.glb`, 1 Skin / 384 กระดูก `cf_J_*`)**: ล็อกค่าเดิมที่ผ่านสมบูรณ์แล้ว 100% (`shoulderShareDeg: 0°`, `armForwardDeg: 0°`, `targetAngleFromDownDeg: 20°`, True-Shoulder Pivot Compensation, งอศอก `13°`, ล็อกไหล่/`*_s_*`/นิ้วมือ).
-  - **ร่างปกติ (`student_01.glb`)**:
-    - แบ่งมุมกดไหล่ลาดลงจากฐานคอ **8°** (`shoulderShareDeg` / `staticShoulderSlopeDeg: 0° → 8°`) เพื่อลบเหลี่ยมไม้แขวนเสื้อ โดยยังคงล็อกกระดูก `*_s_*` และนิ้วมือไว้ที่ `restQuaternion` 100%.
-    - ลดมุมหักลงที่ต้นแขนลง **8°** (`66° → 58°`) คงมุมรวมห่างกระโปรงเท่าเดิม (66°) และต้นแขนตรงแข็งไม่เป็นตัว S.
-    - เพิ่มมุมขยับต้นแขนมาด้านหน้า **+4°** (`armForwardDeg: 0° → 4°`) เพื่อลดรอยเว้ารักแร้ด้านหน้าและแนวหัวไหล่ที่ค่อนไปด้านหลังในมุม 3/4.
-- **360° Auto Video Recording, Wake Lock, GLB Loader, Grounding, Material Shader, Clothing & Transform**: ผ่านการตรวจและใช้งานได้ครบ.
+  - **ร่างหน้ากาก (`student_01_mask.glb`, 1 Skin / 384 กระดูก `cf_J_*`)**: ล็อกค่าเดิมที่ผ่านสมบูรณ์แล้ว 100%.
+  - **ร่างปกติ (`student_01.glb`, Static Mesh — 0 Skins)**:
+    - เพิ่มความลาดแนวบ่าด้านบนจากฐานคอเป็น **12°** (`8° → 12°`) และผ่อนมุมหุบต้นแขนลงเหลือ **54°** (`58° → 54°`) คงมุมรวมห่างกระโปรง 66° + ดึงแขนหน้า 4° + งอศอก 13° (ล็อกกระดูก `*_s_*` และนิ้วมือ 100%).
+    - แก้ช่วงเอว/ลำตัวด้านข้างเหนือกระโปรงป่องเป็นเหลี่ยม โดยแยก Vertical Mask (`shoulderTopYMin = 0.795 * H`) ให้แนวลาดบ่าทำงานเฉพาะสันบ่าเหนือรักแร้ ไม่แตะต้องซี่โครง/หน้าอก/เอว 100%.
+- **Normal-Form Eyes & Glasses Render Order (`src/material-tuner.js`)**:
+  - แก้บั๊กลูกตาดำหาย/เห็นเป็นสีขาวล้วนใน `student_01.glb` (ไฟล์ `.glb` ต้นฉบับผูก Texture `c_m_eyekage_cf2_MainTex` ซึ่งเป็นเงาตาขาวโดยไม่มีม่านตา) ด้วย `MeshPhysicalMaterial` + `onBeforeCompile` สร้างม่านตาน้ำตาลเข้ม + รูม่านตาดำ + จุดประกายตา 2 จุดบน `o_eyebase_L/R` (`transparent: false`, `depthWrite: true`, `renderOrder: 1`), `o_eyelacrimal` (`renderOrder: 2`), `o_eyelashes` (`renderOrder: 3`), เลนส์แว่นตา (`depthWrite: false`, `renderOrder: 6`), พร้อมรีเซ็ต `morphTargetInfluences = 0`.
+- **360° Auto Video Recording, Wake Lock, GLB Loader, Grounding, Clothing & Transform**: ผ่านการตรวจและใช้งานได้ครบ.
 
 ## 3. โครงสร้างไฟล์หลัก
 - `index.html`, `style.css`, `app.js`
@@ -22,4 +23,4 @@
 - `models/student_01.glb`, `models/student_01_mask.glb`
 
 ## 4. งานค้างปัจจุบัน
-- รอผู้ใช้ตรวจยืนยันแนวบ่าลาด 8° + ต้นแขน 58° + ดึงแขนมาหน้า 4° ของร่างปกติ (`student_01.glb`) บนหน้าเว็บจริง.
+- รอผู้ใช้ตรวจยืนยัน 3 จุดบนหน้าเว็บจริงสำหรับร่างปกติ (`student_01.glb`): แนวบ่าลาดโค้งมน 12°, ข้างลำตัว/เอวเรียบไร้รอยเหลี่ยมเหนือกระโปรง, และดวงตาพร้อมม่านตาน้ำตาลชัดหลังแว่นตา.
