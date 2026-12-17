@@ -526,6 +526,23 @@ export function createRigAdapter(modelRoot, meta = {}) {
     }
   }
 
+  // Compute real local-space world-aligned basis axes for each animated bone (never hardcode axes)
+  const boneBasis = {};
+  for (const role of ['spine01', 'spine02', 'spine03', 'neck', 'head', 'shoulderL', 'shoulderR', 'handL', 'handR']) {
+    const b = bones[role];
+    if (!b) continue;
+    b.getWorldQuaternion(_tmpQuat);
+    const invQ = _tmpQuat.clone().invert();
+    boneBasis[role] = {
+      right: new THREE.Vector3(1, 0, 0).applyQuaternion(invQ).normalize(),
+      up: new THREE.Vector3(0, 1, 0).applyQuaternion(invQ).normalize(),
+      fwd: new THREE.Vector3(0, 0, 1).applyQuaternion(invQ).normalize()
+    };
+  }
+
+  // Max allowed natural upward shoulder shrug during high arm lift/spread (strictly <= 4 deg)
+  const MAX_SHOULDER_LIFT_RAD = THREE.MathUtils.degToRad(3.6);
+
   function applySafeDeltaEuler(bone, rx, ry, rz) {
     if (!bone || fingerBones.has(bone) || lockedShoulderBones.has(bone)) return;
     const restQ = restQuaternions.get(bone);
@@ -536,39 +553,92 @@ export function createRigAdapter(modelRoot, meta = {}) {
     bone.quaternion.copy(restQ).multiply(_tmpQuat);
   }
 
-  function applyCalibratedArmDrop(shoulderBone, upperArmBone, lowerArmBone, calib, breathWave) {
+  function applyAdditiveAxisAngle(bone, axis, angleRad) {
+    if (!bone || !axis || Math.abs(angleRad) < 1e-5) return;
+    if (fingerBones.has(bone)) return;
+    _tmpQuat.setFromAxisAngle(axis, angleRad);
+    bone.quaternion.multiply(_tmpQuat);
+  }
+
+  function applyCalibratedArmDrop(shoulderBone, upperArmBone, lowerArmBone, handBone, calib, breathWave, side, txOverlay) {
     if (!upperArmBone || !calib || calib.neededDropRad < 0.05) return;
     const restQ = restQuaternions.get(upperArmBone);
     const restP = restPositions.get(upperArmBone);
     if (!restQ || !restP) return;
 
-    // Normal-form only: gentle 8-deg clavicle/shoulder slope (mask form stays 0 deg locked 100%)
-    if (formKey === 'normal' && shoulderBone && calib.localShoulderDropAxis && calib.shoulderShareRad > 1e-4) {
+    const wTx = txOverlay ? clamp(txOverlay.weight || 0, 0, 1) : 0;
+    const spread = wTx * clamp(txOverlay?.armSpread || 0, 0, 1);
+    const liftR = (side === 'R') ? (wTx * clamp(txOverlay?.rightArmLift || 0, 0, 1)) : 0;
+    const pullR = (side === 'R') ? (wTx * clamp(txOverlay?.rightArmPull || 0, 0, 1)) : 0;
+
+    // 1. Shoulder bone: keep Idle base intact; allow ONLY subtle upward shrug (<= 3.6 deg) when arm lifts high
+    const shoulderLiftRatio = clamp(Math.max(spread * 0.85, liftR, pullR * 0.65), 0, 1);
+    if (shoulderBone && calib.localShoulderDropAxis) {
       const restShQ = restQuaternions.get(shoulderBone);
       if (restShQ) {
-        _tmpQuat.setFromAxisAngle(calib.localShoulderDropAxis, calib.shoulderShareRad);
-        shoulderBone.quaternion.copy(restShQ).multiply(_tmpQuat);
+        const baseShare = (formKey === 'normal') ? (calib.shoulderShareRad || 0) : 0;
+        const shrugUpRad = shoulderLiftRatio * MAX_SHOULDER_LIFT_RAD;
+        const netShoulderRad = baseShare - shrugUpRad; // negative along dropAxis = gentle upward lift only
+        if (Math.abs(netShoulderRad) > 1e-5) {
+          _tmpQuat.setFromAxisAngle(calib.localShoulderDropAxis, netShoulderRad);
+          shoulderBone.quaternion.copy(restShQ).multiply(_tmpQuat);
+        }
       }
     }
 
-    const dropAngle = Math.max(0, calib.neededDropRad - breathWave * 0.014);
+    // 2. Upper arm: combine Idle drop + anti-chest-clipping abduction (18-22 deg) + forward swing
+    //    Anti-clipping: raising right arm lifts/abducts wide around bust/chest so arm NEVER clips chest
+    const spreadLiftRad = spread * THREE.MathUtils.degToRad(34.0);
+    const liftAbductRad = liftR * THREE.MathUtils.degToRad(46.0); // raises & abducts ~20 deg outside bust
+    const pullAbductRad = pullR * THREE.MathUtils.degToRad(36.0);
+    const dropAngle = Math.max(0.08, calib.neededDropRad - breathWave * 0.014 - spreadLiftRad - liftAbductRad - pullAbductRad);
+
     _tmpQuat.setFromAxisAngle(calib.localDropAxis, dropAngle);
-    if (formKey === 'normal' && calib.localArmForwardAxis && calib.armForwardRad > 1e-4) {
-      _tmpQuatB.setFromAxisAngle(calib.localArmForwardAxis, calib.armForwardRad);
+
+    const baseFwdRad = (formKey === 'normal') ? (calib.armForwardRad || 0) : 0;
+    const txFwdRad = (liftR * THREE.MathUtils.degToRad(62.0))
+      + (pullR * THREE.MathUtils.degToRad(44.0))
+      - (spread * THREE.MathUtils.degToRad(10.0));
+    const totalFwdRad = baseFwdRad + txFwdRad;
+
+    if (calib.localArmForwardAxis && Math.abs(totalFwdRad) > 1e-4) {
+      _tmpQuatB.setFromAxisAngle(calib.localArmForwardAxis, totalFwdRad);
       _tmpQuat.premultiply(_tmpQuatB);
     }
+
     upperArmBone.quaternion.copy(restQ).multiply(_tmpQuat);
 
+    // True-shoulder pivot compensation uses the FINAL combined upper-arm rotation -> zero shoulder spikes!
     if (calib.hasPivotOffset) {
       const rotatedDelta = _tmpVecA.copy(calib.pivotOffsetLocal).applyQuaternion(_tmpQuat);
       upperArmBone.position.copy(restP).add(calib.pivotOffsetLocal).sub(rotatedDelta);
     }
 
+    // 3. Elbow: Idle 13 deg + strong inward/forward bend during mask lift, gentle extension during pull/spread
     if (lowerArmBone) {
       const restLowQ = restQuaternions.get(lowerArmBone);
       if (restLowQ) {
-        _tmpQuatB.setFromAxisAngle(calib.localElbowBendAxis, calib.elbowBendRad);
+        const elbowAngle = clamp(
+          calib.elbowBendRad
+            + liftR * THREE.MathUtils.degToRad(86.0)
+            + pullR * THREE.MathUtils.degToRad(18.0)
+            - spread * THREE.MathUtils.degToRad(6.0),
+          0.04,
+          THREE.MathUtils.degToRad(118.0)
+        );
+        _tmpQuatB.setFromAxisAngle(calib.localElbowBendAxis, elbowAngle);
         lowerArmBone.quaternion.copy(restLowQ).multiply(_tmpQuatB);
+      }
+    }
+
+    // 4. Wrist alignment (NEVER touches finger bones)
+    if (handBone && wTx > 1e-4) {
+      const basis = boneBasis[side === 'R' ? 'handR' : 'handL'];
+      const restHandQ = restQuaternions.get(handBone);
+      if (basis && restHandQ) {
+        const wristPitch = (-liftR * THREE.MathUtils.degToRad(14.0)) + (pullR * THREE.MathUtils.degToRad(8.0));
+        _tmpQuatB.setFromAxisAngle(basis.right, wristPitch);
+        handBone.quaternion.copy(restHandQ).multiply(_tmpQuatB);
       }
     }
   }
@@ -589,7 +659,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     modelRoot.rotation.set(0, 0, 0);
   }
 
-  function lockProtectedBones() {
+  function lockProtectedBones(allowTransformShoulderLift = false) {
     for (const fb of fingerBones) {
       const rq = restQuaternions.get(fb);
       const rp = restPositions.get(fb);
@@ -599,8 +669,10 @@ export function createRigAdapter(modelRoot, meta = {}) {
       if (rs) fb.scale.copy(rs);
     }
     for (const sb of lockedShoulderBones) {
-      // Mask form: lock 100% of shoulder & *_s_* bones; Normal form: lock all *_s_* & helper bones, allow only cf_J_Shoulder_L/R slope
-      if (formKey === 'normal' && armProfile.shoulderShareDeg > 0 && (sb === bones.shoulderL || sb === bones.shoulderR)) {
+      // Allow cf_J_Shoulder_L/R ONLY for normal-form Idle slope or bounded <=3.6 deg transform shrug;
+      // ALL *_s_* and *_dam_* helper bones stay 100% locked at restQuaternion always!
+      const isMainShoulder = (sb === bones.shoulderL || sb === bones.shoulderR);
+      if (isMainShoulder && ((formKey === 'normal' && armProfile.shoulderShareDeg > 0) || allowTransformShoulderLift)) {
         continue;
       }
       const rq = restQuaternions.get(sb);
@@ -617,21 +689,27 @@ export function createRigAdapter(modelRoot, meta = {}) {
    * @param {string} poseMode - 'rest' (exact T-Pose / bind pose) or 'idle' (natural relaxed standing + breathing)
    * @param {number} elapsed - elapsed time in seconds
    * @param {THREE.Vector2|null} mouseNDC - optional pointer coordinates for subtle head tracking
+   * @param {object|null} transformOverlay - optional additive transform pose weights (blends cleanly to 0 for 100% Idle)
    */
-  function update(poseMode, elapsed, mouseNDC = null) {
+  function update(poseMode, elapsed, mouseNDC = null, transformOverlay = null) {
+    const wTx = transformOverlay ? clamp(transformOverlay.weight || 0, 0, 1) : 0;
+
     if (!hasRig) {
       if (staticTPoseRelaxer) {
         staticTPoseRelaxer.apply(poseMode === 'rest' ? 'rest' : 'idle');
       }
-      if (poseMode === 'rest') {
+      if (poseMode === 'rest' && wTx <= 1e-4) {
         modelRoot.rotation.set(0, 0, 0);
       } else {
-        modelRoot.rotation.set(0, Math.sin(elapsed * 0.95) * 0.012, 0);
+        const archTilt = wTx * (transformOverlay?.spineArch || 0) * THREE.MathUtils.degToRad(-5.5);
+        const nodTilt = wTx * (transformOverlay?.headPitchRad || 0) * 0.22;
+        const idleYaw = Math.sin(elapsed * 0.95) * 0.012 * (1 - wTx);
+        modelRoot.rotation.set(archTilt + nodTilt, idleYaw, 0);
       }
       return;
     }
 
-    if (poseMode === 'rest') {
+    if (poseMode === 'rest' && wTx <= 1e-4) {
       resetToRestPose();
       return;
     }
@@ -641,45 +719,64 @@ export function createRigAdapter(modelRoot, meta = {}) {
     const breath = Math.sin(elapsed * 1.7);
     const swaySlow = Math.sin(elapsed * 0.72);
     const swayCos = Math.cos(elapsed * 0.58);
+    const idleMix = 1 - wTx * 0.75;
 
-    // 1. Subtle torso & chest breathing
+    // 1. Torso & chest breathing + additive transform spine arch
     if (bones.spine01) {
-      applySafeDeltaEuler(bones.spine01, breath * 0.008, swaySlow * 0.010, swayCos * 0.006);
+      applySafeDeltaEuler(bones.spine01, breath * 0.008 * idleMix, swaySlow * 0.010 * idleMix, swayCos * 0.006 * idleMix);
     }
     if (bones.spine02) {
-      applySafeDeltaEuler(bones.spine02, breath * 0.022, swaySlow * 0.012, 0);
+      applySafeDeltaEuler(bones.spine02, breath * 0.022 * idleMix, swaySlow * 0.012 * idleMix, 0);
     }
     if (bones.spine03) {
-      applySafeDeltaEuler(bones.spine03, breath * 0.026, 0, swayCos * 0.008);
+      applySafeDeltaEuler(bones.spine03, breath * 0.026 * idleMix, 0, swayCos * 0.008 * idleMix);
     }
 
-    // 2. Natural relaxed Idle arms (separate normal/mask profiles + real local axes + 13 deg forward elbow)
-    applyCalibratedArmDrop(bones.shoulderL, bones.upperArmL, bones.lowerArmL, armCalibL, breath);
-    applyCalibratedArmDrop(bones.shoulderR, bones.upperArmR, bones.lowerArmR, armCalibR, breath);
+    if (wTx > 1e-4) {
+      const arch = wTx * clamp(transformOverlay.spineArch || 0, -0.5, 1.2);
+      if (Math.abs(arch) > 1e-4) {
+        // Negative rotation around world-aligned localRight pitches torso backward into natural chest arch
+        if (bones.spine01 && boneBasis.spine01) applyAdditiveAxisAngle(bones.spine01, boneBasis.spine01.right, -arch * THREE.MathUtils.degToRad(3.0));
+        if (bones.spine02 && boneBasis.spine02) applyAdditiveAxisAngle(bones.spine02, boneBasis.spine02.right, -arch * THREE.MathUtils.degToRad(4.0));
+        if (bones.spine03 && boneBasis.spine03) applyAdditiveAxisAngle(bones.spine03, boneBasis.spine03.right, -arch * THREE.MathUtils.degToRad(4.5));
+      }
+    }
 
-    // 3. Natural neck & head micro-motion + gentle pointer look-at
-    const lookYaw = mouseNDC ? clamp(mouseNDC.x * 0.13, -0.13, 0.13) : 0;
-    const lookPitch = mouseNDC ? clamp(-mouseNDC.y * 0.07, -0.07, 0.07) : 0;
+    // 2. Natural relaxed Idle arms + additive anatomical transform arm motion
+    applyCalibratedArmDrop(bones.shoulderL, bones.upperArmL, bones.lowerArmL, bones.handL, armCalibL, breath, 'L', transformOverlay);
+    applyCalibratedArmDrop(bones.shoulderR, bones.upperArmR, bones.lowerArmR, bones.handR, armCalibR, breath, 'R', transformOverlay);
+
+    // 3. Natural neck & head micro-motion + additive transform head pitch (nod down / tilt up 10-14 deg)
+    const lookYaw = mouseNDC ? clamp(mouseNDC.x * 0.13, -0.13, 0.13) * idleMix : 0;
+    const lookPitch = mouseNDC ? clamp(-mouseNDC.y * 0.07, -0.07, 0.07) * idleMix : 0;
 
     if (bones.neck) {
       applySafeDeltaEuler(
         bones.neck,
-        breath * 0.012 + lookPitch * 0.35,
-        Math.sin(elapsed * 0.55) * 0.028 + lookYaw * 0.35,
-        Math.sin(elapsed * 0.44) * 0.016
+        breath * 0.012 * idleMix + lookPitch * 0.35,
+        Math.sin(elapsed * 0.55) * 0.028 * idleMix + lookYaw * 0.35,
+        Math.sin(elapsed * 0.44) * 0.016 * idleMix
       );
     }
     if (bones.head) {
       applySafeDeltaEuler(
         bones.head,
-        -breath * 0.010 + Math.sin(elapsed * 0.85) * 0.016 + lookPitch * 0.65,
-        Math.sin(elapsed * 0.62) * 0.042 + lookYaw * 0.65,
-        Math.cos(elapsed * 0.48) * 0.020
+        (-breath * 0.010 + Math.sin(elapsed * 0.85) * 0.016) * idleMix + lookPitch * 0.65,
+        Math.sin(elapsed * 0.62) * 0.042 * idleMix + lookYaw * 0.65,
+        Math.cos(elapsed * 0.48) * 0.020 * idleMix
       );
     }
 
-    // 4. Enforce lock on all fingers & protected shoulder bones
-    lockProtectedBones();
+    if (wTx > 1e-4) {
+      const headPitch = wTx * (transformOverlay.headPitchRad || 0);
+      if (Math.abs(headPitch) > 1e-4) {
+        if (bones.neck && boneBasis.neck) applyAdditiveAxisAngle(bones.neck, boneBasis.neck.right, headPitch * 0.35);
+        if (bones.head && boneBasis.head) applyAdditiveAxisAngle(bones.head, boneBasis.head.right, headPitch * 0.65);
+      }
+    }
+
+    // 4. Enforce lock on all fingers, all *_s_* & *_dam_* bones, and protected shoulders
+    lockProtectedBones(wTx > 1e-4);
   }
 
   function getHeadWorldPosition(out = new THREE.Vector3()) {
@@ -700,6 +797,44 @@ export function createRigAdapter(modelRoot, meta = {}) {
       }
     }
     return out.set(modelRoot.position.x, totalHeight * 0.88, modelRoot.position.z);
+  }
+
+  /**
+   * Returns world-space palm position of right hand (cf_J_Hand_R + palm-front offset)
+   * for attaching the wooden mask prop during Put-On Phase 1 and Take-Off Phases 2-3.
+   */
+  function getRightHandWorldPosition(out = new THREE.Vector3(), transformOverlay = null) {
+    modelRoot.updateMatrixWorld(true);
+    if (bones.handR) {
+      bones.handR.getWorldPosition(out);
+      // Small palm-front offset toward +Z so wooden mask rests naturally on palm front
+      out.z += 0.036;
+      return out;
+    }
+    // Static mesh fallback (e.g. unrigged student_01.glb): follow exact anatomical right-hand arc
+    const headPos = getHeadWorldPosition(_tmpVecB);
+    const hipRightX = modelRoot.position.x - 0.25;
+    const hipRightY = totalHeight * 0.54;
+    const hipRightZ = modelRoot.position.z + 0.05;
+
+    const wTx = transformOverlay ? clamp(transformOverlay.weight || 0, 0, 1) : 0;
+    const lift = wTx * clamp(transformOverlay?.rightArmLift || 0, 0, 1);
+    const pull = wTx * clamp(transformOverlay?.rightArmPull || 0, 0, 1);
+
+    if (pull > 0.01) {
+      out.set(
+        THREE.MathUtils.lerp(headPos.x - 0.04, headPos.x - 0.34, pull),
+        THREE.MathUtils.lerp(headPos.y, totalHeight * 0.72, pull),
+        THREE.MathUtils.lerp(headPos.z + 0.09, headPos.z + 0.32, pull)
+      );
+      return out;
+    }
+    out.set(
+      THREE.MathUtils.lerp(hipRightX, headPos.x - 0.01, lift),
+      THREE.MathUtils.lerp(hipRightY, headPos.y, lift),
+      THREE.MathUtils.lerp(hipRightZ, headPos.z + 0.11, lift)
+    );
+    return out;
   }
 
   function getHipsWorldPosition(out = new THREE.Vector3()) {
@@ -733,6 +868,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     resetToRestPose,
     update,
     getHeadWorldPosition,
+    getRightHandWorldPosition,
     getHipsWorldPosition
   };
 }

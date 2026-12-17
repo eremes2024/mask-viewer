@@ -1,14 +1,25 @@
 import * as THREE from 'three';
 
 // ======================================================
-// 4-Stage Mask Transformation Controller
+// 4-Stage Anatomical Mask Transformation Controller
 // ======================================================
-// Stage 1: Wooden Loki-style mask snaps onto cf_J_Head (hidden during Idle)
-// Stage 2: Swirling emerald-green magic vortex + green point light surge
-// Stage 3: Seamless cross-swap student_01.glb <-> student_01_mask.glb at peak flash
-// Stage 4: Vortex fades, wooden mask hides, new form settles (reversible for Unmask)
+// Put On (normal -> mask):
+//   Phase 1 (0.00-0.30): Wooden mask attached to right hand (cf_J_Hand_R + palm offset),
+//                        right arm lifts with outward abduction (clears chest) + head nods down slightly
+//   Phase 2 (0.30-0.62): Mask snaps to cf_J_Head, spine arches back, head tilts up (12 deg),
+//                        both arms spread wide welcoming swirling emerald vortex
+//   Phase 3 (0.62-0.78): Seamless swap to student_01_mask.glb mid-pose (arch + spread carry over!), mask hides
+//   Phase 4 (0.78-1.00): Smooth ease-out back to 100% Mask Idle
+//
+// Take Off (mask -> normal):
+//   Phase 1 (0.00-0.25): Right hand raises (abducted clear of chest) to grip edge of green mask, slight head nod
+//   Phase 2 (0.25-0.58): Wooden mask appears attached to right hand, arm pulls mask forward-outward,
+//                        head recoils slightly back + reverse swirling emerald vortex
+//   Phase 3 (0.58-0.78): Seamless swap to student_01.glb while hand holds mask out, mask fades/scales out
+//   Phase 4 (0.78-1.00): Smooth ease-out back to 100% Normal Idle
 
 const _headWorld = new THREE.Vector3();
+const _handWorld = new THREE.Vector3();
 const _headQuat = new THREE.Quaternion();
 
 function clamp01(t) {
@@ -20,35 +31,36 @@ function smoothstep01(t) {
   return x * x * (3 - 2 * x);
 }
 
-/**
- * Lightweight wooden mask prop used strictly during the 4-stage transformation.
- * Hidden at all times when in Idle.
- */
 function createWoodenMaskProp() {
   const group = new THREE.Group();
   group.name = 'TransformWoodenMaskProp';
   group.visible = false;
 
-  // Curved face-plate oval carved wood
   const shellGeo = new THREE.SphereGeometry(0.092, 24, 20, -Math.PI * 0.42, Math.PI * 0.84, Math.PI * 0.24, Math.PI * 0.56);
   shellGeo.scale(0.84, 1.12, 0.72);
   const woodMat = new THREE.MeshStandardMaterial({
     color: 0x5c422c,
     roughness: 0.68,
     metalness: 0.14,
+    transparent: true,
+    opacity: 1.0,
     side: THREE.DoubleSide
   });
   const shell = new THREE.Mesh(shellGeo, woodMat);
   shell.rotation.y = Math.PI * 0.5;
   group.add(shell);
 
-  // Subtle carved brow ridge & nose bridge accents
-  const ridgeMat = new THREE.MeshStandardMaterial({ color: 0x3b2819, roughness: 0.62, metalness: 0.22 });
+  const ridgeMat = new THREE.MeshStandardMaterial({
+    color: 0x3b2819,
+    roughness: 0.62,
+    metalness: 0.22,
+    transparent: true,
+    opacity: 1.0
+  });
   const noseBridge = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.056, 0.018), ridgeMat);
   noseBridge.position.set(0, 0.004, 0.056);
   group.add(noseBridge);
 
-  // Glowing emerald eye slits (intensify during Stage 2)
   const eyeGlowMat = new THREE.MeshBasicMaterial({
     color: 0x6dff47,
     transparent: true,
@@ -63,12 +75,15 @@ function createWoodenMaskProp() {
   eyeR.rotation.z = -0.12;
   group.add(eyeL, eyeR);
 
-  return { group, woodMat, eyeGlowMat };
+  function setFade(alpha) {
+    const a = clamp01(alpha);
+    woodMat.opacity = a;
+    ridgeMat.opacity = a;
+  }
+
+  return { group, woodMat, ridgeMat, eyeGlowMat, setFade };
 }
 
-/**
- * Swirling emerald magic vortex ring & particles around the character.
- */
 function createGreenVortexEffect() {
   const group = new THREE.Group();
   group.name = 'TransformGreenVortex';
@@ -104,7 +119,6 @@ function createGreenVortexEffect() {
   const points = new THREE.Points(ptGeo, ptMat);
   group.add(points);
 
-  // Two glowing tornado rings
   const ringMat = new THREE.MeshBasicMaterial({
     color: 0x4dff38,
     transparent: true,
@@ -119,15 +133,16 @@ function createGreenVortexEffect() {
   ring2.rotation.x = Math.PI * 0.5;
   group.add(ring1, ring2);
 
-  function update(elapsed, intensity) {
+  function update(elapsed, intensity, spinDir = 1) {
     const active = intensity > 0.005;
     group.visible = active;
     if (!active) return;
 
     const pos = ptGeo.attributes.position.array;
     for (let i = 0; i < count; i++) {
-      const ang = baseAngles[i] + elapsed * speeds[i] * (0.6 + intensity * 1.4);
-      const y = (baseHeights[i] + elapsed * 0.85 * (0.5 + intensity)) % 1.82;
+      const ang = baseAngles[i] + spinDir * elapsed * speeds[i] * (0.6 + intensity * 1.4);
+      const yShift = spinDir > 0 ? (elapsed * 0.85 * (0.5 + intensity)) : (-elapsed * 0.75 * (0.5 + intensity));
+      const y = ((baseHeights[i] + yShift) % 1.82 + 1.82) % 1.82;
       const r = baseRadii[i] * (0.72 + 0.38 * Math.sin(y * 3.2 + elapsed * 2.0));
       pos[i * 3] = Math.cos(ang) * r;
       pos[i * 3 + 1] = y;
@@ -139,8 +154,8 @@ function createGreenVortexEffect() {
     ringMat.opacity = clamp01(intensity * 0.65);
     ring1.position.y = 0.25 + ((elapsed * 1.45) % 1.45);
     ring2.position.y = 0.15 + (((elapsed * 1.25) + 0.72) % 1.55);
-    ring1.rotation.z = elapsed * 5.0;
-    ring2.rotation.z = -elapsed * 4.2;
+    ring1.rotation.z = spinDir * elapsed * 5.0;
+    ring2.rotation.z = -spinDir * elapsed * 4.2;
   }
 
   return { group, update };
@@ -154,21 +169,51 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
 
   const tx = {
     active: false,
-    dir: 1,         // 1 = normal -> mask, -1 = mask -> normal
+    dir: 1,         // 1 = Put On (normal -> mask), -1 = Take Off (mask -> normal)
     elapsed: 0,
-    duration: 3.4,
+    duration: 3.8,
     swapped: false,
-    beatStep: 0
+    beatStep: 0,
+    vortexIntensity: 0,
+    maskMode: 'hidden', // 'hidden' | 'hand' | 'head'
+    maskAlpha: 1,
+    maskScale: 1,
+    eyeGlow: 0
   };
+
+  // Live additive pose overlay passed directly to rig.update()
+  const overlay = {
+    weight: 0,
+    rightArmLift: 0,
+    rightArmPull: 0,
+    armSpread: 0,
+    spineArch: 0,
+    headPitchRad: 0
+  };
+
+  function resetOverlay() {
+    overlay.weight = 0;
+    overlay.rightArmLift = 0;
+    overlay.rightArmPull = 0;
+    overlay.armSpread = 0;
+    overlay.spineArch = 0;
+    overlay.headPitchRad = 0;
+    tx.vortexIntensity = 0;
+    tx.maskMode = 'hidden';
+    tx.maskAlpha = 1;
+    tx.maskScale = 1;
+    tx.eyeGlow = 0;
+  }
 
   function start(dir, charConfig, mood = 50) {
     if (tx.active) return false;
     tx.active = true;
     tx.dir = dir >= 0 ? 1 : -1;
     tx.elapsed = 0;
-    tx.duration = 3.4;
+    tx.duration = 3.8;
     tx.swapped = false;
     tx.beatStep = 0;
+    resetOverlay();
 
     const beats = charConfig?.transformBeats || {};
     const sfx = charConfig?.transformSfx || {};
@@ -185,11 +230,13 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     return true;
   }
 
-  function update(dt, activeFormObj, charConfig) {
+  /**
+   * Step 1 per frame (BEFORE rig.update): advance timer with clamped dt, compute anatomical pose overlay,
+   * and perform seamless form swap mid-pose at Phase 3.
+   */
+  function stepPose(dt, charConfig) {
     if (!tx.active) {
-      woodenMask.group.visible = false;
-      vortex.group.visible = false;
-      if (magicLight) magicLight.intensity = 0;
+      resetOverlay();
       return;
     }
 
@@ -198,7 +245,131 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     const beats = charConfig?.transformBeats || {};
     const sfx = charConfig?.transformSfx || {};
 
-    // Locate current head world position & orientation for wooden mask prop
+    if (tx.dir === 1) {
+      // === PUT ON (4 Anatomical Phases) ===
+      // Phase 1 (0.00 - 0.30): Right hand holds wooden mask & lifts toward face, head nods gently (+6 deg)
+      // Phase 2 (0.30 - 0.62): Mask snaps to cf_J_Head, spine arches, head tilts up (-12 deg), both arms spread wide
+      // Phase 3 (0.62 - 0.78): Seamless swap to student_01_mask.glb while arch & spread are active, mask hides
+      // Phase 4 (0.78 - 1.00): Smooth ease-out back to 100% Mask Idle
+      const p1In = smoothstep01(p / 0.26);
+      const p1Out = 1.0 - smoothstep01((p - 0.28) / 0.14);
+      const p2In = smoothstep01((p - 0.28) / 0.20);
+      const p4Out = 1.0 - smoothstep01((p - 0.74) / 0.26);
+
+      overlay.weight = p4Out;
+      overlay.rightArmLift = p1In * p1Out;
+      overlay.rightArmPull = 0;
+      overlay.armSpread = p2In;
+      overlay.spineArch = p2In;
+      // Nod +6 deg during Phase 1 lift, tilt up -12 deg (in 10-14 deg range) during Phase 2-3 surge
+      overlay.headPitchRad = THREE.MathUtils.degToRad(6.0 * (p1In * p1Out) - 12.0 * p2In);
+
+      if (p < 0.29) {
+        tx.maskMode = 'hand';
+        tx.maskAlpha = smoothstep01(p / 0.08);
+        tx.maskScale = 1.0;
+        tx.eyeGlow = smoothstep01((p - 0.18) / 0.12) * 0.5;
+      } else if (p < 0.62) {
+        tx.maskMode = 'head';
+        tx.maskAlpha = 1.0;
+        tx.maskScale = 1.0;
+        tx.eyeGlow = 0.5 + 0.5 * smoothstep01((p - 0.29) / 0.18);
+      } else {
+        tx.maskMode = 'hidden';
+        tx.maskAlpha = 0;
+        tx.eyeGlow = 0;
+      }
+
+      tx.vortexIntensity = p < 0.26
+        ? 0
+        : (p < 0.64 ? smoothstep01((p - 0.26) / 0.32) : 1.0 - smoothstep01((p - 0.66) / 0.32));
+
+      if (p >= 0.30 && tx.beatStep < 1) {
+        tx.beatStep = 1;
+        callbacks.onSpeech?.('', beats.woodGrowWilling || beats.woodGrowResist, 'normal');
+        callbacks.onSfx?.(sfx.woodGrow || 'กึก! กร๊อบแกร๊บ~ 🪵', 'sfx-mask');
+      }
+      if (p >= 0.50 && tx.beatStep < 2) {
+        tx.beatStep = 2;
+        callbacks.onSpeech?.('', beats.pain || 'แสงสีเขียวกำลังเปลี่ยนเกดแล้ว!', 'mask');
+        callbacks.onSfx?.(sfx.pain || 'ซู่ห์ห์~ 💚', 'sfx-mask');
+      }
+      if (p >= 0.62 && !tx.swapped) {
+        tx.swapped = true;
+        callbacks.onSwapForm?.('mask');
+        callbacks.onSpeech?.('', beats.moan || 'อืมม~ ร่างหน้ากากพร้อมแล้วนะ~', 'mask');
+        callbacks.onSfx?.(sfx.moan || 'วิ้งงง~ 💋', 'sfx-mask');
+      }
+    } else {
+      // === TAKE OFF (4 Anatomical Phases) ===
+      // Phase 1 (0.00 - 0.25): Right hand reaches up (abducted clear of bust) to grip mask edge, slight nod (+5 deg)
+      // Phase 2 (0.25 - 0.58): Wooden mask appears in right hand, arm pulls mask forward-outward, head recoils (-8 deg), reverse vortex
+      // Phase 3 (0.58 - 0.78): Swap to student_01.glb while hand still holds mask out, mask fades/scales out, spine relaxes
+      // Phase 4 (0.78 - 1.00): Smooth ease-out back to 100% Normal Idle
+      const reachIn = smoothstep01(p / 0.22);
+      const reachOut = 1.0 - smoothstep01((p - 0.24) / 0.16);
+      const pullIn = smoothstep01((p - 0.24) / 0.24);
+      const settleOut = 1.0 - smoothstep01((p - 0.76) / 0.24);
+
+      overlay.weight = settleOut;
+      overlay.rightArmLift = reachIn * reachOut;
+      overlay.rightArmPull = pullIn;
+      overlay.armSpread = 0;
+      overlay.spineArch = pullIn * 0.45 * (1.0 - smoothstep01((p - 0.62) / 0.22));
+      // Slight forward nod (+5 deg) while gripping edge, recoil tilt back (-8 deg) while pulling off
+      overlay.headPitchRad = THREE.MathUtils.degToRad(5.0 * (reachIn * reachOut) - 8.0 * pullIn * (1.0 - smoothstep01((p - 0.64) / 0.20)));
+
+      if (p < 0.24) {
+        tx.maskMode = 'hidden';
+        tx.maskAlpha = 0;
+        tx.eyeGlow = 0;
+      } else if (p < 0.78) {
+        tx.maskMode = 'hand';
+        const fadeOut = 1.0 - smoothstep01((p - 0.60) / 0.18);
+        tx.maskAlpha = fadeOut;
+        tx.maskScale = 0.72 + 0.28 * fadeOut;
+        tx.eyeGlow = (1.0 - smoothstep01((p - 0.30) / 0.28)) * 0.85;
+      } else {
+        tx.maskMode = 'hidden';
+        tx.maskAlpha = 0;
+        tx.eyeGlow = 0;
+      }
+
+      tx.vortexIntensity = p < 0.20
+        ? 0
+        : (p < 0.58 ? smoothstep01((p - 0.20) / 0.30) : 1.0 - smoothstep01((p - 0.58) / 0.36));
+
+      if (p >= 0.28 && tx.beatStep < 1) {
+        tx.beatStep = 1;
+        callbacks.onSpeech?.('', beats.peelPull || 'ยอมออกดีๆ นะจ๊ะ!', 'mask');
+        callbacks.onSfx?.(sfx.peelPull || 'ยืดดดด~!!', 'sfx-mask');
+      }
+      if (p >= 0.58 && !tx.swapped) {
+        tx.swapped = true;
+        callbacks.onSwapForm?.('normal');
+        callbacks.onSfx?.(sfx.snapOff || 'เพี๊ยะ!! 💥', '');
+      }
+    }
+
+    if (p >= 1.0) {
+      tx.active = false;
+      resetOverlay();
+      callbacks.onComplete?.(tx.dir === 1 ? 'mask' : 'normal');
+    }
+  }
+
+  /**
+   * Step 2 per frame (AFTER rig.update): sync wooden mask prop to live cf_J_Hand_R or cf_J_Head
+   * world position + update swirling green vortex & point light with zero frame lag.
+   */
+  function syncVisuals(activeFormObj) {
+    if (!tx.active) {
+      woodenMask.group.visible = false;
+      vortex.group.visible = false;
+      if (magicLight) magicLight.intensity = 0;
+      return;
+    }
+
     if (activeFormObj?.rig) {
       activeFormObj.rig.getHeadWorldPosition(_headWorld);
       if (activeFormObj.rig.bones.head) {
@@ -211,95 +382,38 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
       _headQuat.identity();
     }
 
-    if (tx.dir === 1) {
-      // === NORMAL -> MASK (4 Stages) ===
-      // Stage 1 (0.00 - 0.30): Wooden mask flies in and snaps onto cf_J_Head
-      // Stage 2 (0.30 - 0.62): Green vortex spins up + emerald glow
-      // Stage 3 (0.62): Swap normal -> mask at peak green flash
-      // Stage 4 (0.62 - 1.00): Vortex dissipates, mask form revealed
-      if (p < 0.62) {
-        woodenMask.group.visible = true;
-        const approach = smoothstep01(p / 0.28);
-        const zOff = THREE.MathUtils.lerp(0.42, 0.055, approach);
-        const yOff = THREE.MathUtils.lerp(-0.14, 0.0, approach);
-        woodenMask.group.position.set(_headWorld.x, _headWorld.y + yOff, _headWorld.z + zOff);
-        woodenMask.group.quaternion.copy(_headQuat);
-        woodenMask.eyeGlowMat.opacity = smoothstep01((p - 0.24) / 0.22);
+    if (tx.maskMode === 'hand' && tx.maskAlpha > 0.01) {
+      woodenMask.group.visible = true;
+      if (activeFormObj?.rig?.getRightHandWorldPosition) {
+        activeFormObj.rig.getRightHandWorldPosition(_handWorld, overlay);
       } else {
-        woodenMask.group.visible = false;
+        _handWorld.set(_headWorld.x - 0.22, _headWorld.y - 0.12, _headWorld.z + 0.16);
       }
-
-      if (p >= 0.28 && tx.beatStep < 1) {
-        tx.beatStep = 1;
-        callbacks.onSpeech?.('', beats.woodGrowWilling || beats.woodGrowResist, 'normal');
-        callbacks.onSfx?.(sfx.woodGrow || 'กึก! กร๊อบแกร๊บ~ 🪵', 'sfx-mask');
-      }
-      if (p >= 0.50 && tx.beatStep < 2) {
-        tx.beatStep = 2;
-        callbacks.onSpeech?.('', beats.pain || 'แสงสีเขียวกำลังเปลี่ยนเกดแล้ว!', 'mask');
-        callbacks.onSfx?.(sfx.pain || 'ซู่ห์ห์~ 💚', 'sfx-mask');
-      }
-
-      const vortexIntensity = p < 0.24
-        ? 0
-        : (p < 0.62 ? smoothstep01((p - 0.24) / 0.36) : 1.0 - smoothstep01((p - 0.64) / 0.36));
-
-      vortex.update(tx.elapsed, vortexIntensity);
-      if (magicLight) {
-        magicLight.position.set(_headWorld.x, _headWorld.y - 0.25, _headWorld.z + 0.65);
-        magicLight.intensity = vortexIntensity * 7.5;
-      }
-
-      if (p >= 0.62 && !tx.swapped) {
-        tx.swapped = true;
-        callbacks.onSwapForm?.('mask');
-        callbacks.onSpeech?.('', beats.moan || 'อืมม~ ร่างหน้ากากพร้อมแล้วนะ~', 'mask');
-        callbacks.onSfx?.(sfx.moan || 'วิ้งงง~ 💋', 'sfx-mask');
-      }
+      woodenMask.group.position.copy(_handWorld);
+      woodenMask.group.quaternion.copy(_headQuat);
+      woodenMask.group.scale.setScalar(tx.maskScale);
+      woodenMask.setFade(tx.maskAlpha);
+      woodenMask.eyeGlowMat.opacity = tx.eyeGlow * tx.maskAlpha;
+    } else if (tx.maskMode === 'head' && tx.maskAlpha > 0.01) {
+      woodenMask.group.visible = true;
+      woodenMask.group.position.set(_headWorld.x, _headWorld.y, _headWorld.z + 0.055);
+      woodenMask.group.quaternion.copy(_headQuat);
+      woodenMask.group.scale.setScalar(tx.maskScale);
+      woodenMask.setFade(tx.maskAlpha);
+      woodenMask.eyeGlowMat.opacity = tx.eyeGlow;
     } else {
-      // === MASK -> NORMAL (Reverse 4 Stages) ===
-      if (p >= 0.32 && tx.beatStep < 1) {
-        tx.beatStep = 1;
-        callbacks.onSpeech?.('', beats.peelPull || 'ยอมออกดีๆ นะจ๊ะ!', 'mask');
-        callbacks.onSfx?.(sfx.peelPull || 'ยืดดดด~!!', 'sfx-mask');
-      }
-
-      const vortexIntensity = p < 0.58
-        ? smoothstep01(p / 0.45)
-        : 1.0 - smoothstep01((p - 0.58) / 0.42);
-      vortex.update(tx.elapsed, vortexIntensity);
-      if (magicLight) {
-        magicLight.position.set(_headWorld.x, _headWorld.y - 0.25, _headWorld.z + 0.65);
-        magicLight.intensity = vortexIntensity * 6.5;
-      }
-
-      if (p >= 0.56 && !tx.swapped) {
-        tx.swapped = true;
-        callbacks.onSwapForm?.('normal');
-        callbacks.onSfx?.(sfx.snapOff || 'เพี๊ยะ!! 💥', '');
-      }
-
-      // Wooden mask peels off away from face after swap
-      if (p >= 0.52 && p < 0.92) {
-        woodenMask.group.visible = true;
-        const peelT = smoothstep01((p - 0.52) / 0.40);
-        const zOff = THREE.MathUtils.lerp(0.055, 0.46, peelT);
-        const yOff = THREE.MathUtils.lerp(0.0, -0.18, peelT);
-        woodenMask.group.position.set(_headWorld.x, _headWorld.y + yOff, _headWorld.z + zOff);
-        woodenMask.group.quaternion.copy(_headQuat);
-        woodenMask.eyeGlowMat.opacity = 1.0 - peelT;
-      } else {
-        woodenMask.group.visible = false;
-      }
-    }
-
-    if (p >= 1.0) {
-      tx.active = false;
       woodenMask.group.visible = false;
-      vortex.group.visible = false;
-      if (magicLight) magicLight.intensity = 0;
-      callbacks.onComplete?.(tx.dir === 1 ? 'mask' : 'normal');
     }
+
+    vortex.update(tx.elapsed, tx.vortexIntensity, tx.dir);
+    if (magicLight) {
+      magicLight.position.set(_headWorld.x, _headWorld.y - 0.25, _headWorld.z + 0.65);
+      magicLight.intensity = tx.vortexIntensity * (tx.dir === 1 ? 7.5 : 6.5);
+    }
+  }
+
+  function getPoseOverlay() {
+    return tx.active ? overlay : null;
   }
 
   function isTransforming() {
@@ -308,6 +422,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
 
   function cancel() {
     tx.active = false;
+    resetOverlay();
     woodenMask.group.visible = false;
     vortex.group.visible = false;
     if (magicLight) magicLight.intensity = 0;
@@ -315,7 +430,9 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
 
   return {
     start,
-    update,
+    stepPose,
+    syncVisuals,
+    getPoseOverlay,
     isTransforming,
     cancel
   };

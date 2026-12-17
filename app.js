@@ -1276,16 +1276,18 @@ function animate() {
   const dt = document.hidden ? 0 : Math.min(Math.max(rawDt, 0), 0.05);
   elapsedSec += dt;
 
+  // 1. Advance 4-stage transform pose overlay & mid-pose form swap using clamped dt
+  transformCtrl.stepPose(dt, getActiveCharConfig());
+
+  // 2. Update active form's isolated rig (Idle + additive transform overlay) & mask shader
   const formObj = getActiveFormObj();
   if (formObj) {
-    // Update isolated rig (strictly enforces Rest Pose vs safe Idle with locked shoulders/fingers)
-    formObj.rig.update(state.poseMode, elapsedSec, state.mouseNDC);
-    // Sync green rubber mask jawline shader matrix with animated head bone
+    formObj.rig.update(state.poseMode, elapsedSec, state.mouseNDC, transformCtrl.getPoseOverlay());
     formObj.materials.updateFrame();
   }
 
-  // Update 4-stage mask transformation (wooden mask + green vortex + swap)
-  transformCtrl.update(dt, formObj, getActiveCharConfig());
+  // 3. Sync wooden mask prop (cf_J_Hand_R / cf_J_Head) & green vortex AFTER rig update (zero lag)
+  transformCtrl.syncVisuals(formObj);
 
   if (auto360Recorder.isActive()) {
     auto360Recorder.update(dt);
