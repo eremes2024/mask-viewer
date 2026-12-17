@@ -5,19 +5,13 @@ import * as THREE from 'three';
 // ======================================================
 // Rules enforced by design:
 // 1. Each loaded GLB has its own isolated boneMap, restQuaternion, restPosition, restScale.
-// 2. Supports Honey Select 2 (cf_J_*) by default + Blender/VRM/Mixamo bone name mapping.
-// 3. Locks ALL finger bones and ALL shoulder/collar/deltoid-helper bones
-//    (cf_J_Shoulder_L/R, cf_J_Shoulder02*, cf_J_ShoulderIK*, cf_s_Shoulder*, cf_d_Shoulder*,
-//    cf_J_ArmUp01_dam_*, cf_J_ArmUp01_s_*) strictly to their rest pose.
-// 4. Computes arm-lowering rotation from the REAL shoulder->elbow vector in local space of
-//    cf_J_ArmUp00_L/R (no axis guessing, no inward folding).
-// 5. Automatically compensates for GLBs whose Armature shoulder bone is offset vertically from
-//    the skinned shoulder mesh (e.g. student_01_mask.glb where cf_J_ArmUp00 is +14.8cm above
-//    f_t_shoulder_*(work)), pivoting rotation cleanly around the true anatomical shoulder joint
-//    so zero shoulder spikes or deltoid tears occur.
-// 6. For unskinned static T-Pose GLBs (e.g. student_01.glb), precomputes a smooth anatomical
-//    70-deg relaxed-arm Idle state (leaving ~20 deg natural clearance beside hips/skirt) and
-//    toggles cleanly with Rest Pose (T-Pose).
+// 2. Separate arm-tuning profiles for 'normal' (student_01.glb) and 'mask' (student_01_mask.glb)
+//    so approved mask-form shoulders & arms are preserved 100%.
+// 3. Locks ALL finger bones and ALL shoulder/deltoid-helper bones on mask form strictly to rest pose.
+// 4. Computes arm-lowering & elbow-bend axes from REAL bone vectors in local space (no axis guessing).
+// 5. Compensates vertical Armature shoulder-bone offset (e.g. student_01_mask.glb) around true shoulder.
+// 6. Fixes Deltoid Pinch / bulge on static normal form (student_01.glb) using non-negative arm pivot
+//    offset, C2 quintic deltoid blend, 64-deg relaxed drop (6 deg gentler), and 13-deg forward elbow bend.
 
 export const BONE_ALIASES = {
   hips: ['cf_J_Hips', 'Hips', 'mixamorigHips', 'J_Bip_C_Hips', 'pelvis', 'hips'],
@@ -46,10 +40,21 @@ const FINGER_REGEX = /(thumb|index|middle|ring|little|pinky|finger|hand_.*0[1-3]
 const LOCKED_SHOULDER_REGEX = /(shoulder|clavicle|armup01_dam|armup01_s)/i;
 const STATIC_ARM_SKIP_REGEX = /(head|hair|eye|lash|glasses|megane|tooth|tang|skirt|bot_|shorts|panst|shoes|sneak|pump)/i;
 
-// Natural relaxed standing Idle angles:
-// 70 deg down from horizontal T-pose -> arms hang naturally ~20 deg clear of curvy hips/skirt (not A-Pose, no clipping)
-const IDLE_ARM_DROP_RAD = THREE.MathUtils.degToRad(70.0);
-const IDLE_ELBOW_BEND_RAD = THREE.MathUtils.degToRad(8.0);
+// Separate per-form Idle arm profiles (mask form keeps approved shoulder & upper-arm angles 100%)
+const FORM_ARM_PROFILES = {
+  mask: {
+    targetAngleFromDownDeg: 20.0,  // Preserved approved mask-form upper arm clearance (~70 deg drop)
+    shoulderShareDeg: 0.0,         // Mask shoulders locked 100% at restQuaternion
+    elbowForwardBendDeg: 13.0,     // Previous 8 deg + 5 deg gentle forward relaxation
+    staticDropDeg: 70.0
+  },
+  normal: {
+    targetAngleFromDownDeg: 26.0,  // 6 deg gentler drop (64 deg from T-pose) to eliminate deltoid pinch
+    shoulderShareDeg: 3.0,         // Gentle 3 deg shoulder-cap slope only if rigged normal GLB is loaded
+    elbowForwardBendDeg: 13.0,     // Previous 8 deg + 5 deg gentle forward relaxation
+    staticDropDeg: 64.0            // 6 deg gentler than 70 deg -> smooth rounded deltoid, zero pinch
+  }
+};
 
 const _tmpEuler = new THREE.Euler(0, 0, 0, 'XYZ');
 const _tmpQuat = new THREE.Quaternion();
@@ -71,6 +76,12 @@ function clamp(v, min, max) {
 function smoothstep(edge0, edge1, x) {
   const t = clamp((x - edge0) / Math.max(1e-6, edge1 - edge0), 0, 1);
   return t * t * (3 - 2 * t);
+}
+
+// C2 Quintic smoothstep (zero 1st & 2nd derivative at endpoints -> eliminates deltoid crease/pinch)
+function smootherstep(edge0, edge1, x) {
+  const t = clamp((x - edge0) / Math.max(1e-6, edge1 - edge0), 0, 1);
+  return t * t * t * (t * (t * 6 - 15) + 10);
 }
 
 /**
@@ -104,11 +115,11 @@ export function computeAccurateMeshWorldBox(mesh, targetBox = new THREE.Box3()) 
 }
 
 /**
- * Compute the exact local-space rotation axis to lower an upper arm from its real rest vector
- * (shoulder -> elbow) toward world -Y, plus any anatomical pivot offset if the GLB's Armature
- * shoulder bone is vertically displaced from the skinned shoulder mesh.
+ * Compute the exact local-space rotation axes to lower an upper arm from its real rest vector
+ * (shoulder -> elbow) toward world -Y and bend the elbow forward (+Z), plus any anatomical pivot
+ * offset if the GLB's Armature shoulder bone is vertically displaced from the skinned shoulder mesh.
  */
-function computeArmLocalCalibration(upperArmBone, lowerArmBone, workShoulderNode) {
+function computeArmLocalCalibration(upperArmBone, lowerArmBone, shoulderBone, workShoulderNode, profile) {
   if (!upperArmBone || !lowerArmBone) return null;
 
   upperArmBone.getWorldPosition(_tmpBonePosA);
@@ -119,24 +130,27 @@ function computeArmLocalCalibration(upperArmBone, lowerArmBone, workShoulderNode
   if (armLen < 1e-4) return null;
   worldArmDir.divideScalar(armLen);
 
-  // Current angle from world -Y (downward)
   const worldDown = _tmpVecB.set(0, -1, 0);
   const currentAngleFromDown = Math.acos(clamp(worldArmDir.dot(worldDown), -1, 1));
-  // Target angle from world -Y is ~20 deg (natural standing beside hips, not stiff A-Pose)
-  const targetAngleFromDown = THREE.MathUtils.degToRad(20.0);
-  const neededDropRad = Math.max(0, currentAngleFromDown - targetAngleFromDown);
+  const targetAngleFromDown = THREE.MathUtils.degToRad(profile.targetAngleFromDownDeg);
+  const shoulderShareRad = THREE.MathUtils.degToRad(profile.shoulderShareDeg || 0);
+  const totalDropRad = Math.max(0, currentAngleFromDown - targetAngleFromDown);
+  const upperArmDropRad = Math.max(0, totalDropRad - shoulderShareRad);
 
-  // Exact world axis perpendicular to armDir and worldDown: cross(armDir, worldDown)
   const worldDropAxis = _tmpVecC.crossVectors(worldArmDir, worldDown);
   if (worldDropAxis.lengthSq() < 1e-6) return null;
   worldDropAxis.normalize();
 
-  // Transform worldDropAxis into upperArmBone's local space (using rest world quaternion)
   upperArmBone.getWorldQuaternion(_tmpQuat);
-  const invWorldQ = _tmpQuat.clone().invert();
-  const localDropAxis = worldDropAxis.clone().applyQuaternion(invWorldQ).normalize();
+  const localDropAxis = worldDropAxis.clone().applyQuaternion(_tmpQuat.clone().invert()).normalize();
 
-  // Also compute local forward-bend axis for elbow: cross(worldArmDir, worldForward(+Z)) -> worldUp (+Y)
+  let localShoulderDropAxis = null;
+  if (shoulderBone && shoulderShareRad > 1e-4) {
+    shoulderBone.getWorldQuaternion(_tmpQuatB);
+    localShoulderDropAxis = worldDropAxis.clone().applyQuaternion(_tmpQuatB.clone().invert()).normalize();
+  }
+
+  // Exact local forward-bend axis for elbow: cross(worldArmDir, worldForward(+Z))
   const worldForward = new THREE.Vector3(0, 0, 1);
   const worldForwardAxis = new THREE.Vector3().crossVectors(worldArmDir, worldForward);
   if (worldForwardAxis.lengthSq() > 1e-6) {
@@ -147,13 +161,11 @@ function computeArmLocalCalibration(upperArmBone, lowerArmBone, workShoulderNode
   lowerArmBone.getWorldQuaternion(_tmpQuatB);
   const localElbowBendAxis = worldForwardAxis.clone().applyQuaternion(_tmpQuatB.clone().invert()).normalize();
 
-  // Detect if the GLB has a vertical shoulder bone offset relative to the real mesh shoulder
-  // (e.g. HS2 exports with f_t_shoulder_L/R(work) sitting ~14.8cm below cf_J_ArmUp00_L/R)
+  // Detect vertical shoulder bone offset relative to skinned mesh shoulder (e.g. student_01_mask.glb)
   const pivotOffsetLocal = new THREE.Vector3(0, 0, 0);
   if (workShoulderNode && upperArmBone.parent) {
     workShoulderNode.getWorldPosition(_tmpVecB);
     const dyWorld = _tmpVecB.y - _tmpBonePosA.y;
-    // Only apply pivot compensation when a clear structural bone/mesh Y offset exists (> 3cm)
     if (Math.abs(dyWorld) > 0.03 && Math.abs(dyWorld) < 0.35) {
       const targetWorldPivot = new THREE.Vector3(_tmpBonePosA.x, _tmpVecB.y, _tmpBonePosA.z);
       _tmpInvMat.copy(upperArmBone.parent.matrixWorld).invert();
@@ -164,8 +176,11 @@ function computeArmLocalCalibration(upperArmBone, lowerArmBone, workShoulderNode
   }
 
   return {
-    neededDropRad,
+    neededDropRad: upperArmDropRad,
+    shoulderShareRad,
+    elbowBendRad: THREE.MathUtils.degToRad(profile.elbowForwardBendDeg),
     localDropAxis,
+    localShoulderDropAxis,
     localElbowBendAxis,
     pivotOffsetLocal,
     hasPivotOffset: pivotOffsetLocal.lengthSq() > 1e-6
@@ -174,10 +189,13 @@ function computeArmLocalCalibration(upperArmBone, lowerArmBone, workShoulderNode
 
 /**
  * For unskinned static T-Pose GLB models (e.g. student_01.glb), precompute smooth anatomical
- * 70-deg relaxed-arm Idle vertex buffers (plus exact Rest T-Pose buffers) so both forms load
- * into matching relaxed standing Idle and can toggle Rest Pose (T-Pose) cleanly.
+ * relaxed-arm Idle vertex buffers with zero deltoid bulge/pinch:
+ * - Pivot sits at shoulderPivotX = 0.0715 * H and blend starts at blendStartX = 0.0720 * H
+ *   so every rotated vertex has outward rx >= 0 (never pushed upward into a shoulder bump).
+ * - Uses C2 quintic smootherstep over a wide 16cm deltoid transition zone + gentler 64-deg drop
+ *   + gentle 3-deg outer shoulder slope + 13-deg forward elbow bend.
  */
-function buildStaticTPoseRelaxer(modelRoot, totalHeight) {
+function buildStaticTPoseRelaxer(modelRoot, totalHeight, profile) {
   modelRoot.updateMatrixWorld(true);
 
   const bandYMin = totalHeight * 0.725;
@@ -214,13 +232,20 @@ function buildStaticTPoseRelaxer(modelRoot, totalHeight) {
     return null;
   }
 
+  const dropRad = THREE.MathUtils.degToRad(profile.staticDropDeg);
+  const elbowBendRad = THREE.MathUtils.degToRad(profile.elbowForwardBendDeg);
+  const shoulderSlopeRad = THREE.MathUtils.degToRad(3.0);
+
   const pivotY = armSampleCount > 0 ? (armYSum / armSampleCount) : (totalHeight * 0.818);
   const pivotZ = armSampleCount > 0 ? (armZSum / armSampleCount) : -0.015;
-  const shoulderPivotX = totalHeight * 0.080;
-  const blendStartX = totalHeight * 0.068;
-  const blendFullX = totalHeight * 0.142;
-  const elbowStartX = totalHeight * 0.220;
-  const elbowFullX = totalHeight * 0.265;
+
+  // Place pivot slightly inside blendStartX so rx = |x| - shoulderPivotX is ALWAYS >= 0 (no upward bulge!)
+  const collarPivotX = totalHeight * 0.052;    // ~0.086m
+  const shoulderPivotX = totalHeight * 0.0715; // ~0.118m
+  const blendStartX = totalHeight * 0.0720;    // ~0.119m
+  const blendFullX = totalHeight * 0.168;      // ~0.277m (wide 15.8cm C2 deltoid transition -> zero pinch)
+  const elbowStartX = totalHeight * 0.218;     // ~0.360m
+  const elbowFullX = totalHeight * 0.268;      // ~0.442m
 
   const entries = [];
 
@@ -240,37 +265,61 @@ function buildStaticTPoseRelaxer(modelRoot, totalHeight) {
       if (_tmpV.y < bandYMin || _tmpV.y > bandYMax) continue;
 
       const ax = Math.abs(_tmpV.x);
-      if (ax <= blendStartX) continue;
+      if (ax <= collarPivotX) continue;
 
       const side = _tmpV.x >= 0 ? 1 : -1;
-      const vyWeight = smoothstep(bandYMin, bandYMin + totalHeight * 0.035, _tmpV.y);
-      const wShoulder = smoothstep(blendStartX, blendFullX, ax) * vyWeight;
-      if (wShoulder <= 1e-4) continue;
+      const vyWeight = smoothstep(bandYMin, bandYMin + totalHeight * 0.038, _tmpV.y);
+      if (vyWeight <= 1e-4) continue;
 
-      const px = side * shoulderPivotX;
-      let rx = _tmpV.x - px;
-      let ry = _tmpV.y - pivotY;
-      let rz = _tmpV.z - pivotZ;
+      let wx = _tmpV.x;
+      let wy = _tmpV.y;
+      let wz = _tmpV.z;
 
-      const wElbow = smoothstep(elbowStartX, elbowFullX, ax) * vyWeight;
-      if (wElbow > 1e-4) {
-        const elbowPivotRelX = side * (elbowStartX - shoulderPivotX);
-        const ex = rx - elbowPivotRelX;
-        const ez = rz;
-        const angY = -side * IDLE_ELBOW_BEND_RAD * wElbow;
-        const cy = Math.cos(angY);
-        const sy = Math.sin(angY);
-        rx = elbowPivotRelX + (ex * cy + ez * sy);
-        rz = -ex * sy + ez * cy;
+      // 1. Subtle 3-deg outer shoulder-cap slope so collarbone flows smoothly into deltoid
+      const wSlope = smootherstep(collarPivotX, totalHeight * 0.095, ax) * vyWeight;
+      if (wSlope > 1e-4) {
+        const cx = side * collarPivotX;
+        const srx = wx - cx;
+        const sry = wy - pivotY;
+        const sAng = -side * shoulderSlopeRad * wSlope;
+        const cs = Math.cos(sAng);
+        const ss = Math.sin(sAng);
+        wx = cx + (srx * cs - sry * ss);
+        wy = pivotY + (srx * ss + sry * cs);
       }
 
-      const angZ = -side * IDLE_ARM_DROP_RAD * wShoulder;
-      const cz = Math.cos(angZ);
-      const sz = Math.sin(angZ);
-      const nx = rx * cz - ry * sz;
-      const ny = rx * sz + ry * cz;
+      // 2. Main C2 quintic deltoid-to-arm drop (64 deg) + 13 deg forward elbow bend
+      const wShoulder = smootherstep(blendStartX, blendFullX, ax) * vyWeight;
+      if (wShoulder > 1e-4) {
+        const px = side * shoulderPivotX;
+        let rx = wx - px;
+        let ry = wy - pivotY;
+        let rz = wz - pivotZ;
 
-      _tmpV.set(px + nx, pivotY + ny, pivotZ + rz).applyMatrix4(_tmpInvMat);
+        const wElbow = smootherstep(elbowStartX, elbowFullX, ax) * vyWeight;
+        if (wElbow > 1e-4) {
+          const elbowPivotRelX = side * (elbowStartX - shoulderPivotX);
+          const ex = rx - elbowPivotRelX;
+          const ez = rz;
+          const angY = -side * elbowBendRad * wElbow;
+          const cy = Math.cos(angY);
+          const sy = Math.sin(angY);
+          rx = elbowPivotRelX + (ex * cy + ez * sy);
+          rz = -ex * sy + ez * cy;
+        }
+
+        const angZ = -side * dropRad * wShoulder;
+        const cz = Math.cos(angZ);
+        const sz = Math.sin(angZ);
+        const nx = rx * cz - ry * sz;
+        const ny = rx * sz + ry * cz;
+
+        wx = px + nx;
+        wy = pivotY + ny;
+        wz = pivotZ + rz;
+      }
+
+      _tmpV.set(wx, wy, wz).applyMatrix4(_tmpInvMat);
       const base = i * 3;
       idleArray[base] = _tmpV.x;
       idleArray[base + 1] = _tmpV.y;
@@ -329,6 +378,9 @@ function buildStaticTPoseRelaxer(modelRoot, totalHeight) {
  * Never share a RigAdapter instance across different GLB files or forms.
  */
 export function createRigAdapter(modelRoot, meta = {}) {
+  const formKey = meta.formKey === 'mask' ? 'mask' : 'normal';
+  const armProfile = FORM_ARM_PROFILES[formKey] || FORM_ARM_PROFILES.normal;
+
   const rawBoneMap = new Map();
   const restQuaternions = new Map();
   const restPositions = new Map();
@@ -415,11 +467,15 @@ export function createRigAdapter(modelRoot, meta = {}) {
   const totalHeight = meta.totalHeight || 1.65;
 
   // For unskinned static T-Pose models (like student_01.glb), build smooth anatomical arm relaxer
-  const staticTPoseRelaxer = !hasRig ? buildStaticTPoseRelaxer(modelRoot, totalHeight) : null;
+  const staticTPoseRelaxer = !hasRig ? buildStaticTPoseRelaxer(modelRoot, totalHeight, armProfile) : null;
 
   // Compute exact real-vector arm calibrations in local space of cf_J_ArmUp00_L/R
-  const armCalibL = hasRig ? computeArmLocalCalibration(bones.upperArmL, bones.lowerArmL, workShoulderL) : null;
-  const armCalibR = hasRig ? computeArmLocalCalibration(bones.upperArmR, bones.lowerArmR, workShoulderR) : null;
+  const armCalibL = hasRig
+    ? computeArmLocalCalibration(bones.upperArmL, bones.lowerArmL, bones.shoulderL, workShoulderL, armProfile)
+    : null;
+  const armCalibR = hasRig
+    ? computeArmLocalCalibration(bones.upperArmR, bones.lowerArmR, bones.shoulderR, workShoulderR, armProfile)
+    : null;
 
   // Snapshot accurate face/head center offset relative to cf_J_Head so Inspect frames chin + face
   const restHeadWorldPos = new THREE.Vector3(0, totalHeight * 0.88, 0);
@@ -448,18 +504,25 @@ export function createRigAdapter(modelRoot, meta = {}) {
     bone.quaternion.copy(restQ).multiply(_tmpQuat);
   }
 
-  function applyCalibratedArmDrop(upperArmBone, lowerArmBone, calib, breathWave) {
+  function applyCalibratedArmDrop(shoulderBone, upperArmBone, lowerArmBone, calib, breathWave) {
     if (!upperArmBone || !calib || calib.neededDropRad < 0.05) return;
     const restQ = restQuaternions.get(upperArmBone);
     const restP = restPositions.get(upperArmBone);
     if (!restQ || !restP) return;
 
+    // Only apply gentle 2-4 deg shoulder-cap share on normal form if rigged (mask form stays 0 deg locked!)
+    if (formKey === 'normal' && shoulderBone && calib.localShoulderDropAxis && calib.shoulderShareRad > 1e-4) {
+      const restShQ = restQuaternions.get(shoulderBone);
+      if (restShQ) {
+        _tmpQuat.setFromAxisAngle(calib.localShoulderDropAxis, calib.shoulderShareRad);
+        shoulderBone.quaternion.copy(restShQ).multiply(_tmpQuat);
+      }
+    }
+
     const dropAngle = Math.max(0, calib.neededDropRad - breathWave * 0.014);
     _tmpQuat.setFromAxisAngle(calib.localDropAxis, dropAngle);
     upperArmBone.quaternion.copy(restQ).multiply(_tmpQuat);
 
-    // If the GLB's Armature shoulder bone is offset vertically from the skinned shoulder mesh,
-    // compensate translation: pos = restPos + delta - R_local * delta so rotation pivots around true shoulder!
     if (calib.hasPivotOffset) {
       const rotatedDelta = _tmpVecA.copy(calib.pivotOffsetLocal).applyQuaternion(_tmpQuat);
       upperArmBone.position.copy(restP).add(calib.pivotOffsetLocal).sub(rotatedDelta);
@@ -468,7 +531,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     if (lowerArmBone) {
       const restLowQ = restQuaternions.get(lowerArmBone);
       if (restLowQ) {
-        _tmpQuatB.setFromAxisAngle(calib.localElbowBendAxis, IDLE_ELBOW_BEND_RAD);
+        _tmpQuatB.setFromAxisAngle(calib.localElbowBendAxis, calib.elbowBendRad);
         lowerArmBone.quaternion.copy(restLowQ).multiply(_tmpQuatB);
       }
     }
@@ -500,6 +563,8 @@ export function createRigAdapter(modelRoot, meta = {}) {
       if (rs) fb.scale.copy(rs);
     }
     for (const sb of lockedShoulderBones) {
+      // Allow only the subtle 3-deg normal-form shoulder share on cf_J_Shoulder_L/R when rigged
+      if (formKey === 'normal' && (sb === bones.shoulderL || sb === bones.shoulderR)) continue;
       const rq = restQuaternions.get(sb);
       const rp = restPositions.get(sb);
       const rs = restScales.get(sb);
@@ -533,7 +598,6 @@ export function createRigAdapter(modelRoot, meta = {}) {
       return;
     }
 
-    // Start from exact isolated rest pose every frame to prevent drift
     resetToRestPose();
 
     const breath = Math.sin(elapsed * 1.7);
@@ -551,10 +615,9 @@ export function createRigAdapter(modelRoot, meta = {}) {
       applySafeDeltaEuler(bones.spine03, breath * 0.026, 0, swayCos * 0.008);
     }
 
-    // 2. Natural relaxed Idle arms computed from real local shoulder->elbow vectors
-    //    with true-shoulder pivot compensation (zero shoulder spikes, zero A-Pose stiffness)
-    applyCalibratedArmDrop(bones.upperArmL, bones.lowerArmL, armCalibL, breath);
-    applyCalibratedArmDrop(bones.upperArmR, bones.lowerArmR, armCalibR, breath);
+    // 2. Natural relaxed Idle arms (separate normal/mask profiles + real local axes + 13 deg forward elbow)
+    applyCalibratedArmDrop(bones.shoulderL, bones.upperArmL, bones.lowerArmL, armCalibL, breath);
+    applyCalibratedArmDrop(bones.shoulderR, bones.upperArmR, bones.lowerArmR, armCalibR, breath);
 
     // 3. Natural neck & head micro-motion + gentle pointer look-at
     const lookYaw = mouseNDC ? clamp(mouseNDC.x * 0.13, -0.13, 0.13) : 0;
@@ -577,7 +640,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
       );
     }
 
-    // 4. Strictly lock ALL shoulder, deltoid-helper & finger bones to rest pose
+    // 4. Enforce lock on all fingers & protected shoulder bones
     lockProtectedBones();
   }
 
@@ -613,6 +676,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
   }
 
   return {
+    formKey,
     hasRig,
     hasStaticArmRelaxer: !!staticTPoseRelaxer,
     hasShoulderPivotComp: !!(armCalibL?.hasPivotOffset || armCalibR?.hasPivotOffset),

@@ -167,7 +167,7 @@ export function loadGlbForm(url, formKey, charConfig, dracoDecoderPath, onProgre
         const hitMeshes = configureMeshesAndHitZones(root);
 
         // Isolated per-GLB rig adapter (never shared between forms)
-        const rig = createRigAdapter(root, { totalHeight: normInfo.totalHeight });
+        const rig = createRigAdapter(root, { totalHeight: normInfo.totalHeight, formKey });
 
         // Material & Green Mask Shader tuning
         const materials = tuneModelMaterials(root, rig, formKey, charConfig);
