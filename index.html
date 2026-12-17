@@ -50,7 +50,7 @@
     <div class="char-switcher" id="char-switcher" style="display: none;"></div>
   </header>
 
-  <!-- แถบเครื่องมือมุมบนขวา: Inspect + มุมกล้อง + ซ่อน UI -->
+  <!-- แถบเครื่องมือมุมบนขวา: Inspect + มุมกล้อง + อัดวิดีโอ 360° + กันพักจอ + ซ่อน UI -->
   <div id="top-right-tools" class="top-right-tools">
     <button id="btn-inspect-drawer" type="button" class="btn-tool-chip btn-inspect-drawer" aria-expanded="false" aria-controls="inspect-drawer" aria-label="เปิดแผงตรวจโมเดล Inspect">
       🔬 Inspect
@@ -58,10 +58,19 @@
     <button id="btn-camera-drawer" type="button" class="btn-tool-chip btn-camera-drawer" aria-expanded="false" aria-controls="camera-drawer" aria-label="เลือกมุมกล้อง">
       📷 มุม
     </button>
+    <button id="btn-record-360" type="button" class="btn-tool-chip btn-record-360" aria-pressed="false" aria-label="อัดวิดีโอหมุน 360 องศาอัตโนมัติ" title="อัดวิดีโอหมุน 360° อัตโนมัติ">
+      🎥 360°
+    </button>
+    <button id="btn-wake-lock" type="button" class="btn-tool-chip btn-wake-lock" aria-pressed="false" aria-label="เปิดหรือปิดกันพักจอ" title="กันพักจอ (Screen Wake Lock)">
+      ☀️
+    </button>
     <button id="btn-hide-ui" type="button" class="btn-tool-chip btn-hide-ui" aria-pressed="false" aria-label="ซ่อนหรือแสดง UI ชั่วคราว" title="ซ่อน/แสดง UI (Clean Capture)">
       👁️
     </button>
   </div>
+
+  <!-- ป้ายแจ้งสถานะสั้นๆ สำหรับอัดวิดีโอ 360° และระบบกันพักจอ -->
+  <div id="hud-status-toast" class="hud-status-toast" role="status" aria-live="polite" aria-hidden="true"></div>
 
   <!-- ลิ้นชักมุมกล้อง -->
   <section id="camera-drawer" class="camera-drawer" aria-hidden="true" aria-label="มุมกล้อง">

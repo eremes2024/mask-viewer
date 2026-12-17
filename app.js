@@ -12,6 +12,7 @@ import {
   disposeCharacterBundle
 } from './src/glb-loader.js';
 import { createTransformController } from './src/transform-controller.js';
+import { createWakeLockManager, createAuto360Recorder } from './src/video-recorder.js';
 
 // ======================================================
 // 1. Application State
@@ -436,6 +437,9 @@ const ui = {
   rigStatusNote: document.getElementById('rig-status-note'),
   btnCameraDrawer: document.getElementById('btn-camera-drawer'),
   cameraDrawer: document.getElementById('camera-drawer'),
+  btnRecord360: document.getElementById('btn-record-360'),
+  btnWakeLock: document.getElementById('btn-wake-lock'),
+  hudStatusToast: document.getElementById('hud-status-toast'),
   btnHideUi: document.getElementById('btn-hide-ui'),
   btnCameraReset: document.getElementById('btn-camera-reset'),
   camAngleBtns: document.querySelectorAll('.cam-angle-btn'),
@@ -1175,14 +1179,101 @@ window.addEventListener('resize', () => {
 });
 
 // ======================================================
-// 10. Main Render Loop & Startup
+// 9.5 360° Auto Video Recorder & Screen Wake Lock API
+// ======================================================
+let _toastTimer = null;
+function showHudStatusToast(text, variant = 'info', durationMs = 3200) {
+  if (!text || !ui.hudStatusToast) return;
+  if (_toastTimer) {
+    clearTimeout(_toastTimer);
+    _toastTimer = null;
+  }
+  ui.hudStatusToast.textContent = text;
+  ui.hudStatusToast.className = `hud-status-toast is-visible${variant === 'warn' ? ' is-warn' : (variant === 'ok' ? ' is-ok' : '')}`;
+  ui.hudStatusToast.setAttribute('aria-hidden', 'false');
+  _toastTimer = setTimeout(() => {
+    if (!ui.hudStatusToast) return;
+    ui.hudStatusToast.classList.remove('is-visible');
+    ui.hudStatusToast.setAttribute('aria-hidden', 'true');
+  }, durationMs);
+}
+
+function syncWakeLockUI() {
+  if (!ui.btnWakeLock) return;
+  const active = wakeLockMgr.isActive() || wakeLockMgr.isUserEnabled();
+  ui.btnWakeLock.classList.toggle('is-active', active);
+  ui.btnWakeLock.setAttribute('aria-pressed', active ? 'true' : 'false');
+  ui.btnWakeLock.textContent = active ? '☀️' : '🌙';
+  ui.btnWakeLock.title = !wakeLockMgr.isSupported
+    ? 'กันพักจอ (เบราว์เซอร์ไม่รองรับ)'
+    : (active ? 'กันพักจอ: เปิดอยู่' : 'กันพักจอ: ปิดอยู่');
+}
+
+const wakeLockMgr = createWakeLockManager((msg, variant) => {
+  syncWakeLockUI();
+  if (msg) showHudStatusToast(msg, variant === 'sync' ? 'info' : variant);
+});
+
+const auto360Recorder = createAuto360Recorder({
+  canvas: renderer.domElement,
+  camera,
+  controls,
+  wakeLock: wakeLockMgr,
+  onNotice: (msg, variant) => showHudStatusToast(msg, variant),
+  onStateChange: ({ active, paused, progress }) => {
+    if (ui.btnRecord360) {
+      ui.btnRecord360.classList.toggle('is-recording', active && !paused);
+      ui.btnRecord360.classList.toggle('is-paused', active && paused);
+      ui.btnRecord360.setAttribute('aria-pressed', active ? 'true' : 'false');
+      if (active) {
+        ui.btnRecord360.textContent = paused ? `⏸️ ${progress}%` : `🔴 ${progress}%`;
+      } else {
+        ui.btnRecord360.textContent = '🎥 360°';
+      }
+    }
+    syncWakeLockUI();
+  }
+});
+
+ui.btnRecord360?.addEventListener('click', () => {
+  if (state.loading) return;
+  stopInspectTurntable();
+  camPresetAnim.active = false;
+  closeAllDrawers();
+  auto360Recorder.start(`${state.activeCharId}_${state.form}`, 10.0);
+});
+
+ui.btnWakeLock?.addEventListener('click', () => {
+  wakeLockMgr.toggleUserLock();
+});
+
+syncWakeLockUI();
+
+// ======================================================
+// 10. Main Render Loop, visibilitychange Guard & Startup
 // ======================================================
 const clock = new THREE.Clock();
 let elapsedSec = 0;
 
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (auto360Recorder.isActive()) {
+      auto360Recorder.pauseForHiddenTab();
+    }
+  } else {
+    // Reset delta clock on tab return to prevent large time-jump spikes
+    clock.getDelta();
+    wakeLockMgr.handleVisibilityVisible();
+    if (auto360Recorder.isActive()) {
+      auto360Recorder.resumeFromVisibleTab();
+    }
+  }
+});
+
 function animate() {
   requestAnimationFrame(animate);
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const rawDt = clock.getDelta();
+  const dt = document.hidden ? 0 : Math.min(Math.max(rawDt, 0), 0.05);
   elapsedSec += dt;
 
   const formObj = getActiveFormObj();
@@ -1196,8 +1287,12 @@ function animate() {
   // Update 4-stage mask transformation (wooden mask + green vortex + swap)
   transformCtrl.update(dt, formObj, getActiveCharConfig());
 
-  updateCameraPresetAnim(dt);
-  updateInspectTurntable(dt);
+  if (auto360Recorder.isActive()) {
+    auto360Recorder.update(dt);
+  } else {
+    updateCameraPresetAnim(dt);
+    updateInspectTurntable(dt);
+  }
   controls.update();
   renderer.render(scene, camera);
 }
