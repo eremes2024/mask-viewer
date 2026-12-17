@@ -37,7 +37,7 @@ export const BONE_ALIASES = {
 };
 
 const FINGER_REGEX = /(thumb|index|middle|ring|little|pinky|finger|hand_.*0[1-3])/i;
-const LOCKED_SHOULDER_REGEX = /(shoulder|clavicle|armup01_dam|armup01_s)/i;
+const LOCKED_SHOULDER_REGEX = /(shoulder|clavicle|armup0[1-3]_s|armup01_dam)/i;
 const STATIC_ARM_SKIP_REGEX = /(head|hair|eye|lash|glasses|megane|tooth|tang|skirt|bot_|shorts|panst|shoes|sneak|pump)/i;
 
 // Separate per-form Idle arm profiles (mask form keeps approved shoulder & upper-arm angles 100%)
@@ -49,10 +49,10 @@ const FORM_ARM_PROFILES = {
     staticDropDeg: 70.0
   },
   normal: {
-    targetAngleFromDownDeg: 26.0,  // 6 deg gentler drop (64 deg from T-pose) to eliminate deltoid pinch
-    shoulderShareDeg: 3.0,         // Gentle 3 deg shoulder-cap slope only if rigged normal GLB is loaded
-    elbowForwardBendDeg: 13.0,     // Previous 8 deg + 5 deg gentle forward relaxation
-    staticDropDeg: 64.0            // 6 deg gentler than 70 deg -> smooth rounded deltoid, zero pinch
+    targetAngleFromDownDeg: 24.0,  // Balanced natural drop for rigged normal GLBs
+    shoulderShareDeg: 0.0,         // Locked 100% at restQuaternion (reverted shoulder/soft-bone rotation)
+    elbowForwardBendDeg: 13.0,     // Gentle forward relaxation
+    staticDropDeg: 66.0            // Clean rigid upper-arm drop with tight anatomical shoulder joint
   }
 };
 
@@ -234,18 +234,18 @@ function buildStaticTPoseRelaxer(modelRoot, totalHeight, profile) {
 
   const dropRad = THREE.MathUtils.degToRad(profile.staticDropDeg);
   const elbowBendRad = THREE.MathUtils.degToRad(profile.elbowForwardBendDeg);
-  const shoulderSlopeRad = THREE.MathUtils.degToRad(3.0);
 
   const pivotY = armSampleCount > 0 ? (armYSum / armSampleCount) : (totalHeight * 0.818);
   const pivotZ = armSampleCount > 0 ? (armZSum / armSampleCount) : -0.015;
 
-  // Place pivot slightly inside blendStartX so rx = |x| - shoulderPivotX is ALWAYS >= 0 (no upward bulge!)
-  const collarPivotX = totalHeight * 0.052;    // ~0.086m
-  const shoulderPivotX = totalHeight * 0.0715; // ~0.118m
-  const blendStartX = totalHeight * 0.0720;    // ~0.119m
-  const blendFullX = totalHeight * 0.168;      // ~0.277m (wide 15.8cm C2 deltoid transition -> zero pinch)
-  const elbowStartX = totalHeight * 0.218;     // ~0.360m
-  const elbowFullX = totalHeight * 0.268;      // ~0.442m
+  // Confine blend strictly to the anatomical 5.6cm glenohumeral shoulder joint (0.0595..0.0935 * H)
+  // centered on shoulderPivotX (0.0765 * H) so the entire upper arm (x >= 0.0935 * H) rotates
+  // rigidly straight with w = 1.0 -> eliminates the S-curve bicep distortion completely.
+  const shoulderPivotX = totalHeight * 0.0765; // ~0.126m
+  const blendStartX = totalHeight * 0.0595;    // ~0.098m (ribcage/armpit edge)
+  const blendFullX = totalHeight * 0.0935;     // ~0.154m (outer deltoid -> rigid straight upper arm)
+  const elbowStartX = totalHeight * 0.228;     // ~0.376m
+  const elbowFullX = totalHeight * 0.252;      // ~0.416m
 
   const entries = [];
 
@@ -265,61 +265,39 @@ function buildStaticTPoseRelaxer(modelRoot, totalHeight, profile) {
       if (_tmpV.y < bandYMin || _tmpV.y > bandYMax) continue;
 
       const ax = Math.abs(_tmpV.x);
-      if (ax <= collarPivotX) continue;
+      if (ax <= blendStartX) continue;
 
       const side = _tmpV.x >= 0 ? 1 : -1;
-      const vyWeight = smoothstep(bandYMin, bandYMin + totalHeight * 0.038, _tmpV.y);
-      if (vyWeight <= 1e-4) continue;
+      const vyWeight = smoothstep(bandYMin, bandYMin + totalHeight * 0.032, _tmpV.y);
+      const wShoulder = smoothstep(blendStartX, blendFullX, ax) * vyWeight;
+      if (wShoulder <= 1e-4) continue;
 
-      let wx = _tmpV.x;
-      let wy = _tmpV.y;
-      let wz = _tmpV.z;
+      const px = side * shoulderPivotX;
+      let rx = _tmpV.x - px;
+      let ry = _tmpV.y - pivotY;
+      let rz = _tmpV.z - pivotZ;
 
-      // 1. Subtle 3-deg outer shoulder-cap slope so collarbone flows smoothly into deltoid
-      const wSlope = smootherstep(collarPivotX, totalHeight * 0.095, ax) * vyWeight;
-      if (wSlope > 1e-4) {
-        const cx = side * collarPivotX;
-        const srx = wx - cx;
-        const sry = wy - pivotY;
-        const sAng = -side * shoulderSlopeRad * wSlope;
-        const cs = Math.cos(sAng);
-        const ss = Math.sin(sAng);
-        wx = cx + (srx * cs - sry * ss);
-        wy = pivotY + (srx * ss + sry * cs);
+      // 1. Subtle forward elbow bend confined to tight 4cm elbow joint (forearm stays straight)
+      const wElbow = smoothstep(elbowStartX, elbowFullX, ax) * vyWeight;
+      if (wElbow > 1e-4) {
+        const elbowPivotRelX = side * (elbowStartX - shoulderPivotX);
+        const ex = rx - elbowPivotRelX;
+        const ez = rz;
+        const angY = -side * elbowBendRad * wElbow;
+        const cy = Math.cos(angY);
+        const sy = Math.sin(angY);
+        rx = elbowPivotRelX + (ex * cy + ez * sy);
+        rz = -ex * sy + ez * cy;
       }
 
-      // 2. Main C2 quintic deltoid-to-arm drop (64 deg) + 13 deg forward elbow bend
-      const wShoulder = smootherstep(blendStartX, blendFullX, ax) * vyWeight;
-      if (wShoulder > 1e-4) {
-        const px = side * shoulderPivotX;
-        let rx = wx - px;
-        let ry = wy - pivotY;
-        let rz = wz - pivotZ;
+      // 2. Rotate cleanly around true shoulder pivot (rigid w=1.0 along entire upper arm)
+      const angZ = -side * dropRad * wShoulder;
+      const cz = Math.cos(angZ);
+      const sz = Math.sin(angZ);
+      const nx = rx * cz - ry * sz;
+      const ny = rx * sz + ry * cz;
 
-        const wElbow = smootherstep(elbowStartX, elbowFullX, ax) * vyWeight;
-        if (wElbow > 1e-4) {
-          const elbowPivotRelX = side * (elbowStartX - shoulderPivotX);
-          const ex = rx - elbowPivotRelX;
-          const ez = rz;
-          const angY = -side * elbowBendRad * wElbow;
-          const cy = Math.cos(angY);
-          const sy = Math.sin(angY);
-          rx = elbowPivotRelX + (ex * cy + ez * sy);
-          rz = -ex * sy + ez * cy;
-        }
-
-        const angZ = -side * dropRad * wShoulder;
-        const cz = Math.cos(angZ);
-        const sz = Math.sin(angZ);
-        const nx = rx * cz - ry * sz;
-        const ny = rx * sz + ry * cz;
-
-        wx = px + nx;
-        wy = pivotY + ny;
-        wz = pivotZ + rz;
-      }
-
-      _tmpV.set(wx, wy, wz).applyMatrix4(_tmpInvMat);
+      _tmpV.set(px + nx, pivotY + ny, pivotZ + rz).applyMatrix4(_tmpInvMat);
       const base = i * 3;
       idleArray[base] = _tmpV.x;
       idleArray[base + 1] = _tmpV.y;
@@ -563,8 +541,6 @@ export function createRigAdapter(modelRoot, meta = {}) {
       if (rs) fb.scale.copy(rs);
     }
     for (const sb of lockedShoulderBones) {
-      // Allow only the subtle 3-deg normal-form shoulder share on cf_J_Shoulder_L/R when rigged
-      if (formKey === 'normal' && (sb === bones.shoulderL || sb === bones.shoulderR)) continue;
       const rq = restQuaternions.get(sb);
       const rp = restPositions.get(sb);
       const rs = restScales.get(sb);
