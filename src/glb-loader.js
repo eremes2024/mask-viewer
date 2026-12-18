@@ -4,6 +4,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { createRigAdapter } from './rig-adapter.js';
 import { tuneModelMaterials } from './material-tuner.js';
 import { scanClothingItems } from './clothing-manager.js';
+import { createExpressionController } from './expression-controller.js';
 
 const SHOE_FOOT_REGEX = /(shoe|sneak|pump|boot|heel|sandal|slipper|foot|feet)/i;
 const HEAD_ZONE_REGEX = /(head|hair|eye|lash|glasses|megane|tooth|tang|face|ear)/i;
@@ -167,10 +168,17 @@ export function loadGlbForm(url, formKey, charConfig, dracoDecoderPath, onProgre
         const hitMeshes = configureMeshesAndHitZones(root);
 
         // Isolated per-GLB rig adapter (never shared between forms)
-        const rig = createRigAdapter(root, { totalHeight: normInfo.totalHeight, formKey });
+        const rig = createRigAdapter(root, {
+          totalHeight: normInfo.totalHeight,
+          formKey,
+          rigTuning: charConfig?.rigTuning || {}
+        });
 
         // Material & Green Mask Shader tuning
         const materials = tuneModelMaterials(root, rig, formKey, charConfig);
+
+        // Isolated per-GLB HS2 58-blendshape facial expression controller
+        const expressions = createExpressionController(root, formKey);
 
         // Auto-scanned clothing items for this specific GLB form
         const clothing = scanClothingItems(root);
@@ -182,6 +190,7 @@ export function loadGlbForm(url, formKey, charConfig, dracoDecoderPath, onProgre
           gltf,
           rig,
           materials,
+          expressions,
           clothing,
           hitMeshes,
           totalHeight: normInfo.totalHeight,

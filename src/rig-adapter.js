@@ -560,6 +560,11 @@ function buildStaticTPoseRelaxer(modelRoot, totalHeight, profile) {
 export function createRigAdapter(modelRoot, meta = {}) {
   const formKey = meta.formKey === 'mask' ? 'mask' : 'normal';
   const armProfile = FORM_ARM_PROFILES[formKey] || FORM_ARM_PROFILES.normal;
+  const rigTuning = meta.rigTuning || {};
+  const cfgBustAbductDeg = rigTuning.bustAbductionDeg?.[formKey] ?? (formKey === 'mask' ? 22 : 18);
+  const idleHipShift = clamp(rigTuning.idleHipShift ?? 1.0, 0, 2.0);
+  // Extra abduction delta relative to baseline (normal=18, mask=22) so future HS2 models tune in 1 line of characters.json
+  const extraBustAbductRad = THREE.MathUtils.degToRad(cfgBustAbductDeg - (formKey === 'mask' ? 22 : 18));
 
   const rawBoneMap = new Map();
   const restQuaternions = new Map();
@@ -676,7 +681,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
   // Compute real local-space world-aligned basis axes for each animated bone (never hardcode axes)
   const boneBasis = {};
-  for (const role of ['spine01', 'spine02', 'spine03', 'neck', 'head', 'shoulderL', 'shoulderR', 'handL', 'handR']) {
+  for (const role of ['hips', 'spine01', 'spine02', 'spine03', 'neck', 'head', 'shoulderL', 'shoulderR', 'handL', 'handR']) {
     const b = bones[role];
     if (!b) continue;
     b.getWorldQuaternion(_tmpQuat);
@@ -690,6 +695,25 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
   // Max allowed natural upward shoulder shrug during high arm lift/spread (strictly <= 4 deg)
   const MAX_SHOULDER_LIFT_RAD = THREE.MathUtils.degToRad(3.6);
+
+  // Smooth state for 3 safe standing poses ('pose_hip' | 'pose_wave' | 'pose_sway') & touch reactions
+  const SAFE_POSE_PRESETS = {
+    pose_hip:  { rightArmLift: 0.0, rightArmPull: 0.42, armSpread: 0.14, spineArch: 0.22, hipRollDeg: 3.2, headRollDeg: -5.5, headPitchDeg: -2.0 },
+    pose_wave: { rightArmLift: 0.86, rightArmPull: 0.0, armSpread: 0.10, spineArch: 0.15, hipRollDeg: -2.0, headRollDeg: 6.0,  headPitchDeg: -3.0 },
+    pose_sway: { rightArmLift: 0.0, rightArmPull: 0.0,  armSpread: 0.22, spineArch: 0.28, hipRollDeg: 4.2, headRollDeg: 5.0,  headPitchDeg: 1.5 }
+  };
+  const activePoseBlend = {
+    weight: 0, rightArmLift: 0, rightArmPull: 0, armSpread: 0,
+    spineArch: 0, hipRollDeg: 0, headRollDeg: 0, headPitchRad: 0
+  };
+  let lastElapsed = 0;
+  const reactionState = { zone: null, elapsed: 0, duration: 1.35 };
+
+  function triggerReaction(zone) {
+    reactionState.zone = zone || 'touch_body';
+    reactionState.elapsed = 0;
+    reactionState.duration = zone === 'touch_head' ? 1.45 : 1.25;
+  }
 
   function applySafeDeltaEuler(bone, rx, ry, rz) {
     if (!bone || fingerBones.has(bone) || lockedShoulderBones.has(bone)) return;
@@ -852,28 +876,74 @@ export function createRigAdapter(modelRoot, meta = {}) {
    * @param {object|null} transformOverlay - optional additive transform pose weights (blends cleanly to 0 for 100% Idle)
    */
   function update(poseMode, elapsed, mouseNDC = null, transformOverlay = null) {
+    const dt = clamp(elapsed - lastElapsed, 0, 0.05);
+    lastElapsed = elapsed;
+
+    // Advance touch reaction pulse
+    let reactPulse = 0;
+    if (reactionState.zone) {
+      reactionState.elapsed += dt;
+      if (reactionState.elapsed >= reactionState.duration) {
+        reactionState.zone = null;
+      } else {
+        const u = reactionState.elapsed / reactionState.duration;
+        reactPulse = Math.sin(u * Math.PI) * (1 - u * 0.35);
+      }
+    }
+
     const wTx = transformOverlay ? clamp(transformOverlay.weight || 0, 0, 1) : 0;
+    const posePreset = (wTx <= 1e-4 && SAFE_POSE_PRESETS[poseMode]) ? SAFE_POSE_PRESETS[poseMode] : null;
+    const kPose = 1 - Math.exp(-7.5 * Math.max(dt, 0.016));
+
+    // Smoothly blend safe standing poses ('pose_hip' | 'pose_wave' | 'pose_sway')
+    const tgtW = posePreset ? 1 : 0;
+    activePoseBlend.weight += (tgtW - activePoseBlend.weight) * kPose;
+    if (activePoseBlend.weight < 0.002 && tgtW === 0) activePoseBlend.weight = 0;
+
+    const tgtLift = posePreset ? posePreset.rightArmLift : 0;
+    const tgtPull = posePreset ? posePreset.rightArmPull : 0;
+    const tgtSpread = posePreset ? posePreset.armSpread : 0;
+    const tgtArch = posePreset ? posePreset.spineArch : 0;
+    const tgtHipRoll = posePreset ? posePreset.hipRollDeg : 0;
+    const tgtHeadRoll = posePreset ? posePreset.headRollDeg : 0;
+    const tgtHeadPitch = posePreset ? THREE.MathUtils.degToRad(posePreset.headPitchDeg) : 0;
+
+    activePoseBlend.rightArmLift += (tgtLift - activePoseBlend.rightArmLift) * kPose;
+    activePoseBlend.rightArmPull += (tgtPull - activePoseBlend.rightArmPull) * kPose;
+    activePoseBlend.armSpread += (tgtSpread - activePoseBlend.armSpread) * kPose;
+    activePoseBlend.spineArch += (tgtArch - activePoseBlend.spineArch) * kPose;
+    activePoseBlend.hipRollDeg += (tgtHipRoll - activePoseBlend.hipRollDeg) * kPose;
+    activePoseBlend.headRollDeg += (tgtHeadRoll - activePoseBlend.headRollDeg) * kPose;
+    activePoseBlend.headPitchRad += (tgtHeadPitch - activePoseBlend.headPitchRad) * kPose;
+
+    const effectiveOverlay = wTx > 1e-4
+      ? transformOverlay
+      : (activePoseBlend.weight > 1e-4 ? activePoseBlend : null);
+    const wEff = effectiveOverlay ? clamp(effectiveOverlay.weight || 0, 0, 1) : 0;
 
     if (!hasRig) {
       if (staticTPoseRelaxer) {
-        if (wTx > 1e-4) {
-          staticTPoseRelaxer.applyTransform(transformOverlay);
+        if (wEff > 1e-4) {
+          staticTPoseRelaxer.applyTransform(effectiveOverlay);
         } else {
           staticTPoseRelaxer.apply(poseMode === 'rest' ? 'rest' : 'idle');
         }
       }
-      if (poseMode === 'rest' && wTx <= 1e-4) {
+      if (poseMode === 'rest' && wEff <= 1e-4) {
         modelRoot.rotation.set(0, 0, 0);
       } else {
-        const archTilt = wTx * (transformOverlay?.spineArch || 0) * THREE.MathUtils.degToRad(-5.5);
-        const nodTilt = wTx * (transformOverlay?.headPitchRad || 0) * 0.22;
-        const idleYaw = Math.sin(elapsed * 0.95) * 0.012 * (1 - wTx);
-        modelRoot.rotation.set(archTilt + nodTilt, idleYaw, 0);
+        const archTilt = wEff * (effectiveOverlay?.spineArch || 0) * THREE.MathUtils.degToRad(-5.5);
+        const nodTilt = wEff * (effectiveOverlay?.headPitchRad || 0) * 0.22;
+        const reactTiltX = reactPulse * (reactionState.zone === 'touch_body' ? THREE.MathUtils.degToRad(-3.0) : THREE.MathUtils.degToRad(2.2));
+        const reactRollZ = reactPulse * (reactionState.zone === 'touch_head' ? THREE.MathUtils.degToRad(2.5) : 0);
+        const poseRollZ = wTx <= 1e-4 ? THREE.MathUtils.degToRad(activePoseBlend.hipRollDeg * 0.45) : 0;
+        const idleYaw = Math.sin(elapsed * 0.95) * 0.012 * (1 - wEff);
+        modelRoot.rotation.set(archTilt + nodTilt + reactTiltX, idleYaw, poseRollZ + reactRollZ);
       }
       return;
     }
 
-    if (poseMode === 'rest' && wTx <= 1e-4) {
+    if (poseMode === 'rest' && wEff <= 1e-4) {
       resetToRestPose();
       return;
     }
@@ -885,9 +955,20 @@ export function createRigAdapter(modelRoot, meta = {}) {
     const swayCos = Math.cos(elapsed * 0.58);
     const idleMix = 1 - wTx * 0.75;
 
-    // 1. Torso & chest breathing + additive transform spine arch
+    // 0. Livelier Idle hip weight-shift + safe pose hip tilt (legs stay grounded, hips.position untouched!)
+    const idleHipRollDeg = swaySlow * 1.25 * idleHipShift * idleMix;
+    const poseHipRollDeg = wTx <= 1e-4 ? activePoseBlend.hipRollDeg : 0;
+    const totalHipRollRad = THREE.MathUtils.degToRad(idleHipRollDeg + poseHipRollDeg);
+    if (bones.hips && boneBasis.hips && Math.abs(totalHipRollRad) > 1e-5) {
+      applyAdditiveAxisAngle(bones.hips, boneBasis.hips.fwd, totalHipRollRad);
+    }
+
+    // 1. Torso & chest breathing + counter-balance hip shift + additive transform/pose spine arch + touch flinch
     if (bones.spine01) {
       applySafeDeltaEuler(bones.spine01, breath * 0.008 * idleMix, swaySlow * 0.010 * idleMix, swayCos * 0.006 * idleMix);
+      if (boneBasis.spine01 && Math.abs(totalHipRollRad) > 1e-5) {
+        applyAdditiveAxisAngle(bones.spine01, boneBasis.spine01.fwd, -totalHipRollRad * 0.72);
+      }
     }
     if (bones.spine02) {
       applySafeDeltaEuler(bones.spine02, breath * 0.022 * idleMix, swaySlow * 0.012 * idleMix, 0);
@@ -896,21 +977,23 @@ export function createRigAdapter(modelRoot, meta = {}) {
       applySafeDeltaEuler(bones.spine03, breath * 0.026 * idleMix, 0, swayCos * 0.008 * idleMix);
     }
 
-    if (wTx > 1e-4) {
-      const arch = wTx * clamp(transformOverlay.spineArch || 0, -0.5, 1.2);
-      if (Math.abs(arch) > 1e-4) {
-        // Negative rotation around world-aligned localRight pitches torso backward into natural chest arch
-        if (bones.spine01 && boneBasis.spine01) applyAdditiveAxisAngle(bones.spine01, boneBasis.spine01.right, -arch * THREE.MathUtils.degToRad(3.0));
-        if (bones.spine02 && boneBasis.spine02) applyAdditiveAxisAngle(bones.spine02, boneBasis.spine02.right, -arch * THREE.MathUtils.degToRad(4.0));
-        if (bones.spine03 && boneBasis.spine03) applyAdditiveAxisAngle(bones.spine03, boneBasis.spine03.right, -arch * THREE.MathUtils.degToRad(4.5));
-      }
+    const reactFlinch = (reactionState.zone === 'touch_body' && wTx <= 0.05) ? reactPulse : 0;
+    const arch = (wEff > 1e-4 ? wEff * clamp(effectiveOverlay.spineArch || 0, -0.5, 1.2) : 0) + reactFlinch * 0.35;
+    if (Math.abs(arch) > 1e-4) {
+      if (bones.spine01 && boneBasis.spine01) applyAdditiveAxisAngle(bones.spine01, boneBasis.spine01.right, -arch * THREE.MathUtils.degToRad(3.0));
+      if (bones.spine02 && boneBasis.spine02) applyAdditiveAxisAngle(bones.spine02, boneBasis.spine02.right, -arch * THREE.MathUtils.degToRad(4.0));
+      if (bones.spine03 && boneBasis.spine03) applyAdditiveAxisAngle(bones.spine03, boneBasis.spine03.right, -arch * THREE.MathUtils.degToRad(4.5));
     }
 
-    // 2. Natural relaxed Idle arms + additive anatomical transform arm motion
-    applyCalibratedArmDrop(bones.shoulderL, bones.upperArmL, bones.lowerArmL, bones.handL, armCalibL, breath, 'L', transformOverlay);
-    applyCalibratedArmDrop(bones.shoulderR, bones.upperArmR, bones.lowerArmR, bones.handR, armCalibR, breath, 'R', transformOverlay);
+    // 2. Natural relaxed Idle arms + additive anatomical transform/pose arm motion (respects bustAbductionDeg)
+    const armOverlay = effectiveOverlay
+      ? { ...effectiveOverlay, armSpread: clamp((effectiveOverlay.armSpread || 0) + reactFlinch * 0.14 + Math.max(0, extraBustAbductRad * 0.4), 0, 1.2) }
+      : (reactFlinch > 1e-4 ? { weight: 1, armSpread: reactFlinch * 0.16, rightArmLift: 0, rightArmPull: 0 } : null);
 
-    // 3. Natural neck & head micro-motion + additive transform head pitch (nod down / tilt up 10-14 deg)
+    applyCalibratedArmDrop(bones.shoulderL, bones.upperArmL, bones.lowerArmL, bones.handL, armCalibL, breath, 'L', armOverlay);
+    applyCalibratedArmDrop(bones.shoulderR, bones.upperArmR, bones.lowerArmR, bones.handR, armCalibR, breath, 'R', armOverlay);
+
+    // 3. Natural neck & head micro-motion + transform/pose head pitch & roll + touch head-tilt reaction
     const lookYaw = mouseNDC ? clamp(mouseNDC.x * 0.13, -0.13, 0.13) * idleMix : 0;
     const lookPitch = mouseNDC ? clamp(-mouseNDC.y * 0.07, -0.07, 0.07) * idleMix : 0;
 
@@ -931,16 +1014,21 @@ export function createRigAdapter(modelRoot, meta = {}) {
       );
     }
 
-    if (wTx > 1e-4) {
-      const headPitch = wTx * (transformOverlay.headPitchRad || 0);
-      if (Math.abs(headPitch) > 1e-4) {
-        if (bones.neck && boneBasis.neck) applyAdditiveAxisAngle(bones.neck, boneBasis.neck.right, headPitch * 0.35);
-        if (bones.head && boneBasis.head) applyAdditiveAxisAngle(bones.head, boneBasis.head.right, headPitch * 0.65);
-      }
+    const reactHeadRoll = (reactionState.zone === 'touch_head' && wTx <= 0.05) ? reactPulse * THREE.MathUtils.degToRad(7.5) : 0;
+    const reactHeadPitch = (reactionState.zone === 'touch_head' && wTx <= 0.05) ? reactPulse * THREE.MathUtils.degToRad(4.0) : 0;
+    const headPitch = (wEff > 1e-4 ? wEff * (effectiveOverlay.headPitchRad || 0) : 0) + reactHeadPitch;
+    const headRoll = (wTx <= 1e-4 ? THREE.MathUtils.degToRad(activePoseBlend.headRollDeg) : 0) + reactHeadRoll;
+
+    if (Math.abs(headPitch) > 1e-4) {
+      if (bones.neck && boneBasis.neck) applyAdditiveAxisAngle(bones.neck, boneBasis.neck.right, headPitch * 0.35);
+      if (bones.head && boneBasis.head) applyAdditiveAxisAngle(bones.head, boneBasis.head.right, headPitch * 0.65);
+    }
+    if (Math.abs(headRoll) > 1e-4 && bones.head && boneBasis.head) {
+      applyAdditiveAxisAngle(bones.head, boneBasis.head.fwd, headRoll);
     }
 
     // 4. Enforce lock on all fingers, all *_s_* & *_dam_* bones, and protected shoulders
-    lockProtectedBones(wTx > 1e-4);
+    lockProtectedBones(wEff > 1e-4);
   }
 
   function getHeadWorldPosition(out = new THREE.Vector3()) {
@@ -1013,6 +1101,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     totalHeight,
     restHeadWorldPos,
     resetToRestPose,
+    triggerReaction,
     update,
     getHeadWorldPosition,
     getRightHandWorldPosition,

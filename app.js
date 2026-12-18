@@ -975,11 +975,12 @@ ui.btnOutfitAllOff?.addEventListener('click', () => {
 
 ui.poseModeBtns.forEach((btn) => {
   btn.addEventListener('click', () => {
-    const mode = btn.dataset.poseMode === 'rest' ? 'rest' : 'idle';
+    const mode = btn.dataset.poseMode || 'idle';
     state.poseMode = mode;
     const formObj = getActiveFormObj();
-    if (mode === 'rest' && formObj?.rig) {
-      formObj.rig.resetToRestPose();
+    if (mode === 'rest') {
+      formObj?.rig?.resetToRestPose?.();
+      formObj?.expressions?.clearAll?.();
     }
     updatePoseUI();
   });
@@ -1164,6 +1165,8 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 
   if (hits.length > 0) {
     const zone = hits[0].object.userData.hitZone || 'touch_body';
+    formObj.rig?.triggerReaction?.(zone);
+    formObj.expressions?.triggerReaction?.(zone, state.mood);
     triggerInteraction(zone);
   } else {
     closeAllDrawers();
@@ -1279,10 +1282,16 @@ function animate() {
   // 1. Advance 4-stage transform pose overlay & mid-pose form swap using clamped dt
   transformCtrl.stepPose(dt, getActiveCharConfig());
 
-  // 2. Update active form's isolated rig (Idle + additive transform overlay) & mask shader
+  // 2. Update active form's isolated rig (Idle + safe pose + additive transform overlay), expressions & mask shader
   const formObj = getActiveFormObj();
   if (formObj) {
-    formObj.rig.update(state.poseMode, elapsedSec, state.mouseNDC, transformCtrl.getPoseOverlay());
+    const txOverlay = transformCtrl.getPoseOverlay();
+    formObj.rig.update(state.poseMode, elapsedSec, state.mouseNDC, txOverlay);
+    formObj.expressions?.update?.(dt, {
+      poseMode: state.poseMode,
+      mood: state.mood,
+      txOverlay,
+    });
     formObj.materials.updateFrame();
   }
 

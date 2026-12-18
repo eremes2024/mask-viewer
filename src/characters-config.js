@@ -13,6 +13,14 @@ export const DEFAULT_CHARACTERS_CONFIG = {
       targetHeight: 1.65,
       normalModel: 'models/student_01.glb',
       maskModel: 'models/student_01_mask.glb',
+      rigTuning: {
+        transformDurationSec: 4.8,
+        bustAbductionDeg: {
+          normal: 18,
+          mask: 22
+        },
+        idleHipShift: 1.0
+      },
       materials: {
         normal: {
           hairColor: '#1e130d',
