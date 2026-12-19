@@ -164,6 +164,201 @@ function normalizeScaleAndGround(modelRoot, targetHeight = 1.65) {
 }
 
 /**
+ * Unify rest position, smooth normal, skin weights (top 4), and morph deltas across coincident
+ * UV-seam vertices of SkinnedMeshes so split UV islands (e.g. HS2 o_body_cf.001 shoulder & neck
+ * seams) can never rip open into visible cracks when bones rotate or pivot-compensate.
+ */
+function stitchCoincidentSeamVertices(modelRoot) {
+  modelRoot.traverse((obj) => {
+    if (!obj.isSkinnedMesh || !obj.geometry) return;
+    const geo = obj.geometry;
+    const posAttr = geo.attributes?.position;
+    const skinIdxAttr = geo.attributes?.skinIndex;
+    const skinWAttr = geo.attributes?.skinWeight;
+    if (!posAttr || !skinIdxAttr || !skinWAttr || skinWAttr.normalized) return;
+
+    const count = posAttr.count;
+    if (count < 4) return;
+
+    // Measure local geometry extent to derive a safe seam-coincidence tolerance (~0.7mm world)
+    geo.computeBoundingBox();
+    const bb = geo.boundingBox;
+    if (!bb || bb.isEmpty()) return;
+    bb.getSize(_tmpSize);
+    const extent = Math.max(_tmpSize.x, _tmpSize.y, _tmpSize.z);
+    if (extent <= 1e-6) return;
+
+    const tol = Math.max(1e-5, extent * 0.00045);
+    const tolSq = tol * tol;
+    const invCell = 1.0 / (tol * 2.0);
+
+    // Spatial hash bucketing
+    const grid = new Map();
+    const keyOf = (ix, iy, iz) => `${ix},${iy},${iz}`;
+    for (let i = 0; i < count; i++) {
+      const x = posAttr.getX(i);
+      const y = posAttr.getY(i);
+      const z = posAttr.getZ(i);
+      const k = keyOf(Math.floor(x * invCell), Math.floor(y * invCell), Math.floor(z * invCell));
+      let bucket = grid.get(k);
+      if (!bucket) {
+        bucket = [];
+        grid.set(k, bucket);
+      }
+      bucket.push(i);
+    }
+
+    const normAttr = geo.attributes?.normal || null;
+    const morphPosAttrs = Array.isArray(geo.morphAttributes?.position)
+      ? geo.morphAttributes.position
+      : [];
+
+    const visited = new Uint8Array(count);
+    const weightMap = new Map();
+    let stitchedClusters = 0;
+
+    for (let i = 0; i < count; i++) {
+      if (visited[i]) continue;
+      const x0 = posAttr.getX(i);
+      const y0 = posAttr.getY(i);
+      const z0 = posAttr.getZ(i);
+      const cx = Math.floor(x0 * invCell);
+      const cy = Math.floor(y0 * invCell);
+      const cz = Math.floor(z0 * invCell);
+
+      const cluster = [i];
+      visited[i] = 1;
+
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dz = -1; dz <= 1; dz++) {
+            const bucket = grid.get(keyOf(cx + dx, cy + dy, cz + dz));
+            if (!bucket) continue;
+            for (let bi = 0; bi < bucket.length; bi++) {
+              const j = bucket[bi];
+              if (visited[j]) continue;
+              const ddx = posAttr.getX(j) - x0;
+              const ddy = posAttr.getY(j) - y0;
+              const ddz = posAttr.getZ(j) - z0;
+              if (ddx * ddx + ddy * ddy + ddz * ddz <= tolSq) {
+                visited[j] = 1;
+                cluster.push(j);
+              }
+            }
+          }
+        }
+      }
+
+      if (cluster.length < 2) continue;
+      stitchedClusters++;
+
+      const invN = 1.0 / cluster.length;
+
+      // 1. Exact shared rest position (preserves distinct UVs on each vertex)
+      let ax = 0, ay = 0, az = 0;
+      for (let c = 0; c < cluster.length; c++) {
+        const idx = cluster[c];
+        ax += posAttr.getX(idx);
+        ay += posAttr.getY(idx);
+        az += posAttr.getZ(idx);
+      }
+      ax *= invN; ay *= invN; az *= invN;
+      for (let c = 0; c < cluster.length; c++) {
+        posAttr.setXYZ(cluster[c], ax, ay, az);
+      }
+
+      // 2. Smooth shared rest normal across genuine UV seams (skip sharp >70 deg edges)
+      if (normAttr) {
+        const nx0 = normAttr.getX(cluster[0]);
+        const ny0 = normAttr.getY(cluster[0]);
+        const nz0 = normAttr.getZ(cluster[0]);
+        let smoothable = true;
+        let anx = 0, any = 0, anz = 0;
+        for (let c = 0; c < cluster.length; c++) {
+          const idx = cluster[c];
+          const nx = normAttr.getX(idx);
+          const ny = normAttr.getY(idx);
+          const nz = normAttr.getZ(idx);
+          if (nx * nx0 + ny * ny0 + nz * nz0 < 0.35) {
+            smoothable = false;
+            break;
+          }
+          anx += nx; any += ny; anz += nz;
+        }
+        if (smoothable) {
+          const nLen = Math.hypot(anx, any, anz);
+          if (nLen > 1e-6) {
+            anx /= nLen; any /= nLen; anz /= nLen;
+            for (let c = 0; c < cluster.length; c++) {
+              normAttr.setXYZ(cluster[c], anx, any, anz);
+            }
+          }
+        }
+      }
+
+      // 3. Unify skin weights across all coincident seam vertices (merge top 4, renormalize to 1.0)
+      weightMap.clear();
+      for (let c = 0; c < cluster.length; c++) {
+        const idx = cluster[c];
+        const i0 = skinIdxAttr.getX(idx), w0 = skinWAttr.getX(idx);
+        const i1 = skinIdxAttr.getY(idx), w1 = skinWAttr.getY(idx);
+        const i2 = skinIdxAttr.getZ(idx), w2 = skinWAttr.getZ(idx);
+        const i3 = skinIdxAttr.getW(idx), w3 = skinWAttr.getW(idx);
+        if (w0 > 1e-6) weightMap.set(i0, (weightMap.get(i0) || 0) + w0);
+        if (w1 > 1e-6) weightMap.set(i1, (weightMap.get(i1) || 0) + w1);
+        if (w2 > 1e-6) weightMap.set(i2, (weightMap.get(i2) || 0) + w2);
+        if (w3 > 1e-6) weightMap.set(i3, (weightMap.get(i3) || 0) + w3);
+      }
+
+      if (weightMap.size > 0) {
+        const top = Array.from(weightMap.entries())
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 4);
+        let sumW = 0;
+        for (let t = 0; t < top.length; t++) sumW += top[t][1];
+        if (sumW > 1e-6) {
+          const b0 = top[0] ? top[0][0] : 0, ww0 = top[0] ? top[0][1] / sumW : 0;
+          const b1 = top[1] ? top[1][0] : 0, ww1 = top[1] ? top[1][1] / sumW : 0;
+          const b2 = top[2] ? top[2][0] : 0, ww2 = top[2] ? top[2][1] / sumW : 0;
+          const b3 = top[3] ? top[3][0] : 0, ww3 = top[3] ? top[3][1] / sumW : 0;
+          for (let c = 0; c < cluster.length; c++) {
+            const idx = cluster[c];
+            skinIdxAttr.setXYZW(idx, b0, b1, b2, b3);
+            skinWAttr.setXYZW(idx, ww0, ww1, ww2, ww3);
+          }
+        }
+      }
+
+      // 4. Unify morph target deltas (e.g. Barefoot_Flat) across coincident seam vertices
+      for (let m = 0; m < morphPosAttrs.length; m++) {
+        const mAttr = morphPosAttrs[m];
+        let mx = 0, my = 0, mz = 0;
+        for (let c = 0; c < cluster.length; c++) {
+          const idx = cluster[c];
+          mx += mAttr.getX(idx);
+          my += mAttr.getY(idx);
+          mz += mAttr.getZ(idx);
+        }
+        mx *= invN; my *= invN; mz *= invN;
+        for (let c = 0; c < cluster.length; c++) {
+          mAttr.setXYZ(cluster[c], mx, my, mz);
+        }
+      }
+    }
+
+    if (stitchedClusters > 0) {
+      posAttr.needsUpdate = true;
+      skinIdxAttr.needsUpdate = true;
+      skinWAttr.needsUpdate = true;
+      if (normAttr) normAttr.needsUpdate = true;
+      for (let m = 0; m < morphPosAttrs.length; m++) {
+        morphPosAttrs[m].needsUpdate = true;
+      }
+    }
+  });
+}
+
+/**
  * Tag real GLB meshes for Raycaster hit zones ('touch_head' | 'touch_body') and enable shadows.
  */
 function configureMeshesAndHitZones(modelRoot) {
@@ -196,6 +391,9 @@ export function loadGlbForm(url, formKey, charConfig, dracoDecoderPath, onProgre
         root.name = `${charConfig.id}_${formKey}_root`;
         const sceneObj = gltf.scene;
         root.add(sceneObj);
+
+        // Stitch split UV-seam vertices & skin weights BEFORE grounding and rig setup
+        stitchCoincidentSeamVertices(root);
 
         const targetHeight = charConfig?.targetHeight || 1.65;
         const normInfo = normalizeScaleAndGround(root, targetHeight);

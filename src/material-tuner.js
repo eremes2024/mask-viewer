@@ -83,12 +83,10 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds) {
     roughnessMap: origMat?.roughnessMap || null,
     aoMap: origMat?.aoMap || null,
     roughness: cfg.maskRoughness ?? 0.18,
-    metalness: 0.04,
+    metalness: 0.02,
     clearcoat: cfg.maskClearcoat ?? 0.85,
     clearcoatRoughness: cfg.maskClearcoatRoughness ?? 0.14,
-    sheen: 0.12,
-    sheenColor: new THREE.Color(0x9eff8a),
-    sheenRoughness: 0.42,
+    sheen: 0.0,
     side: origMat?.side ?? THREE.FrontSide
   });
 
@@ -102,8 +100,9 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds) {
     uHeadHalfD: { value: Math.max(0.03, headBounds.halfD) },
     uMaskGreen: { value: greenCol },
     uNeckSkin: { value: skinCol },
+    uHasHeadMap: { value: origMat?.map ? 1.0 : 0.0 },
     uMaskRough: { value: cfg.maskRoughness ?? 0.18 },
-    uSkinRough: { value: cfg.neckSkinRoughness ?? 0.56 },
+    uSkinRough: { value: cfg.neckSkinRoughness ?? cfg.skinRoughness ?? 0.56 },
     uMaskClearcoat: { value: cfg.maskClearcoat ?? 0.85 },
     uChinY: { value: jawCut.chinY ?? 0.03 },
     uEarUnderY: { value: jawCut.earUnderY ?? 0.14 },
@@ -112,7 +111,7 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds) {
   };
 
   physMat.userData.maskShaderUniforms = uniforms;
-  physMat.customProgramCacheKey = () => 'glb-green-rubber-mask-jawcut-v2';
+  physMat.customProgramCacheKey = () => 'glb-green-rubber-mask-jawcut-v3';
 
   physMat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -147,6 +146,7 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds) {
         uniform float uHeadHalfD;
         uniform vec3 uMaskGreen;
         uniform vec3 uNeckSkin;
+        uniform float uHasHeadMap;
         uniform float uMaskRough;
         uniform float uSkinRough;
         uniform float uMaskClearcoat;
@@ -182,11 +182,12 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds) {
         '#include <color_fragment>',
         `#include <color_fragment>
         float maskF = evalGreenMaskFactor(vMaskWorldRestPos);
-        // Preserve subtle texture detail (lips/eyes/shading) while tinting green mask vs skin neck
+        // Preserve original GLB head skin texture below jawline so neck/chin matches body seamlessly
         float luma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
         float detail = mix(0.84, 1.12, clamp(luma, 0.0, 1.0));
         vec3 greenRubberRgb = uMaskGreen * detail;
-        vec3 neckSkinRgb = uNeckSkin * mix(0.88, 1.08, clamp(luma, 0.0, 1.0));
+        vec3 fallbackNeckRgb = uNeckSkin * mix(0.88, 1.08, clamp(luma, 0.0, 1.0));
+        vec3 neckSkinRgb = mix(fallbackNeckRgb, diffuseColor.rgb, uHasHeadMap);
         diffuseColor.rgb = mix(neckSkinRgb, greenRubberRgb, maskF);`
       )
       .replace(
@@ -308,7 +309,11 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
         eyeMeshes.push(obj);
         const lowerEye = meshName.toLowerCase();
         if (formKey === 'mask') {
-          cloned.color = new THREE.Color(matCfg.irisColor || '#e61919');
+          // Keep white multiplier when GLB carries its own eye texture (white sclera + red iris)
+          // so sclera never turns red; only tint red if the eye mesh has no texture map.
+          cloned.color = cloned.map
+            ? new THREE.Color(0xffffff)
+            : new THREE.Color(matCfg.irisColor || '#e61919');
           if (cloned.roughness !== undefined) cloned.roughness = matCfg.irisRoughness ?? 0.08;
           if (cloned.metalness !== undefined) cloned.metalness = 0.04;
           cloned.envMapIntensity = 1.25;

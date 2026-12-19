@@ -10,12 +10,15 @@
 - **โมเดลหลักใหม่ (`characters.json`, `src/characters-config.js`)**:
   - ร่างปกติ (`normal`): `models/kead_before.glb` (393 กระดูกจริง, Apply Scale = 1.0, 4 weights/vertex).
   - ร่างหน้ากาก (`mask`): `models/kead_after.glb` (404 กระดูกจริง, Apply Scale = 1.0, 4 weights/vertex, มี Shape Key `"Barefoot_Flat"` บน `o_body_cf.001` และ `o_panst_a`).
-- **ระบบกระดูกจริง 3D Socket Pivots + ท่า Idle ธรรมชาติ (`src/rig-adapter.js`, `src/material-tuner.js`, `app.js`)**:
-  - แก้ปัญหารอยขาด/ร่องเว้าที่หัวไหล่และรักแร้ของทั้ง `kead_before.glb` และ `kead_after.glb`:
-    - วัดช่วงเบ้าไหล่จริง (`shoulderSocketY`, `shoulderSocketAbsX`) จากแถบหัวไหล่ของเมชตัวละคร (`measureRestMeshLandmarks`) และใช้ `computeBone3DPivotLocal` ชดเชยจุดหมุนแบบ 3 มิติ (ทั้งแกน X และ Y) ให้กระดูกไหปลาร้า (`cf_J_Shoulder_L/R`), ต้นแขน (`cf_J_ArmUp00_L/R`), ข้อศอก (`cf_J_ArmLow01_L/R`), กระดูกสันหลัง (`hips`, `spine01..03`), คอ/ศีรษะ (`neck`, `head`) และสะโพก/เข่า (`upperLeg`, `lowerLeg`).
-    - แบ่งมุมเอาแขนลงอย่างสมดุล (`shoulderShareDeg: 11°` บนไหปลาร้า + `~62.5°` บนต้นแขน, รวม `targetAngleFromDownDeg: 16.5°`) พร้อม `armForwardDeg: 3.5°`, `elbowForwardBendDeg: 16°`, `forearmInwardDeg: 4.5°` และ `wristRelaxDeg: 5°` (ล็อกนิ้วมือและ `*_s_*`/`*_dam_*` 100%) ให้ท่า Idle ดูผ่อนคลายธรรมชาติและลดแรงดึงผิวหัวไหล่กว่า 2 เท่า.
-    - ปรับขอบเขตการลากข้อต่อ (`USER_POSE_LIMITS`) ให้ปลอดภัยไม่เกิดรอยพับเว้าที่รักแร้ สะโพก เอว และคอ.
-  - โหมด `🦴 กระดูก AI` ใช้ `createSyncedSkeletonHelper()` ซิงก์ transform/scale ของกระดูกจริงทุกชิ้นตรงกับเมชจริงทุกเฟรม และดวงตาธรรมชาติร่างปกติซิงก์ `uHeadDeltaInv` ตาม `cf_J_Head`.
+- **เย็บรอยต่อ UV Seam + Skin Weights อัตโนมัติตอนโหลด GLB (`src/glb-loader.js`)**:
+  - `stitchCoincidentSeamVertices()` ทำงานก่อน `normalizeScaleAndGround()` และ `createRigAdapter()` เพื่อรวมจุดยอดซ้ำตามแนว UV Seam (เช่น รอยต่อหัวไหล่-แขน และรอยต่อไหปลาร้า-คอ บน `o_body_cf.001` ของทั้ง 2 ร่าง) ให้ใช้ rest position, smooth normal (เฉพาะรอยต่อผิวเรียบ), Top-4 `(skinIndex, skinWeight)` และ morph delta (`Barefoot_Flat`) ชุดเดียวกัน 100% โดยไม่ทำลาย UV map — ป้องกันรอยแยก/รอยขาดเวลาขยับกระดูกไหล่และแขน.
+- **ระบบกระดูกจริง 3D Socket Pivots + ท่า Idle ธรรมชาติ (`src/rig-adapter.js`, `app.js`)**:
+  - วัดช่วงเบ้าไหล่จริง (`shoulderSocketY`, `shoulderSocketAbsX`) จากเมชและใช้ `computeBone3DPivotLocal` ชดเชยจุดหมุน 3 มิติให้กระดูกไหปลาร้า, ต้นแขน, ข้อศอก, กระดูกสันหลัง, คอ/ศีรษะ และสะโพก/เข่า.
+  - แบ่งมุมเอาแขนลงอย่างสมดุล (`shoulderShareDeg: 11°` + `~62.5°`, รวม `targetAngleFromDownDeg: 16.5°`) พร้อม `armForwardDeg: 3.5°`, `elbowForwardBendDeg: 16°`, `forearmInwardDeg: 4.5°` และ `wristRelaxDeg: 5°` (ล็อกนิ้วมือและ `*_s_*`/`*_dam_*` 100%) และจำกัดมุมลากข้อต่อ (`USER_POSE_LIMITS`) ให้ปลอดภัย.
+  - โหมด `🦴 กระดูก AI` ใช้ `createSyncedSkeletonHelper()` ซิงก์ transform/scale ของกระดูกจริงตรงกับเมชจริงทุกเฟรม และดวงตาธรรมชาติร่างปกติซิงก์ `uHeadDeltaInv` ตาม `cf_J_Head`.
+- **วัสดุร่างหน้ากาก (`src/material-tuner.js`)**:
+  - `buildMaskHeadMaterial` (`glb-green-rubber-mask-jawcut-v3`) ใช้สี texture จริงของ `Mat_After_Head` (`uHasHeadMap = 1.0`) ใต้แนวกรามโดยไม่ทับด้วยสี `#e5b89e` และปิด green `sheen` ให้สีผิวคอ/ใต้คางกลืนกับ `Mat_After_Body` บน `o_body_cf.001` ไร้รอยตัดสี.
+  - ดวงตาร่างหน้ากาก (`o_eyebase_L/R`, `Mat_After_Eye`) ใช้ตัวคูณสีขาว (`0xffffff`) เมื่อมี `cloned.map` เพื่อให้ตาขาวเป็นสีขาวสะอาดและม่านตาแดงสดตรงตาม texture จริงใน Blender (จะย้อม `irisColor` เฉพาะกรณีที่เมชตาไม่มี texture map).
 - **โหมดถอดส้นสูง/เดินเท้าเปล่าด้วย Morph Target (`src/glb-loader.js`, `src/clothing-manager.js`, `src/expression-controller.js`)**:
   - `normalizeScaleAndGround` วัดระดับพื้น `heeledGroundY` และ `barefootGroundY` (ตอน `"Barefoot_Flat" = 1.0`) จากจุดยอดต่ำสุดจริงโดยไม่หมุนกระดูกข้อเท้า.
   - การสลับรองเท้า `o_shoes_beasan1` (ทั้งหมุดเดี่ยว, `✨ ใส่หมด`, `🔓 ถอดหมด`) ซิงก์ `"Barefoot_Flat"` บน `o_body_cf.001` และ `o_panst_a` พร้อมปรับ `modelRoot.position.y` ทันที และ `src/expression-controller.js` เว้นไม่แตะ `"Barefoot_Flat"`.
@@ -30,4 +33,4 @@
 - `models/kead_before.glb`, `models/kead_after.glb`
 
 ## 4. งานค้างปัจจุบัน
-- รอผู้ใช้ตรวจยืนยันหลัง Cloudflare Pages deploy: รอยขาด/ร่องดำที่หัวไหล่และรักแร้หายไปในทั้ง `kead_before.glb` และ `kead_after.glb`, ท่า Idle บ่าลาดและแขนผ่อนคลายธรรมชาติขึ้น, และการลากจุดข้อต่อทุกจุด (แขน/มือ/ศีรษะ/ลำตัว/ขา) ไม่เกิดเนื้อเว้าแหว่ง.
+- รอผู้ใช้ตรวจยืนยันบนหน้าเว็บจริงหลัง Cloudflare Pages deploy: รอยต่อ/รอยแยกบริเวณหัวไหล่-แขน-คอหายสนิททั้ง 2 ร่าง, สีผิวคอ/ใต้คางร่างหน้ากากกลืนเป็นสีเดียวกับลำตัว, และตาขาวของร่างหน้ากากกลับมาเป็นสีขาวสะอาดพร้อมม่านตาแดงสดตรงตาม Blender.
