@@ -4,32 +4,29 @@
 - Static Vanilla HTML/CSS/JS + Three.js (`0.187.0` + `GLTFLoader` + `DRACOLoader`, Cloudflare Pages, branch `main`, root directory).
 - ไม่มี Backend และไม่มี Paid API.
 - ห้ามเปิดเบราว์เซอร์พรีวิว ห้ามเรนเดอร์ทดสอบ และห้ามแคปภาพ — ตรวจ Syntax ภายใน (`node --check`) แล้ว commit + `git push origin main`.
-- คงระบบเดิม: ท่า Idle ปกติของทั้ง 2 ร่าง, เสื้อเชิ้ตขาว `student_01.glb`, ดวงตาหลังแว่น, อัดวิดีโอ 360° อัตโนมัติ (`src/video-recorder.js`), PBR/SSS, แสง Three-Point Studio, กล้อง 360°, Grounding `y = 0`, ขอบหน้ากากเขียวคม + ตาแดง, Clothing Toggle, Mood 1–100 (`responses.json`) และ Multi-Character Switcher.
+- คงระบบเดิม: UI/UX Glassmorphism ใหม่ (แคปภาพ/6 มุม/360°, เสื้อผ้าแบบหมุดชี้จุด, ท่าทางแบบลากจุดข้อต่อ, ตรวจ/มุม, สไลเดอร์อารมณ์ด้านบน, กล่องข้อความด้านล่าง), อัดวิดีโอ 360° (`src/video-recorder.js`), PBR/SSS, แสง Three-Point Studio, กล้อง 360°, Grounding `y = 0`, ขอบหน้ากากเขียวคม + ตาแดง, Mood 1–100 (`responses.json`) และ Multi-Character Switcher.
 
-## 2. สเปกที่ผ่านแล้ว
-- **Unified Glassmorphism UI/UX & HUD (`index.html`, `style.css`, `app.js`)**:
-  - **แถบอารมณ์แนวนอนด้านบน (`#top-mood-hud`)**: กรอบกึ่งโปร่งแสงธีมเดียวกับกรอบข้อความด้านล่าง (ขอบเขียวอ่อนตอนเป็นร่างหน้ากาก), เลื่อนปรับอารมณ์ 1–100 ได้แบบเดิม (ไม่มีอิโมจิ), ปุ่มไอคอนวงกลมด้านขวา (`#btn-mask`) กดสวม/ถอดหน้ากาก — ร่างปกติเป็น SVG ผมเนิร์ดเปียคู่แสกกลางใส่แว่น, ร่างหน้ากากเป็น SVG หัวคนสีเขียว ผมบ๊อบเท ริมฝีปากแดง (ไม่มีคิ้ว).
-  - **กรอบคำพูดพื้นกึ่งโปร่งแสงด้านล่าง (`#speech-box-wrap`)**: แสดงประโยคล่าสุดค้างไว้ตลอดเวลา (ไม่มีป้ายชื่อ/ร่าง) พร้อมปุ่มซ่อน (`▾`) และปุ่มเปิดกลับ (`💬 คำพูด`).
-  - **โหมดเสื้อผ้าแบบชี้ไปที่ตัวละคร (`#clothing-callout-layer`)**: กดปุ่ม `👗` เพื่อแสดงป้ายชื่อพร้อมเส้นชี้ SVG จากตำแหน่ง 3D จริงของชิ้นส่วนเสื้อผ้าบนตัวละคร (เรียงสลับซ้าย-ขวาอัตโนมัติไม่ทับกันและขยับตามกล้องเรียลไทม์) กดที่ป้ายเพื่อถอด/ใส่ทันที พร้อมแถบลัด `✨ ใส่หมด / 🔓 ถอดหมด / ✕ ปิด`.
-  - **แถบปุ่ม 2 ข้างสมดุล 3 ต่อ 3**: ด้านซ้าย (`#left-capture-hud`) = `📷 แคปภาพ` (บันทึกภาพนิ่งมุมปัจจุบันแบบคลีนไม่มี UI พร้อมพื้นหลังสตูดิโอ .png) + `📸 6 มุม` (ถ่ายภาพ 6 มุมอัตโนมัติตามจุดโฟกัสปัจจุบันรวมเป็นตาราง 3×2 .png) + `🎥 360°` (อัดวิดีโอหมุนรอบตัว); ด้านขวา (`#right-action-hud`) = `👗 เสื้อผ้า` + `💃 ท่าทาง` + `🔬 ตรวจ/มุม`.
-  - **แผงตรวจ/มุมกล้องรวมเป็นชุดเดียว (`#inspect-drawer`)**: จุดโฟกัส 5 จุด + มุมกล้อง 7 มุมไม่ซ้ำ + รีเซ็ตมุม + หมุนช้า 360° (12/18 วิ) + ตรวจวัสดุ (`💇 ซ่อนผม`, `👁️ ซ่อนตา`, `🗿 ผิวปูน`) และโหมดกระดูกแยก 2 ระบบ (`✋ ดึงจัดท่า` + `🦴 กระดูก AI`).
-- **Dual Bone Modes: User Drag + AI Debug Skeleton (`src/bone-manipulator.js`, `src/rig-adapter.js`, `index.html`, `style.css`, `app.js`)**:
-  - **โหมด `✋ ดึงจัดท่า`**: แก้บั๊กคูณสเกลซ้ำในร่างปกติ (`getSkeletonJoints` ใช้ `modelRoot.quaternion` + `position` โดยไม่คูณ `scale` ซ้ำ) ทำให้เส้นและจุดข้อต่อ 10 จุดเกาะตรงตัวทั้ง 2 ร่าง พร้อมบีบขอบเขตองศา (`USER_POSE_LIMITS`) ให้แคบลงเพื่อลดอาการผิวหนังรักแร้/สะโพกพับ, ค้างท่าเมื่อปล่อยมือ, และมีปุ่ม `🔄 รีเซ็ตท่า`.
-  - **โหมด `🦴 กระดูก AI`**: แสดง `THREE.SkeletonHelper` แบบ X-Ray เห็นกระดูกจริงทุกชิ้นในไฟล์ GLB + แถบด้านล่างแสดงจำนวนกระดูกจริงและปุ่ม `📋 คัดลอกค่าให้ AI` (`getDebugRigReport`) คัดลอก JSON พิกัด/องศา/สเกลไว้ส่งให้ AI วิเคราะห์แก้บั๊กได้ทันที.
-- **Hand/Mask Timing & Magnetic Suction Snap (`src/transform-controller.js`)**:
-  - ความยาวแอนิเมชันสวม/ถอดหน้ากาก `4.8s` พร้อมจังหวะดูดติดใบหน้า (`maskMode: 'suction'`, `p = 0.27..0.36`) และส่งออก `expressionPreset` / `expressionWeight` ทุกเฟส.
-- **HS2 58-Blendshape Facial Expressions (`src/expression-controller.js`, `src/glb-loader.js`, `app.js`)**:
-  - ซิงก์ Morph Target ข้าม `o_head_0.002`, `o_eyelashes`, `o_eyelacrimal_02` ครบ 3 ระบบ: กะพริบตาอัตโนมัติ, สีหน้าตามจังหวะแปลงร่าง, และสีหน้าตาม Mood 1–100 + ปฏิกิริยาตอนแตะ.
-- **Livelier Idle, Touch Reactions & 3 Safe Standing Poses (`src/rig-adapter.js`, `index.html`, `app.js`)**:
-  - ท่า Idle ถ่ายน้ำหนักสะโพกเบาๆ และท่าโพสยืนปลอดภัย 3 ท่า (`pose_hip`, `pose_wave`, `pose_sway`) โดยล็อกนิ้วมือทั้งหมดและ `*_s_*`/`*_dam_*` ที่ `restQuaternion`.
-- **Config-Driven HS2 Proportion Knobs (`characters.json`, `src/characters-config.js`)**:
-  - `rigTuning` (`transformDurationSec`, `bustAbductionDeg`, `idleHipShift`).
+## 2. สเปกปัจจุบัน
+- **โมเดลหลักใหม่ (`characters.json`, `src/characters-config.js`)**:
+  - ร่างปกติ (`normal`): `models/kead_before.glb` (393 กระดูกจริง, Apply Scale = 1.0, 4 weights/vertex).
+  - ร่างหน้ากาก (`mask`): `models/kead_after.glb` (404 กระดูกจริง, Apply Scale = 1.0, 4 weights/vertex, มี Shape Key `"Barefoot_Flat"` บน `o_body_cf.001` และ `o_panst_a`).
+- **ระบบกระดูกจริงแบบรวมศูนย์ + ซิงก์ SkeletonHelper (`src/rig-adapter.js`, `src/material-tuner.js`, `app.js`)**:
+  - ทั้ง `kead_before.glb` และ `kead_after.glb` ใช้ไปป์ไลน์กระดูกจริงชุดเดียวกัน (ท่าเอาแขนลงธรรมชาติ, ยืนผ่อนคลาย, ท่าโพส 3 ท่า, แปลงร่าง 4 เฟส, และลากจุดข้อต่อ `✋ ดึงจัดท่า` + `🔄 รีเซ็ตท่า`) พร้อมวัดความสูงไหล่/ศีรษะจากเมชจริงอัตโนมัติ (`measureRestMeshLandmarks`) และชดเชยจุดหมุน (`applyBonePivotCompensation`) สำหรับไหล่ แขน คอ และศีรษะ.
+  - แก้ `SkeletonHelper` โหมด `🦴 กระดูก AI` ด้วย `createSyncedSkeletonHelper()` ที่คำนวณ `localAlignedAnchors` ของกระดูกจริงทุกชิ้นเทียบสเกลเมชและอัปเดตสดทุกเฟรมใน `animate()` ทำให้เส้นแขนและศีรษะเกาะตรงกับตัวเมชจริงทั้ง 2 ร่าง (ไม่ลอยกว้างหรือสูงกว่าเมช).
+  - ดวงตาธรรมชาติร่างปกติ (`src/material-tuner.js`) ซิงก์ `uHeadDeltaInv` ตามการหมุนกระดูก `cf_J_Head` จริงของ `kead_before.glb`.
+- **โหมดถอดส้นสูง/เดินเท้าเปล่าด้วย Morph Target (`src/glb-loader.js`, `src/clothing-manager.js`, `src/expression-controller.js`)**:
+  - `normalizeScaleAndGround` วัดระดับพื้นทั้งตอนใส่ส้นสูง (`heeledGroundY`) และตอนเปิด `"Barefoot_Flat" = 1.0` (`barefootGroundY`) จากจุดยอดต่ำสุดจริงของเมชโดยไม่หมุนกระดูกข้อเท้า.
+  - เมื่อซ่อน `o_shoes_beasan1` (ทั้งจากการกดหมุด `รองเท้า` หรือปุ่ม `🔓 ถอดหมด`) จะตั้ง `"Barefoot_Flat" = 1.0` บนทั้ง `o_body_cf.001` และ `o_panst_a` พร้อมลด `modelRoot.position.y` ลงสู่ `barefootGroundY`; เมื่อเปิดแสดงรองเท้าหรือกด `✨ ใส่หมด` จะคืน `"Barefoot_Flat" = 0.0` และคืนระดับ `heeledGroundY` ทันที.
+  - ป้องกัน `src/expression-controller.js` ไม่ให้จับหรือรีเซ็ตเมชตัว/ถุงน่องและ Shape Key `"Barefoot_Flat"` ทั้งในโหมด Idle และ Rest Pose.
+- **หมุดเสื้อผ้า 3D Callout ตรงชื่อเมชจริง (`src/clothing-manager.js`, `app.js`)**:
+  - `kead_before.glb` (8 หมุด): แว่นตา (`o_glasses_typeH_00_03`, `o_glasses_typeH_00_03_r`), นาฬิกา/เครื่องประดับ (`tokei2_de_tokei2`, `tokei2_re`), บรา (`o_bra_a`), เสื้อตัวบน (`o_top_yshirt1_a`), กางเกงชั้นใน (`o_shorts_a`), กระโปรง/ท่อนล่าง (`o_bot_skirt01_a_0`), ถุงน่อง (`o_panst_a`), รองเท้า (`o_shoes_cmsneak1`).
+  - `kead_after.glb` (5 หมุด): เสื้อตัวบน (เกาะอก) (`o_bustier_a.1`–`o_bustier_a.5`), กระโปรง/ท่อนล่าง (`o_bot_skirt_tsk3_a`), เล็บยาว (`o_gloves_longnails`), ถุงน่อง (`o_panst_a`), รองเท้า (`o_shoes_beasan1`) — ซ่อนหมุดที่ไม่มีเมชในร่างนั้นอัตโนมัติ และใช้ `computeAccurateMeshWorldBox` ให้หมุดชี้ตรงตำแหน่งเมชหลัง Skinned.
 
 ## 3. โครงสร้างไฟล์หลัก
 - `index.html`, `style.css`, `app.js`
 - `characters.json`, `responses.json`
 - `src/characters-config.js`, `src/glb-loader.js`, `src/rig-adapter.js`, `src/bone-manipulator.js`, `src/expression-controller.js`, `src/material-tuner.js`, `src/clothing-manager.js`, `src/transform-controller.js`, `src/video-recorder.js`
-- `models/student_01.glb`, `models/student_01_mask.glb`
+- `models/kead_before.glb`, `models/kead_after.glb`
 
 ## 4. งานค้างปัจจุบัน
-- รอผู้ใช้ตรวจยืนยันบนหน้าเว็บจริง: เส้นกระดูกร่างปกติเกาะตรงตัวแล้ว (ไม่พุ่งขึ้นฟ้า), ขอบเขตองศาการดึงที่แคบลงลดผิวบิด, และโหมดแยก `✋ ดึงจัดท่า` กับ `🦴 กระดูก AI` พร้อมปุ่มคัดลอกค่าให้ AI.
+- รอผู้ใช้ตรวจยืนยันบนหน้าเว็บจริง: โหลด `kead_before.glb` / `kead_after.glb`, ท่าแขนลง + ลากจุดข้อต่อทั้ง 2 ร่าง, `SkeletonHelper` ในโหมด `ตรวจ/มุม` ซิงก์ตรงเมช, และกดใส่/ถอดส้นสูง + ใส่หมด/ถอดหมด ใน `kead_after.glb` ว่าฝ่าเท้าแตะพื้นแท่นพอดี.

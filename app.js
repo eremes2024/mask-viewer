@@ -14,6 +14,7 @@ import {
 import { createTransformController } from './src/transform-controller.js';
 import { createAuto360Recorder } from './src/video-recorder.js';
 import { createBoneManipulator } from './src/bone-manipulator.js';
+import { computeAccurateMeshWorldBox } from './src/rig-adapter.js';
 
 // ======================================================
 // 1. Application State
@@ -583,7 +584,10 @@ function ensureClothingLocalAnchors(formObj) {
       const prevVis = m.visible;
       m.visible = true;
       m.updateWorldMatrix(true, false);
-      _calloutMeshBox.setFromObject(m);
+      computeAccurateMeshWorldBox(m, _calloutMeshBox);
+      if (_calloutMeshBox.isEmpty()) {
+        _calloutMeshBox.setFromObject(m);
+      }
       if (!_calloutMeshBox.isEmpty()) {
         _calloutBox.union(_calloutMeshBox);
       }
@@ -630,6 +634,7 @@ function renderClothingMenu() {
       btn.classList.toggle('is-on', !!next);
       btn.classList.toggle('is-off', !next);
       btn.setAttribute('aria-pressed', next ? 'true' : 'false');
+      if (drawerState.outfitOpen) updateClothingCallouts();
       triggerInteraction(next ? 'outfit_on' : 'outfit_off');
     });
 
@@ -849,7 +854,7 @@ function updatePoseUI() {
     if (!formObj) {
       ui.rigStatusNote.textContent = 'กำลังโหลดโครงกระดูก...';
     } else if (formObj.rig.hasRig) {
-      ui.rigStatusNote.textContent = `Rig: ${formObj.rig.boneCount} กระดูก | ล็อกไหล่ & นิ้วมือ 100% | หุบแขน 58°`;
+      ui.rigStatusNote.textContent = `Rig จริง: ${formObj.rig.boneCount} กระดูก | ล็อกไหล่ & นิ้วมือ 100% | เอาแขนลงธรรมชาติ`;
     } else if (formObj.rig.hasStaticArmRelaxer) {
       ui.rigStatusNote.textContent = 'โหมด Idle หุบแขนผ่อนคลาย 58° (กดสลับ Rest Pose เทียบได้)';
     } else {
@@ -940,7 +945,11 @@ function syncAiSkeletonHelper() {
     return;
   }
 
-  const helper = new THREE.SkeletonHelper(formObj.root);
+  const helper = formObj.rig.createSyncedSkeletonHelper
+    ? formObj.rig.createSyncedSkeletonHelper()
+    : new THREE.SkeletonHelper(formObj.root);
+  if (!helper) return;
+
   helper.renderOrder = 999;
   const mats = Array.isArray(helper.material) ? helper.material : [helper.material];
   for (const m of mats) {
@@ -953,7 +962,7 @@ function syncAiSkeletonHelper() {
   scene.add(helper);
   activeAiSkeletonHelper = helper;
   if (ui.aiSkeletonStatus) {
-    ui.aiSkeletonStatus.textContent = `🦴 Rig จริง: ${formObj.rig.boneCount} กระดูก`;
+    ui.aiSkeletonStatus.textContent = `🦴 Rig จริง: ${formObj.rig.boneCount} กระดูก (ซิงก์สเกลเมช)`;
   }
 }
 
@@ -1251,6 +1260,8 @@ ui.btnAiCopyRig?.addEventListener('click', async () => {
   const formObj = getActiveFormObj();
   if (!formObj?.rig?.getDebugRigReport) return;
   const report = formObj.rig.getDebugRigReport(state.poseMode);
+  report.barefoot = !!formObj.clothing?.isBarefoot?.();
+  report.hasBarefootMorph = !!formObj.clothing?.hasBarefootMorph;
   const text = JSON.stringify(report, null, 2);
   try {
     if (navigator.clipboard?.writeText) {
@@ -1672,6 +1683,9 @@ function animate() {
   } else {
     updateCameraPresetAnim(dt);
     updateInspectTurntable(dt);
+  }
+  if (activeAiSkeletonHelper?.update) {
+    activeAiSkeletonHelper.update();
   }
   controls.update();
   renderer.render(scene, camera);

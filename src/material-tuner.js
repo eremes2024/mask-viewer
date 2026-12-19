@@ -217,6 +217,7 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
   const allMeshes = [];
   const originalMaterials = new Map();
   let maskHeadShader = null;
+  const normalEyeShaders = [];
 
   modelRoot.updateMatrixWorld(true);
 
@@ -281,9 +282,11 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
         return cloned;
       }
 
-      // Zero any stuck eyelid/blink morph targets on head/eye meshes
+      // Zero any stuck eyelid/blink morph targets on head/eye meshes (never touches Barefoot_Flat)
       if (Array.isArray(obj.morphTargetInfluences) && obj.morphTargetInfluences.length > 0) {
+        const bfIdx = obj.morphTargetDictionary?.Barefoot_Flat;
         for (let mi = 0; mi < obj.morphTargetInfluences.length; mi++) {
+          if (mi === bfIdx) continue;
           obj.morphTargetInfluences[mi] = 0;
         }
       }
@@ -319,8 +322,8 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
           cloned.depthWrite = false;
           obj.renderOrder = 2;
         } else {
-          // Normal form o_eyebase_L/R: student_01.glb exported pale eyekage shadow texture without iris;
-          // synthesize crisp dark-brown iris + black pupil + twin catchlights in eyeball world space
+          // Normal form o_eyebase_L/R: synthesize crisp dark-brown iris + black pupil + twin catchlights
+          // mapped back into rest eyeball space via uHeadDeltaInv so iris tracks real cf_J_Head rotations
           const eyeBox = computeAccurateMeshWorldBox(obj, new THREE.Box3());
           const eyeCenter = new THREE.Vector3();
           const eyeSize = new THREE.Vector3();
@@ -342,17 +345,26 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
             depthWrite: true
           });
           const eyeUniforms = {
+            uHeadDeltaInv: { value: new THREE.Matrix4() },
             uEyeCenter: { value: eyeCenter },
             uEyeHalfSize: { value: new THREE.Vector2(eyeHalfW, eyeHalfH) }
           };
-          eyeMat.customProgramCacheKey = () => 'glb-normal-natural-iris-v1';
+          normalEyeShaders.push(eyeUniforms);
+          eyeMat.customProgramCacheKey = () => 'glb-normal-natural-iris-v2';
           eyeMat.onBeforeCompile = (shader) => {
             Object.assign(shader.uniforms, eyeUniforms);
             shader.vertexShader = shader.vertexShader
-              .replace('#include <common>', '#include <common>\nvarying vec3 vEyeWorldPos;')
+              .replace(
+                '#include <common>',
+                `#include <common>
+                uniform mat4 uHeadDeltaInv;
+                varying vec3 vEyeWorldPos;`
+              )
               .replace(
                 '#include <worldpos_vertex>',
-                '#include <worldpos_vertex>\nvEyeWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;'
+                `#include <worldpos_vertex>
+                vec4 eyeWp = modelMatrix * vec4(transformed, 1.0);
+                vEyeWorldPos = (uHeadDeltaInv * eyeWp).xyz;`
               );
             shader.fragmentShader = shader.fragmentShader
               .replace(
@@ -470,7 +482,7 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
   });
 
   function updateFrame() {
-    if (!maskHeadShader) return;
+    if (!maskHeadShader && normalEyeShaders.length === 0) return;
     if (headBone) {
       modelRoot.updateMatrixWorld(true);
       headBone.getWorldPosition(_headPos);
@@ -481,9 +493,11 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
       _tmpMatB.makeRotationFromQuaternion(_deltaQuat.invert());
       _invDeltaMatrix.makeTranslation(restHeadBonePos.x, restHeadBonePos.y, restHeadBonePos.z);
       _invDeltaMatrix.multiply(_tmpMatB).multiply(_tmpMatA);
-      maskHeadShader.uHeadDeltaInv.value.copy(_invDeltaMatrix);
+      if (maskHeadShader) maskHeadShader.uHeadDeltaInv.value.copy(_invDeltaMatrix);
+      for (const eyeU of normalEyeShaders) eyeU.uHeadDeltaInv.value.copy(_invDeltaMatrix);
     } else {
-      maskHeadShader.uHeadDeltaInv.value.identity();
+      if (maskHeadShader) maskHeadShader.uHeadDeltaInv.value.identity();
+      for (const eyeU of normalEyeShaders) eyeU.uHeadDeltaInv.value.identity();
     }
   }
 

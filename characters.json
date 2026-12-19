@@ -8,8 +8,8 @@
       "responsesKey": "nerd",
       "responsesFile": "responses.json",
       "targetHeight": 1.65,
-      "normalModel": "models/student_01.glb",
-      "maskModel": "models/student_01_mask.glb",
+      "normalModel": "models/kead_before.glb",
+      "maskModel": "models/kead_after.glb",
       "rigTuning": {
         "transformDurationSec": 4.8,
         "bustAbductionDeg": {

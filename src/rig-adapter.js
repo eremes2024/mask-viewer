@@ -40,22 +40,22 @@ const FINGER_REGEX = /(thumb|index|middle|ring|little|pinky|finger|hand_.*0[1-3]
 const LOCKED_SHOULDER_REGEX = /(shoulder|clavicle|armup0[1-3]_s|armup01_dam)/i;
 const STATIC_ARM_SKIP_REGEX = /(head|hair|eye|lash|glasses|megane|tooth|tang|skirt|bot_|shorts|panst|shoes|sneak|pump)/i;
 
-// Separate per-form Idle arm profiles (mask form keeps approved shoulder & upper-arm angles 100%)
+// Unified natural relaxed Idle arm profiles for real rigged GLBs (kead_before.glb & kead_after.glb)
 const FORM_ARM_PROFILES = {
   mask: {
-    targetAngleFromDownDeg: 20.0,  // LOCKED 100%: approved mask-form upper arm clearance
-    shoulderShareDeg: 0.0,         // LOCKED 100%: mask shoulders stay at restQuaternion
-    armForwardDeg: 0.0,            // LOCKED 100%
-    elbowForwardBendDeg: 13.0,     // LOCKED 100%
+    targetAngleFromDownDeg: 20.0,  // Natural relaxed upper arm clearance
+    shoulderShareDeg: 0.0,         // Keep clavicle/shoulder at restQuaternion during Idle
+    armForwardDeg: 0.0,
+    elbowForwardBendDeg: 13.0,
     staticDropDeg: 70.0
   },
   normal: {
-    targetAngleFromDownDeg: 24.0,  // Total 66 deg drop = 12 deg shoulder slope + 54 deg upper arm drop
-    shoulderShareDeg: 12.0,        // +4 deg rounder top shoulder slope (8 -> 12 deg) for rigged normal GLB
-    armForwardDeg: 4.0,            // Keep +4 deg forward upper arm alignment
-    elbowForwardBendDeg: 13.0,     // Gentle forward elbow relaxation
-    staticShoulderSlopeDeg: 12.0,  // +4 deg rounder top shoulder slope (8 -> 12 deg)
-    staticDropDeg: 54.0            // -4 deg eased arm drop (58 -> 54 deg) to keep total 66 deg clearance
+    targetAngleFromDownDeg: 20.0,  // Unified real-bone natural arm drop matching mask form
+    shoulderShareDeg: 0.0,         // Keep clavicle/shoulder at restQuaternion during Idle (zero inward pull)
+    armForwardDeg: 0.0,
+    elbowForwardBendDeg: 13.0,
+    staticShoulderSlopeDeg: 12.0,  // Fallback only for unskinned static GLBs
+    staticDropDeg: 54.0
   }
 };
 
@@ -88,7 +88,7 @@ function smootherstep(edge0, edge1, x) {
 }
 
 /**
- * Compute true world-space Box3 of a mesh (handles SkinnedMesh accurately via getVertexPosition).
+ * Compute true world-space Box3 of a mesh (handles SkinnedMesh + morphs accurately via getVertexPosition).
  */
 export function computeAccurateMeshWorldBox(mesh, targetBox = new THREE.Box3()) {
   targetBox.makeEmpty();
@@ -97,8 +97,8 @@ export function computeAccurateMeshWorldBox(mesh, targetBox = new THREE.Box3()) 
   const count = posAttr.count;
   const step = count > 16000 ? 2 : 1;
 
-  if (mesh.isSkinnedMesh && typeof mesh.getVertexPosition === 'function') {
-    mesh.skeleton?.update();
+  if (typeof mesh.getVertexPosition === 'function') {
+    if (mesh.isSkinnedMesh) mesh.skeleton?.update();
     for (let i = 0; i < count; i += step) {
       mesh.getVertexPosition(i, _tmpV);
       _tmpV.applyMatrix4(mesh.matrixWorld);
@@ -118,11 +118,99 @@ export function computeAccurateMeshWorldBox(mesh, targetBox = new THREE.Box3()) 
 }
 
 /**
+ * Measure actual rest-pose anatomical landmarks (arm centerline Y, arm max X span, head bounds, shoe height)
+ * directly from the loaded GLB meshes so HS2 bone-to-mesh proportion offsets are calibrated automatically.
+ */
+function measureRestMeshLandmarks(modelRoot, bodyMesh, headMesh, totalHeight) {
+  let armYSum = 0;
+  let armZSum = 0;
+  let armSamples = 0;
+  let maxArmAbsX = 0;
+
+  const bandYMin = totalHeight * 0.66;
+  const bandYMax = totalHeight * 0.92;
+  const armXMin = totalHeight * 0.16;
+  const armXMax = totalHeight * 0.36;
+
+  if (bodyMesh && bodyMesh.geometry?.attributes?.position) {
+    const posAttr = bodyMesh.geometry.attributes.position;
+    const count = posAttr.count;
+    const step = count > 14000 ? 2 : 1;
+    const useGetVert = typeof bodyMesh.getVertexPosition === 'function';
+    if (bodyMesh.isSkinnedMesh) bodyMesh.skeleton?.update();
+
+    for (let i = 0; i < count; i += step) {
+      if (useGetVert) {
+        bodyMesh.getVertexPosition(i, _tmpV);
+      } else {
+        _tmpV.fromBufferAttribute(posAttr, i);
+      }
+      _tmpV.applyMatrix4(bodyMesh.matrixWorld);
+      if (!Number.isFinite(_tmpV.x) || !Number.isFinite(_tmpV.y) || !Number.isFinite(_tmpV.z)) continue;
+      if (_tmpV.y >= bandYMin && _tmpV.y <= bandYMax) {
+        const ax = Math.abs(_tmpV.x);
+        if (ax > maxArmAbsX) maxArmAbsX = ax;
+        if (ax >= armXMin && ax <= armXMax) {
+          armYSum += _tmpV.y;
+          armZSum += _tmpV.z;
+          armSamples++;
+        }
+      }
+    }
+  }
+
+  let headMinY = totalHeight * 0.85;
+  let headMaxY = totalHeight * 0.99;
+  let headCenterY = totalHeight * 0.92;
+  if (headMesh) {
+    computeAccurateMeshWorldBox(headMesh, _tmpBox);
+    if (!_tmpBox.isEmpty()) {
+      headMinY = _tmpBox.min.y;
+      headMaxY = _tmpBox.max.y;
+      headCenterY = (_tmpBox.min.y + _tmpBox.max.y) * 0.5;
+    }
+  }
+
+  const meshArmY = armSamples > 20 ? (armYSum / armSamples) : (totalHeight * 0.815);
+  const meshArmZ = armSamples > 20 ? (armZSum / armSamples) : -0.025;
+
+  return {
+    hasArmMeasurement: armSamples > 20,
+    meshArmY,
+    meshArmZ,
+    maxArmAbsX: maxArmAbsX > totalHeight * 0.25 ? maxArmAbsX : totalHeight * 0.43,
+    headMinY,
+    headMaxY,
+    headCenterY
+  };
+}
+
+/**
+ * Compute vertical pivot offset in a bone's parent-local space so rotating the bone pivots around targetWorldY
+ * instead of a vertically displaced HS2 template bone origin.
+ */
+function computeBoneVerticalPivotLocal(bone, targetWorldY) {
+  const pivotOffsetLocal = new THREE.Vector3(0, 0, 0);
+  if (!bone || !bone.parent || !Number.isFinite(targetWorldY)) return pivotOffsetLocal;
+
+  bone.getWorldPosition(_tmpBonePosA);
+  const dyWorld = targetWorldY - _tmpBonePosA.y;
+  if (Math.abs(dyWorld) > 0.025 && Math.abs(dyWorld) < 0.45) {
+    const targetWorldPivot = new THREE.Vector3(_tmpBonePosA.x, targetWorldY, _tmpBonePosA.z);
+    _tmpInvMat.copy(bone.parent.matrixWorld).invert();
+    const boneInParent = _tmpBonePosA.clone().applyMatrix4(_tmpInvMat);
+    const trueInParent = targetWorldPivot.clone().applyMatrix4(_tmpInvMat);
+    pivotOffsetLocal.subVectors(trueInParent, boneInParent);
+  }
+  return pivotOffsetLocal;
+}
+
+/**
  * Compute the exact local-space rotation axes to lower an upper arm from its real rest vector
  * (shoulder -> elbow) toward world -Y and bend the elbow forward (+Z), plus any anatomical pivot
- * offset if the GLB's Armature shoulder bone is vertically displaced from the skinned shoulder mesh.
+ * offset when the GLB's Armature shoulder bone is vertically displaced from the skinned shoulder mesh.
  */
-function computeArmLocalCalibration(upperArmBone, lowerArmBone, shoulderBone, workShoulderNode, profile) {
+function computeArmLocalCalibration(upperArmBone, lowerArmBone, shoulderBone, workShoulderNode, trueArmWorldY, profile) {
   if (!upperArmBone || !lowerArmBone) return null;
 
   upperArmBone.getWorldPosition(_tmpBonePosA);
@@ -150,7 +238,7 @@ function computeArmLocalCalibration(upperArmBone, lowerArmBone, shoulderBone, wo
   const localArmAxis = worldArmDir.clone().applyQuaternion(invUpperQ).normalize();
 
   let localShoulderDropAxis = null;
-  if (shoulderBone && shoulderShareRad > 1e-4) {
+  if (shoulderBone) {
     shoulderBone.getWorldQuaternion(_tmpQuatB);
     localShoulderDropAxis = worldDropAxis.clone().applyQuaternion(_tmpQuatB.clone().invert()).normalize();
   }
@@ -167,19 +255,16 @@ function computeArmLocalCalibration(upperArmBone, lowerArmBone, shoulderBone, wo
   const localElbowBendAxis = worldForwardAxis.clone().applyQuaternion(_tmpQuatB.clone().invert()).normalize();
   const localArmForwardAxis = worldForwardAxis.clone().applyQuaternion(invUpperQ).normalize();
 
-  // Detect vertical shoulder bone offset relative to skinned mesh shoulder (e.g. student_01_mask.glb)
-  const pivotOffsetLocal = new THREE.Vector3(0, 0, 0);
-  if (workShoulderNode && upperArmBone.parent) {
+  // Detect vertical shoulder bone offset from real mesh arm height (or workShoulderNode if present)
+  let targetShoulderY = trueArmWorldY;
+  if (!Number.isFinite(targetShoulderY) && workShoulderNode) {
     workShoulderNode.getWorldPosition(_tmpVecB);
-    const dyWorld = _tmpVecB.y - _tmpBonePosA.y;
-    if (Math.abs(dyWorld) > 0.03 && Math.abs(dyWorld) < 0.35) {
-      const targetWorldPivot = new THREE.Vector3(_tmpBonePosA.x, _tmpVecB.y, _tmpBonePosA.z);
-      _tmpInvMat.copy(upperArmBone.parent.matrixWorld).invert();
-      const boneInParent = _tmpBonePosA.clone().applyMatrix4(_tmpInvMat);
-      const trueInParent = targetWorldPivot.clone().applyMatrix4(_tmpInvMat);
-      pivotOffsetLocal.subVectors(trueInParent, boneInParent);
-    }
+    targetShoulderY = _tmpVecB.y;
   }
+  const pivotOffsetLocal = computeBoneVerticalPivotLocal(upperArmBone, targetShoulderY);
+  const shoulderPivotOffsetLocal = shoulderBone
+    ? computeBoneVerticalPivotLocal(shoulderBone, targetShoulderY)
+    : new THREE.Vector3(0, 0, 0);
 
   return {
     neededDropRad: upperArmDropRad,
@@ -192,7 +277,9 @@ function computeArmLocalCalibration(upperArmBone, lowerArmBone, shoulderBone, wo
     localArmForwardAxis,
     localElbowBendAxis,
     pivotOffsetLocal,
-    hasPivotOffset: pivotOffsetLocal.lengthSq() > 1e-6
+    hasPivotOffset: pivotOffsetLocal.lengthSq() > 1e-6,
+    shoulderPivotOffsetLocal,
+    hasShoulderPivotOffset: shoulderPivotOffsetLocal.lengthSq() > 1e-6
   };
 }
 
@@ -699,20 +786,33 @@ export function createRigAdapter(modelRoot, meta = {}) {
   const hasRig = rawBoneMap.size > 0;
   const totalHeight = meta.totalHeight || 1.65;
 
-  // For unskinned static T-Pose models (like student_01.glb), build smooth anatomical arm relaxer
+  // Measure actual rest-pose mesh landmarks (arm centerline Y, arm span, head bounds) directly from GLB meshes
+  const restLandmarks = measureRestMeshLandmarks(modelRoot, bodyMesh, headMesh, totalHeight);
+
+  // For unskinned static T-Pose models (fallback only when GLB has zero bones), build smooth arm relaxer
   const staticTPoseRelaxer = !hasRig ? buildStaticTPoseRelaxer(modelRoot, totalHeight, armProfile) : null;
 
-  // Compute exact real-vector arm calibrations in local space of cf_J_ArmUp00_L/R
+  // Compute exact real-vector arm calibrations in local space of cf_J_ArmUp00_L/R for BOTH normal & mask rigs
+  const trueArmY = restLandmarks.hasArmMeasurement ? restLandmarks.meshArmY : NaN;
   const armCalibL = hasRig
-    ? computeArmLocalCalibration(bones.upperArmL, bones.lowerArmL, bones.shoulderL, workShoulderL, armProfile)
+    ? computeArmLocalCalibration(bones.upperArmL, bones.lowerArmL, bones.shoulderL, workShoulderL, trueArmY, armProfile)
     : null;
   const armCalibR = hasRig
-    ? computeArmLocalCalibration(bones.upperArmR, bones.lowerArmR, bones.shoulderR, workShoulderR, armProfile)
+    ? computeArmLocalCalibration(bones.upperArmR, bones.lowerArmR, bones.shoulderR, workShoulderR, trueArmY, armProfile)
     : null;
 
-  // Snapshot accurate face/head center offset relative to cf_J_Head so Inspect frames chin + face
+  // Vertical pivot compensation for neck & head when HS2 template bones sit above the sculpted mesh
+  const neckPivotOffsetLocal = (hasRig && bones.neck)
+    ? computeBoneVerticalPivotLocal(bones.neck, restLandmarks.headMinY - 0.025)
+    : new THREE.Vector3(0, 0, 0);
+  const hasNeckPivotOffset = neckPivotOffsetLocal.lengthSq() > 1e-6;
+  const headPivotOffsetLocal = (hasRig && bones.head)
+    ? computeBoneVerticalPivotLocal(bones.head, restLandmarks.headMinY + 0.025)
+    : new THREE.Vector3(0, 0, 0);
+  const hasHeadPivotOffset = headPivotOffsetLocal.lengthSq() > 1e-6;
+
+  // Snapshot accurate face/head center position in rest pose
   const restHeadWorldPos = new THREE.Vector3(0, totalHeight * 0.88, 0);
-  let headBoneToFaceOffsetY = -0.075;
   if (headMesh) {
     computeAccurateMeshWorldBox(headMesh, _tmpBox);
     if (!_tmpBox.isEmpty()) {
@@ -720,12 +820,97 @@ export function createRigAdapter(modelRoot, meta = {}) {
       restHeadWorldPos.y -= (_tmpBox.max.y - _tmpBox.min.y) * 0.06;
     }
   }
-  if (bones.head) {
-    bones.head.getWorldPosition(_tmpBonePosA);
-    if (_tmpBonePosA.y > totalHeight * 0.55 && _tmpBonePosA.y < totalHeight * 1.15) {
-      headBoneToFaceOffsetY = clamp(restHeadWorldPos.y - _tmpBonePosA.y, -0.14, 0.06);
+
+  // Build per-bone rest-pose mesh-aligned local anchors so BOTH interactive joint drag handles
+  // and the full AI SkeletonHelper stay 100% synced to the actual sculpted mesh transform & scale.
+  const localAlignedAnchors = new Map();
+  let hasMeshAlignedSkeleton = false;
+  if (hasRig) {
+    let bFootY = 0.05;
+    if (bones.footL && bones.footR) {
+      bones.footL.getWorldPosition(_tmpBonePosA);
+      bones.footR.getWorldPosition(_tmpBonePosB);
+      bFootY = (_tmpBonePosA.y + _tmpBonePosB.y) * 0.5;
+    } else if (bones.footL || bones.footR) {
+      (bones.footL || bones.footR).getWorldPosition(_tmpBonePosA);
+      bFootY = _tmpBonePosA.y;
+    }
+
+    let bArmY = restLandmarks.meshArmY;
+    if (bones.upperArmL && bones.upperArmR) {
+      bones.upperArmL.getWorldPosition(_tmpBonePosA);
+      bones.upperArmR.getWorldPosition(_tmpBonePosB);
+      bArmY = (_tmpBonePosA.y + _tmpBonePosB.y) * 0.5;
+    } else if (bones.upperArmL || bones.upperArmR) {
+      (bones.upperArmL || bones.upperArmR).getWorldPosition(_tmpBonePosA);
+      bArmY = _tmpBonePosA.y;
+    }
+
+    let bHeadY = restLandmarks.headCenterY;
+    if (bones.head) {
+      bones.head.getWorldPosition(_tmpBonePosA);
+      bHeadY = _tmpBonePosA.y;
+    }
+
+    let bMaxArmX = 0;
+    for (const b of rawBoneMap.values()) {
+      b.getWorldPosition(_tmpBonePosA);
+      const ax = Math.abs(_tmpBonePosA.x);
+      if (ax > bMaxArmX) bMaxArmX = ax;
+    }
+
+    const mFootY = clamp(bFootY, 0.055, 0.11);
+    const mArmY = restLandmarks.meshArmY;
+    const mHeadY = restLandmarks.headCenterY;
+    const scaleX = (bMaxArmX > 0.25 && restLandmarks.maxArmAbsX > 0.25)
+      ? clamp(restLandmarks.maxArmAbsX / bMaxArmX, 0.60, 1.15)
+      : 1.0;
+    const denomLower = bArmY - bFootY;
+    const scaleYLower = denomLower > 0.20 ? clamp((mArmY - mFootY) / denomLower, 0.55, 1.25) : 1.0;
+    const denomUpper = bHeadY - bArmY;
+    const scaleYUpper = denomUpper > 0.04 ? clamp((mHeadY - mArmY) / denomUpper, 0.55, 1.65) : scaleYLower;
+    const scaleYAboveHead = Math.min(scaleX, 0.85);
+
+    hasMeshAlignedSkeleton =
+      Math.abs(mArmY - bArmY) > 0.025 ||
+      Math.abs(mHeadY - bHeadY) > 0.025 ||
+      Math.abs(1.0 - scaleX) > 0.03;
+
+    for (const b of rawBoneMap.values()) {
+      if (!hasMeshAlignedSkeleton) {
+        localAlignedAnchors.set(b, new THREE.Vector3(0, 0, 0));
+        continue;
+      }
+      b.getWorldPosition(_tmpBonePosA);
+      const mx = _tmpBonePosA.x * scaleX;
+      const mz = _tmpBonePosA.z * scaleX;
+      let my;
+      if (_tmpBonePosA.y <= bArmY) {
+        my = Math.max(0.0, mFootY + (_tmpBonePosA.y - bFootY) * scaleYLower);
+      } else if (_tmpBonePosA.y <= bHeadY) {
+        my = mArmY + (_tmpBonePosA.y - bArmY) * scaleYUpper;
+      } else {
+        my = Math.min(restLandmarks.headMaxY + 0.015, mHeadY + (_tmpBonePosA.y - bHeadY) * scaleYAboveHead);
+      }
+      _tmpVecA.set(mx, my, mz);
+      b.worldToLocal(_tmpVecA);
+      localAlignedAnchors.set(b, _tmpVecA.clone());
     }
   }
+
+  function getAlignedBoneWorldPos(bone, out = new THREE.Vector3()) {
+    if (!bone) return out;
+    const anchor = localAlignedAnchors.get(bone);
+    if (anchor && anchor.lengthSq() > 1e-10) {
+      return out.copy(anchor).applyMatrix4(bone.matrixWorld);
+    }
+    return bone.getWorldPosition(out);
+  }
+
+  // Exact rest-pose face anchor in cf_J_Head local space so Inspect & Transform mask stay locked to face
+  const headFaceLocalAnchor = bones.head
+    ? bones.head.worldToLocal(restHeadWorldPos.clone())
+    : null;
 
   // Compute real local-space world-aligned basis axes for each animated bone (never hardcode axes)
   const boneBasis = {};
@@ -875,6 +1060,21 @@ export function createRigAdapter(modelRoot, meta = {}) {
     bone.quaternion.multiply(_tmpQuat);
   }
 
+  /**
+   * Compensate a bone's parent-space position so its rotation pivots around restP + pivotOffsetLocal
+   * instead of the raw vertically displaced HS2 template bone origin.
+   */
+  function applyBonePivotCompensation(bone, pivotOffsetLocal) {
+    if (!bone || !pivotOffsetLocal) return;
+    const restQ = restQuaternions.get(bone);
+    const restP = restPositions.get(bone);
+    if (!restQ || !restP) return;
+    _tmpQuatB.copy(restQ).invert();
+    _tmpQuat.copy(bone.quaternion).multiply(_tmpQuatB);
+    const rotatedDelta = _tmpVecA.copy(pivotOffsetLocal).applyQuaternion(_tmpQuat);
+    bone.position.copy(restP).add(pivotOffsetLocal).sub(rotatedDelta);
+  }
+
   function applyCalibratedArmDrop(shoulderBone, upperArmBone, lowerArmBone, handBone, calib, breathWave, side, txOverlay, userArm = null) {
     if (!upperArmBone || !calib || calib.neededDropRad < 0.05) return;
     const restQ = restQuaternions.get(upperArmBone);
@@ -895,19 +1095,22 @@ export function createRigAdapter(modelRoot, meta = {}) {
     if (shoulderBone && calib.localShoulderDropAxis) {
       const restShQ = restQuaternions.get(shoulderBone);
       if (restShQ) {
-        const baseShare = (formKey === 'normal') ? (calib.shoulderShareRad || 0) : 0;
+        const baseShare = calib.shoulderShareRad || 0;
         const shrugUpRad = shoulderLiftRatio * MAX_SHOULDER_LIFT_RAD;
         const netShoulderRad = baseShare - shrugUpRad; // negative along dropAxis = gentle upward lift only
         if (Math.abs(netShoulderRad) > 1e-5) {
           _tmpQuat.setFromAxisAngle(calib.localShoulderDropAxis, netShoulderRad);
           shoulderBone.quaternion.copy(restShQ).multiply(_tmpQuat);
+          if (calib.hasShoulderPivotOffset) {
+            applyBonePivotCompensation(shoulderBone, calib.shoulderPivotOffsetLocal);
+          }
         }
       }
     }
 
-    // 2. Upper arm: combine Idle drop + anti-chest-clipping abduction + forward flexion + supination + clamped user drag
+    // 2. Upper arm: unified Idle drop + anti-chest-clipping abduction + forward flexion + supination + clamped user drag
     const spreadLiftRad = spread * THREE.MathUtils.degToRad(34.0);
-    const liftAbductRad = liftR * THREE.MathUtils.degToRad(formKey === 'mask' ? 50.0 : 48.0);
+    const liftAbductRad = liftR * THREE.MathUtils.degToRad(50.0);
     const pullAbductRad = pullR * THREE.MathUtils.degToRad(38.0);
     const dropAngle = clamp(
       calib.neededDropRad - breathWave * 0.014 - spreadLiftRad - liftAbductRad - pullAbductRad + uDropRad,
@@ -918,7 +1121,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     _tmpQuat.setFromAxisAngle(calib.localDropAxis, dropAngle);
 
     // Humeral supination around real localArmAxis tilts elbow hinge so bent forearm swings UPWARD to face (not across chest!)
-    const supinRad = (liftR * THREE.MathUtils.degToRad(formKey === 'mask' ? 52.0 : 54.0))
+    const supinRad = (liftR * THREE.MathUtils.degToRad(52.0))
       + (pullR * THREE.MathUtils.degToRad(32.0))
       + clamp(uFwdRad / THREE.MathUtils.degToRad(68), 0, 1) * THREE.MathUtils.degToRad(22.0);
     if (calib.localArmAxis && Math.abs(supinRad) > 1e-4) {
@@ -926,8 +1129,8 @@ export function createRigAdapter(modelRoot, meta = {}) {
       _tmpQuat.multiply(_tmpQuatB);
     }
 
-    const baseFwdRad = (formKey === 'normal') ? (calib.armForwardRad || 0) : 0;
-    const txFwdRad = (liftR * THREE.MathUtils.degToRad(formKey === 'mask' ? 68.0 : 74.0))
+    const baseFwdRad = calib.armForwardRad || 0;
+    const txFwdRad = (liftR * THREE.MathUtils.degToRad(68.0))
       + (pullR * THREE.MathUtils.degToRad(46.0))
       - (spread * THREE.MathUtils.degToRad(10.0));
     const totalFwdRad = clamp(baseFwdRad + txFwdRad + uFwdRad, THREE.MathUtils.degToRad(-22.0), THREE.MathUtils.degToRad(84.0));
@@ -941,8 +1144,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
     // True-shoulder pivot compensation uses the FINAL combined upper-arm rotation -> zero shoulder spikes!
     if (calib.hasPivotOffset) {
-      const rotatedDelta = _tmpVecA.copy(calib.pivotOffsetLocal).applyQuaternion(_tmpQuat);
-      upperArmBone.position.copy(restP).add(calib.pivotOffsetLocal).sub(rotatedDelta);
+      applyBonePivotCompensation(upperArmBone, calib.pivotOffsetLocal);
     }
 
     // 3. Elbow: Idle 13 deg + transform/pose bend + clamped user drag
@@ -951,7 +1153,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
       if (restLowQ) {
         const elbowAngle = clamp(
           calib.elbowBendRad
-            + liftR * THREE.MathUtils.degToRad(formKey === 'mask' ? 93.0 : 95.0)
+            + liftR * THREE.MathUtils.degToRad(93.0)
             + pullR * THREE.MathUtils.degToRad(19.0)
             - spread * THREE.MathUtils.degToRad(6.0)
             + uElbowRad,
@@ -1001,10 +1203,10 @@ export function createRigAdapter(modelRoot, meta = {}) {
       if (rs) fb.scale.copy(rs);
     }
     for (const sb of lockedShoulderBones) {
-      // Allow cf_J_Shoulder_L/R ONLY for normal-form Idle slope or bounded <=3.6 deg transform shrug;
+      // Allow cf_J_Shoulder_L/R ONLY for bounded <=3.6 deg transform/drag shrug;
       // ALL *_s_* and *_dam_* helper bones stay 100% locked at restQuaternion always!
       const isMainShoulder = (sb === bones.shoulderL || sb === bones.shoulderR);
-      if (isMainShoulder && ((formKey === 'normal' && armProfile.shoulderShareDeg > 0) || allowTransformShoulderLift)) {
+      if (isMainShoulder && (armProfile.shoulderShareDeg > 0 || allowTransformShoulderLift)) {
         continue;
       }
       const rq = restQuaternions.get(sb);
@@ -1165,7 +1367,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     applyCalibratedArmDrop(bones.shoulderL, bones.upperArmL, bones.lowerArmL, bones.handL, armCalibL, breath, 'L', armOverlay, userArmL);
     applyCalibratedArmDrop(bones.shoulderR, bones.upperArmR, bones.lowerArmR, bones.handR, armCalibR, breath, 'R', armOverlay, userArmR);
 
-    // 3. Natural neck & head micro-motion + transform/pose/user head yaw/pitch/roll
+    // 3. Natural neck & head micro-motion + transform/pose/user head yaw/pitch/roll (with true neck-base pivot)
     const lookYaw = mouseNDC ? clamp(mouseNDC.x * 0.13, -0.13, 0.13) * idleMix : 0;
     const lookPitch = mouseNDC ? clamp(-mouseNDC.y * 0.07, -0.07, 0.07) * idleMix : 0;
 
@@ -1204,7 +1406,14 @@ export function createRigAdapter(modelRoot, meta = {}) {
       applyAdditiveAxisAngle(bones.head, boneBasis.head.fwd, headRoll);
     }
 
-    // 3.5 Safe clamped leg & foot adjustments (strictly grounded: foot compensates pitch so soles stay level!)
+    if (hasNeckPivotOffset && bones.neck) {
+      applyBonePivotCompensation(bones.neck, neckPivotOffsetLocal);
+    }
+    if (hasHeadPivotOffset && bones.head) {
+      applyBonePivotCompensation(bones.head, headPivotOffsetLocal);
+    }
+
+    // 3.5 Safe clamped leg & foot adjustments (only when user actively drags leg/foot handles; never used for barefoot!)
     if (useUserPose) {
       const applyUserLeg = (sideTag, pitchDeg, rollDeg, kneeDeg, footPitchDeg) => {
         const upKey = sideTag === 'L' ? 'upperLegL' : 'upperLegR';
@@ -1238,10 +1447,9 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
   function getHeadWorldPosition(out = new THREE.Vector3()) {
     modelRoot.updateMatrixWorld(true);
-    if (bones.head) {
-      bones.head.getWorldPosition(out);
-      if (out.y > totalHeight * 0.55 && out.y < totalHeight * 1.15) {
-        out.y += headBoneToFaceOffsetY;
+    if (bones.head && headFaceLocalAnchor) {
+      out.copy(headFaceLocalAnchor).applyMatrix4(bones.head.matrixWorld);
+      if (out.y > totalHeight * 0.45 && out.y < totalHeight * 1.15) {
         return out;
       }
     }
@@ -1257,13 +1465,13 @@ export function createRigAdapter(modelRoot, meta = {}) {
   }
 
   /**
-   * Returns world-space palm position of right hand (cf_J_Hand_R + palm-front offset)
+   * Returns world-space palm position of right hand (aligned to real hand mesh)
    * for attaching the wooden mask prop during Put-On Phase 1 and Take-Off Phases 2-3.
    */
   function getRightHandWorldPosition(out = new THREE.Vector3(), transformOverlay = null) {
     modelRoot.updateMatrixWorld(true);
     if (bones.handR) {
-      bones.handR.getWorldPosition(out);
+      getAlignedBoneWorldPos(bones.handR, out);
       // Small palm-front offset toward face/front so wooden mask sits right on palm
       out.z -= 0.025;
       return out;
@@ -1280,7 +1488,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
   function getHipsWorldPosition(out = new THREE.Vector3()) {
     modelRoot.updateMatrixWorld(true);
     if (bones.hips) {
-      bones.hips.getWorldPosition(out);
+      getAlignedBoneWorldPos(bones.hips, out);
       if (out.y > totalHeight * 0.25 && out.y < totalHeight * 0.85) {
         return out;
       }
@@ -1289,8 +1497,8 @@ export function createRigAdapter(modelRoot, meta = {}) {
   }
 
   /**
-   * Returns 17 anatomical joint world positions for BOTH rigged GLBs and static FK GLBs,
-   * powering unified X-Ray skeleton visualization and interactive joint dragging.
+   * Returns 17 anatomical joint world positions synced to the real skinned mesh for BOTH
+   * kead_before.glb and kead_after.glb, powering X-Ray joint drag mode.
    */
   function getSkeletonJoints(poseMode = 'idle') {
     modelRoot.updateMatrixWorld(true);
@@ -1301,9 +1509,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     if (hasRig) {
       const read = (role, fallback) => {
         if (bones[role]) {
-          const v = new THREE.Vector3();
-          bones[role].getWorldPosition(v);
-          return v;
+          return getAlignedBoneWorldPos(bones[role], new THREE.Vector3());
         }
         return fallback;
       };
@@ -1333,7 +1539,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
       };
     }
 
-    // Static form (e.g. student_01.glb): armJoints are already in normalized meter space!
+    // Fallback for unskinned static GLBs only
     const armJoints = staticTPoseRelaxer
       ? staticTPoseRelaxer.getVirtualArmJoints(poseMode === 'rest' && !hasUserPose())
       : null;
@@ -1358,6 +1564,73 @@ export function createRigAdapter(modelRoot, meta = {}) {
       kneeR: toWorld(-H * 0.055, H * 0.27, 0.005),
       footR: toWorld(-H * 0.055, H * 0.04, 0.02)
     };
+  }
+
+  /**
+   * Build a mesh-synced X-Ray SkeletonHelper (LineSegments) drawing all real GLB bone chains
+   * aligned to the sculpted mesh's true transform/scale (fixes floating wide arms & tall head).
+   */
+  function createSyncedSkeletonHelper() {
+    if (!hasRig) return null;
+
+    const bonePairs = [];
+    for (const bone of rawBoneMap.values()) {
+      const parent = bone.parent;
+      if (parent && (parent.isBone || parent.type === 'Bone' || localAlignedAnchors.has(parent))) {
+        bonePairs.push([parent, bone]);
+      }
+    }
+    if (bonePairs.length === 0) return null;
+
+    const vertices = new Float32Array(bonePairs.length * 2 * 3);
+    const colors = new Float32Array(bonePairs.length * 2 * 3);
+    const c1 = new THREE.Color(0x0088ff);
+    const c2 = new THREE.Color(0x38ff7a);
+
+    for (let i = 0; i < bonePairs.length; i++) {
+      const ci = i * 6;
+      colors[ci] = c1.r; colors[ci + 1] = c1.g; colors[ci + 2] = c1.b;
+      colors[ci + 3] = c2.r; colors[ci + 4] = c2.g; colors[ci + 5] = c2.b;
+    }
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+    const material = new THREE.LineBasicMaterial({
+      vertexColors: true,
+      depthTest: false,
+      depthWrite: false,
+      transparent: true,
+      opacity: 0.92,
+      toneMapped: false
+    });
+
+    const helper = new THREE.LineSegments(geometry, material);
+    helper.name = `${formKey}_SyncedSkeletonHelper`;
+    helper.renderOrder = 999;
+    helper.frustumCulled = false;
+
+    const pA = new THREE.Vector3();
+    const pB = new THREE.Vector3();
+
+    helper.update = () => {
+      modelRoot.updateMatrixWorld(true);
+      const posAttr = geometry.attributes.position;
+      const arr = posAttr.array;
+      for (let i = 0; i < bonePairs.length; i++) {
+        const [parentBone, childBone] = bonePairs[i];
+        getAlignedBoneWorldPos(parentBone, pA);
+        getAlignedBoneWorldPos(childBone, pB);
+        const o = i * 6;
+        arr[o] = pA.x; arr[o + 1] = pA.y; arr[o + 2] = pA.z;
+        arr[o + 3] = pB.x; arr[o + 4] = pB.y; arr[o + 5] = pB.z;
+      }
+      posAttr.needsUpdate = true;
+    };
+
+    helper.update();
+    return helper;
   }
 
   function getDebugRigReport(poseMode = 'idle') {
@@ -1392,6 +1665,8 @@ export function createRigAdapter(modelRoot, meta = {}) {
       boneCount: rawBoneMap.size,
       totalHeight: r3(totalHeight),
       hasShoulderPivotComp: !!(armCalibL?.hasPivotOffset || armCalibR?.hasPivotOffset),
+      hasMeshAlignedSkeleton,
+      rootPosition: [r3(modelRoot.position.x), r3(modelRoot.position.y), r3(modelRoot.position.z)],
       rootScale: [r3(modelRoot.scale.x), r3(modelRoot.scale.y), r3(modelRoot.scale.z)],
       userPose: activeDrag,
       jointsWorldM: jointsOut,
@@ -1404,6 +1679,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     hasRig,
     hasStaticArmRelaxer: !!staticTPoseRelaxer,
     hasShoulderPivotComp: !!(armCalibL?.hasPivotOffset || armCalibR?.hasPivotOffset),
+    hasMeshAlignedSkeleton,
     boneCount: rawBoneMap.size,
     rawBoneMap,
     bones,
@@ -1423,6 +1699,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     getRightHandWorldPosition,
     getHipsWorldPosition,
     getSkeletonJoints,
+    createSyncedSkeletonHelper,
     getDebugRigReport,
     adjustUserPose,
     resetUserPose,

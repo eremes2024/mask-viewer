@@ -35,17 +35,17 @@ function getGltfLoader(dracoDecoderPath) {
 
 /**
  * Compute exact world-space bounding box of a mesh using actual vertex positions
- * (handles both SkinnedMesh via getVertexPosition and regular Mesh via matrixWorld).
+ * (handles SkinnedMesh + morph targets via getVertexPosition and regular Mesh via matrixWorld).
  */
-function expandBoxFromMeshVertices(mesh, targetBox) {
+function expandBoxFromMeshVertices(mesh, targetBox, exactStep = false) {
   const geo = mesh.geometry;
   if (!geo || !geo.attributes || !geo.attributes.position) return;
   const posAttr = geo.attributes.position;
   const count = posAttr.count;
-  const step = count > 24000 ? 2 : 1;
+  const step = exactStep ? 1 : (count > 24000 ? 2 : 1);
 
-  if (mesh.isSkinnedMesh && typeof mesh.getVertexPosition === 'function') {
-    mesh.skeleton?.update();
+  if (typeof mesh.getVertexPosition === 'function') {
+    if (mesh.isSkinnedMesh) mesh.skeleton?.update();
     for (let i = 0; i < count; i += step) {
       mesh.getVertexPosition(i, _tmpV);
       _tmpV.applyMatrix4(mesh.matrixWorld);
@@ -64,8 +64,8 @@ function expandBoxFromMeshVertices(mesh, targetBox) {
 }
 
 /**
- * Normalize model height to targetHeight and ground exact lowest shoe/foot vertex to y = 0.
- * Never relies solely on ankle bone position.
+ * Normalize model height to targetHeight, ground exact lowest shoe/foot vertex to y = 0,
+ * and pre-calibrate exact barefoot ground Y if the model provides the "Barefoot_Flat" morph target.
  */
 function normalizeScaleAndGround(modelRoot, targetHeight = 1.65) {
   modelRoot.position.set(0, 0, 0);
@@ -77,6 +77,7 @@ function normalizeScaleAndGround(modelRoot, targetHeight = 1.65) {
   const fullBox = new THREE.Box3();
   const shoeMeshes = [];
   const allMeshes = [];
+  const barefootTargets = [];
 
   modelRoot.traverse((obj) => {
     if (!obj.isMesh || !obj.visible) return;
@@ -84,6 +85,10 @@ function normalizeScaleAndGround(modelRoot, targetHeight = 1.65) {
     expandBoxFromMeshVertices(obj, fullBox);
     if (SHOE_FOOT_REGEX.test(obj.name || '')) {
       shoeMeshes.push(obj);
+    }
+    const bfIdx = obj.morphTargetDictionary?.Barefoot_Flat;
+    if (bfIdx !== undefined && Array.isArray(obj.morphTargetInfluences)) {
+      barefootTargets.push({ mesh: obj, index: bfIdx });
     }
   });
 
@@ -102,7 +107,7 @@ function normalizeScaleAndGround(modelRoot, targetHeight = 1.65) {
   const groundBox = new THREE.Box3();
   const groundTargets = shoeMeshes.length > 0 ? shoeMeshes : allMeshes;
   for (const m of groundTargets) {
-    expandBoxFromMeshVertices(m, groundBox);
+    expandBoxFromMeshVertices(m, groundBox, true);
   }
 
   // Also compute X/Z center across full body after scaling
@@ -119,13 +124,42 @@ function normalizeScaleAndGround(modelRoot, targetHeight = 1.65) {
   const exactMinY = !groundBox.isEmpty() ? groundBox.min.y : scaledFullBox.min.y;
 
   // Shift so shoes/feet rest flush on y = 0 and model is centered at X=0, Z=0
-  modelRoot.position.set(-_tmpCenter.x, -exactMinY, -_tmpCenter.z);
+  const heeledGroundY = -exactMinY;
+  modelRoot.position.set(-_tmpCenter.x, heeledGroundY, -_tmpCenter.z);
   modelRoot.updateMatrixWorld(true);
+
+  // Pass 3: Measure exact barefoot lowest vertex Y when "Barefoot_Flat" = 1.0 (zero ankle rotation)
+  let barefootGroundY = heeledGroundY;
+  if (barefootTargets.length > 0) {
+    const saved = barefootTargets.map((entry) => entry.mesh.morphTargetInfluences[entry.index] || 0);
+    for (const entry of barefootTargets) {
+      entry.mesh.morphTargetInfluences[entry.index] = 1.0;
+    }
+    modelRoot.updateMatrixWorld(true);
+
+    const barefootBox = new THREE.Box3();
+    for (const entry of barefootTargets) {
+      expandBoxFromMeshVertices(entry.mesh, barefootBox, true);
+    }
+    if (!barefootBox.isEmpty() && Number.isFinite(barefootBox.min.y)) {
+      barefootGroundY = heeledGroundY - barefootBox.min.y;
+    }
+
+    // Restore initial morph state (shoes visible -> Barefoot_Flat = 0.0)
+    for (let i = 0; i < barefootTargets.length; i++) {
+      barefootTargets[i].mesh.morphTargetInfluences[barefootTargets[i].index] = saved[i];
+    }
+    modelRoot.updateMatrixWorld(true);
+  }
 
   return {
     uniformScale,
     totalHeight: _tmpSize.y || targetHeight,
-    minYAfterGround: 0
+    minYAfterGround: 0,
+    heeledGroundY,
+    barefootGroundY,
+    barefootDeltaY: barefootGroundY - heeledGroundY,
+    hasBarefootMorph: barefootTargets.length > 0
   };
 }
 
@@ -180,8 +214,8 @@ export function loadGlbForm(url, formKey, charConfig, dracoDecoderPath, onProgre
         // Isolated per-GLB HS2 58-blendshape facial expression controller
         const expressions = createExpressionController(root, formKey);
 
-        // Auto-scanned clothing items for this specific GLB form
-        const clothing = scanClothingItems(root);
+        // Auto-scanned clothing items + Barefoot_Flat morph & ground-Y sync for this GLB form
+        const clothing = scanClothingItems(root, normInfo);
 
         resolve({
           formKey,
@@ -194,7 +228,8 @@ export function loadGlbForm(url, formKey, charConfig, dracoDecoderPath, onProgre
           clothing,
           hitMeshes,
           totalHeight: normInfo.totalHeight,
-          uniformScale: normInfo.uniformScale
+          uniformScale: normInfo.uniformScale,
+          groundInfo: normInfo
         });
       },
       (xhr) => {

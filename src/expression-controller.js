@@ -39,16 +39,22 @@ function clamp01(v) {
   return v < 0 ? 0 : (v > 1 ? 1 : v);
 }
 
+const FACIAL_MORPH_MESH_REGEX = /(o_head|^head$|eyelash|eyelacrimal|o_tooth|tooth|o_tang|tongue)/i;
+const PROTECTED_MORPH_TARGETS = new Set(['Barefoot_Flat']);
+
 export function createExpressionController(modelRoot, formKey = 'normal') {
   const morphMeshes = [];
   const allTargetNames = new Set();
 
   modelRoot.traverse((obj) => {
     if (!obj.isMesh || !obj.morphTargetDictionary || !Array.isArray(obj.morphTargetInfluences)) return;
+    const meshName = obj.name || '';
+    if (!FACIAL_MORPH_MESH_REGEX.test(meshName)) return;
     const dict = obj.morphTargetDictionary;
-    const keys = Object.keys(dict);
+    const keys = Object.keys(dict).filter((k) => !PROTECTED_MORPH_TARGETS.has(k));
     if (keys.length === 0) return;
-    morphMeshes.push({ mesh: obj, dict, influences: obj.morphTargetInfluences });
+    const facialIndices = keys.map((k) => dict[k]).filter((idx) => idx >= 0 && idx < obj.morphTargetInfluences.length);
+    morphMeshes.push({ mesh: obj, dict, influences: obj.morphTargetInfluences, facialIndices });
     for (const k of keys) allTargetNames.add(k);
   });
 
@@ -77,7 +83,7 @@ export function createExpressionController(modelRoot, formKey = 'normal') {
 
   function clearAll() {
     for (const entry of morphMeshes) {
-      for (let i = 0; i < entry.influences.length; i++) {
+      for (const i of entry.facialIndices) {
         entry.influences[i] = 0;
       }
     }
@@ -190,11 +196,12 @@ export function createExpressionController(modelRoot, formKey = 'normal') {
       }
     }
 
-    // Apply synchronized morph weights to o_head, o_eyelashes, o_eyelacrimal
+    // Apply synchronized morph weights to o_head, o_eyelashes, o_eyelacrimal (never touches Barefoot_Flat)
     for (const entry of morphMeshes) {
-      const { dict, influences } = entry;
-      for (let i = 0; i < influences.length; i++) influences[i] = 0;
+      const { dict, influences, facialIndices } = entry;
+      for (const i of facialIndices) influences[i] = 0;
       for (const [k, val] of currentWeights.entries()) {
+        if (PROTECTED_MORPH_TARGETS.has(k)) continue;
         const idx = dict[k];
         if (idx !== undefined && idx >= 0 && idx < influences.length) {
           influences[idx] = val;
