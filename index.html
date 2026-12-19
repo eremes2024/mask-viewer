@@ -77,14 +77,14 @@
         </div>
       </div>
 
-      <!-- ปุ่มไอคอนวงกลมด้านขวา: ร่างปกติ (หัวคนใส่แว่น) / ร่างหน้ากาก (หัวคนสีเขียว ผมบ๊อบเท ริมฝีปากแดง) -->
+      <!-- ปุ่มไอคอนวงกลมด้านขวา: ร่างปกติ (ผมเนิร์ดเปียคู่ใส่แว่น) / ร่างหน้ากาก (หัวคนสีเขียว ผมบ๊อบเท ริมฝีปากแดง ไม่มีคิ้ว) -->
       <button id="btn-mask" type="button" class="mood-avatar-btn" aria-label="สวมหน้ากาก" title="แตะเพื่อสวม/ถอดหน้ากาก">
-        <!-- SVG ร่างปกติ: หัวคนใส่แว่น -->
+        <!-- SVG ร่างปกติ: ผมเนิร์ดเปียคู่แสกกลาง + แว่นตากรอบเข้ม -->
         <svg class="avatar-svg avatar-normal" viewBox="0 0 64 64" aria-hidden="true">
           <defs>
             <linearGradient id="bgNormal" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stop-color="#334155" />
-              <stop offset="100%" stop-color="#1e293b" />
+              <stop offset="0%" stop-color="#283244" />
+              <stop offset="100%" stop-color="#141a26" />
             </linearGradient>
           </defs>
           <circle cx="32" cy="32" r="32" fill="url(#bgNormal)" />
@@ -92,32 +92,44 @@
           <rect x="26" y="45" width="12" height="10" rx="4" fill="#eec6ae" />
           <path d="M16 62 C18 52 24 50 32 50 C40 50 46 52 48 62 Z" fill="#f8fafc" />
           <path d="M26 50 L32 57 L38 50" fill="none" stroke="#cbd5e1" stroke-width="1.6" stroke-linejoin="round" />
-          <!-- ผมรวบด้านหลัง -->
-          <ellipse cx="32" cy="27" rx="18" ry="18" fill="#2b1b13" />
+          <!-- ผมด้านหลัง + เปียคู่เนิร์ด 2 ข้าง -->
+          <ellipse cx="32" cy="27" rx="18" ry="17" fill="#261710" />
+          <!-- เปียซ้าย -->
+          <ellipse cx="15.5" cy="40" rx="3.4" ry="4.2" fill="#261710" />
+          <ellipse cx="14.6" cy="46.5" rx="3.1" ry="4.0" fill="#321f16" />
+          <ellipse cx="14.2" cy="53" rx="2.6" ry="3.6" fill="#261710" />
+          <rect x="11.8" y="55.4" width="4.8" height="2" rx="1" fill="#ef4444" />
+          <!-- เปียขวา -->
+          <ellipse cx="48.5" cy="40" rx="3.4" ry="4.2" fill="#261710" />
+          <ellipse cx="49.4" cy="46.5" rx="3.1" ry="4.0" fill="#321f16" />
+          <ellipse cx="49.8" cy="53" rx="2.6" ry="3.6" fill="#261710" />
+          <rect x="47.4" y="55.4" width="4.8" height="2" rx="1" fill="#ef4444" />
           <!-- ใบหน้า -->
-          <path d="M19 29 C19 19 24.5 14 32 14 C39.5 14 45 19 45 29 C45 39.5 39 48 32 48 C25 48 19 39.5 19 29 Z" fill="#f6d5bf" />
-          <!-- หน้าม้าปัดเรียบร้อย -->
-          <path d="M18 28 C18 16 24 11 32 11 C40 11 46 16 46 28 C44 21 39 17 33 17 C27 17 22 20 18 28 Z" fill="#2b1b13" />
-          <path d="M19 25 Q24 18 30 20 Q24 22 20 28 Z" fill="#3a251b" />
+          <path d="M19.5 29 C19.5 19 25 14.5 32 14.5 C39 14.5 44.5 19 44.5 29 C44.5 39.2 38.8 47.5 32 47.5 C25.2 47.5 19.5 39.2 19.5 29 Z" fill="#f6d5bf" />
+          <!-- ผมเนิร์ดแสกกลางเรียบร้อย -->
+          <path d="M17.5 29 C17.5 16 24 10.5 32 11.5 C26.5 15 22 20 19.2 29 Z" fill="#261710" />
+          <path d="M46.5 29 C46.5 16 40 10.5 32 11.5 C37.5 15 42 20 44.8 29 Z" fill="#261710" />
+          <path d="M18.5 27 C19 16 24.5 11 32 11 C39.5 11 45 16 45.5 27 C43 19.5 38 16.5 32 15.2 C26 16.5 21 19.5 18.5 27 Z" fill="#2b1b13" />
+          <line x1="32" y1="11.2" x2="32" y2="15.8" stroke="#f6d5bf" stroke-width="1" stroke-linecap="round" opacity="0.7" />
           <!-- แก้มชมพูอ่อน -->
-          <ellipse cx="23.5" cy="36" rx="2.6" ry="1.5" fill="#f4978e" opacity="0.45" />
-          <ellipse cx="40.5" cy="36" rx="2.6" ry="1.5" fill="#f4978e" opacity="0.45" />
+          <ellipse cx="23.5" cy="36" rx="2.5" ry="1.4" fill="#f4978e" opacity="0.45" />
+          <ellipse cx="40.5" cy="36" rx="2.5" ry="1.4" fill="#f4978e" opacity="0.45" />
           <!-- ดวงตา -->
           <circle cx="25.5" cy="31" r="2.1" fill="#1f1410" />
           <circle cx="38.5" cy="31" r="2.1" fill="#1f1410" />
           <circle cx="26.2" cy="30.3" r="0.7" fill="#ffffff" />
           <circle cx="39.2" cy="30.3" r="0.7" fill="#ffffff" />
-          <!-- แว่นตากรอบเข้ม -->
-          <rect x="19.5" y="27.2" width="11" height="7.4" rx="2.4" fill="#e0f2fe" fill-opacity="0.28" stroke="#111827" stroke-width="2" />
-          <rect x="33.5" y="27.2" width="11" height="7.4" rx="2.4" fill="#e0f2fe" fill-opacity="0.28" stroke="#111827" stroke-width="2" />
-          <line x1="30.5" y1="30.6" x2="33.5" y2="30.6" stroke="#111827" stroke-width="2" />
-          <line x1="18.2" y1="29.6" x2="19.5" y2="29.8" stroke="#111827" stroke-width="1.8" />
-          <line x1="44.5" y1="29.8" x2="45.8" y2="29.6" stroke="#111827" stroke-width="1.8" />
+          <!-- แว่นตากรอบเข้มหนาแบบเนิร์ด -->
+          <rect x="19.2" y="27" width="11.4" height="7.6" rx="2.4" fill="#e0f2fe" fill-opacity="0.28" stroke="#0f172a" stroke-width="2.2" />
+          <rect x="33.4" y="27" width="11.4" height="7.6" rx="2.4" fill="#e0f2fe" fill-opacity="0.28" stroke="#0f172a" stroke-width="2.2" />
+          <line x1="30.6" y1="30.6" x2="33.4" y2="30.6" stroke="#0f172a" stroke-width="2.2" />
+          <line x1="18" y1="29.6" x2="19.2" y2="29.8" stroke="#0f172a" stroke-width="1.8" />
+          <line x1="44.8" y1="29.8" x2="46" y2="29.6" stroke="#0f172a" stroke-width="1.8" />
           <!-- ริมฝีปากธรรมชาติ -->
           <path d="M28.5 40.5 Q32 42.6 35.5 40.5" fill="none" stroke="#c87a70" stroke-width="1.8" stroke-linecap="round" />
         </svg>
 
-        <!-- SVG ร่างหน้ากาก: หัวคนสีเขียว ผมบ๊อบเท ริมฝีปากแดง -->
+        <!-- SVG ร่างหน้ากาก: หัวคนสีเขียว ผมบ๊อบเท ริมฝีปากแดง (ไม่มีคิ้ว) -->
         <svg class="avatar-svg avatar-mask" viewBox="0 0 64 64" aria-hidden="true">
           <defs>
             <linearGradient id="bgMask" x1="0" y1="0" x2="1" y2="1">
@@ -134,20 +146,16 @@
           <!-- คอสีผิวปกติใต้แนวหน้ากาก -->
           <rect x="26.5" y="46" width="11" height="10" rx="4" fill="#e5b89e" />
           <path d="M16 62 C18 53 24 51 32 51 C40 51 46 53 48 62 Z" fill="#18181b" />
-          <!-- ผมบ๊อบเทด้านหลัง (ทรงเทเฉียงคมชัด: ด้านขวาในภาพยาวกว่าด้านซ้าย) -->
+          <!-- ผมบ๊อบเทด้านหลัง -->
           <path d="M13 38 C12 20 20 10 33 10 C46 10 53 19 52 38 C51 46 47 52 44 54 L41 44 L21 44 L17 48 C14.5 45 13.5 42 13 38 Z" fill="#120c09" />
           <!-- ใบหน้าสีเขียวเงาวาว -->
           <path d="M19.5 29 C19.5 19.5 24.8 14.5 32 14.5 C39.2 14.5 44.5 19.5 44.5 29 C44.5 39.5 38.8 48 32 48 C25.2 48 19.5 39.5 19.5 29 Z" fill="url(#greenFace)" />
           <!-- แสงเงาหน้ากากสีเขียว -->
           <ellipse cx="27" cy="22" rx="4.5" ry="2.2" fill="#bbf7d0" opacity="0.45" transform="rotate(-18 27 22)" />
-          <!-- ผมบ๊อบเทปาดเฉียงด้านหน้า (Angled Bob) -->
+          <!-- ผมบ๊อบเทปาดเฉียงด้านหน้า -->
           <path d="M15 39 C14 21 21 10 33 10 C45 10 52 19 51 37 C50 45 47 51 43 54 C44 45 44 35 42 25 C37 22 31 19 23 23 C20 29 19 37 18 45 C16.2 43 15.3 41 15 39 Z" fill="#17100c" />
-          <!-- ปอยผมปาดเฉียงหน้าผาก -->
           <path d="M21 17 Q33 13 44 24 Q36 22 25 24 Z" fill="#241812" />
-          <!-- คิ้วเฉียงคม -->
-          <path d="M22.5 27.5 L28.5 29" stroke="#14532d" stroke-width="1.6" stroke-linecap="round" />
-          <path d="M41.5 27.5 L35.5 29" stroke="#14532d" stroke-width="1.6" stroke-linecap="round" />
-          <!-- ดวงตาสีแดงคม -->
+          <!-- ดวงตาสีแดงคม (ไม่มีคิ้ว) -->
           <ellipse cx="25.8" cy="31.4" rx="2.8" ry="2.0" fill="#ffffff" />
           <ellipse cx="38.2" cy="31.4" rx="2.8" ry="2.0" fill="#ffffff" />
           <circle cx="26.0" cy="31.4" r="1.7" fill="#dc2626" />
@@ -165,11 +173,15 @@
     </div>
   </header>
 
-  <!-- ป้ายแจ้งสถานะสั้นๆ สำหรับอัดวิดีโอ 360° และบันทึกภาพ 6 มุม -->
+  <!-- ป้ายแจ้งสถานะสั้นๆ สำหรับแคปภาพ อัดวิดีโอ 360° และโหมดกระดูก -->
   <div id="hud-status-toast" class="hud-status-toast" role="status" aria-live="polite" aria-hidden="true"></div>
 
-  <!-- แถบปุ่มด้านซ้าย: บันทึกภาพ 6 มุมอัตโนมัติ + บันทึกวิดีโอหมุนรอบตัว 360° -->
+  <!-- แถบปุ่มด้านซ้าย: แคปหน้าจอปกติ + บันทึกภาพ 6 มุมอัตโนมัติ + บันทึกวิดีโอหมุนรอบตัว 360° -->
   <aside id="left-capture-hud" class="side-rail side-rail-left" aria-label="บันทึกภาพและวิดีโอ">
+    <button id="btn-capture-snap" type="button" class="rail-btn rail-btn-snap" aria-label="แคปหน้าจอภาพนิ่ง" title="แคปภาพนิ่งมุมปัจจุบัน (.png)">
+      <span class="rail-btn-icon">📷</span>
+      <span class="rail-btn-label" id="capture-snap-label">แคปภาพ</span>
+    </button>
     <button id="btn-capture-6" type="button" class="rail-btn rail-btn-capture" aria-label="บันทึกภาพ 6 มุมอัตโนมัติ" title="บันทึกภาพ 6 มุมอัตโนมัติ (ตาราง 3×2)">
       <span class="rail-btn-icon">📸</span>
       <span class="rail-btn-label" id="capture-6-label">6 มุม</span>
@@ -196,7 +208,7 @@
     </button>
   </aside>
 
-  <!-- แผงรวม: ตรวจโมเดล & มุมกล้อง (รวมจุดโฟกัส + มุมกล้อง 7 มุมไม่ซ้ำ + หมุนช้า 360° + ตรวจวัสดุ) -->
+  <!-- แผงรวม: ตรวจโมเดล & มุมกล้อง (รวมจุดโฟกัส + มุมกล้อง 7 มุมไม่ซ้ำ + หมุนช้า 360° + ตรวจวัสดุ/กระดูก) -->
   <section id="inspect-drawer" class="side-drawer inspect-drawer" aria-hidden="true" aria-label="แผงตรวจโมเดลและมุมกล้อง">
     <div class="inspect-section">
       <div class="cam-section-label">จุดโฟกัส</div>
@@ -235,11 +247,12 @@
     </div>
 
     <div class="inspect-section">
-      <div class="cam-section-label">ตรวจวัสดุ</div>
-      <button id="btn-inspect-hide-hair" type="button" class="cam-chip inspect-hair-btn" aria-pressed="false" style="width:100%;">💇 ซ่อนผมชั่วคราว (ปิด)</button>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px;">
+      <div class="cam-section-label">ตรวจวัสดุ &amp; โครงกระดูก</div>
+      <div class="inspect-material-grid">
+        <button id="btn-inspect-hide-hair" type="button" class="cam-chip" aria-pressed="false">💇 ซ่อนผม (ปิด)</button>
         <button id="btn-inspect-hide-eyes" type="button" class="cam-chip" aria-pressed="false">👁️ ซ่อนตา (ปิด)</button>
         <button id="btn-inspect-clay-mode" type="button" class="cam-chip" aria-pressed="false">🗿 ผิวปูน (ปิด)</button>
+        <button id="btn-inspect-skeleton" type="button" class="cam-chip" aria-pressed="false">🦴 กระดูก (ปิด)</button>
       </div>
     </div>
   </section>

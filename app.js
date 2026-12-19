@@ -25,6 +25,7 @@ const state = {
   inspectHideHair: false,
   inspectHideEyes: false,
   inspectClayMode: false,
+  inspectSkeleton: false,
   responses: null,
   lastSpeechAt: 0,
   lastPicked: {},
@@ -392,6 +393,7 @@ const ui = {
   btnSpeechHide: document.getElementById('btn-speech-hide'),
   btnSpeechShow: document.getElementById('btn-speech-show'),
   charSwitcher: document.getElementById('char-switcher'),
+  topMoodHud: document.getElementById('top-mood-hud'),
   moodTrack: document.getElementById('mood-bar-track'),
   moodFill: document.getElementById('mood-bar-fill'),
   moodThumb: document.getElementById('mood-bar-thumb'),
@@ -407,6 +409,8 @@ const ui = {
   poseDrawer: document.getElementById('pose-drawer'),
   poseModeBtns: document.querySelectorAll('.pose-mode-btn'),
   rigStatusNote: document.getElementById('rig-status-note'),
+  btnCaptureSnap: document.getElementById('btn-capture-snap'),
+  captureSnapLabel: document.getElementById('capture-snap-label'),
   btnCapture6: document.getElementById('btn-capture-6'),
   capture6Label: document.getElementById('capture-6-label'),
   btnRecord360: document.getElementById('btn-record-360'),
@@ -422,7 +426,8 @@ const ui = {
   inspectSpeedBtns: document.querySelectorAll('.inspect-speed-btn'),
   btnInspectHideHair: document.getElementById('btn-inspect-hide-hair'),
   btnInspectHideEyes: document.getElementById('btn-inspect-hide-eyes'),
-  btnInspectClayMode: document.getElementById('btn-inspect-clay-mode')
+  btnInspectClayMode: document.getElementById('btn-inspect-clay-mode'),
+  btnInspectSkeleton: document.getElementById('btn-inspect-skeleton')
 };
 
 function setLoadingOverlay(visible, percent = 0, statusText = 'กำลังโหลดโมเดล 3 มิติ (.glb)...') {
@@ -794,7 +799,7 @@ function updateInspectUI() {
   if (ui.btnInspectHideHair) {
     ui.btnInspectHideHair.classList.toggle('active', state.inspectHideHair);
     ui.btnInspectHideHair.setAttribute('aria-pressed', state.inspectHideHair ? 'true' : 'false');
-    ui.btnInspectHideHair.textContent = state.inspectHideHair ? '🙈 ซ่อนผมชั่วคราว (เปิด)' : '💇 ซ่อนผมชั่วคราว (ปิด)';
+    ui.btnInspectHideHair.textContent = state.inspectHideHair ? '🙈 ซ่อนผม (เปิด)' : '💇 ซ่อนผม (ปิด)';
   }
   if (ui.btnInspectHideEyes) {
     ui.btnInspectHideEyes.classList.toggle('active', state.inspectHideEyes);
@@ -805,6 +810,11 @@ function updateInspectUI() {
     ui.btnInspectClayMode.classList.toggle('active', state.inspectClayMode);
     ui.btnInspectClayMode.setAttribute('aria-pressed', state.inspectClayMode ? 'true' : 'false');
     ui.btnInspectClayMode.textContent = state.inspectClayMode ? '🗿 ผิวปูน (เปิด)' : '🗿 ผิวปูน (ปิด)';
+  }
+  if (ui.btnInspectSkeleton) {
+    ui.btnInspectSkeleton.classList.toggle('active', state.inspectSkeleton);
+    ui.btnInspectSkeleton.setAttribute('aria-pressed', state.inspectSkeleton ? 'true' : 'false');
+    ui.btnInspectSkeleton.textContent = state.inspectSkeleton ? '🦴 กระดูก (เปิด)' : '🦴 กระดูก (ปิด)';
   }
 }
 
@@ -840,6 +850,7 @@ function updateHUD() {
     ui.btnMask.disabled = transforming || state.loading;
   }
 
+  ui.topMoodHud?.classList.toggle('is-mask', isMask);
   ui.speechBox?.classList.toggle('is-mask', isMask);
 
   if (ui.moodTrack) ui.moodTrack.setAttribute('aria-valuenow', String(Math.round(state.mood)));
@@ -864,14 +875,54 @@ function updateHUD() {
 }
 
 // ======================================================
-// 7. Form Switching, Inspect Material Sync & 4-Stage Transform
+// 7. Form Switching, Inspect Material Sync, X-Ray Skeleton & 4-Stage Transform
 // ======================================================
+let activeSkeletonHelper = null;
+
+function disposeSkeletonHelper() {
+  if (!activeSkeletonHelper) return;
+  scene.remove(activeSkeletonHelper);
+  activeSkeletonHelper.geometry?.dispose?.();
+  if (Array.isArray(activeSkeletonHelper.material)) {
+    activeSkeletonHelper.material.forEach((m) => m?.dispose?.());
+  } else {
+    activeSkeletonHelper.material?.dispose?.();
+  }
+  activeSkeletonHelper = null;
+}
+
+function syncSkeletonHelper(notifyIfStatic = false) {
+  disposeSkeletonHelper();
+  if (!state.inspectSkeleton) return;
+  const formObj = getActiveFormObj();
+  if (!formObj?.root) return;
+  if (!formObj.rig?.hasRig) {
+    if (notifyIfStatic) {
+      showHudStatusToast('ℹ️ ร่างนี้เป็น Static Mesh ไม่มีโครงกระดูก (สลับเป็นร่างหน้ากากเพื่อดูกระดูก)', 'warn', 3800);
+    }
+    return;
+  }
+  const helper = new THREE.SkeletonHelper(formObj.root);
+  helper.renderOrder = 999;
+  const mats = Array.isArray(helper.material) ? helper.material : [helper.material];
+  for (const m of mats) {
+    if (!m) continue;
+    m.depthTest = false;
+    m.depthWrite = false;
+    m.transparent = true;
+    m.opacity = 0.92;
+  }
+  scene.add(helper);
+  activeSkeletonHelper = helper;
+}
+
 function applyInspectMaterialToggles() {
   const formObj = getActiveFormObj();
   if (!formObj?.materials) return;
   formObj.materials.setHairHidden(state.inspectHideHair);
   formObj.materials.setEyesHidden(state.inspectHideEyes);
   formObj.materials.setClayMode(state.inspectClayMode);
+  syncSkeletonHelper(false);
 }
 
 function setActiveForm(nextForm) {
@@ -942,6 +993,7 @@ async function loadAndActivateCharacter(charId) {
   setLoadingOverlay(true, 0, `กำลังโหลด ${charConfig.label || charConfig.id}...`);
 
   // Cleanly remove previous GLB models before loading new one
+  disposeSkeletonHelper();
   if (state.bundle) {
     scene.remove(state.bundle.forms.normal.root);
     scene.remove(state.bundle.forms.mask.root);
@@ -1099,6 +1151,12 @@ ui.btnInspectClayMode?.addEventListener('click', () => {
   updateInspectUI();
 });
 
+ui.btnInspectSkeleton?.addEventListener('click', () => {
+  state.inspectSkeleton = !state.inspectSkeleton;
+  syncSkeletonHelper(true);
+  updateInspectUI();
+});
+
 // Draggable Horizontal Top Mood Bar (1–100)
 if (ui.moodTrack) {
   let moodDragging = false;
@@ -1233,6 +1291,54 @@ function showHudStatusToast(text, variant = 'info', durationMs = 3200) {
 }
 
 let isCapturing6Angles = false;
+
+async function captureSingleSnapshot() {
+  if (isCapturing6Angles || state.loading || auto360Recorder.isActive()) return;
+  try {
+    renderer.render(scene, camera);
+    const srcW = renderer.domElement.width;
+    const srcH = renderer.domElement.height;
+    const snapCanvas = document.createElement('canvas');
+    snapCanvas.width = srcW;
+    snapCanvas.height = srcH;
+    const ctx = snapCanvas.getContext('2d');
+
+    const bgGrad = ctx.createRadialGradient(
+      srcW * 0.5, srcH * 0.48, Math.min(srcW, srcH) * 0.08,
+      srcW * 0.5, srcH * 0.5, Math.max(srcW, srcH) * 0.72
+    );
+    bgGrad.addColorStop(0, '#252b36');
+    bgGrad.addColorStop(1, '#0f1218');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, srcW, srcH);
+    ctx.drawImage(renderer.domElement, 0, 0, srcW, srcH);
+
+    const blob = await new Promise((resolve) => snapCanvas.toBlob(resolve, 'image/png'));
+    if (blob) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      a.href = url;
+      a.download = `${state.activeCharId}_${state.form}_snap_${stamp}.png`;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        a.remove();
+        URL.revokeObjectURL(url);
+      }, 1500);
+      showHudStatusToast('✅ บันทึกภาพหน้าจอสำเร็จ (.png)', 'ok');
+    } else {
+      showHudStatusToast('ไม่สามารถสร้างไฟล์ภาพได้', 'warn');
+    }
+  } catch (err) {
+    console.error('[captureSnap] Failed:', err);
+    showHudStatusToast('แคปภาพหน้าจอไม่สำเร็จ', 'warn');
+  }
+}
+
+ui.btnCaptureSnap?.addEventListener('click', () => {
+  captureSingleSnapshot();
+});
 
 async function captureSixAnglesGrid() {
   if (isCapturing6Angles || state.loading || auto360Recorder.isActive()) return;
