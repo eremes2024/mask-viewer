@@ -13,6 +13,7 @@ import {
 } from './src/glb-loader.js';
 import { createTransformController } from './src/transform-controller.js';
 import { createAuto360Recorder } from './src/video-recorder.js';
+import { createBoneManipulator } from './src/bone-manipulator.js';
 
 // ======================================================
 // 1. Application State
@@ -427,7 +428,13 @@ const ui = {
   btnInspectHideHair: document.getElementById('btn-inspect-hide-hair'),
   btnInspectHideEyes: document.getElementById('btn-inspect-hide-eyes'),
   btnInspectClayMode: document.getElementById('btn-inspect-clay-mode'),
-  btnInspectSkeleton: document.getElementById('btn-inspect-skeleton')
+  btnInspectSkeleton: document.getElementById('btn-inspect-skeleton'),
+  boneLayer: document.getElementById('bone-manipulator-layer'),
+  boneSvg: document.getElementById('bone-manipulator-svg'),
+  boneHandles: document.getElementById('bone-manipulator-handles'),
+  boneModeStatus: document.getElementById('bone-mode-status'),
+  btnBoneReset: document.getElementById('btn-bone-reset'),
+  btnBoneClose: document.getElementById('btn-bone-close')
 };
 
 function setLoadingOverlay(visible, percent = 0, statusText = 'กำลังโหลดโมเดล 3 มิติ (.glb)...') {
@@ -766,6 +773,7 @@ function setInspectDrawerOpen(open) {
 function setOutfitDrawerOpen(open) {
   drawerState.outfitOpen = !!open;
   if (drawerState.outfitOpen) {
+    if (state.inspectSkeleton) setSkeletonMode(false);
     closeAllDrawers('outfit');
     renderClothingMenu();
   }
@@ -877,43 +885,34 @@ function updateHUD() {
 // ======================================================
 // 7. Form Switching, Inspect Material Sync, X-Ray Skeleton & 4-Stage Transform
 // ======================================================
-let activeSkeletonHelper = null;
+const boneManipulator = createBoneManipulator({
+  layerEl: ui.boneLayer,
+  svgEl: ui.boneSvg,
+  handlesEl: ui.boneHandles,
+  statusEl: ui.boneModeStatus,
+  camera,
+  controls,
+  getActiveFormObj,
+  getPoseMode: () => state.poseMode,
+  isTransforming: () => transformCtrl.isTransforming()
+});
 
-function disposeSkeletonHelper() {
-  if (!activeSkeletonHelper) return;
-  scene.remove(activeSkeletonHelper);
-  activeSkeletonHelper.geometry?.dispose?.();
-  if (Array.isArray(activeSkeletonHelper.material)) {
-    activeSkeletonHelper.material.forEach((m) => m?.dispose?.());
-  } else {
-    activeSkeletonHelper.material?.dispose?.();
+function setSkeletonMode(open) {
+  state.inspectSkeleton = !!open;
+  if (state.inspectSkeleton) {
+    setOutfitDrawerOpen(false);
+    setInspectDrawerOpen(false);
   }
-  activeSkeletonHelper = null;
+  boneManipulator.setActive(state.inspectSkeleton);
+  updateInspectUI();
 }
 
-function syncSkeletonHelper(notifyIfStatic = false) {
-  disposeSkeletonHelper();
-  if (!state.inspectSkeleton) return;
-  const formObj = getActiveFormObj();
-  if (!formObj?.root) return;
-  if (!formObj.rig?.hasRig) {
-    if (notifyIfStatic) {
-      showHudStatusToast('ℹ️ ร่างนี้เป็น Static Mesh ไม่มีโครงกระดูก (สลับเป็นร่างหน้ากากเพื่อดูกระดูก)', 'warn', 3800);
-    }
-    return;
-  }
-  const helper = new THREE.SkeletonHelper(formObj.root);
-  helper.renderOrder = 999;
-  const mats = Array.isArray(helper.material) ? helper.material : [helper.material];
-  for (const m of mats) {
-    if (!m) continue;
-    m.depthTest = false;
-    m.depthWrite = false;
-    m.transparent = true;
-    m.opacity = 0.92;
-  }
-  scene.add(helper);
-  activeSkeletonHelper = helper;
+function disposeSkeletonHelper() {
+  boneManipulator.setActive(false);
+}
+
+function syncSkeletonHelper() {
+  boneManipulator.setActive(state.inspectSkeleton);
 }
 
 function applyInspectMaterialToggles() {
@@ -922,7 +921,7 @@ function applyInspectMaterialToggles() {
   formObj.materials.setHairHidden(state.inspectHideHair);
   formObj.materials.setEyesHidden(state.inspectHideEyes);
   formObj.materials.setClayMode(state.inspectClayMode);
-  syncSkeletonHelper(false);
+  syncSkeletonHelper();
 }
 
 function setActiveForm(nextForm) {
@@ -1079,6 +1078,7 @@ ui.poseModeBtns.forEach((btn) => {
     const mode = btn.dataset.poseMode || 'idle';
     state.poseMode = mode;
     const formObj = getActiveFormObj();
+    formObj?.rig?.resetUserPose?.();
     if (mode === 'rest') {
       formObj?.rig?.resetToRestPose?.();
       formObj?.expressions?.clearAll?.();
@@ -1152,9 +1152,17 @@ ui.btnInspectClayMode?.addEventListener('click', () => {
 });
 
 ui.btnInspectSkeleton?.addEventListener('click', () => {
-  state.inspectSkeleton = !state.inspectSkeleton;
-  syncSkeletonHelper(true);
-  updateInspectUI();
+  setSkeletonMode(!state.inspectSkeleton);
+});
+
+ui.btnBoneReset?.addEventListener('click', () => {
+  const formObj = getActiveFormObj();
+  formObj?.rig?.resetUserPose?.();
+  showHudStatusToast('🔄 รีเซ็ตท่าดึงเรียบร้อยแล้ว', 'ok', 2200);
+});
+
+ui.btnBoneClose?.addEventListener('click', () => {
+  setSkeletonMode(false);
 });
 
 // Draggable Horizontal Top Mood Bar (1–100)
@@ -1268,6 +1276,7 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
   if (drawerState.outfitOpen) updateClothingCallouts();
+  if (state.inspectSkeleton) boneManipulator.update();
 });
 
 // ======================================================
@@ -1562,6 +1571,9 @@ function animate() {
 
   if (drawerState.outfitOpen) {
     updateClothingCallouts();
+  }
+  if (state.inspectSkeleton) {
+    boneManipulator.update();
   }
 }
 

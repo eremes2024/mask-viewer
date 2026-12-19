@@ -53,6 +53,17 @@
     </div>
   </div>
 
+  <!-- เลเยอร์โหมดโครงกระดูก X-Ray + ดึงขยับข้อต่อ (รองรับทั้งร่างปกติและร่างหน้ากาก) -->
+  <div id="bone-manipulator-layer" class="bone-manipulator-layer" aria-hidden="true">
+    <svg id="bone-manipulator-svg" class="bone-manipulator-svg" aria-hidden="true"></svg>
+    <div id="bone-manipulator-handles" class="bone-manipulator-handles" role="group" aria-label="จุดข้อต่อสำหรับดึงขยับตัวละคร"></div>
+    <div class="bone-manipulator-bar">
+      <span id="bone-mode-status" class="bone-mode-status">🦴 ลากจุดข้อต่อเพื่อจัดท่า</span>
+      <button id="btn-bone-reset" type="button" class="callout-quick-btn">🔄 รีเซ็ตท่า</button>
+      <button id="btn-bone-close" type="button" class="callout-quick-btn is-close">✕ ปิด</button>
+    </div>
+  </div>
+
   <!-- ส่วนหัวด้านบน: ปุ่มสลับตัวละคร (ถ้ามีหลายตัว) + แถบอารมณ์แนวนอนพร้อมไอคอนหัวตัวละครด้านขวา -->
   <header class="top-hud">
     <div class="char-switcher" id="char-switcher" style="display: none;"></div>
