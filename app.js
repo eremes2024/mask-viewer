@@ -27,6 +27,7 @@ const state = {
   inspectHideEyes: false,
   inspectClayMode: false,
   inspectSkeleton: false,
+  inspectAiSkeleton: false,
   responses: null,
   lastSpeechAt: 0,
   lastPicked: {},
@@ -429,12 +430,17 @@ const ui = {
   btnInspectHideEyes: document.getElementById('btn-inspect-hide-eyes'),
   btnInspectClayMode: document.getElementById('btn-inspect-clay-mode'),
   btnInspectSkeleton: document.getElementById('btn-inspect-skeleton'),
+  btnInspectAiSkeleton: document.getElementById('btn-inspect-ai-skeleton'),
   boneLayer: document.getElementById('bone-manipulator-layer'),
   boneSvg: document.getElementById('bone-manipulator-svg'),
   boneHandles: document.getElementById('bone-manipulator-handles'),
   boneModeStatus: document.getElementById('bone-mode-status'),
   btnBoneReset: document.getElementById('btn-bone-reset'),
-  btnBoneClose: document.getElementById('btn-bone-close')
+  btnBoneClose: document.getElementById('btn-bone-close'),
+  aiSkeletonBar: document.getElementById('ai-skeleton-bar'),
+  aiSkeletonStatus: document.getElementById('ai-skeleton-status'),
+  btnAiCopyRig: document.getElementById('btn-ai-copy-rig'),
+  btnAiSkeletonClose: document.getElementById('btn-ai-skeleton-close')
 };
 
 function setLoadingOverlay(visible, percent = 0, statusText = 'กำลังโหลดโมเดล 3 มิติ (.glb)...') {
@@ -774,6 +780,7 @@ function setOutfitDrawerOpen(open) {
   drawerState.outfitOpen = !!open;
   if (drawerState.outfitOpen) {
     if (state.inspectSkeleton) setSkeletonMode(false);
+    if (state.inspectAiSkeleton) setAiSkeletonMode(false);
     closeAllDrawers('outfit');
     renderClothingMenu();
   }
@@ -822,7 +829,12 @@ function updateInspectUI() {
   if (ui.btnInspectSkeleton) {
     ui.btnInspectSkeleton.classList.toggle('active', state.inspectSkeleton);
     ui.btnInspectSkeleton.setAttribute('aria-pressed', state.inspectSkeleton ? 'true' : 'false');
-    ui.btnInspectSkeleton.textContent = state.inspectSkeleton ? '🦴 กระดูก (เปิด)' : '🦴 กระดูก (ปิด)';
+    ui.btnInspectSkeleton.textContent = state.inspectSkeleton ? '✋ ดึงจัดท่า (เปิด)' : '✋ ดึงจัดท่า (ปิด)';
+  }
+  if (ui.btnInspectAiSkeleton) {
+    ui.btnInspectAiSkeleton.classList.toggle('active', state.inspectAiSkeleton);
+    ui.btnInspectAiSkeleton.setAttribute('aria-pressed', state.inspectAiSkeleton ? 'true' : 'false');
+    ui.btnInspectAiSkeleton.textContent = state.inspectAiSkeleton ? '🦴 กระดูก AI (เปิด)' : '🦴 กระดูก AI (ปิด)';
   }
 }
 
@@ -897,9 +909,58 @@ const boneManipulator = createBoneManipulator({
   isTransforming: () => transformCtrl.isTransforming()
 });
 
+let activeAiSkeletonHelper = null;
+
+function disposeAiSkeletonHelper() {
+  if (!activeAiSkeletonHelper) return;
+  scene.remove(activeAiSkeletonHelper);
+  activeAiSkeletonHelper.geometry?.dispose?.();
+  if (Array.isArray(activeAiSkeletonHelper.material)) {
+    activeAiSkeletonHelper.material.forEach((m) => m?.dispose?.());
+  } else {
+    activeAiSkeletonHelper.material?.dispose?.();
+  }
+  activeAiSkeletonHelper = null;
+}
+
+function syncAiSkeletonHelper() {
+  disposeAiSkeletonHelper();
+  document.body.classList.toggle('ai-skeleton-active', state.inspectAiSkeleton);
+  ui.aiSkeletonBar?.classList.toggle('open', state.inspectAiSkeleton);
+  ui.aiSkeletonBar?.setAttribute('aria-hidden', state.inspectAiSkeleton ? 'false' : 'true');
+
+  if (!state.inspectAiSkeleton) return;
+  const formObj = getActiveFormObj();
+  if (!formObj?.root) return;
+
+  if (!formObj.rig?.hasRig) {
+    if (ui.aiSkeletonStatus) {
+      ui.aiSkeletonStatus.textContent = '🦴 Static Mesh (ไม่มีกระดูกจริงใน GLB)';
+    }
+    return;
+  }
+
+  const helper = new THREE.SkeletonHelper(formObj.root);
+  helper.renderOrder = 999;
+  const mats = Array.isArray(helper.material) ? helper.material : [helper.material];
+  for (const m of mats) {
+    if (!m) continue;
+    m.depthTest = false;
+    m.depthWrite = false;
+    m.transparent = true;
+    m.opacity = 0.92;
+  }
+  scene.add(helper);
+  activeAiSkeletonHelper = helper;
+  if (ui.aiSkeletonStatus) {
+    ui.aiSkeletonStatus.textContent = `🦴 Rig จริง: ${formObj.rig.boneCount} กระดูก`;
+  }
+}
+
 function setSkeletonMode(open) {
   state.inspectSkeleton = !!open;
   if (state.inspectSkeleton) {
+    if (state.inspectAiSkeleton) setAiSkeletonMode(false);
     setOutfitDrawerOpen(false);
     setInspectDrawerOpen(false);
   }
@@ -907,12 +968,25 @@ function setSkeletonMode(open) {
   updateInspectUI();
 }
 
+function setAiSkeletonMode(open) {
+  state.inspectAiSkeleton = !!open;
+  if (state.inspectAiSkeleton) {
+    if (state.inspectSkeleton) setSkeletonMode(false);
+    setOutfitDrawerOpen(false);
+    setInspectDrawerOpen(false);
+  }
+  syncAiSkeletonHelper();
+  updateInspectUI();
+}
+
 function disposeSkeletonHelper() {
   boneManipulator.setActive(false);
+  disposeAiSkeletonHelper();
 }
 
 function syncSkeletonHelper() {
   boneManipulator.setActive(state.inspectSkeleton);
+  syncAiSkeletonHelper();
 }
 
 function applyInspectMaterialToggles() {
@@ -1163,6 +1237,39 @@ ui.btnBoneReset?.addEventListener('click', () => {
 
 ui.btnBoneClose?.addEventListener('click', () => {
   setSkeletonMode(false);
+});
+
+ui.btnInspectAiSkeleton?.addEventListener('click', () => {
+  setAiSkeletonMode(!state.inspectAiSkeleton);
+});
+
+ui.btnAiSkeletonClose?.addEventListener('click', () => {
+  setAiSkeletonMode(false);
+});
+
+ui.btnAiCopyRig?.addEventListener('click', async () => {
+  const formObj = getActiveFormObj();
+  if (!formObj?.rig?.getDebugRigReport) return;
+  const report = formObj.rig.getDebugRigReport(state.poseMode);
+  const text = JSON.stringify(report, null, 2);
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    showHudStatusToast('📋 คัดลอกค่ากระดูกสำหรับ AI แล้ว (วางส่งในแชทได้เลย)', 'ok', 3200);
+  } catch (_) {
+    console.log('[AI Rig Report]', text);
+    showHudStatusToast('คัดลอกไม่สำเร็จ (ดูค่าใน Console ได้)', 'warn', 3200);
+  }
 });
 
 // Draggable Horizontal Top Mood Bar (1–100)

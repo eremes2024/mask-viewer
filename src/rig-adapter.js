@@ -745,14 +745,14 @@ export function createRigAdapter(modelRoot, meta = {}) {
     };
   }
 
-  // Interactive Bone-Drag Pose State (strictly clamped to safe anatomical limits to prevent mesh distortion)
+  // Interactive Bone-Drag Pose State (tightened anatomical clamps to prevent armpit/hip skin pinching)
   const USER_POSE_LIMITS = {
-    headYaw: [-30, 30], headPitch: [-18, 20], headRoll: [-16, 16],
-    torsoYaw: [-20, 20], torsoPitch: [-10, 12], torsoRoll: [-10, 10],
-    armDropL: [-42, 16], armFwdL: [-18, 68], elbowL: [-10, 86],
-    armDropR: [-42, 16], armFwdR: [-18, 68], elbowR: [-10, 86],
-    legPitchL: [-16, 20], legRollL: [-8, 12], kneeL: [0, 28], footPitchL: [-12, 12],
-    legPitchR: [-16, 20], legRollR: [-8, 12], kneeR: [0, 28], footPitchR: [-12, 12]
+    headYaw: [-24, 24], headPitch: [-14, 16], headRoll: [-12, 12],
+    torsoYaw: [-14, 14], torsoPitch: [-8, 10], torsoRoll: [-7, 7],
+    armDropL: [-30, 12], armFwdL: [-12, 48], elbowL: [-6, 68],
+    armDropR: [-30, 12], armFwdR: [-12, 48], elbowR: [-6, 68],
+    legPitchL: [-12, 14], legRollL: [-6, 8], kneeL: [0, 20], footPitchL: [-10, 10],
+    legPitchR: [-12, 14], legRollR: [-6, 8], kneeR: [0, 20], footPitchR: [-10, 10]
   };
   const userPose = {};
   for (const k of Object.keys(USER_POSE_LIMITS)) userPose[k] = 0;
@@ -1295,7 +1295,8 @@ export function createRigAdapter(modelRoot, meta = {}) {
   function getSkeletonJoints(poseMode = 'idle') {
     modelRoot.updateMatrixWorld(true);
     const H = totalHeight;
-    const toWorld = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(modelRoot.matrixWorld);
+    // Transform normalized world-meter coordinates by root rotation + translation ONLY (never double-scale!)
+    const toWorld = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(modelRoot.quaternion).add(modelRoot.position);
 
     if (hasRig) {
       const read = (role, fallback) => {
@@ -1332,11 +1333,11 @@ export function createRigAdapter(modelRoot, meta = {}) {
       };
     }
 
-    // Static form (e.g. student_01.glb): synthesize live anatomical skeleton synced to FK arms & modelRoot
+    // Static form (e.g. student_01.glb): armJoints are already in normalized meter space!
     const armJoints = staticTPoseRelaxer
       ? staticTPoseRelaxer.getVirtualArmJoints(poseMode === 'rest' && !hasUserPose())
       : null;
-    const txLocal = (v) => v.clone().applyMatrix4(modelRoot.matrixWorld);
+    const txMeter = (v) => v.clone().applyQuaternion(modelRoot.quaternion).add(modelRoot.position);
 
     return {
       hips: toWorld(0, H * 0.52, -0.01),
@@ -1344,18 +1345,57 @@ export function createRigAdapter(modelRoot, meta = {}) {
       chest: toWorld(0, H * 0.74, -0.01),
       neck: toWorld(0, H * 0.835, -0.01),
       head: toWorld(0, H * 0.905, 0.0),
-      shoulderL: armJoints ? txLocal(armJoints.shoulderL) : toWorld(H * 0.078, H * 0.815, -0.015),
-      elbowL: armJoints ? txLocal(armJoints.elbowL) : toWorld(H * 0.145, H * 0.65, -0.01),
-      handL: armJoints ? txLocal(armJoints.handL) : toWorld(H * 0.175, H * 0.49, 0.02),
-      shoulderR: armJoints ? txLocal(armJoints.shoulderR) : toWorld(-H * 0.078, H * 0.815, -0.015),
-      elbowR: armJoints ? txLocal(armJoints.elbowR) : toWorld(-H * 0.145, H * 0.65, -0.01),
-      handR: armJoints ? txLocal(armJoints.handR) : toWorld(-H * 0.175, H * 0.49, 0.02),
+      shoulderL: armJoints ? txMeter(armJoints.shoulderL) : toWorld(H * 0.078, H * 0.815, -0.015),
+      elbowL: armJoints ? txMeter(armJoints.elbowL) : toWorld(H * 0.145, H * 0.65, -0.01),
+      handL: armJoints ? txMeter(armJoints.handL) : toWorld(H * 0.175, H * 0.49, 0.02),
+      shoulderR: armJoints ? txMeter(armJoints.shoulderR) : toWorld(-H * 0.078, H * 0.815, -0.015),
+      elbowR: armJoints ? txMeter(armJoints.elbowR) : toWorld(-H * 0.145, H * 0.65, -0.01),
+      handR: armJoints ? txMeter(armJoints.handR) : toWorld(-H * 0.175, H * 0.49, 0.02),
       hipL: toWorld(H * 0.055, H * 0.50, -0.005),
       kneeL: toWorld(H * 0.055, H * 0.27, 0.005),
       footL: toWorld(H * 0.055, H * 0.04, 0.02),
       hipR: toWorld(-H * 0.055, H * 0.50, -0.005),
       kneeR: toWorld(-H * 0.055, H * 0.27, 0.005),
       footR: toWorld(-H * 0.055, H * 0.04, 0.02)
+    };
+  }
+
+  function getDebugRigReport(poseMode = 'idle') {
+    const r3 = (n) => Number(n.toFixed(3));
+    const r1 = (n) => Number(n.toFixed(1));
+    const joints = getSkeletonJoints(poseMode);
+    const jointsOut = {};
+    for (const [k, v] of Object.entries(joints)) {
+      jointsOut[k] = [r3(v.x), r3(v.y), r3(v.z)];
+    }
+    const boneRotDeg = {};
+    if (hasRig) {
+      for (const role of ['hips', 'spine01', 'spine02', 'neck', 'head', 'shoulderL', 'upperArmL', 'lowerArmL', 'shoulderR', 'upperArmR', 'lowerArmR', 'upperLegL', 'lowerLegL', 'upperLegR', 'lowerLegR']) {
+        const b = bones[role];
+        if (!b) continue;
+        _tmpEuler.setFromQuaternion(b.quaternion, 'XYZ');
+        boneRotDeg[role] = [
+          r1(THREE.MathUtils.radToDeg(_tmpEuler.x)),
+          r1(THREE.MathUtils.radToDeg(_tmpEuler.y)),
+          r1(THREE.MathUtils.radToDeg(_tmpEuler.z))
+        ];
+      }
+    }
+    const activeDrag = {};
+    for (const [k, v] of Object.entries(userPose)) {
+      if (Math.abs(v) > 0.05) activeDrag[k] = r1(v);
+    }
+    return {
+      formKey,
+      poseMode,
+      hasRig,
+      boneCount: rawBoneMap.size,
+      totalHeight: r3(totalHeight),
+      hasShoulderPivotComp: !!(armCalibL?.hasPivotOffset || armCalibR?.hasPivotOffset),
+      rootScale: [r3(modelRoot.scale.x), r3(modelRoot.scale.y), r3(modelRoot.scale.z)],
+      userPose: activeDrag,
+      jointsWorldM: jointsOut,
+      boneRotDeg
     };
   }
 
@@ -1383,6 +1423,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     getRightHandWorldPosition,
     getHipsWorldPosition,
     getSkeletonJoints,
+    getDebugRigReport,
     adjustUserPose,
     resetUserPose,
     hasUserPose

@@ -58,10 +58,17 @@
     <svg id="bone-manipulator-svg" class="bone-manipulator-svg" aria-hidden="true"></svg>
     <div id="bone-manipulator-handles" class="bone-manipulator-handles" role="group" aria-label="จุดข้อต่อสำหรับดึงขยับตัวละคร"></div>
     <div class="bone-manipulator-bar">
-      <span id="bone-mode-status" class="bone-mode-status">🦴 ลากจุดข้อต่อเพื่อจัดท่า</span>
+      <span id="bone-mode-status" class="bone-mode-status">✋ ลากจุดข้อต่อเพื่อจัดท่า</span>
       <button id="btn-bone-reset" type="button" class="callout-quick-btn">🔄 รีเซ็ตท่า</button>
       <button id="btn-bone-close" type="button" class="callout-quick-btn is-close">✕ ปิด</button>
     </div>
+  </div>
+
+  <!-- แถบโหมดตรวจกระดูกจริงสำหรับ AI (THREE.SkeletonHelper + ปุ่มคัดลอกค่าพิกัด/องศา) -->
+  <div id="ai-skeleton-bar" class="ai-skeleton-bar" aria-hidden="true">
+    <span id="ai-skeleton-status" class="bone-mode-status">🦴 ตรวจกระดูกจริง (AI Debug)</span>
+    <button id="btn-ai-copy-rig" type="button" class="callout-quick-btn">📋 คัดลอกค่าให้ AI</button>
+    <button id="btn-ai-skeleton-close" type="button" class="callout-quick-btn is-close">✕ ปิด</button>
   </div>
 
   <!-- ส่วนหัวด้านบน: ปุ่มสลับตัวละคร (ถ้ามีหลายตัว) + แถบอารมณ์แนวนอนพร้อมไอคอนหัวตัวละครด้านขวา -->
@@ -262,8 +269,9 @@
       <div class="inspect-material-grid">
         <button id="btn-inspect-hide-hair" type="button" class="cam-chip" aria-pressed="false">💇 ซ่อนผม (ปิด)</button>
         <button id="btn-inspect-hide-eyes" type="button" class="cam-chip" aria-pressed="false">👁️ ซ่อนตา (ปิด)</button>
-        <button id="btn-inspect-clay-mode" type="button" class="cam-chip" aria-pressed="false">🗿 ผิวปูน (ปิด)</button>
-        <button id="btn-inspect-skeleton" type="button" class="cam-chip" aria-pressed="false">🦴 กระดูก (ปิด)</button>
+        <button id="btn-inspect-clay-mode" type="button" class="cam-chip" aria-pressed="false" style="grid-column: span 2;">🗿 ผิวปูน (ปิด)</button>
+        <button id="btn-inspect-skeleton" type="button" class="cam-chip" aria-pressed="false">✋ ดึงจัดท่า (ปิด)</button>
+        <button id="btn-inspect-ai-skeleton" type="button" class="cam-chip" aria-pressed="false">🦴 กระดูก AI (ปิด)</button>
       </div>
     </div>
   </section>
