@@ -12,7 +12,7 @@ import {
   disposeCharacterBundle
 } from './src/glb-loader.js';
 import { createTransformController } from './src/transform-controller.js';
-import { createWakeLockManager, createAuto360Recorder } from './src/video-recorder.js';
+import { createAuto360Recorder } from './src/video-recorder.js';
 
 // ======================================================
 // 1. Application State
@@ -235,26 +235,19 @@ function setInitialCameraFraming() {
 setInitialCameraFraming();
 
 const CAM_ANGLES = {
-  front:     { az: 0,   elev: 4 },
-  angle:     { az: 38,  elev: 6 },
-  side:      { az: 90,  elev: 3 },
-  backAngle: { az: 135, elev: 6 },
-  back:      { az: 180, elev: 4 },
-  top:       { az: 18,  elev: 52 },
-  low:       { az: 18,  elev: -24 }
+  front:     { az: 0,   elev: 4,   label: 'หน้า 0°' },
+  angle:     { az: 45,  elev: 5,   label: 'เฉียง 45°' },
+  side:      { az: 90,  elev: 3,   label: 'ข้าง 90°' },
+  backAngle: { az: 135, elev: 6,   label: 'หลังเฉียง 135°' },
+  back:      { az: 180, elev: 4,   label: 'หลัง 180°' },
+  top:       { az: 0,   elev: 60,  label: 'มุมบน' },
+  low:       { az: 16,  elev: -24, label: 'เสยล่าง' }
 };
 
-const INSPECT_ANGLES = {
-  front:    { az: 0,   elev: 4 },
-  left45:   { az: 45,  elev: 5 },
-  left90:   { az: 90,  elev: 3 },
-  back180:  { az: 180, elev: 4 },
-  lowChin:  { az: 16,  elev: -24 },
-  topCrown: { az: 0,   elev: 62 }
-};
+const CAPTURE_6_KEYS = ['front', 'angle', 'side', 'back', 'low', 'top'];
 
-const camPresetState = { angleKey: 'front', focusKey: 'full', drawerOpen: false, cleanMode: false };
-const inspectState = { drawerOpen: false, focusMode: 'head', angleKey: 'front', turntableActive: false, turntableSecPerRev: 12 };
+const camPresetState = { angleKey: 'front', focusKey: 'full' };
+const inspectState = { drawerOpen: false, turntableActive: false, turntableSecPerRev: 12 };
 const drawerState = { outfitOpen: false, poseOpen: false };
 const camPresetAnim = { active: false, targetPos: new THREE.Vector3(), targetLook: new THREE.Vector3() };
 
@@ -285,6 +278,43 @@ function getRealHipsTarget(out = new THREE.Vector3()) {
   return out.set(0, h * 0.52, 0);
 }
 
+function getFocusTargetAndDist(focusKey = camPresetState.focusKey) {
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  const narrowScale = aspect < 0.75 ? 1.12 : 1.0;
+  const initFrame = getInitialCameraFraming();
+  const h = getActiveFormObj()?.totalHeight || 1.65;
+
+  const target = initFrame.target.clone();
+  let dist = initFrame.dist;
+
+  switch (focusKey) {
+    case 'face':
+      getRealHeadTarget(target);
+      dist = 0.54 * narrowScale;
+      break;
+    case 'upper':
+      target.set(0, h * 0.72, 0);
+      dist = 1.48 * narrowScale;
+      break;
+    case 'lower':
+      getRealHipsTarget(target);
+      dist = 1.72 * narrowScale;
+      break;
+    case 'feet':
+      target.set(0, 0.14, 0);
+      dist = 1.15 * narrowScale;
+      break;
+    case 'full':
+    default:
+      getRealHipsTarget(_tmpHipsPos);
+      target.set(_tmpHipsPos.x, clamp(_tmpHipsPos.y, 0.65, 0.92), _tmpHipsPos.z);
+      dist = initFrame.dist;
+      break;
+  }
+
+  return { target, dist };
+}
+
 function computeCameraPoseFromTarget(target, dist, azDeg, elevDeg) {
   const azRad = THREE.MathUtils.degToRad(azDeg);
   const elevRad = THREE.MathUtils.degToRad(elevDeg);
@@ -302,69 +332,8 @@ function applyCameraPreset(focusKey = camPresetState.focusKey, angleKey = camPre
   camPresetState.angleKey = angleKey;
   stopInspectTurntable();
 
-  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
-  const narrowScale = aspect < 0.75 ? 1.12 : 1.0;
   const ang = CAM_ANGLES[angleKey] || CAM_ANGLES.front;
-  const initFrame = getInitialCameraFraming();
-  const h = getActiveFormObj()?.totalHeight || 1.65;
-
-  let target = initFrame.target.clone();
-  let dist = initFrame.dist;
-
-  switch (focusKey) {
-    case 'face':
-      getRealHeadTarget(target);
-      dist = 0.56 * narrowScale;
-      break;
-    case 'upper':
-      target.set(0, h * 0.72, 0);
-      dist = 1.48 * narrowScale;
-      break;
-    case 'lower':
-      getRealHipsTarget(target);
-      dist = 1.72 * narrowScale;
-      break;
-    case 'feet':
-      target.set(0, 0.14, 0);
-      dist = 1.15 * narrowScale;
-      break;
-    case 'full':
-    default:
-      getRealHipsTarget(_tmpHipsPos);
-      target.set(0, clamp(_tmpHipsPos.y, 0.65, 0.92), 0);
-      dist = initFrame.dist;
-      break;
-  }
-
-  const pose = computeCameraPoseFromTarget(target, dist, ang.az, ang.elev);
-  camPresetAnim.targetPos.copy(pose.pos);
-  camPresetAnim.targetLook.copy(pose.target);
-  camPresetAnim.active = true;
-  updateCameraPresetUI();
-}
-
-function applyInspectCameraPreset(angleKey = inspectState.angleKey) {
-  inspectState.angleKey = angleKey;
-  stopInspectTurntable();
-
-  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
-  const narrowScale = aspect < 0.75 ? 1.12 : 1.0;
-  const ang = INSPECT_ANGLES[angleKey] || INSPECT_ANGLES.front;
-  const initFrame = getInitialCameraFraming();
-
-  const target = new THREE.Vector3();
-  let dist = initFrame.dist;
-
-  if (inspectState.focusMode === 'head') {
-    // Always target real cf_J_Head world position (fallback 88% height) so face fills frame
-    getRealHeadTarget(target);
-    dist = 0.54 * narrowScale;
-  } else {
-    getRealHipsTarget(_tmpHipsPos);
-    target.set(_tmpHipsPos.x, clamp(_tmpHipsPos.y, 0.65, 0.92), _tmpHipsPos.z);
-    dist = initFrame.dist;
-  }
-
+  const { target, dist } = getFocusTargetAndDist(focusKey);
   const pose = computeCameraPoseFromTarget(target, dist, ang.az, ang.elev);
   camPresetAnim.targetPos.copy(pose.pos);
   camPresetAnim.targetLook.copy(pose.target);
@@ -417,37 +386,38 @@ const ui = {
   loadingBarFill: document.getElementById('loading-bar-fill'),
   loadingPercent: document.getElementById('loading-percent'),
   sfxLayer: document.getElementById('sfx-layer'),
-  speechLayer: document.getElementById('speech-layer'),
-  topRightTools: document.getElementById('top-right-tools'),
-  leftMoodHud: document.getElementById('left-mood-hud'),
-  bottomHud: document.getElementById('bottom-hud'),
+  speechBoxWrap: document.getElementById('speech-box-wrap'),
+  speechBox: document.getElementById('speech-box'),
+  speechText: document.getElementById('speech-text'),
+  btnSpeechHide: document.getElementById('btn-speech-hide'),
+  btnSpeechShow: document.getElementById('btn-speech-show'),
   charSwitcher: document.getElementById('char-switcher'),
   moodTrack: document.getElementById('mood-bar-track'),
-  moodEmoji: document.getElementById('mood-emoji'),
   moodFill: document.getElementById('mood-bar-fill'),
+  moodThumb: document.getElementById('mood-bar-thumb'),
   btnMask: document.getElementById('btn-mask'),
   btnOutfit: document.getElementById('btn-outfit'),
-  outfitDrawer: document.getElementById('outfit-drawer'),
-  clothingList: document.getElementById('clothing-list'),
+  clothingCalloutLayer: document.getElementById('clothing-callout-layer'),
+  clothingCalloutSvg: document.getElementById('clothing-callout-svg'),
+  clothingCalloutPins: document.getElementById('clothing-callout-pins'),
   btnOutfitAllOn: document.getElementById('btn-outfit-all-on'),
   btnOutfitAllOff: document.getElementById('btn-outfit-all-off'),
+  btnOutfitClose: document.getElementById('btn-outfit-close'),
   btnPoseDrawer: document.getElementById('btn-pose-drawer'),
   poseDrawer: document.getElementById('pose-drawer'),
   poseModeBtns: document.querySelectorAll('.pose-mode-btn'),
   rigStatusNote: document.getElementById('rig-status-note'),
-  btnCameraDrawer: document.getElementById('btn-camera-drawer'),
-  cameraDrawer: document.getElementById('camera-drawer'),
+  btnCapture6: document.getElementById('btn-capture-6'),
+  capture6Label: document.getElementById('capture-6-label'),
   btnRecord360: document.getElementById('btn-record-360'),
-  btnWakeLock: document.getElementById('btn-wake-lock'),
+  record360Icon: document.getElementById('record-360-icon'),
+  record360Label: document.getElementById('record-360-label'),
   hudStatusToast: document.getElementById('hud-status-toast'),
-  btnHideUi: document.getElementById('btn-hide-ui'),
   btnCameraReset: document.getElementById('btn-camera-reset'),
   camAngleBtns: document.querySelectorAll('.cam-angle-btn'),
   camFocusBtns: document.querySelectorAll('.cam-focus-btn'),
   btnInspectDrawer: document.getElementById('btn-inspect-drawer'),
   inspectDrawer: document.getElementById('inspect-drawer'),
-  inspectFocusBtns: document.querySelectorAll('.inspect-focus-btn'),
-  inspectAngleBtns: document.querySelectorAll('.inspect-angle-btn'),
   btnInspectTurntable: document.getElementById('btn-inspect-turntable'),
   inspectSpeedBtns: document.querySelectorAll('.inspect-speed-btn'),
   btnInspectHideHair: document.getElementById('btn-inspect-hide-hair'),
@@ -465,7 +435,7 @@ function setLoadingOverlay(visible, percent = 0, statusText = 'กำลัง�
 }
 
 // ======================================================
-// 5. Floating Speech Bubbles, Floating SFX & Mood 1-100
+// 5. Persistent Bottom Dialogue Box, Floating SFX & Mood 1-100
 // ======================================================
 const _projV = new THREE.Vector3();
 
@@ -478,77 +448,19 @@ function projectWorldToScreen(worldVec, vw, vh) {
   };
 }
 
-function dismissSpeechBubble(el) {
-  if (!el || el.dataset.exiting === '1') return;
-  el.dataset.exiting = '1';
-  if (el._dismissTimer) {
-    clearTimeout(el._dismissTimer);
-    el._dismissTimer = null;
-  }
-  el.classList.remove('is-visible');
-  el.classList.add('is-exiting');
-  setTimeout(() => {
-    if (el.parentNode) el.remove();
-  }, 2300);
-}
-
-function showFloatingSpeech(speaker, text, formOverride = null) {
-  if (!text || !ui.speechLayer) return;
-  ui.speechLayer.querySelectorAll('.speech-bubble').forEach((oldEl) => oldEl.remove());
-
-  state.speechSideToggle *= -1;
-  const isRight = state.speechSideToggle > 0;
+function showFloatingSpeech(_speaker, text, formOverride = null) {
+  if (!text || !ui.speechText) return;
   const isMaskStyle = formOverride ? formOverride === 'mask' : state.form === 'mask';
-
-  const el = document.createElement('div');
-  el.className = `speech-bubble ${isRight ? 'side-right' : 'side-left'}${isMaskStyle ? ' is-mask' : ''}`;
-
-  const textEl = document.createElement('div');
-  textEl.className = 'speech-bubble-text';
-  textEl.textContent = text;
-  el.appendChild(textEl);
   state.lastSpeechAt = performance.now();
-  ui.speechLayer.appendChild(el);
 
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  const bw = el.offsetWidth || 168;
-  const bh = el.offsetHeight || 42;
-
-  const topToolsRect = ui.topRightTools ? ui.topRightTools.getBoundingClientRect() : null;
-  let topSafe = topToolsRect && topToolsRect.height > 0 ? Math.ceil(topToolsRect.bottom) + 10 : 50;
-  if (ui.charSwitcher && ui.charSwitcher.style.display !== 'none') {
-    const swRect = ui.charSwitcher.getBoundingClientRect();
-    topSafe = Math.max(topSafe, Math.ceil(swRect.bottom) + 10);
-  }
-
-  const moodRect = ui.leftMoodHud ? ui.leftMoodHud.getBoundingClientRect() : { top: vh * 0.3, right: 64 };
-  const hudRect = ui.bottomHud ? ui.bottomHud.getBoundingClientRect() : null;
-
-  getRealHeadTarget(_tmpHeadPos);
-  const pTop = projectWorldToScreen(new THREE.Vector3(_tmpHeadPos.x, _tmpHeadPos.y + 0.16, _tmpHeadPos.z), vw, vh);
-  const headTopY = pTop ? pTop.y : vh * 0.18;
-  const idealOverheadY = headTopY - bh - 14;
-  const posY = idealOverheadY < topSafe ? topSafe : clamp(idealOverheadY, topSafe, Math.max(topSafe, vh * 0.36 - bh));
-
-  const overlapsMoodY = (posY + bh) > (moodRect.top - 8);
-  const leftSafe = overlapsMoodY ? Math.max(12, moodRect.right + 10) : 12;
-  const overlapsRightHudY = hudRect && hudRect.width > 0 && (posY + bh) > (hudRect.top - 8);
-  const rightSafe = overlapsRightHudY ? Math.min(vw - 12, hudRect.left - 10) : (vw - 12);
-
-  const posX = !isRight
-    ? clamp(vw * 0.48 - bw - 8, leftSafe, Math.max(leftSafe, rightSafe - bw))
-    : clamp(vw * 0.52 + 8, leftSafe, Math.max(leftSafe, rightSafe - bw));
-
-  el.style.left = `${Math.round(posX)}px`;
-  el.style.top = `${Math.round(posY)}px`;
+  ui.speechBox?.classList.toggle('is-mask', isMaskStyle);
+  ui.speechText.classList.remove('is-placeholder');
+  ui.speechText.classList.add('is-updating');
+  ui.speechText.textContent = text;
 
   requestAnimationFrame(() => {
-    if (el.dataset.exiting !== '1') el.classList.add('is-visible');
+    ui.speechText?.classList.remove('is-updating');
   });
-
-  const holdMs = clamp(7200 + text.length * 120, 8500, 15000);
-  el._dismissTimer = setTimeout(() => dismissSpeechBubble(el), holdMs);
 }
 
 function spawnFloatingSFX(sfxText, variant = '') {
@@ -563,7 +475,7 @@ function spawnFloatingSFX(sfxText, variant = '') {
   const posX = useRight
     ? clamp(vw * 0.72 + (Math.random() - 0.5) * 40, vw * 0.58, vw - 76)
     : clamp(vw * 0.28 + (Math.random() - 0.5) * 40, 76, vw * 0.42);
-  const posY = clamp(vh * (0.34 + Math.random() * 0.28), 90, vh - 90);
+  const posY = clamp(vh * (0.34 + Math.random() * 0.28), 96, vh - 110);
 
   const el = document.createElement('div');
   const cls = variant || (state.form === 'mask' ? 'sfx-mask' : '');
@@ -573,21 +485,6 @@ function spawnFloatingSFX(sfxText, variant = '') {
   el.style.top = `${Math.round(posY)}px`;
   ui.sfxLayer.appendChild(el);
   el.addEventListener('animationend', () => el.remove(), { once: true });
-}
-
-function getMoodEmoji(mood, isMask) {
-  if (isMask) {
-    if (mood <= 25) return '😒';
-    if (mood <= 45) return '🙄';
-    if (mood <= 68) return '😏';
-    if (mood <= 85) return '😈';
-    return '🥵';
-  }
-  if (mood <= 25) return '😣';
-  if (mood <= 45) return '😟';
-  if (mood <= 68) return '🙂';
-  if (mood <= 85) return '😊';
-  return '🥰';
 }
 
 function getResponsesBucketOwner() {
@@ -646,59 +543,209 @@ function scheduleAmbientSpeech() {
 }
 
 // ======================================================
-// 6. Clothing Toggle UI & Drawers
+// 6. 3D Clothing Callout Mode (Leader Lines + Pins) & Drawers
 // ======================================================
+const _calloutBox = new THREE.Box3();
+const _calloutMeshBox = new THREE.Box3();
+const _calloutCenter = new THREE.Vector3();
+const _calloutWorld = new THREE.Vector3();
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+let calloutEntries = [];
+
+function ensureClothingLocalAnchors(formObj) {
+  if (!formObj?.clothing?.items || !formObj.root) return;
+  formObj.root.updateMatrixWorld(true);
+  const invRoot = new THREE.Matrix4().copy(formObj.root.matrixWorld).invert();
+
+  for (const item of formObj.clothing.items) {
+    if (item._localAnchor) continue;
+    _calloutBox.makeEmpty();
+    for (const m of item.meshes) {
+      const prevVis = m.visible;
+      m.visible = true;
+      m.updateWorldMatrix(true, false);
+      _calloutMeshBox.setFromObject(m);
+      if (!_calloutMeshBox.isEmpty()) {
+        _calloutBox.union(_calloutMeshBox);
+      }
+      m.visible = prevVis;
+    }
+    if (!_calloutBox.isEmpty()) {
+      _calloutBox.getCenter(_calloutCenter);
+      item._localAnchor = _calloutCenter.clone().applyMatrix4(invRoot);
+    } else {
+      item._localAnchor = new THREE.Vector3(0, 0.9, 0);
+    }
+  }
+}
+
 function renderClothingMenu() {
-  if (!ui.clothingList) return;
-  ui.clothingList.textContent = '';
+  if (!ui.clothingCalloutPins || !ui.clothingCalloutSvg) return;
+  ui.clothingCalloutPins.textContent = '';
+  ui.clothingCalloutSvg.textContent = '';
+  calloutEntries = [];
 
   const formObj = getActiveFormObj();
   const items = formObj?.clothing?.items || [];
-  if (items.length === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'rig-status-note';
-    empty.textContent = 'ไม่พบชิ้นส่วนเสื้อผ้าแยกชิ้นในโมเดลนี้';
-    ui.clothingList.appendChild(empty);
-    return;
-  }
+  if (items.length === 0) return;
+
+  ensureClothingLocalAnchors(formObj);
 
   for (const item of items) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `clothing-item-btn${item.visible ? ' is-on' : ''}`;
+    btn.className = `callout-pin ${item.visible ? 'is-on' : 'is-off'}`;
     btn.setAttribute('aria-pressed', item.visible ? 'true' : 'false');
 
-    const leftSpan = document.createElement('span');
-    leftSpan.textContent = `${item.icon} ${item.label}`;
+    const dotSpan = document.createElement('span');
+    dotSpan.className = 'callout-pin-dot';
+    dotSpan.setAttribute('aria-hidden', 'true');
 
-    const rightSpan = document.createElement('span');
-    rightSpan.className = 'clothing-item-state';
-    rightSpan.textContent = item.visible ? 'แสดง' : 'ซ่อน';
+    const txtSpan = document.createElement('span');
+    txtSpan.textContent = `${item.icon} ${item.label}`;
 
-    btn.append(leftSpan, rightSpan);
-    btn.addEventListener('click', () => {
+    btn.append(dotSpan, txtSpan);
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
       const next = formObj.clothing.toggleItem(item.key);
-      renderClothingMenu();
+      btn.classList.toggle('is-on', !!next);
+      btn.classList.toggle('is-off', !next);
+      btn.setAttribute('aria-pressed', next ? 'true' : 'false');
       triggerInteraction(next ? 'outfit_on' : 'outfit_off');
     });
-    ui.clothingList.appendChild(btn);
+
+    const line = document.createElementNS(SVG_NS, 'polyline');
+    line.setAttribute('class', `callout-line${item.visible ? '' : ' is-off'}`);
+
+    const dot = document.createElementNS(SVG_NS, 'circle');
+    dot.setAttribute('r', '4');
+    dot.setAttribute('class', `callout-dot${item.visible ? '' : ' is-off'}`);
+
+    ui.clothingCalloutSvg.append(line, dot);
+    ui.clothingCalloutPins.appendChild(btn);
+
+    calloutEntries.push({ item, btn, line, dot });
+  }
+
+  if (drawerState.outfitOpen) {
+    updateClothingCallouts();
+  }
+}
+
+function resolveVerticalSpreads(list, minY, maxY, minGap) {
+  if (list.length === 0) return;
+  list.sort((a, b) => a.ay - b.ay);
+  for (const entry of list) {
+    entry.py = clamp(entry.ay, minY, maxY);
+  }
+  for (let i = 1; i < list.length; i++) {
+    if (list[i].py < list[i - 1].py + minGap) {
+      list[i].py = list[i - 1].py + minGap;
+    }
+  }
+  const overflow = list[list.length - 1].py - maxY;
+  if (overflow > 0) {
+    for (const entry of list) entry.py -= overflow;
+    for (let i = list.length - 2; i >= 0; i--) {
+      if (list[i].py > list[i + 1].py - minGap) {
+        list[i].py = list[i + 1].py - minGap;
+      }
+    }
+    if (list[0].py < minY) {
+      const shift = minY - list[0].py;
+      for (const entry of list) entry.py = clamp(entry.py + shift, minY, maxY);
+    }
+  }
+}
+
+function updateClothingCallouts() {
+  if (!drawerState.outfitOpen || calloutEntries.length === 0) return;
+  const formObj = getActiveFormObj();
+  if (!formObj?.root) return;
+
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const isNarrow = vw <= 520;
+  const minY = 92;
+  const maxY = Math.max(minY + 60, vh - 86);
+  const minGap = isNarrow ? 31 : 36;
+  const leftMargin = isNarrow ? 64 : 78;
+  const rightMargin = vw - (isNarrow ? 64 : 78);
+
+  const projected = [];
+  for (const entry of calloutEntries) {
+    const { item, btn, line, dot } = entry;
+    const isOn = !!item.visible;
+    btn.classList.toggle('is-on', isOn);
+    btn.classList.toggle('is-off', !isOn);
+    line.setAttribute('class', `callout-line${isOn ? '' : ' is-off'}`);
+    dot.setAttribute('class', `callout-dot${isOn ? '' : ' is-off'}`);
+
+    _calloutWorld.copy(item._localAnchor || _calloutCenter).applyMatrix4(formObj.root.matrixWorld);
+    const p = projectWorldToScreen(_calloutWorld, vw, vh);
+    if (!p) {
+      btn.style.display = 'none';
+      line.style.display = 'none';
+      dot.style.display = 'none';
+      continue;
+    }
+    btn.style.display = 'inline-flex';
+    line.style.display = '';
+    dot.style.display = '';
+    projected.push({
+      entry,
+      ax: clamp(p.x, leftMargin + 16, rightMargin - 16),
+      ay: clamp(p.y, minY - 12, maxY + 12),
+      py: p.y
+    });
+  }
+
+  if (projected.length === 0) return;
+
+  // Sort top-to-bottom and alternate left/right so callouts stay balanced and readable
+  projected.sort((a, b) => a.ay - b.ay);
+  const leftGroup = [];
+  const rightGroup = [];
+  projected.forEach((p, idx) => {
+    if (idx % 2 === 0) leftGroup.push(p);
+    else rightGroup.push(p);
+  });
+
+  resolveVerticalSpreads(leftGroup, minY, maxY, minGap);
+  resolveVerticalSpreads(rightGroup, minY, maxY, minGap);
+
+  const spreadX = isNarrow ? Math.min(92, vw * 0.24) : Math.min(148, vw * 0.22);
+
+  for (const p of leftGroup) {
+    const pinW = p.entry.btn.offsetWidth || 96;
+    const px = clamp(p.ax - spreadX, leftMargin + pinW, Math.max(leftMargin + pinW, vw * 0.46));
+    const elbowX = px + Math.min(20, Math.max(8, (p.ax - px) * 0.35));
+    p.entry.btn.classList.add('side-left');
+    p.entry.btn.style.left = `${Math.round(px)}px`;
+    p.entry.btn.style.top = `${Math.round(p.py)}px`;
+    p.entry.line.setAttribute('points', `${p.ax.toFixed(1)},${p.ay.toFixed(1)} ${elbowX.toFixed(1)},${p.py.toFixed(1)} ${px.toFixed(1)},${p.py.toFixed(1)}`);
+    p.entry.dot.setAttribute('cx', p.ax.toFixed(1));
+    p.entry.dot.setAttribute('cy', p.ay.toFixed(1));
+  }
+
+  for (const p of rightGroup) {
+    const pinW = p.entry.btn.offsetWidth || 96;
+    const px = clamp(p.ax + spreadX, Math.min(rightMargin - pinW, vw * 0.54), rightMargin - pinW);
+    const elbowX = px - Math.min(20, Math.max(8, (px - p.ax) * 0.35));
+    p.entry.btn.classList.remove('side-left');
+    p.entry.btn.style.left = `${Math.round(px)}px`;
+    p.entry.btn.style.top = `${Math.round(p.py)}px`;
+    p.entry.line.setAttribute('points', `${p.ax.toFixed(1)},${p.ay.toFixed(1)} ${elbowX.toFixed(1)},${p.py.toFixed(1)} ${px.toFixed(1)},${p.py.toFixed(1)}`);
+    p.entry.dot.setAttribute('cx', p.ax.toFixed(1));
+    p.entry.dot.setAttribute('cy', p.ay.toFixed(1));
   }
 }
 
 function closeAllDrawers(except = null) {
-  if (except !== 'camera') setCameraDrawerOpen(false);
   if (except !== 'inspect') setInspectDrawerOpen(false);
   if (except !== 'outfit') setOutfitDrawerOpen(false);
   if (except !== 'pose') setPoseDrawerOpen(false);
-}
-
-function setCameraDrawerOpen(open) {
-  camPresetState.drawerOpen = !!open;
-  if (camPresetState.drawerOpen) closeAllDrawers('camera');
-  ui.cameraDrawer?.classList.toggle('open', camPresetState.drawerOpen);
-  ui.cameraDrawer?.setAttribute('aria-hidden', camPresetState.drawerOpen ? 'false' : 'true');
-  ui.btnCameraDrawer?.classList.toggle('open', camPresetState.drawerOpen);
-  ui.btnCameraDrawer?.setAttribute('aria-expanded', camPresetState.drawerOpen ? 'true' : 'false');
 }
 
 function setInspectDrawerOpen(open) {
@@ -717,10 +764,14 @@ function setOutfitDrawerOpen(open) {
     closeAllDrawers('outfit');
     renderClothingMenu();
   }
-  ui.outfitDrawer?.classList.toggle('open', drawerState.outfitOpen);
-  ui.outfitDrawer?.setAttribute('aria-hidden', drawerState.outfitOpen ? 'false' : 'true');
+  document.body.classList.toggle('clothing-mode-active', drawerState.outfitOpen);
+  ui.clothingCalloutLayer?.classList.toggle('open', drawerState.outfitOpen);
+  ui.clothingCalloutLayer?.setAttribute('aria-hidden', drawerState.outfitOpen ? 'false' : 'true');
   ui.btnOutfit?.classList.toggle('open', drawerState.outfitOpen);
   ui.btnOutfit?.setAttribute('aria-expanded', drawerState.outfitOpen ? 'true' : 'false');
+  if (drawerState.outfitOpen) {
+    updateClothingCallouts();
+  }
 }
 
 function setPoseDrawerOpen(open) {
@@ -732,21 +783,9 @@ function setPoseDrawerOpen(open) {
   ui.btnPoseDrawer?.setAttribute('aria-expanded', drawerState.poseOpen ? 'true' : 'false');
 }
 
-function setCleanCaptureMode(clean) {
-  camPresetState.cleanMode = !!clean;
-  if (camPresetState.cleanMode) closeAllDrawers();
-  document.body.classList.toggle('ui-clean-mode', camPresetState.cleanMode);
-  ui.btnHideUi?.setAttribute('aria-pressed', camPresetState.cleanMode ? 'true' : 'false');
-}
-
-function updateCameraPresetUI() {
-  ui.camAngleBtns.forEach((b) => b.classList.toggle('active', b.dataset.angle === camPresetState.angleKey));
-  ui.camFocusBtns.forEach((b) => b.classList.toggle('active', b.dataset.focus === camPresetState.focusKey));
-}
-
 function updateInspectUI() {
-  ui.inspectFocusBtns.forEach((b) => b.classList.toggle('active', b.dataset.inspectFocus === inspectState.focusMode));
-  ui.inspectAngleBtns.forEach((b) => b.classList.toggle('active', b.dataset.inspectAngle === inspectState.angleKey));
+  ui.camFocusBtns.forEach((b) => b.classList.toggle('active', b.dataset.focus === camPresetState.focusKey));
+  ui.camAngleBtns.forEach((b) => b.classList.toggle('active', b.dataset.angle === camPresetState.angleKey));
   if (ui.btnInspectTurntable) {
     ui.btnInspectTurntable.classList.toggle('active', inspectState.turntableActive);
     ui.btnInspectTurntable.setAttribute('aria-pressed', inspectState.turntableActive ? 'true' : 'false');
@@ -795,26 +834,29 @@ function updateHUD() {
 
   if (ui.btnMask) {
     const maskLabel = isMask ? 'ถอดหน้ากาก' : 'สวมหน้ากาก';
-    ui.btnMask.textContent = isMask ? '✨' : '🎭';
     ui.btnMask.setAttribute('aria-label', maskLabel);
     ui.btnMask.title = maskLabel;
     ui.btnMask.classList.toggle('active', isMask);
     ui.btnMask.disabled = transforming || state.loading;
   }
 
-  if (ui.moodEmoji) ui.moodEmoji.textContent = getMoodEmoji(state.mood, isMask);
+  ui.speechBox?.classList.toggle('is-mask', isMask);
+
   if (ui.moodTrack) ui.moodTrack.setAttribute('aria-valuenow', String(Math.round(state.mood)));
   if (ui.moodFill) {
-    ui.moodFill.style.height = `${state.mood}%`;
+    ui.moodFill.style.width = `${state.mood}%`;
     if (state.mood <= 45) {
-      ui.moodFill.style.background = 'linear-gradient(0deg, #dc2626, #fb923c)';
+      ui.moodFill.style.background = 'linear-gradient(90deg, #dc2626, #fb923c)';
     } else if (state.mood <= 70) {
-      ui.moodFill.style.background = 'linear-gradient(0deg, #0284c7, #818cf8)';
+      ui.moodFill.style.background = 'linear-gradient(90deg, #0284c7, #818cf8)';
     } else {
       ui.moodFill.style.background = isMask
-        ? 'linear-gradient(0deg, #22c55e, #a3e635)'
-        : 'linear-gradient(0deg, #ec4899, #c084fc)';
+        ? 'linear-gradient(90deg, #22c55e, #a3e635)'
+        : 'linear-gradient(90deg, #f43f5e, #fb7185)';
     }
+  }
+  if (ui.moodThumb) {
+    ui.moodThumb.style.left = `${state.mood}%`;
   }
 
   updatePoseUI();
@@ -952,10 +994,17 @@ ui.btnMask?.addEventListener('click', () => {
 });
 
 ui.btnOutfit?.addEventListener('click', () => setOutfitDrawerOpen(!drawerState.outfitOpen));
+ui.btnOutfitClose?.addEventListener('click', () => setOutfitDrawerOpen(false));
 ui.btnPoseDrawer?.addEventListener('click', () => setPoseDrawerOpen(!drawerState.poseOpen));
-ui.btnCameraDrawer?.addEventListener('click', () => setCameraDrawerOpen(!camPresetState.drawerOpen));
 ui.btnInspectDrawer?.addEventListener('click', () => setInspectDrawerOpen(!inspectState.drawerOpen));
-ui.btnHideUi?.addEventListener('click', () => setCleanCaptureMode(!camPresetState.cleanMode));
+
+ui.btnSpeechHide?.addEventListener('click', () => {
+  ui.speechBoxWrap?.classList.add('is-collapsed');
+});
+
+ui.btnSpeechShow?.addEventListener('click', () => {
+  ui.speechBoxWrap?.classList.remove('is-collapsed');
+});
 
 ui.btnOutfitAllOn?.addEventListener('click', () => {
   const formObj = getActiveFormObj();
@@ -1008,34 +1057,15 @@ ui.btnCameraReset?.addEventListener('click', () => {
   stopInspectTurntable();
   camPresetAnim.active = false;
   setInitialCameraFraming();
-  updateCameraPresetUI();
-});
-
-ui.inspectFocusBtns.forEach((btn) => {
-  btn.addEventListener('click', () => {
-    inspectState.focusMode = btn.dataset.inspectFocus === 'full' ? 'full' : 'head';
-    applyInspectCameraPreset(inspectState.angleKey);
-  });
-});
-
-ui.inspectAngleBtns.forEach((btn) => {
-  btn.addEventListener('click', () => {
-    if (btn.dataset.inspectAngle && INSPECT_ANGLES[btn.dataset.inspectAngle]) {
-      applyInspectCameraPreset(btn.dataset.inspectAngle);
-    }
-  });
+  updateInspectUI();
 });
 
 ui.btnInspectTurntable?.addEventListener('click', () => {
   inspectState.turntableActive = !inspectState.turntableActive;
   if (inspectState.turntableActive) {
     camPresetAnim.active = false;
-    // Snap controls target to real head or full-body center before orbiting
-    if (inspectState.focusMode === 'head') {
-      getRealHeadTarget(controls.target);
-    } else {
-      getRealHipsTarget(controls.target);
-    }
+    const { target } = getFocusTargetAndDist(camPresetState.focusKey);
+    controls.target.copy(target);
     controls.update();
   }
   updateInspectUI();
@@ -1069,7 +1099,7 @@ ui.btnInspectClayMode?.addEventListener('click', () => {
   updateInspectUI();
 });
 
-// Draggable Vertical Mood Bar (1–100)
+// Draggable Horizontal Top Mood Bar (1–100)
 if (ui.moodTrack) {
   let moodDragging = false;
   let moodPointerId = null;
@@ -1082,10 +1112,10 @@ if (ui.moodTrack) {
     updateHUD();
   };
 
-  const applyMoodFromClientY = (clientY) => {
+  const applyMoodFromClientX = (clientX) => {
     const rect = ui.moodTrack.getBoundingClientRect();
-    if (rect.height <= 1) return;
-    const ratio = clamp((rect.bottom - clientY) / rect.height, 0, 1);
+    if (rect.width <= 1) return;
+    const ratio = clamp((clientX - rect.left) / rect.width, 0, 1);
     setMoodDirect(1 + ratio * 99);
   };
 
@@ -1096,14 +1126,14 @@ if (ui.moodTrack) {
     moodPointerId = e.pointerId;
     ui.moodTrack.classList.add('is-dragging');
     try { ui.moodTrack.setPointerCapture(e.pointerId); } catch (_) {}
-    applyMoodFromClientY(e.clientY);
+    applyMoodFromClientX(e.clientX);
   });
 
   ui.moodTrack.addEventListener('pointermove', (e) => {
     if (!moodDragging || e.pointerId !== moodPointerId) return;
     e.stopPropagation();
     e.preventDefault();
-    applyMoodFromClientY(e.clientY);
+    applyMoodFromClientX(e.clientX);
   });
 
   const endMoodDrag = (e) => {
@@ -1122,8 +1152,8 @@ if (ui.moodTrack) {
 
   ui.moodTrack.addEventListener('keydown', (e) => {
     let delta = 0;
-    if (e.key === 'ArrowUp' || e.key === 'ArrowRight') delta = 5;
-    else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') delta = -5;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') delta = 5;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') delta = -5;
     else if (e.key === 'PageUp') delta = 15;
     else if (e.key === 'PageDown') delta = -15;
     else if (e.key === 'Home') { setMoodDirect(1); e.preventDefault(); return; }
@@ -1179,10 +1209,11 @@ window.addEventListener('resize', () => {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
+  if (drawerState.outfitOpen) updateClothingCallouts();
 });
 
 // ======================================================
-// 9.5 360° Auto Video Recorder & Screen Wake Lock API
+// 9.5 Auto 6-Angle Screenshot (3×2 PNG) & 360° Auto Video Recorder
 // ======================================================
 let _toastTimer = null;
 function showHudStatusToast(text, variant = 'info', durationMs = 3200) {
@@ -1201,56 +1232,173 @@ function showHudStatusToast(text, variant = 'info', durationMs = 3200) {
   }, durationMs);
 }
 
-function syncWakeLockUI() {
-  if (!ui.btnWakeLock) return;
-  const active = wakeLockMgr.isActive() || wakeLockMgr.isUserEnabled();
-  ui.btnWakeLock.classList.toggle('is-active', active);
-  ui.btnWakeLock.setAttribute('aria-pressed', active ? 'true' : 'false');
-  ui.btnWakeLock.textContent = active ? '☀️' : '🌙';
-  ui.btnWakeLock.title = !wakeLockMgr.isSupported
-    ? 'กันพักจอ (เบราว์เซอร์ไม่รองรับ)'
-    : (active ? 'กันพักจอ: เปิดอยู่' : 'กันพักจอ: ปิดอยู่');
+let isCapturing6Angles = false;
+
+async function captureSixAnglesGrid() {
+  if (isCapturing6Angles || state.loading || auto360Recorder.isActive()) return;
+  isCapturing6Angles = true;
+  stopInspectTurntable();
+  camPresetAnim.active = false;
+  closeAllDrawers();
+
+  if (ui.btnCapture6) {
+    ui.btnCapture6.disabled = true;
+    ui.btnCapture6.classList.add('is-capturing');
+  }
+  if (ui.capture6Label) ui.capture6Label.textContent = 'กำลังถ่าย';
+  showHudStatusToast('📸 กำลังถ่ายภาพ 6 มุมอัตโนมัติ...', 'info', 2500);
+
+  const savedPos = camera.position.clone();
+  const savedTarget = controls.target.clone();
+  const savedDamping = controls.enableDamping;
+  controls.enableDamping = false;
+
+  try {
+    const srcW = renderer.domElement.width;
+    const srcH = renderer.domElement.height;
+    const cols = 3;
+    const rows = 2;
+    const cellW = 640;
+    const cellH = clamp(Math.round(cellW * (srcH / Math.max(1, srcW))), 480, 900);
+    const pad = 12;
+
+    const sheet = document.createElement('canvas');
+    sheet.width = cols * cellW + (cols + 1) * pad;
+    sheet.height = rows * cellH + (rows + 1) * pad;
+    const ctx = sheet.getContext('2d');
+
+    ctx.fillStyle = '#0b0e14';
+    ctx.fillRect(0, 0, sheet.width, sheet.height);
+
+    const { target, dist } = getFocusTargetAndDist(camPresetState.focusKey);
+
+    for (let i = 0; i < CAPTURE_6_KEYS.length; i++) {
+      const key = CAPTURE_6_KEYS[i];
+      const ang = CAM_ANGLES[key];
+      const pose = computeCameraPoseFromTarget(target, dist, ang.az, ang.elev);
+      camera.position.copy(pose.pos);
+      controls.target.copy(pose.target);
+      camera.lookAt(pose.target);
+      controls.update();
+      renderer.render(scene, camera);
+
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const dx = pad + col * (cellW + pad);
+      const dy = pad + row * (cellH + pad);
+
+      // Studio radial backdrop for transparent WebGL canvas
+      const bgGrad = ctx.createRadialGradient(
+        dx + cellW * 0.5, dy + cellH * 0.45, cellW * 0.08,
+        dx + cellW * 0.5, dy + cellH * 0.5, cellW * 0.85
+      );
+      bgGrad.addColorStop(0, '#252b36');
+      bgGrad.addColorStop(1, '#0f1218');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(dx, dy, cellW, cellH);
+
+      // Preserve aspect ratio cleanly inside cell
+      const srcAspect = srcW / Math.max(1, srcH);
+      const cellAspect = cellW / cellH;
+      let drawW = cellW;
+      let drawH = cellH;
+      let offX = 0;
+      let offY = 0;
+      if (srcAspect > cellAspect) {
+        drawH = cellW / srcAspect;
+        offY = (cellH - drawH) * 0.5;
+      } else {
+        drawW = cellH * srcAspect;
+        offX = (cellW - drawW) * 0.5;
+      }
+      ctx.drawImage(renderer.domElement, 0, 0, srcW, srcH, dx + offX, dy + offY, drawW, drawH);
+
+      // Angle label pill
+      ctx.fillStyle = 'rgba(12, 16, 26, 0.72)';
+      ctx.fillRect(dx + 10, dy + cellH - 36, 128, 26);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 14px "Segoe UI", Tahoma, sans-serif';
+      ctx.fillText(ang.label, dx + 18, dy + cellH - 18);
+
+      // Subtle frame border
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(dx, dy, cellW, cellH);
+    }
+
+    // Restore user's camera immediately
+    camera.position.copy(savedPos);
+    controls.target.copy(savedTarget);
+    controls.enableDamping = savedDamping;
+    controls.update();
+    renderer.render(scene, camera);
+
+    const blob = await new Promise((resolve) => sheet.toBlob(resolve, 'image/png'));
+    if (blob) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      a.href = url;
+      a.download = `${state.activeCharId}_${state.form}_6angles_${stamp}.png`;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        a.remove();
+        URL.revokeObjectURL(url);
+      }, 1500);
+      showHudStatusToast('✅ บันทึกภาพ 6 มุมสำเร็จ (.png)', 'ok');
+    } else {
+      showHudStatusToast('ไม่สามารถสร้างไฟล์ภาพ 6 มุมได้', 'warn');
+    }
+  } catch (err) {
+    console.error('[capture6] Failed:', err);
+    camera.position.copy(savedPos);
+    controls.target.copy(savedTarget);
+    controls.enableDamping = savedDamping;
+    controls.update();
+    showHudStatusToast('บันทึกภาพ 6 มุมไม่สำเร็จ', 'warn');
+  } finally {
+    isCapturing6Angles = false;
+    if (ui.btnCapture6) {
+      ui.btnCapture6.disabled = false;
+      ui.btnCapture6.classList.remove('is-capturing');
+    }
+    if (ui.capture6Label) ui.capture6Label.textContent = '6 มุม';
+  }
 }
 
-const wakeLockMgr = createWakeLockManager((msg, variant) => {
-  syncWakeLockUI();
-  if (msg) showHudStatusToast(msg, variant === 'sync' ? 'info' : variant);
+ui.btnCapture6?.addEventListener('click', () => {
+  captureSixAnglesGrid();
 });
 
 const auto360Recorder = createAuto360Recorder({
   canvas: renderer.domElement,
   camera,
   controls,
-  wakeLock: wakeLockMgr,
+  wakeLock: null,
   onNotice: (msg, variant) => showHudStatusToast(msg, variant),
   onStateChange: ({ active, paused, progress }) => {
     if (ui.btnRecord360) {
       ui.btnRecord360.classList.toggle('is-recording', active && !paused);
       ui.btnRecord360.classList.toggle('is-paused', active && paused);
       ui.btnRecord360.setAttribute('aria-pressed', active ? 'true' : 'false');
-      if (active) {
-        ui.btnRecord360.textContent = paused ? `⏸️ ${progress}%` : `🔴 ${progress}%`;
-      } else {
-        ui.btnRecord360.textContent = '🎥 360°';
-      }
     }
-    syncWakeLockUI();
+    if (ui.record360Icon) {
+      ui.record360Icon.textContent = active ? (paused ? '⏸️' : '🔴') : '🎥';
+    }
+    if (ui.record360Label) {
+      ui.record360Label.textContent = active ? `${progress}%` : '360°';
+    }
   }
 });
 
 ui.btnRecord360?.addEventListener('click', () => {
-  if (state.loading) return;
+  if (state.loading || isCapturing6Angles) return;
   stopInspectTurntable();
   camPresetAnim.active = false;
   closeAllDrawers();
   auto360Recorder.start(`${state.activeCharId}_${state.form}`, 10.0);
 });
-
-ui.btnWakeLock?.addEventListener('click', () => {
-  wakeLockMgr.toggleUserLock();
-});
-
-syncWakeLockUI();
 
 // ======================================================
 // 10. Main Render Loop, visibilitychange Guard & Startup
@@ -1266,7 +1414,6 @@ document.addEventListener('visibilitychange', () => {
   } else {
     // Reset delta clock on tab return to prevent large time-jump spikes
     clock.getDelta();
-    wakeLockMgr.handleVisibilityVisible();
     if (auto360Recorder.isActive()) {
       auto360Recorder.resumeFromVisibleTab();
     }
@@ -1306,6 +1453,10 @@ function animate() {
   }
   controls.update();
   renderer.render(scene, camera);
+
+  if (drawerState.outfitOpen) {
+    updateClothingCallouts();
+  }
 }
 
 async function init() {

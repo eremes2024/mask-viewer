@@ -27,7 +27,7 @@
 <body>
   <div id="canvas-container"></div>
 
-  <!-- หน้าจอโหลดโมเดล GLB พื้นหลังมืดสะอาด (0-100%) ไม่มีหุ่นเก่าโผล่ค้าง -->
+  <!-- หน้าจอโหลดโมเดล GLB พื้นหลังมืดสะอาด (0-100%) -->
   <div id="loading-overlay" class="loading-overlay" role="status" aria-live="polite">
     <div class="loading-card">
       <div class="loading-title">LIFE 3D</div>
@@ -42,51 +42,164 @@
   <!-- เลเยอร์เสียงประกอบลอยด้านข้างตัวละคร -->
   <div id="sfx-layer" class="sfx-layer" aria-hidden="true"></div>
 
-  <!-- เลเยอร์คำพูดลอยเหนือศีรษะสลับซ้าย-ขวา -->
-  <div id="speech-layer" class="speech-layer" aria-live="polite"></div>
-
-  <!-- ปุ่มสลับตัวละครด้านบน (สร้างอัตโนมัติจาก characters.json และซ่อนเมื่อมีตัวละครเดียว) -->
-  <header class="top-hud">
-    <div class="char-switcher" id="char-switcher" style="display: none;"></div>
-  </header>
-
-  <!-- แถบเครื่องมือมุมบนขวา: Inspect + มุมกล้อง + อัดวิดีโอ 360° + กันพักจอ + ซ่อน UI -->
-  <div id="top-right-tools" class="top-right-tools">
-    <button id="btn-inspect-drawer" type="button" class="btn-tool-chip btn-inspect-drawer" aria-expanded="false" aria-controls="inspect-drawer" aria-label="เปิดแผงตรวจโมเดล Inspect">
-      🔬 Inspect
-    </button>
-    <button id="btn-camera-drawer" type="button" class="btn-tool-chip btn-camera-drawer" aria-expanded="false" aria-controls="camera-drawer" aria-label="เลือกมุมกล้อง">
-      📷 มุม
-    </button>
-    <button id="btn-record-360" type="button" class="btn-tool-chip btn-record-360" aria-pressed="false" aria-label="อัดวิดีโอหมุน 360 องศาอัตโนมัติ" title="อัดวิดีโอหมุน 360° อัตโนมัติ">
-      🎥 360°
-    </button>
-    <button id="btn-wake-lock" type="button" class="btn-tool-chip btn-wake-lock" aria-pressed="false" aria-label="เปิดหรือปิดกันพักจอ" title="กันพักจอ (Screen Wake Lock)">
-      ☀️
-    </button>
-    <button id="btn-hide-ui" type="button" class="btn-tool-chip btn-hide-ui" aria-pressed="false" aria-label="ซ่อนหรือแสดง UI ชั่วคราว" title="ซ่อน/แสดง UI (Clean Capture)">
-      👁️
-    </button>
+  <!-- เลเยอร์โหมดเสื้อผ้าแบบชี้ไปที่ตัวละคร (3D Callout Pins + เส้นชี้) -->
+  <div id="clothing-callout-layer" class="clothing-callout-layer" aria-hidden="true">
+    <svg id="clothing-callout-svg" class="clothing-callout-svg" aria-hidden="true"></svg>
+    <div id="clothing-callout-pins" class="clothing-callout-pins" role="group" aria-label="เลือกชิ้นส่วนเสื้อผ้าบนตัวละคร"></div>
+    <div class="clothing-callout-bar">
+      <button id="btn-outfit-all-on" type="button" class="callout-quick-btn">✨ ใส่หมด</button>
+      <button id="btn-outfit-all-off" type="button" class="callout-quick-btn">🔓 ถอดหมด</button>
+      <button id="btn-outfit-close" type="button" class="callout-quick-btn is-close">✕ ปิด</button>
+    </div>
   </div>
 
-  <!-- ป้ายแจ้งสถานะสั้นๆ สำหรับอัดวิดีโอ 360° และระบบกันพักจอ -->
-  <div id="hud-status-toast" class="hud-status-toast" role="status" aria-live="polite" aria-hidden="true"></div>
+  <!-- ส่วนหัวด้านบน: ปุ่มสลับตัวละคร (ถ้ามีหลายตัว) + แถบอารมณ์แนวนอนพร้อมไอคอนหัวตัวละครด้านขวา -->
+  <header class="top-hud">
+    <div class="char-switcher" id="char-switcher" style="display: none;"></div>
 
-  <!-- ลิ้นชักมุมกล้อง -->
-  <section id="camera-drawer" class="camera-drawer" aria-hidden="true" aria-label="มุมกล้อง">
-    <div id="cam-tab-camera" class="cam-tab-panel active" role="tabpanel">
-      <div class="cam-section-label">องศา</div>
-      <div class="cam-angle-row" role="group" aria-label="เลือกองศากล้อง">
-        <button type="button" class="cam-chip cam-angle-btn active" data-angle="front">หน้า</button>
-        <button type="button" class="cam-chip cam-angle-btn" data-angle="angle">เฉียง</button>
-        <button type="button" class="cam-chip cam-angle-btn" data-angle="side">ข้าง</button>
-        <button type="button" class="cam-chip cam-angle-btn" data-angle="backAngle">หลังเฉียง</button>
-        <button type="button" class="cam-chip cam-angle-btn" data-angle="back">หลัง</button>
-        <button type="button" class="cam-chip cam-angle-btn" data-angle="top">บน</button>
-        <button type="button" class="cam-chip cam-angle-btn" data-angle="low">ล่าง</button>
+    <div class="top-mood-hud" id="top-mood-hud" aria-label="แถบอารมณ์และสลับร่างหน้ากาก">
+      <div class="mood-bar-shell">
+        <div
+          id="mood-bar-track"
+          class="mood-bar-horizontal-track"
+          role="slider"
+          aria-label="ปรับระดับอารมณ์"
+          aria-orientation="horizontal"
+          aria-valuemin="1"
+          aria-valuemax="100"
+          aria-valuenow="50"
+          tabindex="0"
+        >
+          <div id="mood-bar-fill" class="mood-bar-horizontal-fill" style="width: 50%;">
+            <span class="mood-bar-gloss" aria-hidden="true"></span>
+          </div>
+          <span class="mood-bar-thumb" id="mood-bar-thumb" style="left: 50%;" aria-hidden="true"></span>
+        </div>
       </div>
 
-      <div class="cam-section-label">จุดซูม</div>
+      <!-- ปุ่มไอคอนวงกลมด้านขวา: ร่างปกติ (หัวคนใส่แว่น) / ร่างหน้ากาก (หัวคนสีเขียว ผมบ๊อบเท ริมฝีปากแดง) -->
+      <button id="btn-mask" type="button" class="mood-avatar-btn" aria-label="สวมหน้ากาก" title="แตะเพื่อสวม/ถอดหน้ากาก">
+        <!-- SVG ร่างปกติ: หัวคนใส่แว่น -->
+        <svg class="avatar-svg avatar-normal" viewBox="0 0 64 64" aria-hidden="true">
+          <defs>
+            <linearGradient id="bgNormal" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#334155" />
+              <stop offset="100%" stop-color="#1e293b" />
+            </linearGradient>
+          </defs>
+          <circle cx="32" cy="32" r="32" fill="url(#bgNormal)" />
+          <!-- คอและปกเสื้อเชิ้ตขาว -->
+          <rect x="26" y="45" width="12" height="10" rx="4" fill="#eec6ae" />
+          <path d="M16 62 C18 52 24 50 32 50 C40 50 46 52 48 62 Z" fill="#f8fafc" />
+          <path d="M26 50 L32 57 L38 50" fill="none" stroke="#cbd5e1" stroke-width="1.6" stroke-linejoin="round" />
+          <!-- ผมรวบด้านหลัง -->
+          <ellipse cx="32" cy="27" rx="18" ry="18" fill="#2b1b13" />
+          <!-- ใบหน้า -->
+          <path d="M19 29 C19 19 24.5 14 32 14 C39.5 14 45 19 45 29 C45 39.5 39 48 32 48 C25 48 19 39.5 19 29 Z" fill="#f6d5bf" />
+          <!-- หน้าม้าปัดเรียบร้อย -->
+          <path d="M18 28 C18 16 24 11 32 11 C40 11 46 16 46 28 C44 21 39 17 33 17 C27 17 22 20 18 28 Z" fill="#2b1b13" />
+          <path d="M19 25 Q24 18 30 20 Q24 22 20 28 Z" fill="#3a251b" />
+          <!-- แก้มชมพูอ่อน -->
+          <ellipse cx="23.5" cy="36" rx="2.6" ry="1.5" fill="#f4978e" opacity="0.45" />
+          <ellipse cx="40.5" cy="36" rx="2.6" ry="1.5" fill="#f4978e" opacity="0.45" />
+          <!-- ดวงตา -->
+          <circle cx="25.5" cy="31" r="2.1" fill="#1f1410" />
+          <circle cx="38.5" cy="31" r="2.1" fill="#1f1410" />
+          <circle cx="26.2" cy="30.3" r="0.7" fill="#ffffff" />
+          <circle cx="39.2" cy="30.3" r="0.7" fill="#ffffff" />
+          <!-- แว่นตากรอบเข้ม -->
+          <rect x="19.5" y="27.2" width="11" height="7.4" rx="2.4" fill="#e0f2fe" fill-opacity="0.28" stroke="#111827" stroke-width="2" />
+          <rect x="33.5" y="27.2" width="11" height="7.4" rx="2.4" fill="#e0f2fe" fill-opacity="0.28" stroke="#111827" stroke-width="2" />
+          <line x1="30.5" y1="30.6" x2="33.5" y2="30.6" stroke="#111827" stroke-width="2" />
+          <line x1="18.2" y1="29.6" x2="19.5" y2="29.8" stroke="#111827" stroke-width="1.8" />
+          <line x1="44.5" y1="29.8" x2="45.8" y2="29.6" stroke="#111827" stroke-width="1.8" />
+          <!-- ริมฝีปากธรรมชาติ -->
+          <path d="M28.5 40.5 Q32 42.6 35.5 40.5" fill="none" stroke="#c87a70" stroke-width="1.8" stroke-linecap="round" />
+        </svg>
+
+        <!-- SVG ร่างหน้ากาก: หัวคนสีเขียว ผมบ๊อบเท ริมฝีปากแดง -->
+        <svg class="avatar-svg avatar-mask" viewBox="0 0 64 64" aria-hidden="true">
+          <defs>
+            <linearGradient id="bgMask" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#14532d" />
+              <stop offset="100%" stop-color="#052e16" />
+            </linearGradient>
+            <linearGradient id="greenFace" x1="0.2" y1="0" x2="0.8" y2="1">
+              <stop offset="0%" stop-color="#6ee755" />
+              <stop offset="55%" stop-color="#43d133" />
+              <stop offset="100%" stop-color="#229e1c" />
+            </linearGradient>
+          </defs>
+          <circle cx="32" cy="32" r="32" fill="url(#bgMask)" />
+          <!-- คอสีผิวปกติใต้แนวหน้ากาก -->
+          <rect x="26.5" y="46" width="11" height="10" rx="4" fill="#e5b89e" />
+          <path d="M16 62 C18 53 24 51 32 51 C40 51 46 53 48 62 Z" fill="#18181b" />
+          <!-- ผมบ๊อบเทด้านหลัง (ทรงเทเฉียงคมชัด: ด้านขวาในภาพยาวกว่าด้านซ้าย) -->
+          <path d="M13 38 C12 20 20 10 33 10 C46 10 53 19 52 38 C51 46 47 52 44 54 L41 44 L21 44 L17 48 C14.5 45 13.5 42 13 38 Z" fill="#120c09" />
+          <!-- ใบหน้าสีเขียวเงาวาว -->
+          <path d="M19.5 29 C19.5 19.5 24.8 14.5 32 14.5 C39.2 14.5 44.5 19.5 44.5 29 C44.5 39.5 38.8 48 32 48 C25.2 48 19.5 39.5 19.5 29 Z" fill="url(#greenFace)" />
+          <!-- แสงเงาหน้ากากสีเขียว -->
+          <ellipse cx="27" cy="22" rx="4.5" ry="2.2" fill="#bbf7d0" opacity="0.45" transform="rotate(-18 27 22)" />
+          <!-- ผมบ๊อบเทปาดเฉียงด้านหน้า (Angled Bob) -->
+          <path d="M15 39 C14 21 21 10 33 10 C45 10 52 19 51 37 C50 45 47 51 43 54 C44 45 44 35 42 25 C37 22 31 19 23 23 C20 29 19 37 18 45 C16.2 43 15.3 41 15 39 Z" fill="#17100c" />
+          <!-- ปอยผมปาดเฉียงหน้าผาก -->
+          <path d="M21 17 Q33 13 44 24 Q36 22 25 24 Z" fill="#241812" />
+          <!-- คิ้วเฉียงคม -->
+          <path d="M22.5 27.5 L28.5 29" stroke="#14532d" stroke-width="1.6" stroke-linecap="round" />
+          <path d="M41.5 27.5 L35.5 29" stroke="#14532d" stroke-width="1.6" stroke-linecap="round" />
+          <!-- ดวงตาสีแดงคม -->
+          <ellipse cx="25.8" cy="31.4" rx="2.8" ry="2.0" fill="#ffffff" />
+          <ellipse cx="38.2" cy="31.4" rx="2.8" ry="2.0" fill="#ffffff" />
+          <circle cx="26.0" cy="31.4" r="1.7" fill="#dc2626" />
+          <circle cx="38.0" cy="31.4" r="1.7" fill="#dc2626" />
+          <circle cx="26.5" cy="30.8" r="0.6" fill="#ffffff" />
+          <circle cx="38.5" cy="30.8" r="0.6" fill="#ffffff" />
+          <path d="M22.6 30.6 Q25.8 28.8 29.0 30.8" fill="none" stroke="#111827" stroke-width="1.5" stroke-linecap="round" />
+          <path d="M35.0 30.8 Q38.2 28.8 41.4 30.6" fill="none" stroke="#111827" stroke-width="1.5" stroke-linecap="round" />
+          <!-- ริมฝีปากสีแดงสดอวบอิ่ม -->
+          <path d="M26.8 40.2 Q29.4 38.4 32 39.6 Q34.6 38.4 37.2 40.2 Q34.8 43.8 32 43.8 Q29.2 43.8 26.8 40.2 Z" fill="#e11d48" />
+          <path d="M27.6 40.3 Q32 41.4 36.4 40.3" fill="none" stroke="#9f1239" stroke-width="0.9" />
+          <ellipse cx="32" cy="42.1" rx="2.2" ry="0.7" fill="#fda4af" opacity="0.75" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ป้ายแจ้งสถานะสั้นๆ สำหรับอัดวิดีโอ 360° และบันทึกภาพ 6 มุม -->
+  <div id="hud-status-toast" class="hud-status-toast" role="status" aria-live="polite" aria-hidden="true"></div>
+
+  <!-- แถบปุ่มด้านซ้าย: บันทึกภาพ 6 มุมอัตโนมัติ + บันทึกวิดีโอหมุนรอบตัว 360° -->
+  <aside id="left-capture-hud" class="side-rail side-rail-left" aria-label="บันทึกภาพและวิดีโอ">
+    <button id="btn-capture-6" type="button" class="rail-btn rail-btn-capture" aria-label="บันทึกภาพ 6 มุมอัตโนมัติ" title="บันทึกภาพ 6 มุมอัตโนมัติ (ตาราง 3×2)">
+      <span class="rail-btn-icon">📸</span>
+      <span class="rail-btn-label" id="capture-6-label">6 มุม</span>
+    </button>
+    <button id="btn-record-360" type="button" class="rail-btn rail-btn-record" aria-pressed="false" aria-label="บันทึกวิดีโอหมุนรอบตัว 360 องศา" title="บันทึกวิดีโอหมุนรอบตัว 360°">
+      <span class="rail-btn-icon" id="record-360-icon">🎥</span>
+      <span class="rail-btn-label" id="record-360-label">360°</span>
+    </button>
+  </aside>
+
+  <!-- แถบปุ่มด้านขวา: เสื้อผ้า + ท่าทาง + ตรวจ/มุมกล้อง -->
+  <aside id="right-action-hud" class="side-rail side-rail-right" aria-label="ควบคุมตัวละครและมุมกล้อง">
+    <button id="btn-outfit" type="button" class="rail-btn rail-btn-outfit" aria-expanded="false" aria-controls="clothing-callout-layer" aria-label="เสื้อผ้าและเครื่องประดับ" title="เลือกเสื้อผ้าบนตัวละคร">
+      <span class="rail-btn-icon">👗</span>
+      <span class="rail-btn-label">เสื้อผ้า</span>
+    </button>
+    <button id="btn-pose-drawer" type="button" class="rail-btn rail-btn-pose" aria-expanded="false" aria-controls="pose-drawer" aria-label="ท่าทางและโครงกระดูก" title="ท่าทางและโครงกระดูก">
+      <span class="rail-btn-icon">💃</span>
+      <span class="rail-btn-label">ท่าทาง</span>
+    </button>
+    <button id="btn-inspect-drawer" type="button" class="rail-btn rail-btn-inspect" aria-expanded="false" aria-controls="inspect-drawer" aria-label="ตรวจโมเดลและมุมกล้อง" title="ตรวจโมเดล &amp; มุมกล้อง">
+      <span class="rail-btn-icon">🔬</span>
+      <span class="rail-btn-label">ตรวจ/มุม</span>
+    </button>
+  </aside>
+
+  <!-- แผงรวม: ตรวจโมเดล & มุมกล้อง (รวมจุดโฟกัส + มุมกล้อง 7 มุมไม่ซ้ำ + หมุนช้า 360° + ตรวจวัสดุ) -->
+  <section id="inspect-drawer" class="side-drawer inspect-drawer" aria-hidden="true" aria-label="แผงตรวจโมเดลและมุมกล้อง">
+    <div class="inspect-section">
+      <div class="cam-section-label">จุดโฟกัส</div>
       <div class="cam-focus-grid" role="group" aria-label="เลือกจุดโฟกัส">
         <button type="button" class="cam-chip cam-focus-btn active" data-focus="full">เต็มตัว</button>
         <button type="button" class="cam-chip cam-focus-btn" data-focus="face">ใบหน้า</button>
@@ -94,31 +207,20 @@
         <button type="button" class="cam-chip cam-focus-btn" data-focus="lower">ช่วงล่าง</button>
         <button type="button" class="cam-chip cam-focus-btn" data-focus="feet">รองเท้า/พื้น</button>
       </div>
+    </div>
 
+    <div class="inspect-section">
+      <div class="cam-section-label">มุมกล้อง</div>
+      <div class="cam-angle-row" role="group" aria-label="เลือกมุมกล้อง">
+        <button type="button" class="cam-chip cam-angle-btn active" data-angle="front">หน้า 0°</button>
+        <button type="button" class="cam-chip cam-angle-btn" data-angle="angle">เฉียง 45°</button>
+        <button type="button" class="cam-chip cam-angle-btn" data-angle="side">ข้าง 90°</button>
+        <button type="button" class="cam-chip cam-angle-btn" data-angle="backAngle">หลังเฉียง 135°</button>
+        <button type="button" class="cam-chip cam-angle-btn" data-angle="back">หลัง 180°</button>
+        <button type="button" class="cam-chip cam-angle-btn" data-angle="top">บน</button>
+        <button type="button" class="cam-chip cam-angle-btn" data-angle="low">เสยล่าง</button>
+      </div>
       <button id="btn-camera-reset" type="button" class="cam-reset-btn">🔄 รีเซ็ตมุมเริ่มต้น</button>
-    </div>
-  </section>
-
-  <!-- แผงตรวจโมเดล Inspect -->
-  <section id="inspect-drawer" class="camera-drawer inspect-drawer" aria-hidden="true" aria-label="แผงตรวจโมเดล Inspect">
-    <div class="inspect-section">
-      <div class="cam-section-label">จุดโฟกัส (Focus Mode)</div>
-      <div class="inspect-focus-row" role="group" aria-label="เลือกจุดโฟกัสตรวจโมเดล">
-        <button type="button" class="cam-chip inspect-focus-btn active" data-inspect-focus="head">ใบหน้า (Head)</button>
-        <button type="button" class="cam-chip inspect-focus-btn" data-inspect-focus="full">ทั้งตัว (Full Body)</button>
-      </div>
-    </div>
-
-    <div class="inspect-section">
-      <div class="cam-section-label">มุมกล้องมาตรฐาน 6 มุม</div>
-      <div class="inspect-angle-grid" role="group" aria-label="เลือกมุมกล้องมาตรฐาน 6 มุม">
-        <button type="button" class="cam-chip inspect-angle-btn active" data-inspect-angle="front">หน้าตรง 0°</button>
-        <button type="button" class="cam-chip inspect-angle-btn" data-inspect-angle="left45">เฉียงซ้าย 45°</button>
-        <button type="button" class="cam-chip inspect-angle-btn" data-inspect-angle="left90">ข้างซ้าย 90°</button>
-        <button type="button" class="cam-chip inspect-angle-btn" data-inspect-angle="back180">หลังคอ 180°</button>
-        <button type="button" class="cam-chip inspect-angle-btn" data-inspect-angle="lowChin">เสยใต้คาง-กราม</button>
-        <button type="button" class="cam-chip inspect-angle-btn" data-inspect-angle="topCrown">บนกระหม่อม</button>
-      </div>
     </div>
 
     <div class="inspect-section">
@@ -133,7 +235,7 @@
     </div>
 
     <div class="inspect-section">
-      <div class="cam-section-label">สลับตรวจวัสดุ / ร่าง</div>
+      <div class="cam-section-label">ตรวจวัสดุ</div>
       <button id="btn-inspect-hide-hair" type="button" class="cam-chip inspect-hair-btn" aria-pressed="false" style="width:100%;">💇 ซ่อนผมชั่วคราว (ปิด)</button>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px;">
         <button id="btn-inspect-hide-eyes" type="button" class="cam-chip" aria-pressed="false">👁️ ซ่อนตา (ปิด)</button>
@@ -142,51 +244,27 @@
     </div>
   </section>
 
-  <!-- แผงท่าทาง (สลับเทียบ ท่ายืนผ่อนคลาย Idle กับ ท่า Rest Pose / T-Pose) -->
-  <section id="pose-drawer" class="camera-drawer pose-drawer" aria-hidden="true" aria-label="ท่าทางและโครงกระดูก">
-    <div class="cam-tab-panel active">
-      <div class="cam-section-label">โหมดท่าทางโครงกระดูก</div>
-      <div class="pose-mode-grid" role="group" aria-label="เลือกโหมดท่าทาง">
-        <button type="button" class="cam-chip pose-mode-btn active" data-pose-mode="idle">🧍 ท่ายืนผ่อนคลาย (Idle)</button>
-        <button type="button" class="cam-chip pose-mode-btn" data-pose-mode="pose_hip">💃 ยืนเท้าเอว</button>
-        <button type="button" class="cam-chip pose-mode-btn" data-pose-mode="pose_wave">👋 ยกมือทักทาย</button>
-        <button type="button" class="cam-chip pose-mode-btn" data-pose-mode="pose_sway">✨ ยืนเอียงสะโพก</button>
-        <button type="button" class="cam-chip pose-mode-btn" data-pose-mode="rest">✝️ ท่า Rest Pose (T-Pose)</button>
-      </div>
-      <div id="rig-status-note" class="rig-status-note">ล็อกไหล่ &amp; นิ้วมือไว้ที่ Rest Pose</div>
+  <!-- แผงท่าทาง -->
+  <section id="pose-drawer" class="side-drawer pose-drawer" aria-hidden="true" aria-label="ท่าทางและโครงกระดูก">
+    <div class="cam-section-label">โหมดท่าทางโครงกระดูก</div>
+    <div class="pose-mode-grid" role="group" aria-label="เลือกโหมดท่าทาง">
+      <button type="button" class="cam-chip pose-mode-btn active" data-pose-mode="idle">🧍 ท่ายืนผ่อนคลาย (Idle)</button>
+      <button type="button" class="cam-chip pose-mode-btn" data-pose-mode="pose_hip">💃 ยืนเท้าเอว</button>
+      <button type="button" class="cam-chip pose-mode-btn" data-pose-mode="pose_wave">👋 ยกมือทักทาย</button>
+      <button type="button" class="cam-chip pose-mode-btn" data-pose-mode="pose_sway">✨ ยืนเอียงสะโพก</button>
+      <button type="button" class="cam-chip pose-mode-btn" data-pose-mode="rest">✝️ ท่า Rest Pose (T-Pose)</button>
     </div>
+    <div id="rig-status-note" class="rig-status-note">ล็อกไหล่ &amp; นิ้วมือไว้ที่ Rest Pose</div>
   </section>
 
-  <!-- แผงเสื้อผ้าแบบสแกน Mesh จริงของร่างปัจจุบันอัตโนมัติ -->
-  <section id="outfit-drawer" class="camera-drawer outfit-drawer" aria-hidden="true" aria-label="เสื้อผ้าและเครื่องประดับ">
-    <div class="cam-tab-panel active">
-      <div class="cam-section-label">เสื้อผ้า &amp; เครื่องประดับ (Mesh จริง)</div>
-      <div id="clothing-list" class="clothing-list" role="group" aria-label="รายการเสื้อผ้าของร่างปัจจุบัน"></div>
-      <div class="clothing-quick-row">
-        <button id="btn-outfit-all-on" type="button" class="cam-chip">✨ ใส่หมด</button>
-        <button id="btn-outfit-all-off" type="button" class="cam-chip">🔓 ถอดหมด</button>
-      </div>
+  <!-- กรอบคำพูดด้านล่างพื้นกึ่งโปร่งแสง (แสดงประโยคล่าสุดค้างไว้ ไม่มีชื่อ/ร่าง กดซ่อนได้) -->
+  <div id="speech-box-wrap" class="speech-box-wrap" aria-live="polite">
+    <div id="speech-box" class="speech-box">
+      <p id="speech-text" class="speech-text is-placeholder">แตะที่ตัวละครเพื่อพูดคุย...</p>
+      <button id="btn-speech-hide" type="button" class="speech-hide-btn" aria-label="ซ่อนกรอบคำพูด" title="ซ่อนกรอบคำพูด">▾</button>
     </div>
-  </section>
-
-  <!-- หลอดอารมณ์แนวตั้งด้านซ้าย + ปุ่มสวม/ถอดหน้ากาก 4 จังหวะ -->
-  <aside class="left-mood-hud" id="left-mood-hud" aria-label="ระดับอารมณ์">
-    <button id="btn-mask" type="button" class="btn btn-mask" aria-label="สวมหน้ากาก" title="สวมหน้ากาก">🎭</button>
-    <div id="mood-bar-track" class="mood-bar-vertical-bg" role="slider" aria-label="ปรับระดับอารมณ์" aria-valuemin="1" aria-valuemax="100" aria-valuenow="50" tabindex="0">
-      <div id="mood-bar-fill" class="mood-bar-vertical-fill" style="height: 50%;"></div>
-    </div>
-    <span id="mood-emoji" class="mood-emoji" aria-label="ระดับอารมณ์">🙂</span>
-  </aside>
-
-  <!-- แผงควบคุมแนวตั้งชิดขอบขวา -->
-  <footer class="bottom-hud" id="bottom-hud">
-    <div class="primary-controls-row">
-      <button id="btn-outfit" type="button" class="btn btn-outfit" aria-expanded="false" aria-controls="outfit-drawer" aria-label="ชุด" title="เสื้อผ้าและเครื่องประดับ">
-        <span id="outfit-btn-label">👗</span>
-      </button>
-      <button id="btn-pose-drawer" type="button" class="btn btn-pose-toggle" aria-expanded="false" aria-controls="pose-drawer" aria-label="ท่าทาง" title="ท่าทางและโครงกระดูก">💃</button>
-    </div>
-  </footer>
+    <button id="btn-speech-show" type="button" class="speech-reopen-btn" aria-label="แสดงกรอบคำพูด" title="แสดงกรอบคำพูด">💬 คำพูด</button>
+  </div>
 
   <script type="module" src="app.js"></script>
 </body>

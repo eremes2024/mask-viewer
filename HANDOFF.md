@@ -4,19 +4,23 @@
 - Static Vanilla HTML/CSS/JS + Three.js (`0.187.0` + `GLTFLoader` + `DRACOLoader`, Cloudflare Pages, branch `main`, root directory).
 - ไม่มี Backend และไม่มี Paid API.
 - ห้ามเปิดเบราว์เซอร์พรีวิว ห้ามเรนเดอร์ทดสอบ และห้ามแคปภาพ — ตรวจ Syntax ภายใน (`node --check`) แล้ว commit + `git push origin main`.
-- คงระบบเดิม: ท่า Idle ปกติของทั้ง 2 ร่าง, เสื้อเชิ้ตขาว `student_01.glb`, ดวงตาหลังแว่น, อัดวิดีโอ 360° อัตโนมัติ (`src/video-recorder.js`), Screen Wake Lock / `visibilitychange`, PBR/SSS, แสง Three-Point Studio, กล้อง 360°, โหมด Inspect (`cf_J_Head`), Grounding `y = 0`, ขอบหน้ากากเขียวคม + ตาแดง, Clothing Toggle, Mood 1–100 (`responses.json`), Responsive HUD และ Multi-Character Switcher.
+- คงระบบเดิม: ท่า Idle ปกติของทั้ง 2 ร่าง, เสื้อเชิ้ตขาว `student_01.glb`, ดวงตาหลังแว่น, อัดวิดีโอ 360° อัตโนมัติ (`src/video-recorder.js`), PBR/SSS, แสง Three-Point Studio, กล้อง 360°, Grounding `y = 0`, ขอบหน้ากากเขียวคม + ตาแดง, Clothing Toggle, Mood 1–100 (`responses.json`) และ Multi-Character Switcher.
 
 ## 2. สเปกที่ผ่านแล้ว
+- **Overhauled UI/UX & HUD (`index.html`, `style.css`, `app.js`)**:
+  - **แถบอารมณ์แนวนอนด้านบน (`#top-mood-hud`)**: หลอดอารมณ์แนวนอนเลื่อนปรับค่า 1–100 ได้แบบเดิม (ไม่มีอิโมจิ) พร้อมปุ่มไอคอนวงกลมด้านขวา (`#btn-mask`) กดเพื่อสวม/ถอดหน้ากาก — ร่างปกติแสดง SVG หัวคนใส่แว่น, ร่างหน้ากากแสดง SVG หัวคนสีเขียว ผมบ๊อบเท ริมฝีปากแดง.
+  - **กรอบคำพูดพื้นกึ่งโปร่งแสงด้านล่าง (`#speech-box-wrap`)**: แสดงประโยคล่าสุดค้างไว้ตลอดเวลา (ไม่มีป้ายชื่อ/ร่าง) พร้อมปุ่มซ่อนกรอบ (`▾`) และปุ่มเปิดกลับ (`💬 คำพูด`).
+  - **โหมดเสื้อผ้าแบบชี้ไปที่ตัวละคร (`#clothing-callout-layer`)**: กดปุ่ม `👗` เพื่อแสดงป้ายชื่อพร้อมเส้นชี้ SVG จากตำแหน่ง 3D จริงของชิ้นส่วนเสื้อผ้าบนตัวละคร (เรียงสลับซ้าย-ขวาอัตโนมัติไม่ทับกันและขยับตามกล้องเรียลไทม์) กดที่ป้ายเพื่อถอด/ใส่ทันที พร้อมแถบลัด `✨ ใส่หมด / 🔓 ถอดหมด / ✕ ปิด`.
+  - **แถบปุ่ม 2 ข้างสมดุล**: ด้านซ้าย (`#left-capture-hud`) = `📸 6 มุม` (ถ่ายภาพ 6 มุมอัตโนมัติตามจุดโฟกัสปัจจุบันแล้วรวมเป็นตาราง 3×2 PNG ไฟล์เดียว) + `🎥 360°` (อัดวิดีโอหมุนรอบตัว); ด้านขวา (`#right-action-hud`) = `👗 เสื้อผ้า` + `💃 ท่าทาง` + `🔬 ตรวจ/มุม`.
+  - **แผงตรวจ/มุมกล้องรวมเป็นชุดเดียว (`#inspect-drawer`)**: รวมจุดโฟกัส 5 จุด + มุมกล้อง 7 มุมไม่ซ้ำ + รีเซ็ตมุม + หมุนช้า 360° (12/18 วิ) + ตรวจวัสดุ (ซ่อนผม/ซ่อนตา/ผิวปูน); นำโหมดกันพักหน้าจอและปุ่มซ่อน UI ออกแล้ว.
 - **Hand/Mask Timing & Magnetic Suction Snap (`src/transform-controller.js`)**:
-  - ปรับความยาวแอนิเมชันสวม/ถอดหน้ากากเป็น `4.8s` (ตั้งค่าได้ต่อโมเดลผ่าน `rigTuning.transformDurationSec` ใน `characters.json`) พร้อมจังหวะดูดติดใบหน้า (`maskMode: 'suction'`, `p = 0.27..0.36`) ปลายเฟส 1 และส่งออก `expressionPreset` / `expressionWeight` ทุกเฟส.
+  - ความยาวแอนิเมชันสวม/ถอดหน้ากาก `4.8s` พร้อมจังหวะดูดติดใบหน้า (`maskMode: 'suction'`, `p = 0.27..0.36`) และส่งออก `expressionPreset` / `expressionWeight` ทุกเฟส.
 - **HS2 58-Blendshape Facial Expressions (`src/expression-controller.js`, `src/glb-loader.js`, `app.js`)**:
-  - ซิงก์ Morph Target ข้าม `o_head_0.002`, `o_eyelashes`, `o_eyelacrimal_02` ครบ 3 ระบบ: กะพริบตาอัตโนมัติ (`e01_close` ทุก 2.6–5.2 วิ), สีหน้าตามจังหวะแปลงร่าง (`tx_surprised`, `tx_suction`, `tx_mask_awaken`, `tx_takeoff_pull`, `tx_relief`), และสีหน้าตาม Mood 1–100 + ปฏิกิริยาตอนแตะ (`triggerReaction`).
+  - ซิงก์ Morph Target ข้าม `o_head_0.002`, `o_eyelashes`, `o_eyelacrimal_02` ครบ 3 ระบบ: กะพริบตาอัตโนมัติ, สีหน้าตามจังหวะแปลงร่าง, และสีหน้าตาม Mood 1–100 + ปฏิกิริยาตอนแตะ.
 - **Livelier Idle, Touch Reactions & 3 Safe Standing Poses (`src/rig-adapter.js`, `index.html`, `app.js`)**:
-  - เพิ่มการถ่ายน้ำหนักสะโพกเบาๆ ในท่า Idle (`±1.25° * idleHipShift` พร้อมชดเชย `spine01` โดยไม่ขยับ `hips.position` ให้เท้าติดพื้น `y = 0` เสมอ).
-  - เพิ่มท่าโพสยืนปลอดภัย 3 ท่าในเมนูท่าทาง (`pose_hip` ยืนเท้าเอว, `pose_wave` ยกมือทักทาย, `pose_sway` ยืนเอียงสะโพก) พร้อม Smooth Blend บนทั้ง Rig (`student_01_mask.glb`) และ Static Mesh (`student_01.glb`) + ปฏิกิริยาขยับตัวตอนแตะ (`touch_head` / `touch_body`).
-  - กฎเหล็กกระดูกยังคงเดิม 100%: ล็อกนิ้วมือทั้งหมดและ `*_s_*`/`*_dam_*` ที่ `restQuaternion`, `cf_J_Shoulder_L/R` ยกได้ `<= 4°` เฉพาะช่วงยกแขนสูง.
+  - ท่า Idle ถ่ายน้ำหนักสะโพกเบาๆ และท่าโพสยืนปลอดภัย 3 ท่า (`pose_hip`, `pose_wave`, `pose_sway`) โดยล็อกนิ้วมือทั้งหมดและ `*_s_*`/`*_dam_*` ที่ `restQuaternion`.
 - **Config-Driven HS2 Proportion Knobs (`characters.json`, `src/characters-config.js`)**:
-  - เพิ่ม `rigTuning` (`transformDurationSec`, `bustAbductionDeg`, `idleHipShift`) รองรับการเปลี่ยนโมเดล HS2→Blender สัดส่วนใหม่ในอนาคตโดยไม่ต้องแก้โค้ดหลัก.
+  - `rigTuning` (`transformDurationSec`, `bustAbductionDeg`, `idleHipShift`).
 
 ## 3. โครงสร้างไฟล์หลัก
 - `index.html`, `style.css`, `app.js`
@@ -25,4 +29,4 @@
 - `models/student_01.glb`, `models/student_01_mask.glb`
 
 ## 4. งานค้างปัจจุบัน
-- รอผู้ใช้ตรวจยืนยันบนหน้าเว็บจริง: จังหวะสวม/ถอดหน้ากาก 4.8 วิ + suction snap, สีหน้า HS2 (กะพริบตา/แปลงร่าง/Mood/แตะ), Idle ถ่ายน้ำหนักสะโพก และท่าโพสยืนปลอดภัย 3 ท่าบนทั้ง 2 ร่าง.
+- รอผู้ใช้ตรวจยืนยัน UI/UX ใหม่บนหน้าเว็บจริง: แถบอารมณ์ด้านบน + ไอคอน SVG สองร่าง, กรอบคำพูดกึ่งโปร่งแสงด้านล่างแบบกดซ่อนได้, โหมดเสื้อผ้าแบบเส้นชี้ 3D, ปุ่มบันทึกภาพ 6 มุม (3×2 PNG) + อัดวิดีโอ 360° ด้านซ้าย, และแผงตรวจ/มุมกล้องที่รวมแล้วด้านขวา.
