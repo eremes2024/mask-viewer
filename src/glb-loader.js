@@ -67,7 +67,7 @@ function expandBoxFromMeshVertices(mesh, targetBox, exactStep = false) {
  * Normalize model height to targetHeight, ground exact lowest shoe/foot vertex to y = 0,
  * and pre-calibrate exact barefoot ground Y if the model provides the "Barefoot_Flat" morph target.
  */
-function normalizeScaleAndGround(modelRoot, targetHeight = 1.65) {
+function normalizeScaleAndGround(modelRoot, targetHeight = 1.65, fixedScale = null) {
   modelRoot.position.set(0, 0, 0);
   modelRoot.rotation.set(0, 0, 0);
   modelRoot.scale.setScalar(1);
@@ -98,7 +98,12 @@ function normalizeScaleAndGround(modelRoot, targetHeight = 1.65) {
 
   fullBox.getSize(_tmpSize);
   const rawHeight = _tmpSize.y;
-  const uniformScale = rawHeight > 0.001 ? (targetHeight / rawHeight) : 1.0;
+  const computedScale = rawHeight > 0.001 ? (targetHeight / rawHeight) : 1.0;
+  // Use shared fixedScale when both forms share the same export unit scale (keeps real height difference)
+  const useFixed = Number.isFinite(fixedScale) && fixedScale > 0 && rawHeight > 0.001 &&
+    (rawHeight * fixedScale >= targetHeight * 0.65) &&
+    (rawHeight * fixedScale <= targetHeight * 1.55);
+  const uniformScale = useFixed ? fixedScale : computedScale;
 
   modelRoot.scale.setScalar(uniformScale);
   modelRoot.updateMatrixWorld(true);
@@ -153,6 +158,7 @@ function normalizeScaleAndGround(modelRoot, targetHeight = 1.65) {
   }
 
   return {
+    rawHeight,
     uniformScale,
     totalHeight: _tmpSize.y || targetHeight,
     minYAfterGround: 0,
@@ -378,58 +384,12 @@ function configureMeshesAndHitZones(modelRoot) {
   return hitMeshes;
 }
 
-/**
- * Load a single GLB form ('normal' or 'mask') and construct its isolated bundle.
- */
-export function loadGlbForm(url, formKey, charConfig, dracoDecoderPath, onProgress) {
+function loadRawGltf(url, dracoDecoderPath, onProgress) {
   const loader = getGltfLoader(dracoDecoderPath);
   return new Promise((resolve, reject) => {
     loader.load(
       url,
-      (gltf) => {
-        const root = new THREE.Group();
-        root.name = `${charConfig.id}_${formKey}_root`;
-        const sceneObj = gltf.scene;
-        root.add(sceneObj);
-
-        // Stitch split UV-seam vertices & skin weights BEFORE grounding and rig setup
-        stitchCoincidentSeamVertices(root);
-
-        const targetHeight = charConfig?.targetHeight || 1.65;
-        const normInfo = normalizeScaleAndGround(root, targetHeight);
-        const hitMeshes = configureMeshesAndHitZones(root);
-
-        // Isolated per-GLB rig adapter (never shared between forms)
-        const rig = createRigAdapter(root, {
-          totalHeight: normInfo.totalHeight,
-          formKey,
-          rigTuning: charConfig?.rigTuning || {}
-        });
-
-        // Material & Green Mask Shader tuning
-        const materials = tuneModelMaterials(root, rig, formKey, charConfig);
-
-        // Isolated per-GLB HS2 58-blendshape facial expression controller
-        const expressions = createExpressionController(root, formKey);
-
-        // Auto-scanned clothing items + Barefoot_Flat morph & ground-Y sync for this GLB form
-        const clothing = scanClothingItems(root, normInfo);
-
-        resolve({
-          formKey,
-          url,
-          root,
-          gltf,
-          rig,
-          materials,
-          expressions,
-          clothing,
-          hitMeshes,
-          totalHeight: normInfo.totalHeight,
-          uniformScale: normInfo.uniformScale,
-          groundInfo: normInfo
-        });
-      },
+      (gltf) => resolve(gltf),
       (xhr) => {
         if (onProgress) {
           const ratio = xhr.total > 0 ? Math.min(1, xhr.loaded / xhr.total) : 0.5;
@@ -441,8 +401,62 @@ export function loadGlbForm(url, formKey, charConfig, dracoDecoderPath, onProgre
   });
 }
 
+function buildGlbFormBundle(gltf, url, formKey, charConfig, fixedScale = null) {
+  const root = new THREE.Group();
+  root.name = `${charConfig.id}_${formKey}_root`;
+  const sceneObj = gltf.scene;
+  root.add(sceneObj);
+
+  // Stitch split UV-seam vertices & skin weights BEFORE grounding and rig setup
+  stitchCoincidentSeamVertices(root);
+
+  const targetHeight = charConfig?.targetHeight || 1.65;
+  const normInfo = normalizeScaleAndGround(root, targetHeight, fixedScale);
+  const hitMeshes = configureMeshesAndHitZones(root);
+
+  // Isolated per-GLB rig adapter (never shared between forms)
+  const rig = createRigAdapter(root, {
+    totalHeight: normInfo.totalHeight,
+    formKey,
+    rigTuning: charConfig?.rigTuning || {}
+  });
+
+  // Material & Green Mask Shader tuning
+  const materials = tuneModelMaterials(root, rig, formKey, charConfig);
+
+  // Isolated per-GLB HS2 58-blendshape facial expression controller
+  const expressions = createExpressionController(root, formKey);
+
+  // Auto-scanned clothing items + Barefoot_Flat morph & ground-Y sync for this GLB form
+  const clothing = scanClothingItems(root, normInfo);
+
+  return {
+    formKey,
+    url,
+    root,
+    gltf,
+    rig,
+    materials,
+    expressions,
+    clothing,
+    hitMeshes,
+    totalHeight: normInfo.totalHeight,
+    uniformScale: normInfo.uniformScale,
+    groundInfo: normInfo
+  };
+}
+
 /**
- * Load both normal and mask GLB models for a character with smooth 0–100% progress reporting.
+ * Load a single GLB form ('normal' or 'mask') and construct its isolated bundle.
+ */
+export async function loadGlbForm(url, formKey, charConfig, dracoDecoderPath, onProgress, fixedScale = null) {
+  const gltf = await loadRawGltf(url, dracoDecoderPath, onProgress);
+  return buildGlbFormBundle(gltf, url, formKey, charConfig, fixedScale);
+}
+
+/**
+ * Load both normal and mask GLB models for a character in parallel, then apply the normal form's
+ * reference uniformScale to the mask form so their true Blender height difference is preserved.
  */
 export async function loadCharacterBundle(charConfig, dracoDecoderPath, onProgress) {
   let pNormal = 0;
@@ -455,16 +469,19 @@ export async function loadCharacterBundle(charConfig, dracoDecoderPath, onProgre
   };
 
   emit();
-  const [normal, mask] = await Promise.all([
-    loadGlbForm(charConfig.normalModel, 'normal', charConfig, dracoDecoderPath, (r) => {
+  const [normalGltf, maskGltf] = await Promise.all([
+    loadRawGltf(charConfig.normalModel, dracoDecoderPath, (r) => {
       pNormal = r;
       emit();
     }),
-    loadGlbForm(charConfig.maskModel, 'mask', charConfig, dracoDecoderPath, (r) => {
+    loadRawGltf(charConfig.maskModel, dracoDecoderPath, (r) => {
       pMask = r;
       emit();
     })
   ]);
+
+  const normal = buildGlbFormBundle(normalGltf, charConfig.normalModel, 'normal', charConfig, null);
+  const mask = buildGlbFormBundle(maskGltf, charConfig.maskModel, 'mask', charConfig, normal.uniformScale);
 
   if (onProgress) onProgress(100);
 

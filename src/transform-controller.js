@@ -185,6 +185,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
   // Live additive pose + expression overlay passed directly to rig.update() & expressions.update()
   const overlay = {
     weight: 0,
+    armMode: 'mask',
     rightArmLift: 0,
     rightArmPull: 0,
     armSpread: 0,
@@ -194,8 +195,13 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     expressionWeight: 0
   };
 
+  const _handMaskTiltEuler = new THREE.Euler(0, 0, 0, 'XYZ');
+  const _handMaskTiltQuat = new THREE.Quaternion();
+  const _maskTargetQuat = new THREE.Quaternion();
+
   function resetOverlay() {
     overlay.weight = 0;
+    overlay.armMode = 'mask';
     overlay.rightArmLift = 0;
     overlay.rightArmPull = 0;
     overlay.armSpread = 0;
@@ -249,22 +255,23 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
 
     if (tx.dir === 1) {
       // === PUT ON (~4.8s, 4 Clear Anatomical Phases + Magnetic Suction Snap) ===
-      // Phase 1a (0.00 - 0.27): Right arm lifts wooden mask up to face; surprised expression
-      // Phase 1b (0.27 - 0.36): Magnetic suction snap from right palm onto face + brief suction hold; wince expression
-      // Phase 2  (0.36 - 0.66): Mask locked on cf_J_Head, spine arches, head tilts up (-12 deg), arms spread wide + emerald burst
-      // Phase 3  (0.66 - 0.80): Seamless swap to student_01_mask.glb mid-pose, sly awaken smirk, mask hides
+      // Phase 1a (0.00 - 0.27): Right palm lifts wooden mask cleanly up in front of face; surprised expression
+      // Phase 1b (0.27 - 0.36): Magnetic suction glide from right palm onto face + brief hold; wince expression
+      // Phase 2  (0.36 - 0.66): Mask locked on cf_J_Head, spine arches, head tilts up (-10 deg), arms open gracefully + emerald burst
+      // Phase 3  (0.66 - 0.80): Seamless swap to mask GLB mid-pose, sly awaken smirk, mask hides
       // Phase 4  (0.80 - 1.00): Smooth ease-out back to 100% Mask Idle
       const p1In = smoothstep01(p / 0.26);
-      const p1Out = 1.0 - smoothstep01((p - 0.35) / 0.14);
-      const p2In = smoothstep01((p - 0.35) / 0.18);
+      const p1Out = 1.0 - smoothstep01((p - 0.36) / 0.14);
+      const p2In = smoothstep01((p - 0.36) / 0.18);
       const p4Out = 1.0 - smoothstep01((p - 0.78) / 0.22);
 
       overlay.weight = p4Out;
+      overlay.armMode = 'mask';
       overlay.rightArmLift = p1In * p1Out;
       overlay.rightArmPull = 0;
       overlay.armSpread = p2In;
       overlay.spineArch = p2In;
-      overlay.headPitchRad = THREE.MathUtils.degToRad(7.0 * (p1In * p1Out) - 12.0 * p2In);
+      overlay.headPitchRad = THREE.MathUtils.degToRad(5.5 * (p1In * p1Out) - 10.5 * p2In);
 
       if (p < 0.27) {
         tx.maskMode = 'hand';
@@ -275,7 +282,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
         overlay.expressionPreset = 'tx_surprised';
         overlay.expressionWeight = smoothstep01(p / 0.16);
       } else if (p < 0.36) {
-        // Magnetic suction pull from right palm onto face
+        // Magnetic suction pull from right palm directly onto face
         tx.maskMode = 'suction';
         tx.suctionT = smoothstep01((p - 0.27) / 0.09);
         tx.maskAlpha = 1.0;
@@ -328,11 +335,12 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
       const settleOut = 1.0 - smoothstep01((p - 0.78) / 0.22);
 
       overlay.weight = settleOut;
+      overlay.armMode = 'mask';
       overlay.rightArmLift = reachIn * reachOut;
       overlay.rightArmPull = pullIn;
       overlay.armSpread = 0;
-      overlay.spineArch = pullIn * 0.45 * (1.0 - smoothstep01((p - 0.64) / 0.20));
-      overlay.headPitchRad = THREE.MathUtils.degToRad(6.0 * (reachIn * reachOut) - 8.0 * pullIn * (1.0 - smoothstep01((p - 0.66) / 0.20)));
+      overlay.spineArch = pullIn * 0.40 * (1.0 - smoothstep01((p - 0.64) / 0.20));
+      overlay.headPitchRad = THREE.MathUtils.degToRad(5.0 * (reachIn * reachOut) - 7.5 * pullIn * (1.0 - smoothstep01((p - 0.66) / 0.20)));
 
       if (p < 0.28) {
         tx.maskMode = 'hidden';
@@ -399,7 +407,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
       _headQuat.identity();
     }
 
-    const headFaceTargetZ = _headWorld.z + 0.055;
+    const headFaceTargetZ = _headWorld.z + 0.056;
 
     if (tx.maskMode === 'hand' && tx.maskAlpha > 0.01) {
       woodenMask.group.visible = true;
@@ -409,7 +417,19 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
         _handWorld.set(_headWorld.x - 0.22, _headWorld.y - 0.12, _headWorld.z + 0.16);
       }
       woodenMask.group.position.copy(_handWorld);
-      woodenMask.group.quaternion.copy(_headQuat);
+      // Smoothly rotate mask from natural side-held tilt into face-aligned _headQuat as arm raises to face
+      const alignToFace = tx.dir === 1
+        ? smoothstep01(overlay.rightArmLift)
+        : (1.0 - smoothstep01(overlay.rightArmPull) * 0.65);
+      const tiltScale = 1.0 - alignToFace;
+      _handMaskTiltEuler.set(
+        THREE.MathUtils.degToRad(-24 * tiltScale),
+        THREE.MathUtils.degToRad(32 * tiltScale),
+        THREE.MathUtils.degToRad(-12 * tiltScale)
+      );
+      _handMaskTiltQuat.setFromEuler(_handMaskTiltEuler);
+      _maskTargetQuat.copy(_headQuat).multiply(_handMaskTiltQuat);
+      woodenMask.group.quaternion.copy(_maskTargetQuat);
       woodenMask.group.scale.setScalar(tx.maskScale);
       woodenMask.setFade(tx.maskAlpha);
       woodenMask.eyeGlowMat.opacity = tx.eyeGlow * tx.maskAlpha;
