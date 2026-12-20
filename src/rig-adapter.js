@@ -1437,14 +1437,17 @@ export function createRigAdapter(modelRoot, meta = {}) {
     }
   }
 
+  let laughBlend = 0;
+
   /**
    * Update per-frame pose.
    * @param {string} poseMode - 'rest' (exact T-Pose / bind pose) or 'idle' (natural relaxed standing + breathing)
    * @param {number} elapsed - elapsed time in seconds
    * @param {THREE.Vector2|null} mouseNDC - optional pointer coordinates for subtle head tracking
    * @param {object|null} transformOverlay - optional additive transform pose weights (blends cleanly to 0 for 100% Idle)
+   * @param {string} expressionMode - active manual facial expression ('normal' | 'laugh' | ...)
    */
-  function update(poseMode, elapsed, mouseNDC = null, transformOverlay = null) {
+  function update(poseMode, elapsed, mouseNDC = null, transformOverlay = null, expressionMode = 'normal') {
     const dt = clamp(elapsed - lastElapsed, 0, 0.05);
     lastElapsed = elapsed;
 
@@ -1463,6 +1466,11 @@ export function createRigAdapter(modelRoot, meta = {}) {
     const wTx = transformOverlay ? clamp(transformOverlay.weight || 0, 0, 1) : 0;
     const posePreset = (wTx <= 1e-4 && SAFE_POSE_PRESETS[poseMode]) ? SAFE_POSE_PRESETS[poseMode] : null;
     const kPose = 1 - Math.exp(-7.5 * Math.max(dt, 0.016));
+
+    // Smoothly blend additive laugh body motion on/off (returns smoothly to base pose when switching away)
+    const laughTarget = (expressionMode === 'laugh' && poseMode !== 'rest' && wTx <= 0.05) ? 1.0 : 0.0;
+    laughBlend += (laughTarget - laughBlend) * kPose;
+    if (laughBlend < 0.002 && laughTarget === 0) laughBlend = 0;
 
     // Smoothly blend safe standing poses ('pose_hip' | 'pose_wave' | 'pose_sway')
     const tgtW = posePreset ? 1 : 0;
@@ -1573,11 +1581,18 @@ export function createRigAdapter(modelRoot, meta = {}) {
     }
 
     const reactFlinch = (reactionState.zone === 'touch_body' && wTx <= 0.05) ? reactPulse : 0;
+    const laughBreath = laughBlend > 1e-4 ? (0.68 + 0.32 * Math.sin(elapsed * 2.1)) : 0;
+    const laughOsc = laughBlend > 1e-4 ? Math.sin(elapsed * 6.4 * Math.PI * 2) : 0;
+    const laughChestPitchRad = laughBlend * THREE.MathUtils.degToRad(-0.9 * laughBreath + 1.5 * laughOsc * laughBreath);
     const arch = (wEff > 1e-4 ? wEff * clamp(effectiveOverlay.spineArch || 0, -0.5, 1.2) : 0) + reactFlinch * 0.35;
     if (Math.abs(arch) > 1e-4) {
       if (bones.spine01 && boneBasis.spine01) applyAdditiveAxisAngle(bones.spine01, boneBasis.spine01.right, -arch * THREE.MathUtils.degToRad(3.0));
       if (bones.spine02 && boneBasis.spine02) applyAdditiveAxisAngle(bones.spine02, boneBasis.spine02.right, -arch * THREE.MathUtils.degToRad(4.0));
       if (bones.spine03 && boneBasis.spine03) applyAdditiveAxisAngle(bones.spine03, boneBasis.spine03.right, -arch * THREE.MathUtils.degToRad(4.5));
+    }
+    if (Math.abs(laughChestPitchRad) > 1e-4) {
+      if (bones.spine02 && boneBasis.spine02) applyAdditiveAxisAngle(bones.spine02, boneBasis.spine02.right, laughChestPitchRad * 0.55);
+      if (bones.spine03 && boneBasis.spine03) applyAdditiveAxisAngle(bones.spine03, boneBasis.spine03.right, laughChestPitchRad * 0.85);
     }
 
     // Apply true-waist/chest 3D pivot compensation so spine bending never shears sideways
@@ -1619,8 +1634,10 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
     const reactHeadRoll = (reactionState.zone === 'touch_head' && wTx <= 0.05) ? reactPulse * THREE.MathUtils.degToRad(7.5) : 0;
     const reactHeadPitch = (reactionState.zone === 'touch_head' && wTx <= 0.05) ? reactPulse * THREE.MathUtils.degToRad(4.0) : 0;
-    const headPitch = (wEff > 1e-4 ? wEff * (effectiveOverlay.headPitchRad || 0) : 0) + reactHeadPitch + (useUserPose ? THREE.MathUtils.degToRad(userPose.headPitch) : 0);
-    const headRoll = (wTx <= 1e-4 ? THREE.MathUtils.degToRad(activePoseBlend.headRollDeg) : 0) + reactHeadRoll + (useUserPose ? THREE.MathUtils.degToRad(userPose.headRoll) : 0);
+    const laughHeadPitchRad = laughBlend * THREE.MathUtils.degToRad(-2.8 * laughBreath + 2.3 * laughOsc * laughBreath);
+    const laughHeadRollRad = laughBlend * THREE.MathUtils.degToRad(1.6 * Math.sin(elapsed * 1.9));
+    const headPitch = (wEff > 1e-4 ? wEff * (effectiveOverlay.headPitchRad || 0) : 0) + reactHeadPitch + laughHeadPitchRad + (useUserPose ? THREE.MathUtils.degToRad(userPose.headPitch) : 0);
+    const headRoll = (wTx <= 1e-4 ? THREE.MathUtils.degToRad(activePoseBlend.headRollDeg) : 0) + reactHeadRoll + laughHeadRollRad + (useUserPose ? THREE.MathUtils.degToRad(userPose.headRoll) : 0);
     const headYaw = (wEff > 1e-4 ? wEff * (effectiveOverlay.headYawRad || 0) : 0) + (useUserPose ? THREE.MathUtils.degToRad(userPose.headYaw) : 0);
 
     if (Math.abs(headPitch) > 1e-4) {

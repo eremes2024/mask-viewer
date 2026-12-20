@@ -197,6 +197,9 @@ export function createExpressionController(modelRoot, formKey = 'normal') {
   let reactionPreset = null;
   let reactionTimeLeft = 0;
 
+  // Dynamic laugh loop clock
+  let laughTime = 0;
+
   function triggerReaction(zone, mood = 50) {
     if (formKey === 'mask') {
       reactionPreset = (zone === 'touch_body') ? 'react_mask_tease' : 'react_head_shy';
@@ -253,8 +256,16 @@ export function createExpressionController(modelRoot, formKey = 'normal') {
 
     // Rest Pose (T-Pose): neutral zero blendshapes for clean inspection
     if (poseMode === 'rest' && wTx <= 1e-4) {
+      laughTime = 0;
       clearAll();
       return;
+    }
+
+    const isLaughing = manualExpression === 'laugh' && wTx <= 0.05;
+    if (isLaughing) {
+      laughTime += dt;
+    } else {
+      laughTime = 0;
     }
 
     targetWeights.clear();
@@ -263,13 +274,27 @@ export function createExpressionController(modelRoot, formKey = 'normal') {
     //    ('normal' returns to Mood 1-100 baseline)
     const baseWeight = 1.0 - wTx * 0.88;
     if (baseWeight > 0.02) {
-      const manualPresetName = manualExpression && manualExpression !== 'normal'
-        ? `expr_${manualExpression}`
-        : null;
-      if (manualPresetName && PRESETS[manualPresetName]) {
-        addPreset(manualPresetName, baseWeight);
+      if (isLaughing) {
+        // Animated natural laugh: happy squinting eyes + rhythmic ~6.4Hz laugh cadence on mouth/jaw
+        const breathEnv = 0.68 + 0.32 * Math.sin(laughTime * 2.1);
+        const chuckle = 0.5 + 0.5 * Math.sin(laughTime * 6.4 * Math.PI * 2);
+        const burst = chuckle * breathEnv;
+        targetWeights.set('e04_warai', clamp01(0.92 * baseWeight));
+        targetWeights.set('e04_warai_cl', clamp01(0.24 * baseWeight));
+        targetWeights.set('g02_warai2', clamp01(0.78 * baseWeight));
+        targetWeights.set('g01_warai1', clamp01(0.32 * baseWeight));
+        targetWeights.set('k01_warai1', clamp01(0.34 * baseWeight));
+        targetWeights.set('k02_warai2_op', clamp01((0.68 + 0.30 * burst) * baseWeight));
+        targetWeights.set('k09_open1', clamp01((0.12 + 0.32 * burst) * baseWeight));
       } else {
-        addPreset(getMoodBasePreset(mood), baseWeight);
+        const manualPresetName = manualExpression && manualExpression !== 'normal'
+          ? `expr_${manualExpression}`
+          : null;
+        if (manualPresetName && PRESETS[manualPresetName]) {
+          addPreset(manualPresetName, baseWeight);
+        } else {
+          addPreset(getMoodBasePreset(mood), baseWeight);
+        }
       }
     }
 
@@ -316,15 +341,18 @@ export function createExpressionController(modelRoot, formKey = 'normal') {
       }
     }
 
-    // Smooth exponential interpolation for all active targets (fast for blink, smooth for expressions)
+    // Smooth exponential interpolation for all active targets (fast for blink & laugh mouth bounce)
     const keysToUpdate = new Set([...currentWeights.keys(), ...targetWeights.keys()]);
     const smoothK = 1 - Math.exp(-9.5 * dt);
+    const laughMouthK = 1 - Math.exp(-22.0 * dt);
     const blinkK = 1 - Math.exp(-32.0 * dt);
 
     for (const key of keysToUpdate) {
       const cur = currentWeights.get(key) || 0;
       const tgt = targetWeights.get(key) || 0;
-      const k = key === 'e01_close' ? blinkK : smoothK;
+      const k = key === 'e01_close'
+        ? blinkK
+        : (isLaughing && (key === 'k02_warai2_op' || key === 'k09_open1') ? laughMouthK : smoothK);
       const next = Math.abs(tgt - cur) < 0.002 ? tgt : (cur + (tgt - cur) * k);
       if (next <= 0.001 && tgt === 0) {
         currentWeights.delete(key);

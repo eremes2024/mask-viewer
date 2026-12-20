@@ -824,8 +824,8 @@ function updateExpressionFloatingPositions() {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const isCompact = vw <= 600;
-  const leftSafeEdge = isCompact ? 68 : 92;
-  const rightSafeEdge = vw - (isCompact ? 68 : 92);
+  const leftSafeEdge = isCompact ? 10 : 86;
+  const rightSafeEdge = vw - (isCompact ? 10 : 86);
 
   if (formObj.rig?.getHeadWorldPosition) {
     formObj.rig.getHeadWorldPosition(_exprHeadWorld);
@@ -837,8 +837,8 @@ function updateExpressionFloatingPositions() {
   let headX = (_exprProjCenter.x * 0.5 + 0.5) * vw;
   let headY = (-_exprProjCenter.y * 0.5 + 0.5) * vh;
 
-  // Estimate on-screen face half-width from camera-right offset (~0.10m from head center)
-  _exprHeadEdge.set(1, 0, 0).applyQuaternion(camera.quaternion).multiplyScalar(0.105).add(_exprHeadWorld);
+  // Estimate on-screen head+ear half-width from camera-right offset (~0.132m from head center)
+  _exprHeadEdge.set(1, 0, 0).applyQuaternion(camera.quaternion).multiplyScalar(0.132).add(_exprHeadWorld);
   _exprProjEdge.copy(_exprHeadEdge).project(camera);
   const edgeX = (_exprProjEdge.x * 0.5 + 0.5) * vw;
   const projectedFaceHalfW = Math.abs(edgeX - headX);
@@ -846,13 +846,13 @@ function updateExpressionFloatingPositions() {
   headX = clamp(headX, vw * 0.34, vw * 0.66);
   headY = clamp(headY, Math.max(150, vh * 0.28), Math.min(vh - 150, vh * 0.62));
 
-  const faceClearance = clamp(projectedFaceHalfW + (isCompact ? 18 : 28), isCompact ? 64 : 92, isCompact ? 132 : 195);
+  const faceClearance = clamp(projectedFaceHalfW + (isCompact ? 26 : 46), isCompact ? 86 : 126, isCompact ? 176 : 265);
   const leftGroup = expressionFloatEntries.filter((e) => e.side === 'left');
   const rightGroup = expressionFloatEntries.filter((e) => e.side === 'right');
 
   const topLimit = 86;
   const bottomLimit = vh - 86;
-  const gapY = clamp(Math.round(vh * 0.068), isCompact ? 38 : 44, 54);
+  const gapY = clamp(Math.round(vh * 0.072), isCompact ? 40 : 46, 56);
 
   const layoutColumn = (group, isLeft) => {
     const n = group.length;
@@ -864,22 +864,23 @@ function updateExpressionFloatingPositions() {
 
     for (let i = 0; i < n; i++) {
       const entry = group[i];
-      const pillW = entry.btn.offsetWidth || (isCompact ? 96 : 122);
+      const pillW = entry.btn.offsetWidth || (isCompact ? 96 : 124);
       const py = startY + i * gapY;
-      // Gentle outward arc near middle rows so pills frame the face cleanly
+      // Gentle outward arc near middle rows so pills clear ears & outer eyes cleanly
       const midOffset = Math.abs(i - (n - 1) * 0.5);
-      const arcExtra = Math.max(0, 1.0 - midOffset * 0.65) * (isCompact ? 6 : 12);
+      const arcExtra = Math.max(0, 1.0 - midOffset * 0.65) * (isCompact ? 8 : 16);
 
       if (isLeft) {
         // .side-left uses translate(-100%, -50%), so style.left is the pill's RIGHT edge
         const minRightEdge = leftSafeEdge + pillW;
-        const px = clamp(headX - faceClearance - arcExtra, minRightEdge, Math.max(minRightEdge, vw * 0.44));
+        const maxRightEdge = Math.max(minRightEdge, headX - faceClearance - arcExtra);
+        const px = clamp(headX - faceClearance - arcExtra, minRightEdge, maxRightEdge);
         entry.btn.style.left = `${Math.round(px)}px`;
         entry.btn.style.top = `${Math.round(py)}px`;
       } else {
         // .side-right uses translate(0, -50%), so style.left is the pill's LEFT edge
-        const maxLeftEdge = rightSafeEdge - pillW;
-        const px = clamp(headX + faceClearance + arcExtra, Math.min(maxLeftEdge, vw * 0.56), maxLeftEdge);
+        const maxLeftEdge = Math.max(vw * 0.52, rightSafeEdge - pillW);
+        const px = clamp(headX + faceClearance + arcExtra, Math.min(maxLeftEdge, vw * 0.60), maxLeftEdge);
         entry.btn.style.left = `${Math.round(px)}px`;
         entry.btn.style.top = `${Math.round(py)}px`;
       }
@@ -1816,7 +1817,7 @@ function animate() {
   const formObj = getActiveFormObj();
   if (formObj) {
     const txOverlay = transformCtrl.getPoseOverlay();
-    formObj.rig.update(state.poseMode, elapsedSec, state.mouseNDC, txOverlay);
+    formObj.rig.update(state.poseMode, elapsedSec, state.mouseNDC, txOverlay, state.expression);
     formObj.expressions?.update?.(dt, {
       poseMode: state.poseMode,
       mood: state.mood,

@@ -113,7 +113,7 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds) {
   };
 
   physMat.userData.maskShaderUniforms = uniforms;
-  physMat.customProgramCacheKey = () => 'glb-green-rubber-mask-jawcut-v8';
+  physMat.customProgramCacheKey = () => 'glb-green-rubber-mask-jawcut-v9';
 
   physMat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -128,7 +128,18 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds) {
       .replace(
         '#include <worldpos_vertex>',
         `#include <worldpos_vertex>
-        vec4 mWp = vec4(transformed, 1.0);
+        // Evaluate mask cutoff from PRE-MORPH vertex position (skinned with same bones)
+        // so opening the mouth wide stretches the green latex down with the chin instead of exposing pink skin.
+        vec4 mWp = vec4(position, 1.0);
+        #ifdef USE_SKINNING
+          vec4 mSkinV = bindMatrix * mWp;
+          vec4 mSkinned = vec4(0.0);
+          mSkinned += boneMatX * mSkinV * skinWeight.x;
+          mSkinned += boneMatY * mSkinV * skinWeight.y;
+          mSkinned += boneMatZ * mSkinV * skinWeight.z;
+          mSkinned += boneMatW * mSkinV * skinWeight.w;
+          mWp = bindMatrixInverse * mSkinned;
+        #endif
         #ifdef USE_INSTANCING
           mWp = instanceMatrix * mWp;
         #endif
@@ -163,18 +174,12 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds) {
           float nx = abs(p.x - uHeadCenterX) / uHeadHalfW;
           float nz = (p.z - uHeadCenterZ) / uHeadHalfD;
 
-          // Single continuous smooth curve pulled ~10-15% tighter along chin & lower jawline
-          // (The Mask 1994 silhouette), sweeping smoothly under the ear into the nape.
+          // Single continuous smooth curve along chin & lower jawline (zero center-chin notch),
+          // sweeping smoothly under the ear into the nape.
           float u = clamp((0.50 - nz) / 1.08, 0.0, 1.0);
           float s = smoothstep(0.0, 1.0, u);
           float curve = 1.0 - pow(1.0 - s, 1.55);
           float jawCutY = mix(uChinY, uNapeY, curve);
-
-          // Pull back ONLY the front submental center (~5-8%) away from the neck fold
-          // without altering chin tip, side jawline, ears, or nape.
-          float subCenterX = 1.0 - smoothstep(0.0, 0.42, nx);
-          float subCenterZ = smoothstep(0.06, 0.28, nz) * (1.0 - smoothstep(0.46, 0.66, nz));
-          jawCutY += subCenterX * subCenterZ * 0.022;
 
           // Tiny soft upward notch at bottom center of back nape where the sealed seam meets
           float napeNotchX = exp(-pow(nx / 0.095, 2.0));
