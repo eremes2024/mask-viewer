@@ -77,18 +77,19 @@ const _sampleCol = new THREE.Color();
 
 /**
  * Weld vertex normals across the coincident neck seam between o_head (bottom ring)
- * and o_body_cf.001 (top ring) in rest pose so lighting transitions with zero seam crease.
- * Returns the matched body neck-seam vertex indices for exact texture UV color sampling.
+ * and o_body_cf.001 (top ring) in rest pose using a 7.5mm tolerance so every vertex
+ * around the full 360-deg neck collar welds cleanly without missing pairs.
+ * Returns { bodyRing, matchedBodyIndices } for exact per-vertex UV color sampling.
  */
 function weldHeadBodyNeckSeamNormals(headMesh, bodyMesh) {
-  const matchedBodyIndices = [];
-  if (!headMesh?.geometry || !bodyMesh?.geometry) return matchedBodyIndices;
+  const empty = { bodyRing: [], matchedBodyIndices: [] };
+  if (!headMesh?.geometry || !bodyMesh?.geometry) return empty;
 
   const hPos = headMesh.geometry.attributes?.position;
   const hNorm = headMesh.geometry.attributes?.normal;
   const bPos = bodyMesh.geometry.attributes?.position;
   const bNorm = bodyMesh.geometry.attributes?.normal;
-  if (!hPos || !hNorm || !bPos || !bNorm) return matchedBodyIndices;
+  if (!hPos || !hNorm || !bPos || !bNorm) return empty;
 
   headMesh.updateMatrixWorld(true);
   bodyMesh.updateMatrixWorld(true);
@@ -108,9 +109,9 @@ function weldHeadBodyNeckSeamNormals(headMesh, bodyMesh) {
     _weldPosB.fromBufferAttribute(bPos, i).applyMatrix4(bodyMesh.matrixWorld);
     if (_weldPosB.y > bodyMaxY) bodyMaxY = _weldPosB.y;
   }
-  if (!Number.isFinite(headMinY) || !Number.isFinite(bodyMaxY)) return matchedBodyIndices;
+  if (!Number.isFinite(headMinY) || !Number.isFinite(bodyMaxY)) return empty;
 
-  const bandY = 0.085;
+  const bandY = 0.095;
   const headRing = [];
   for (let i = 0; i < hPos.count; i++) {
     _weldPosA.fromBufferAttribute(hPos, i).applyMatrix4(headMesh.matrixWorld);
@@ -125,10 +126,10 @@ function weldHeadBodyNeckSeamNormals(headMesh, bodyMesh) {
       bodyRing.push({ idx: i, x: _weldPosB.x, y: _weldPosB.y, z: _weldPosB.z });
     }
   }
-  if (headRing.length === 0 || bodyRing.length === 0) return matchedBodyIndices;
+  if (headRing.length === 0 || bodyRing.length === 0) return { bodyRing, matchedBodyIndices: [] };
 
-  // Match coincident seam vertices (tolerance ~4.5mm in world meters) and average world normals
-  const tolSq = 0.0045 * 0.0045;
+  // Match coincident seam vertices with wider tolerance (~7.5mm in scaled world meters)
+  const tolSq = 0.0075 * 0.0075;
   const matchedBodySet = new Set();
   let weldedCount = 0;
 
@@ -185,27 +186,40 @@ function weldHeadBodyNeckSeamNormals(headMesh, bodyMesh) {
     bNorm.needsUpdate = true;
   }
 
-  for (const idx of matchedBodySet) matchedBodyIndices.push(idx);
-  // Fallback: if seam ring wasn't within 4.5mm, collect top-most neck vertices of body for color sampling
+  const matchedBodyIndices = Array.from(matchedBodySet);
   if (matchedBodyIndices.length === 0) {
     bodyRing.sort((a, b) => b.y - a.y);
-    const take = Math.min(48, bodyRing.length);
+    const take = Math.min(64, bodyRing.length);
     for (let i = 0; i < take; i++) matchedBodyIndices.push(bodyRing[i].idx);
   }
-  return matchedBodyIndices;
+  return { bodyRing, matchedBodyIndices };
 }
 
 /**
- * Dynamically sample the exact Linear neck skin color & PBR parameters from o_body_cf.001's
- * actual texture map at the neck-seam UVs multiplied by material.color (zero hardcoded guesswork).
+ * Bake per-vertex Linear body neck skin colors from o_body_cf.001's actual texture map
+ * onto o_head's `aBodyNeckColor` attribute (matched to the nearest body neck-seam vertices
+ * around the full 360-deg collar), plus return exact body PBR parameters.
  */
-function sampleBodyNeckAppearance(bodyMesh, matCfg, seamBodyIndices = []) {
+function sampleAndBakePerVertexBodyNeckColor(headMesh, bodyMesh, matCfg, seamInfo) {
   const skinRough = matCfg?.neckSkinRoughness ?? matCfg?.skinRoughness ?? 0.56;
   const skinMetal = 0.02;
   const skinEnv = 1.0;
   const fallbackColor = new THREE.Color(matCfg?.neckSkinColor || '#e5b89e');
 
-  if (!bodyMesh) {
+  const hPos = headMesh?.geometry?.attributes?.position || null;
+  const ensureAttr = (r, g, b) => {
+    if (!headMesh?.geometry || !hPos) return;
+    const arr = new Float32Array(hPos.count * 3);
+    for (let i = 0; i < hPos.count; i++) {
+      arr[i * 3] = r;
+      arr[i * 3 + 1] = g;
+      arr[i * 3 + 2] = b;
+    }
+    headMesh.geometry.setAttribute('aBodyNeckColor', new THREE.BufferAttribute(arr, 3));
+  };
+
+  if (!bodyMesh || !headMesh || !hPos) {
+    ensureAttr(fallbackColor.r, fallbackColor.g, fallbackColor.b);
     return { color: fallbackColor, roughness: skinRough, metalness: skinMetal, envMapIntensity: skinEnv, sampled: false };
   }
 
@@ -213,8 +227,10 @@ function sampleBodyNeckAppearance(bodyMesh, matCfg, seamBodyIndices = []) {
   const matColor = rawMat?.color ? rawMat.color.clone() : new THREE.Color(0xffffff);
   const map = rawMat?.map || null;
   const uvAttr = bodyMesh.geometry?.attributes?.uv || null;
+  const bodyRing = seamInfo?.bodyRing || [];
+  const matchedSet = new Set(seamInfo?.matchedBodyIndices || []);
 
-  if (map && map.image && uvAttr && seamBodyIndices.length > 0 && typeof document !== 'undefined') {
+  if (map && map.image && uvAttr && bodyRing.length > 0 && typeof document !== 'undefined') {
     try {
       const img = map.image;
       const srcW = img.naturalWidth || img.videoWidth || img.width || 0;
@@ -230,31 +246,86 @@ function sampleBodyNeckAppearance(bodyMesh, matCfg, seamBodyIndices = []) {
           ctx.drawImage(img, 0, 0, w, h);
           const data = ctx.getImageData(0, 0, w, h).data;
           const flipY = !!map.flipY;
-          let sumR = 0, sumG = 0, sumB = 0, count = 0;
 
-          for (let i = 0; i < seamBodyIndices.length; i++) {
-            const vIdx = seamBodyIndices[i];
-            if (vIdx < 0 || vIdx >= uvAttr.count) continue;
-            let u = uvAttr.getX(vIdx);
-            let v = uvAttr.getY(vIdx);
+          // Sample exact Linear RGB (texture * bodyMat.color) for every vertex on the body neck collar
+          const seamSources = [];
+          const preferMatched = matchedSet.size >= 8;
+          let sumR = 0, sumG = 0, sumB = 0;
+
+          for (let i = 0; i < bodyRing.length; i++) {
+            const bv = bodyRing[i];
+            if (preferMatched && !matchedSet.has(bv.idx)) continue;
+            if (bv.idx < 0 || bv.idx >= uvAttr.count) continue;
+            let u = uvAttr.getX(bv.idx);
+            let v = uvAttr.getY(bv.idx);
             u = ((u % 1) + 1) % 1;
             v = ((v % 1) + 1) % 1;
             const px = Math.min(w - 1, Math.max(0, Math.floor(u * (w - 1))));
             const py = Math.min(h - 1, Math.max(0, Math.floor((flipY ? (1 - v) : v) * (h - 1))));
             const off = (py * w + px) * 4;
-            const a = data[off + 3];
-            if (a < 16) continue;
-            // Convert sRGB texture pixel to Linear color space before averaging
+            if (data[off + 3] < 16) continue;
+
             _sampleCol.setRGB(data[off] / 255, data[off + 1] / 255, data[off + 2] / 255, THREE.SRGBColorSpace);
+            _sampleCol.multiply(matColor);
+            seamSources.push({ x: bv.x, y: bv.y, z: bv.z, r: _sampleCol.r, g: _sampleCol.g, b: _sampleCol.b });
             sumR += _sampleCol.r;
             sumG += _sampleCol.g;
             sumB += _sampleCol.b;
-            count++;
           }
 
-          if (count > 0) {
-            const avgLinear = new THREE.Color(sumR / count, sumG / count, sumB / count);
-            avgLinear.multiply(matColor);
+          if (seamSources.length > 0) {
+            const avgLinear = new THREE.Color(
+              sumR / seamSources.length,
+              sumG / seamSources.length,
+              sumB / seamSources.length
+            );
+
+            // Bake per-vertex nearest-collar Linear color onto o_head geometry (IDW of top-3 closest seam vertices)
+            const attrArr = new Float32Array(hPos.count * 3);
+            headMesh.updateMatrixWorld(true);
+            for (let i = 0; i < hPos.count; i++) {
+              _weldPosA.fromBufferAttribute(hPos, i).applyMatrix4(headMesh.matrixWorld);
+              let d0 = Infinity, d1 = Infinity, d2 = Infinity;
+              let s0 = null, s1 = null, s2 = null;
+              for (let j = 0; j < seamSources.length; j++) {
+                const sv = seamSources[j];
+                const dx = _weldPosA.x - sv.x;
+                const dy = _weldPosA.y - sv.y;
+                const dz = _weldPosA.z - sv.z;
+                const d2Cur = dx * dx + dy * dy + dz * dz;
+                if (d2Cur < d0) {
+                  d2 = d1; s2 = s1;
+                  d1 = d0; s1 = s0;
+                  d0 = d2Cur; s0 = sv;
+                } else if (d2Cur < d1) {
+                  d2 = d1; s2 = s1;
+                  d1 = d2Cur; s1 = sv;
+                } else if (d2Cur < d2) {
+                  d2 = d2Cur; s2 = sv;
+                }
+              }
+
+              if (s0 && d0 < 1e-6) {
+                attrArr[i * 3] = s0.r;
+                attrArr[i * 3 + 1] = s0.g;
+                attrArr[i * 3 + 2] = s0.b;
+              } else if (s0) {
+                const eps = 1e-5;
+                const w0 = 1.0 / (d0 + eps);
+                const w1 = s1 ? 1.0 / (d1 + eps) : 0;
+                const w2 = s2 ? 1.0 / (d2 + eps) : 0;
+                const wSum = w0 + w1 + w2;
+                attrArr[i * 3] = (s0.r * w0 + (s1 ? s1.r * w1 : 0) + (s2 ? s2.r * w2 : 0)) / wSum;
+                attrArr[i * 3 + 1] = (s0.g * w0 + (s1 ? s1.g * w1 : 0) + (s2 ? s2.g * w2 : 0)) / wSum;
+                attrArr[i * 3 + 2] = (s0.b * w0 + (s1 ? s1.b * w1 : 0) + (s2 ? s2.b * w2 : 0)) / wSum;
+              } else {
+                attrArr[i * 3] = avgLinear.r;
+                attrArr[i * 3 + 1] = avgLinear.g;
+                attrArr[i * 3 + 2] = avgLinear.b;
+              }
+            }
+            headMesh.geometry.setAttribute('aBodyNeckColor', new THREE.BufferAttribute(attrArr, 3));
+
             return {
               color: avgLinear,
               roughness: skinRough,
@@ -270,6 +341,7 @@ function sampleBodyNeckAppearance(bodyMesh, matCfg, seamBodyIndices = []) {
     }
   }
 
+  ensureAttr(fallbackColor.r, fallbackColor.g, fallbackColor.b);
   return {
     color: fallbackColor,
     roughness: skinRough,
@@ -338,7 +410,7 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds, bodyNeckRef = null) {
   };
 
   physMat.userData.maskShaderUniforms = uniforms;
-  physMat.customProgramCacheKey = () => 'glb-green-rubber-mask-jawcut-v11';
+  physMat.customProgramCacheKey = () => 'glb-green-rubber-mask-jawcut-v12';
 
   physMat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -348,11 +420,14 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds, bodyNeckRef = null) {
         '#include <common>',
         `#include <common>
         uniform mat4 uHeadDeltaInv;
-        varying vec3 vMaskWorldRestPos;`
+        attribute vec3 aBodyNeckColor;
+        varying vec3 vMaskWorldRestPos;
+        varying vec3 vBodyNeckColor;`
       )
       .replace(
         '#include <worldpos_vertex>',
         `#include <worldpos_vertex>
+        vBodyNeckColor = aBodyNeckColor;
         // Evaluate mask cutoff from PRE-MORPH vertex position (skinned with same bones)
         // so opening the mouth wide stretches the green latex down with the chin instead of exposing pink skin.
         vec4 mWp = vec4(position, 1.0);
@@ -398,6 +473,7 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds, bodyNeckRef = null) {
         uniform float uNapeY;
         uniform float uEdgeSoft;
         varying vec3 vMaskWorldRestPos;
+        varying vec3 vBodyNeckColor;
 
         float evalGreenMaskFactor(vec3 p) {
           float ny = (p.y - uHeadMinY) / uHeadHeight;
@@ -461,9 +537,9 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds, bodyNeckRef = null) {
         vec3 greenRubberRgb = uMaskGreen * detail;
         // Tightly sealed darker-green vertical crease on back of head (never exposes skin)
         greenRubberRgb *= (1.0 - backSeamCol.x * 0.30);
-        // Unmasked neck skin uses exact dynamically sampled Linear color from o_body_cf.001 neck UVs
+        // Unmasked neck skin uses 100% per-vertex Linear body neck color sampled around the 360-deg seam
         vec3 fallbackHeadSkin = mix(uBodyNeckColor, diffuseColor.rgb, uHasHeadMap);
-        vec3 neckSkinRgb = mix(fallbackHeadSkin, uBodyNeckColor, uHasSampledBodyNeck);
+        vec3 neckSkinRgb = mix(fallbackHeadSkin, vBodyNeckColor, uHasSampledBodyNeck);
         diffuseColor.rgb = mix(neckSkinRgb, greenRubberRgb, maskF);`
       )
       .replace(
@@ -482,8 +558,11 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds, bodyNeckRef = null) {
       )
       .replace(
         '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
+        `vec3 preMapVertexNormal = normal;
+        #include <normal_fragment_maps>
         float maskFNorm = evalGreenMaskFactor(vMaskWorldRestPos);
+        // Neutralize o_head normalMap on unmasked neck skin so welded vertex normal matches o_body_cf.001 1:1
+        normal = normalize(mix(preMapVertexNormal, normal, maskFNorm));
         vec2 backSeamNorm = evalBackSeam(vMaskWorldRestPos);
         if (abs(backSeamNorm.y) > 0.001 && maskFNorm > 0.05) {
           vec3 seamRightView = normalize((viewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
@@ -507,6 +586,16 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds, bodyNeckRef = null) {
           radiance *= envScale;
           iblIrradiance *= envScale;
         #endif`
+      )
+      .replace(
+        '#include <aomap_fragment>',
+        `vec3 preAoIndirectDiff = reflectedLight.indirectDiffuse;
+        vec3 preAoIndirectSpec = reflectedLight.indirectSpecular;
+        #include <aomap_fragment>
+        float maskFAo = evalGreenMaskFactor(vMaskWorldRestPos);
+        // Neutralize o_head aoMap on unmasked neck skin so lighting matches o_body_cf.001 cleanly
+        reflectedLight.indirectDiffuse = mix(preAoIndirectDiff, reflectedLight.indirectDiffuse, maskFAo);
+        reflectedLight.indirectSpecular = mix(preAoIndirectSpec, reflectedLight.indirectSpecular, maskFAo);`
       )
       .replace(
         '#include <clearcoat_roughness_fragment>',
@@ -580,8 +669,8 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
       if (!headMeshForSeam && isHeadMesh(n, '')) headMeshForSeam = obj;
       if (!bodyMeshForSeam && isBodySkinMesh(n, '')) bodyMeshForSeam = obj;
     });
-    const seamBodyIndices = weldHeadBodyNeckSeamNormals(headMeshForSeam, bodyMeshForSeam);
-    bodyNeckRef = sampleBodyNeckAppearance(bodyMeshForSeam, matCfg, seamBodyIndices);
+    const seamInfo = weldHeadBodyNeckSeamNormals(headMeshForSeam, bodyMeshForSeam);
+    bodyNeckRef = sampleAndBakePerVertexBodyNeckColor(headMeshForSeam, bodyMeshForSeam, matCfg, seamInfo);
   }
 
   modelRoot.traverse((obj) => {
