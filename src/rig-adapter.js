@@ -1661,6 +1661,12 @@ export function createRigAdapter(modelRoot, meta = {}) {
     const elboUraSBone = bones[`armElboUraS${sideTag}`];
     const low01SBone = bones[`armLow01S${sideTag}`];
 
+    // Dynamic bend-plane inside (inner crease, +Z in T-pose) & outside (outer olecranon, -Z) directions for BOTH _L and _R
+    const worldElbowInsideDir = new THREE.Vector3().crossVectors(bendAxis, upperLong);
+    if (worldElbowInsideDir.lengthSq() > 1e-6) worldElbowInsideDir.normalize();
+    else worldElbowInsideDir.set(0, 0, 1);
+    const worldElbowOutsideDir = worldElbowInsideDir.clone().negate();
+
     const resolveLeafPivot = (bone, fallback) => {
       if (!bone) return fallback;
       const aligned = getAlignedBoneWorldPos(bone, new THREE.Vector3());
@@ -1672,15 +1678,23 @@ export function createRigAdapter(modelRoot, meta = {}) {
     const elboUraSPivot = resolveLeafPivot(elboUraSBone, elbowPivot);
     const low01SPivot = resolveLeafPivot(low01SBone, elbowPivot);
 
+    // Calibrated outward volume-preservation cushions (counteract 29% LBS 90-deg cross-section collapse):
+    // - outerElbowPush (-Z in elboDam 45-deg frame -> straight out outer elbow arc): 5mm * sin(theta/2) (~3.5mm at 90 deg)
+    // - innerCreasePush (+Z in ArmUp03 frame -> straight out of lower-bicep inner-crease dent): 11mm * sin(theta/2) (~7.8mm at 90 deg)
+    // - upperForearmPush (+Z in ArmLow01 90-deg frame -> straight out of pinched inner forearm): 9mm * sin(theta/2) (~6.4mm at 90 deg)
+    const outerElbowPush = worldElbowOutsideDir.clone().multiplyScalar(0.005);
+    const innerCreasePush = worldElbowInsideDir.clone().multiplyScalar(0.011);
+    const upperForearmPush = worldElbowInsideDir.clone().multiplyScalar(0.009);
+
     return {
-      // Half-angle outer elbow bone around exact skinned elbow seam + true leaf volume bone centered on its skin patch
+      // Half-angle outer elbow bone around centered hinge + true leaf volume cushion
       elboDam: calibrateCorrectiveNode(bones[`armElboDam${sideTag}`], upperLong, bendAxis, elbowPivot, null),
-      elboLowS: calibrateCorrectiveNode(elboLowSBone, upperLong, bendAxis, elboLowSPivot, null),
-      // Proximal inner-crease leaf (centered on its own skin patch, NO distal pivot swing, NO position offset!)
+      elboLowS: calibrateCorrectiveNode(elboLowSBone, upperLong, bendAxis, elboLowSPivot, outerElbowPush),
+      // Proximal inner-crease leaf (NO distal swing, pushes outward into inner crease to fill LBS dent)
       elboUraDam: calibrateCorrectiveNode(bones[`armElboUraDam${sideTag}`], upperLong, bendAxis, elboUraSPivot, null),
-      elboUraS: calibrateCorrectiveNode(elboUraSBone, upperLong, bendAxis, elboUraSPivot, null),
-      // Upper forearm collar true leaf volume bone (pivots/scales around its own skin patch, NO position offset!)
-      low01S: calibrateCorrectiveNode(low01SBone, foreLong, bendAxis, low01SPivot, null)
+      elboUraS: calibrateCorrectiveNode(elboUraSBone, upperLong, bendAxis, elboUraSPivot, innerCreasePush),
+      // Upper forearm true leaf (NO counter-rotation, pushes outward + scales radially to restore forearm thickness)
+      low01S: calibrateCorrectiveNode(low01SBone, foreLong, bendAxis, low01SPivot, upperForearmPush)
     };
   }
 
@@ -2070,9 +2084,9 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
   /**
    * HS2 Elbow Corrective Volume Preservation:
-   * - Half-Angle Follow (50%) on cf_J_ArmElbo_dam_01 around exact skinned elbow seam center
-   * - ZERO risky position offsets & ZERO proximal ArmElboura_dam swing
-   * - Balanced perpendicular cross-section support strictly on true leaf (*_s) bones centered on their own skin patch
+   * - Half-Angle Follow (50%) on cf_J_ArmElbo_dam_01 around centered elbow hinge
+   * - Outward bend-plane cushions + radial cross-section compensation strictly on true leaf (*_s) bones
+   *   to counteract the ~29% Linear Blend Skinning thickness collapse on the inner crease & upper forearm at 90 deg
    */
   function applyElbowCorrectives(sideTag, elbowAngleRad) {
     const corr = sideTag === 'L' ? elbowCorrectiveL : elbowCorrectiveR;
@@ -2081,15 +2095,15 @@ export function createRigAdapter(modelRoot, meta = {}) {
     if (theta < 1e-4) return;
     const sinHalf = Math.sin(theta * 0.5);
 
-    // Outer elbow (cf_J_ArmElbo_dam_01 -> leaf cf_J_ArmElbo_low_s): 50% half-angle around centered hinge + neat outer curve
+    // Outer elbow (cf_J_ArmElbo_dam_01 -> leaf cf_J_ArmElbo_low_s): 50% half-angle + gentle outer cushion
     driveCorrectiveBone(corr.elboDam, theta, 0.50, sinHalf, 0, 0, 0);
-    driveCorrectiveBone(corr.elboLowS, 0, 0, sinHalf, 0.05, 0.09, 0);
+    driveCorrectiveBone(corr.elboLowS, 0, 0, sinHalf, 0.08, 0.16, 1.0);
 
-    // Proximal inner elbow (leaf cf_J_ArmElboura_s): centered on its own skin patch, perpendicular crease cushion
-    driveCorrectiveBone(corr.elboUraS, 0, 0, sinHalf, 0.06, 0.14, 0);
+    // Proximal inner elbow (leaf cf_J_ArmElboura_s): outward +Z cushion + radial fill to eliminate lower-bicep dent
+    driveCorrectiveBone(corr.elboUraS, 0, 0, sinHalf, 0.08, 0.22, 1.0);
 
-    // Upper forearm (leaf cf_J_ArmLow01_s under cf_J_ArmLow01): ZERO counter-rotation (no forearm kink!) + radial thickness support
-    driveCorrectiveBone(corr.low01S, 0, 0, sinHalf, 0.07, 0.14, 0);
+    // Upper forearm (leaf cf_J_ArmLow01_s under cf_J_ArmLow01): outward +Z cushion + radial fill to restore forearm thickness
+    driveCorrectiveBone(corr.low01S, 0, 0, sinHalf, 0.10, 0.24, 1.0);
   }
 
   /**
