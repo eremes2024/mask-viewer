@@ -70,7 +70,7 @@ function isBodySkinMesh(name, matName) {
  * then inject crisp jawline cutoff shader for the glossy lime-green rubber mask.
  */
 function buildMaskHeadMaterial(origMat, cfg, headBounds) {
-  const greenCol = new THREE.Color(cfg.maskGreenColor || '#46d835');
+  const greenCol = new THREE.Color(cfg.maskGreenColor || '#6fa64a');
   const skinCol = new THREE.Color(cfg.neckSkinColor || '#e5b89e');
   const jawCut = cfg.jawCut || {};
 
@@ -82,10 +82,12 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds) {
     normalScale: origMat?.normalScale ? origMat.normalScale.clone() : new THREE.Vector2(1, 1),
     roughnessMap: origMat?.roughnessMap || null,
     aoMap: origMat?.aoMap || null,
-    roughness: cfg.maskRoughness ?? 0.18,
-    metalness: 0.02,
-    clearcoat: cfg.maskClearcoat ?? 0.85,
-    clearcoatRoughness: cfg.maskClearcoatRoughness ?? 0.14,
+    roughness: cfg.maskRoughness ?? 0.70,
+    metalness: 0.0,
+    clearcoat: cfg.maskClearcoat ?? 0.02,
+    clearcoatRoughness: cfg.maskClearcoatRoughness ?? 0.65,
+    specularIntensity: cfg.maskSpecularIntensity ?? 0.32,
+    envMapIntensity: cfg.maskEnvMapIntensity ?? 0.30,
     sheen: 0.0,
     side: origMat?.side ?? THREE.FrontSide
   });
@@ -101,17 +103,17 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds) {
     uMaskGreen: { value: greenCol },
     uNeckSkin: { value: skinCol },
     uHasHeadMap: { value: origMat?.map ? 1.0 : 0.0 },
-    uMaskRough: { value: cfg.maskRoughness ?? 0.18 },
+    uMaskRough: { value: cfg.maskRoughness ?? 0.70 },
     uSkinRough: { value: cfg.neckSkinRoughness ?? cfg.skinRoughness ?? 0.56 },
-    uMaskClearcoat: { value: cfg.maskClearcoat ?? 0.85 },
-    uChinY: { value: jawCut.chinY ?? -0.015 },
-    uEarUnderY: { value: jawCut.earUnderY ?? 0.175 },
-    uNapeY: { value: jawCut.napeY ?? 0.245 },
+    uMaskClearcoat: { value: cfg.maskClearcoat ?? 0.02 },
+    uChinY: { value: jawCut.chinY ?? 0.008 },
+    uEarUnderY: { value: jawCut.earUnderY ?? 0.195 },
+    uNapeY: { value: jawCut.napeY ?? 0.268 },
     uEdgeSoft: { value: jawCut.edgeSoftness ?? 0.0075 }
   };
 
   physMat.userData.maskShaderUniforms = uniforms;
-  physMat.customProgramCacheKey = () => 'glb-green-rubber-mask-jawcut-v6';
+  physMat.customProgramCacheKey = () => 'glb-green-rubber-mask-jawcut-v7';
 
   physMat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -161,19 +163,18 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds) {
           float nx = abs(p.x - uHeadCenterX) / uHeadHalfW;
           float nz = (p.z - uHeadCenterZ) / uHeadHalfD;
 
-          // Single continuous smooth curve from front under-chin (nz ~ 0.46)
-          // sweeping smoothly along lower jawline, under ear, and leveling into nape (nz ~ -0.58)
-          // with zero wave/kink under the ear.
-          float u = clamp((0.46 - nz) / 1.04, 0.0, 1.0);
+          // Single continuous smooth curve pulled ~10-15% tighter along chin & lower jawline
+          // (The Mask 1994 silhouette), sweeping smoothly under the ear into the nape.
+          float u = clamp((0.50 - nz) / 1.08, 0.0, 1.0);
           float s = smoothstep(0.0, 1.0, u);
           float curve = 1.0 - pow(1.0 - s, 1.55);
           float jawCutY = mix(uChinY, uNapeY, curve);
 
           // Keep protruding ear geometry solidly green without denting the neck line below it
-          float earKeep = smoothstep(0.80, 0.94, nx) * smoothstep(-0.24, 0.14, nz) * (1.0 - smoothstep(0.28, 0.62, nz));
-          jawCutY -= earKeep * 0.06;
+          float earKeep = smoothstep(0.78, 0.93, nx) * smoothstep(-0.24, 0.14, nz) * (1.0 - smoothstep(0.28, 0.62, nz));
+          jawCutY -= earKeep * 0.085;
 
-          // Balanced natural feather: smooth rubber edge without hard step or wide pink smudge
+          // Balanced natural feather: smooth latex edge without hard step or wide pink smudge
           return smoothstep(jawCutY - uEdgeSoft, jawCutY + uEdgeSoft, ny);
         }`
       )
@@ -291,9 +292,13 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
         }
       }
 
-      // 2. Eyelashes (prevent black halo edges, render after eyes and before glasses)
+      // 2. Eyelashes (hidden in mask form for authentic The Mask 1994 look, preserved in scene for morph targets)
       if (isEyelashMesh(meshName, matName)) {
-        eyeMeshes.push(obj);
+        if (formKey === 'mask') {
+          obj.visible = false;
+        } else {
+          eyeMeshes.push(obj);
+        }
         cloned.alphaTest = matCfg.eyelashAlphaTest ?? 0.34;
         cloned.transparent = true;
         cloned.depthWrite = false;

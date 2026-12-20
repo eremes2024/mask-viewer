@@ -34,16 +34,18 @@
           "hairRoughness": 0.58,
           "irisColor": "#e61919",
           "irisRoughness": 0.08,
-          "maskGreenColor": "#46d835",
-          "maskRoughness": 0.18,
-          "maskClearcoat": 0.85,
-          "maskClearcoatRoughness": 0.14,
+          "maskGreenColor": "#6fa64a",
+          "maskRoughness": 0.70,
+          "maskClearcoat": 0.02,
+          "maskClearcoatRoughness": 0.65,
+          "maskSpecularIntensity": 0.32,
+          "maskEnvMapIntensity": 0.30,
           "neckSkinColor": "#e5b89e",
           "neckSkinRoughness": 0.56,
           "jawCut": {
-            "chinY": -0.015,
-            "earUnderY": 0.175,
-            "napeY": 0.245,
+            "chinY": 0.008,
+            "earUnderY": 0.195,
+            "napeY": 0.268,
             "edgeSoftness": 0.0075
           }
         }
