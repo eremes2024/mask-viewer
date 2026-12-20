@@ -2706,8 +2706,8 @@ export function createRigAdapter(modelRoot, meta = {}) {
     _ikHandN.normalize();
 
     _ikWristTgt.copy(palmTargetWorld)
-      .addScaledVector(_ikHandF, -0.056 * armScale)
-      .addScaledVector(_ikHandN, -0.020 * armScale);
+      .addScaledVector(_ikHandF, -0.046 * armScale)
+      .addScaledVector(_ikHandN, -0.009 * armScale);
 
     // 3. Analytical Law-of-Cosines 2-Bone IK with strict outward-downward elbow pole
     _ikDir.subVectors(_ikWristTgt, _ikShoulderW);
@@ -2901,7 +2901,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     const headScaleX = baseRootScale.x > 1e-5 ? (modelRoot.scale.x / baseRootScale.x) : 1.0;
     const headScaleY = baseRootScale.y > 1e-5 ? (modelRoot.scale.y / baseRootScale.y) : 1.0;
     const headHalfW = (restLandmarks.headRadiusX || 0.075) * headScaleX;
-    const maskHalfW = Math.max(0.068, headHalfW * 0.94);
+    const maskHalfW = Math.max(0.062, headHalfW * 0.88);
     const mode = armIK.mode || 'hold';
 
     if (mode === 'hold' || mode === 'suction') {
@@ -2945,7 +2945,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
       _ikMaskFwd.set(0, 0, 1).applyQuaternion(_ikMaskQuat).normalize();
 
       // Exact left & right wooden mask rim sockets so inner palms touch wood edges 100% of the time
-      const rimZ = -0.006 * headScaleX;
+      const rimZ = -0.004 * headScaleX;
       const rimY = -0.006 * headScaleY;
       _ikPalmL.copy(_ikMaskPos).addScaledVector(_ikMaskLeft, maskHalfW).addScaledVector(_ikMaskUp, rimY).addScaledVector(_ikMaskFwd, rimZ);
       _ikPalmR.copy(_ikMaskPos).addScaledVector(_ikMaskLeft, -maskHalfW).addScaledVector(_ikMaskUp, rimY).addScaledVector(_ikMaskFwd, rimZ);
@@ -2956,46 +2956,58 @@ export function createRigAdapter(modelRoot, meta = {}) {
       _ikFingL.copy(_ikMaskUp).addScaledVector(_ikMaskFwd, -0.22).normalize();
       _ikFingR.copy(_ikMaskUp).addScaledVector(_ikMaskFwd, -0.22).normalize();
     } else if (mode === 'creep') {
-      // Head-local rim-climbing target sockets driven directly by uWrapProgress (tracks every head jerk 100%)
+      // Head-local rim-climbing sockets supporting independent alternating hand climbs, hard yanks & struggle tremor
+      // Kept snug against actual mask/head surface so palms NEVER float away from face or temples!
       const wp = clamp(armIK.wrapProgress ?? 0.24, 0, 1);
+      const climbL = clamp(armIK.climbL ?? wp, 0, 1);
+      const climbR = clamp(armIK.climbR ?? wp, 0, 1);
       const tugL = clamp(armIK.tugL ?? 0, -1, 1);
       const tugR = clamp(armIK.tugR ?? 0, -1, 1);
+      const pryL = clamp(armIK.pryL ?? 0, -1, 1);
+      const pryR = clamp(armIK.pryR ?? 0, -1, 1);
+      const tremorX = armIK.tremorX || 0;
+      const tremorY = armIK.tremorY || 0;
 
-      // Band 1 (0.00-0.35): cheek/jaw rim | Band 2 (0.35-0.70): temples/lateral brow | Band 3 (0.70-1.00): ears/lateral crown
-      const tMid = smootherstep(0.30, 0.70, wp);
-      const tHigh = smootherstep(0.68, 0.98, wp);
+      const evalRimSocket = (sideSign, climbU, tug, pry, outPalm, outNorm, outFing) => {
+        // Phase A (0.00-0.36): tight cheek/jaw grab | Phase B (0.36-0.72): forehead/temples pry | Phase C (0.72-1.00): ears/back sides hold-back
+        const tMid = smootherstep(0.30, 0.70, climbU);
+        const tHigh = smootherstep(0.68, 0.98, climbU);
 
-      const baseX = headHalfW * (0.98 + 0.06 * tMid + 0.04 * tHigh);
-      const baseY = ((-0.022) * (1 - tMid) + 0.032 * tMid) * (1 - tHigh) + 0.062 * tHigh;
-      const baseZ = ((0.048) * (1 - tMid) + 0.014 * tMid) * (1 - tHigh) + (-0.024) * tHigh;
+        // Snug surface-hugged X/Y/Z (ZERO floating air gap!)
+        const baseX = headHalfW * (0.85 + 0.055 * tMid + 0.035 * tHigh);
+        const baseY = ((-0.026) * (1 - tMid) + 0.034 * tMid) * (1 - tHigh) + 0.056 * tHigh;
+        const baseZ = ((0.052) * (1 - tMid) + 0.022 * tMid) * (1 - tHigh) + (-0.016) * tHigh;
 
-      const pullOutL = 0.015 * tugL;
-      const pullFwdL = 0.013 * Math.max(0, tugL) * (1 - tHigh * 0.6);
-      const pullOutR = 0.015 * tugR;
-      const pullFwdR = 0.013 * Math.max(0, tugR) * (1 - tHigh * 0.6);
+        // Compact high-tension pull & pry displacement (keeps palm visibly gripping rim while straining!)
+        const pullOut = 0.0075 * Math.max(-0.35, tug) + 0.0045 * pry;
+        const pullFwd = (0.0095 * Math.max(0, tug) + 0.0050 * pry) * (1 - tHigh * 0.55);
+        const pullVert = 0.0055 * pry * (0.4 + 0.6 * tMid);
 
-      _ikPalmL.copy(_ikHeadPos)
-        .addScaledVector(_ikHeadLeft, baseX + pullOutL)
-        .addScaledVector(_ikHeadUp, baseY * headScaleY)
-        .addScaledVector(_ikHeadFwd, (baseZ + pullFwdL) * headScaleX);
-      _ikPalmR.copy(_ikHeadPos)
-        .addScaledVector(_ikHeadLeft, -(baseX + pullOutR))
-        .addScaledVector(_ikHeadUp, baseY * headScaleY)
-        .addScaledVector(_ikHeadFwd, (baseZ + pullFwdR) * headScaleX);
+        outPalm.copy(_ikHeadPos)
+          .addScaledVector(_ikHeadLeft, sideSign * (baseX + pullOut) + tremorX)
+          .addScaledVector(_ikHeadUp, (baseY + pullVert) * headScaleY + tremorY)
+          .addScaledVector(_ikHeadFwd, (baseZ + pullFwd) * headScaleX);
 
-      // Palms stay flush against cheeks -> temples -> lateral crown as they try to pry wood off
-      const normBack = -0.44 * (1 - tMid) - 0.24 * tMid;
-      const normDown = -0.18 * tHigh;
-      _ikNormL.copy(_ikHeadLeft).multiplyScalar(-0.90).addScaledVector(_ikHeadFwd, normBack).addScaledVector(_ikHeadUp, normDown).normalize();
-      _ikNormR.copy(_ikHeadLeft).multiplyScalar(0.90).addScaledVector(_ikHeadFwd, normBack).addScaledVector(_ikHeadUp, normDown).normalize();
+        const normBack = -0.46 * (1 - tMid) - 0.28 * tMid - 0.10 * tHigh;
+        const normDown = -0.16 * tHigh;
+        outNorm.copy(_ikHeadLeft).multiplyScalar(-sideSign * 0.90)
+          .addScaledVector(_ikHeadFwd, normBack)
+          .addScaledVector(_ikHeadUp, normDown)
+          .normalize();
 
-      const fingTiltIn = -0.22 * tHigh;
-      _ikFingL.copy(_ikHeadUp).multiplyScalar(0.90).addScaledVector(_ikHeadFwd, -0.38).addScaledVector(_ikHeadLeft, fingTiltIn).normalize();
-      _ikFingR.copy(_ikHeadUp).multiplyScalar(0.90).addScaledVector(_ikHeadFwd, -0.38).addScaledVector(_ikHeadLeft, -fingTiltIn).normalize();
+        const fingTiltIn = -sideSign * (0.10 + 0.16 * tHigh);
+        outFing.copy(_ikHeadUp).multiplyScalar(0.90)
+          .addScaledVector(_ikHeadFwd, -0.36 - 0.08 * tHigh)
+          .addScaledVector(_ikHeadLeft, fingTiltIn)
+          .normalize();
+      };
+
+      evalRimSocket(1, climbL, tugL, pryL, _ikPalmL, _ikNormL, _ikFingL);
+      evalRimSocket(-1, climbR, tugR, pryR, _ikPalmR, _ikNormR, _ikFingR);
     } else if (mode === 'peel') {
       // Take-Off: Right hand grabs right cheek edge and peels wooden mask outward-forward cleanly
       const peelT = clamp(armIK.peelT ?? 0, 0, 1);
-      const peelOut = (headHalfW * 0.96 + 0.165 * peelT);
+      const peelOut = (headHalfW * 0.88 + 0.165 * peelT);
       const peelFwd = (0.048 + 0.220 * peelT) * headScaleX;
       const peelDown = (0.014 + 0.095 * peelT) * headScaleY;
 

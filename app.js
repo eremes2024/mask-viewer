@@ -496,6 +496,8 @@ function projectWorldToScreen(worldVec, vw, vh) {
   };
 }
 
+// Set to false to re-enable the 2-button chat confirmation prompt before wearing the mask
+const SKIP_MASK_CONFIRM = true;
 let maskConfirmOpen = false;
 
 function hideMaskConfirmChoices() {
@@ -1500,6 +1502,13 @@ function startUnifiedMaskTransform() {
 ui.btnMask?.addEventListener('click', () => {
   if (state.loading || transformCtrl.isTransforming()) return;
   if (state.form === 'normal') {
+    if (SKIP_MASK_CONFIRM) {
+      closeAllDrawers();
+      if (state.inspectSkeleton) setSkeletonMode(false);
+      if (state.inspectAiSkeleton) setAiSkeletonMode(false);
+      startUnifiedMaskTransform();
+      return;
+    }
     if (maskConfirmOpen) {
       hideMaskConfirmChoices();
     } else {

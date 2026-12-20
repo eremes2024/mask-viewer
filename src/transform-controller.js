@@ -107,10 +107,10 @@ function buildSculptedWoodenMaskGeometry() {
     const cheekSwell = Math.exp(-Math.pow((Math.abs(u) - 0.56) / 0.26, 2.0)) * Math.exp(-Math.pow((v + 0.06) / 0.24, 2.0));
     z += brow * 0.0042 - eyeBowl * 0.0038 + cheekSwell * 0.0035;
 
-    // Carved vertical wood grain surface displacement matching shared wood texture
-    const warp = Math.sin(v * 6.2 + Math.cos(u * 3.1) * 0.8) * 0.22;
-    const groove = Math.sin((u * 0.5 + 0.5) * Math.PI * 2 * 16.0 + warp * 6.0);
-    z += groove * 0.0014;
+    // Fine carved vertical wood grain surface displacement matching the 2.75x finer shared wood texture
+    const warp = Math.sin(v * 6.2 + Math.cos(u * 4.5) * 0.65) * 0.14;
+    const groove = Math.sin((u * 0.5 + 0.5) * Math.PI * 2 * 44.0 + warp * 11.0);
+    z += groove * 0.00085;
 
     return [x, y, z];
   }
@@ -247,9 +247,9 @@ function createWoodenMaskProp() {
     color: 0xffffff,
     map: sharedWood.diffuseMap,
     normalMap: sharedWood.normalMap,
-    normalScale: new THREE.Vector2(1.45, 1.45),
+    normalScale: new THREE.Vector2(1.15, 1.15),
     bumpMap: sharedWood.bumpMap,
-    bumpScale: 0.0035,
+    bumpScale: 0.0024,
     roughness: 0.85,
     metalness: 0.0,
     transparent: true,
@@ -679,7 +679,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     tx.moodTier = mood <= 30 ? 'low' : (mood >= 80 ? 'high' : 'mid');
     tx.elapsed = 0;
     tx.duration = tx.dir === 1
-      ? 11.55
+      ? 16.60
       : Math.max(3.8, charConfig?.rigTuning?.transformDurationSec || 4.6);
     tx.swapped = false;
     tx.beatStep = 0;
@@ -717,20 +717,18 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
 
     if (tx.dir === 1) {
       // ================================================================
-      // UNIFIED CINEMATIC TRANSFORMATION (11.55s)
+      // UNIFIED CINEMATIC TRANSFORMATION (16.60s total; 11.25s intense Suction -> Struggle -> Wrap -> Rubber!)
       //   0.00 - 1.35s: 2-Bone Arm IK lifts sculpted wooden mask from chest to face (palms glued to rims)
-      //   1.35 - 1.68s: Suction snap + hide glasses + zero-pop single-piece handoff (shared wood Diffuse+Bump)
-      //   1.68 - 6.65s: Slow 5.0s Single-Piece Wood Creep (0.22 -> 1.00) + Full-Hair Engulfing +
-      //                 Ponytail smooth fade (uWrapProgress 0.55 -> 0.95) +
-      //                 Rim-Climbing 2-Bone Arm IK (head-local sockets) +
-      //                 Zero-Float 3-Step Grounded Backward Stagger (0 -> -0.54m, stance foot pinned flat on y = 0) +
-      //                 Progressive Body Growth (uWrapProgress 0.20 -> 1.00 reaches ~80%)
-      //   6.65 - 7.55s: Wood -> Matte Lime-Green Rubber + Red Eyes + Final Body Expansion (80% -> 100%)
-      //   7.55 - 10.65s: Roaming Lightning Tornado starting from (0, -0.54) looping figure-8 back to (0, 0)
-      //   10.65 - 11.55s: Balanced Grounded Finishing Pose (y = 0) -> Mask Idle
+      //   1.35 - 1.70s: Suction snap + hide glasses + zero-pop single-piece handoff (shared fine wood Diffuse+Bump)
+      //   1.70 - 4.70s: Phase A (~3.0s) Shocked Cheek/Jaw Grab & 3 Hard Alternating Yanks + Grounded Steps 1-2
+      //   4.70 - 8.70s: Phase B (~4.0s) Forehead/Temple Wood Creep & Intense Alternating Pry + Torso Twist + Steps 3-4
+      //   8.70 - 11.40s: Phase C (~2.7s) Ears/Nape Closing Hold-Back + Struggle Tremor + Chest Arch + Growth Climb
+      //   11.40 - 12.60s: Phase D (~1.2s) Wood -> Matte Lime-Green Rubber + Red Eyes + Final Growth Surge (85% -> 100%)
+      //   12.60 - 15.70s: Phase E (3.1s) Roaming Lightning Tornado from (0, -0.60) -> figure-8 -> (0, 0) (swap @ 14.15s)
+      //   15.70 - 16.60s: Phase F (0.9s) Balanced Grounded Finishing Pose (y = 0) -> Mask Idle
       // ================================================================
-      if (t < 1.68) {
-        // Phase 1-2: Hold & Lift via 2-Bone Arm IK -> Suction Snap
+      if (t < 1.70) {
+        // Hold & Lift via 2-Bone Arm IK -> Suction Snap
         const liftT = smootherstep01(t / 1.32);
         const ikIn = smootherstep01(t / 0.30);
         overlay.weight = 1.0;
@@ -792,12 +790,12 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
         } else {
           tx.maskMode = 'suction';
           tx.suctionT = smootherstep01((t - 1.35) / 0.16);
-          const handoffT = smoothstep01((t - 1.48) / 0.20);
+          const handoffT = smoothstep01((t - 1.48) / 0.22);
           tx.maskAlpha = 1.0 - handoffT;
           tx.maskScale = 1.0 + Math.sin(tx.suctionT * Math.PI) * 0.035;
           tx.eyeGlow = 0.50 + 0.42 * tx.suctionT;
-          // Engage uWrapProgress smoothly up to 0.22 (exact footprint of handheld wooden mask) for zero-pop single-piece handoff!
-          tx.wrapProgress = 0.22 * smoothstep01((t - 1.38) / 0.26);
+          // Engage uWrapProgress smoothly up to 0.22 (exact wooden mask footprint) for zero-pop single-piece handoff
+          tx.wrapProgress = 0.22 * smoothstep01((t - 1.38) / 0.28);
           tx.glassesAlpha = 1.0 - smoothstep01((t - 1.36) / 0.18);
           tx.ponytailFade = 1.0;
           overlay.armIK = {
@@ -822,17 +820,142 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
           callbacks.onSpeech?.('', beats.woodGrowResist || 'ไม่นะ! มันดูดติดหน้าแน่นมาก แกะไม่ออกเลยค่ะ!', 'normal');
           callbacks.onSfx?.(sfx.woodGrow || 'ปึ้ก! ดูดแน่น~ 🪵', 'sfx-mask');
         }
-      } else if (t < 6.65) {
-        // Phase 3 (1.68 - 6.65s):
-        // Single-Piece Wood Creep (0.22 -> 1.00) + Full-Hair Engulfing + Ponytail Smooth Fade (0.55 -> 0.95)
-        // + Rim-Climbing 2-Bone Arm IK (head-local sockets) + Zero-Float Grounded 3-Step Backward Stagger
-        // + Progressive Body Growth (starts at uWrapProgress 0.20 -> reaches ~80% at 1.00)
-        const sTime = t - 1.68;
-        const woodU = clamp01(sTime / 4.97);
-        const creepPulse = Math.sin(woodU * Math.PI * 5.0) * 0.010 * (1.0 - woodU);
-        tx.wrapProgress = clamp01(0.22 + 0.78 * smoothstep01(woodU) + creepPulse);
+      } else if (t < 11.40) {
+        // ================================================================
+        // EXTENDED INTENSE 3-PHASE STRUGGLE & WOOD WRAP (1.70s - 11.40s = 9.70s!)
+        //   Phase A (1.70 - 4.70s, 3.0s): Shocked Cheek/Jaw Grab & 3 Hard Alternating Yanks + Steps 1-2
+        //   Phase B (4.70 - 8.70s, 4.0s): Forehead/Temple Wood Creep & Intense Alternating Pry + Twist + Steps 3-4
+        //   Phase C (8.70 - 11.40s, 2.7s): Ears/Nape Closing Hold-Back + Struggle Tremor + Chest Arch + Growth Climb
+        // ================================================================
+        let wrapBase;
+        let climbL;
+        let climbR;
+        let tugL = 0;
+        let tugR = 0;
+        let pryL = 0;
+        let pryR = 0;
+        let tremorX = 0;
+        let tremorY = 0;
+        let headPitchDeg = 0;
+        let headYawDeg = 0;
+        let headRollDeg = 0;
+        let spineArch = 0;
+        let spinePitchDeg = 0;
+        let spineRollDeg = 0;
+        let spineYawDeg = 0;
+        let hipRollDeg = 0;
+        let hipPitchDeg = 0;
+        let hipYawDeg = 0;
+        let bodyMorphVal = 0;
 
-        // Smooth ponytail fade strictly across uWrapProgress = 0.55 -> 0.95 (root already engulfed by lead margin!)
+        if (t < 4.70) {
+          // PHASE A (1.70 - 4.70s): Grab cheek/jaw rim tightly & yank hard 3 times alternating L/R!
+          const uA = clamp01((t - 1.70) / 3.00);
+          const resistPulse = Math.sin(uA * Math.PI * 6.0) * 0.008;
+          wrapBase = clamp01(0.22 + 0.14 * smoothstep01(uA) + resistPulse);
+          bodyMorphVal = smootherstep01(uA) * 0.18;
+
+          // 3 distinct alternating yanks: R-pull (0..0.33), L-pull (0.33..0.67), double hard yank (0.67..1.00)
+          const yank1 = Math.sin(clamp01(uA / 0.34) * Math.PI);
+          const yank2 = Math.sin(clamp01((uA - 0.33) / 0.34) * Math.PI);
+          const yank3 = Math.sin(clamp01((uA - 0.66) / 0.34) * Math.PI);
+          const lrPull = yank2 - yank1; // +1 = Left pulls hard, -1 = Right pulls hard
+          const bothPull = yank3;
+
+          climbL = wrapBase * 0.92 + 0.04 * yank2;
+          climbR = wrapBase * 0.92 + 0.04 * yank1;
+          tugL = clamp01(0.25 + 0.75 * Math.max(yank2, bothPull)) - 0.25 * yank1;
+          tugR = clamp01(0.25 + 0.75 * Math.max(yank1, bothPull)) - 0.25 * yank2;
+          pryL = 0.35 * Math.sin(uA * Math.PI * 6.0);
+          pryR = -0.35 * Math.sin(uA * Math.PI * 6.0);
+
+          // Head & neck jerk sharply toward whichever hand is yanking!
+          headYawDeg = 16.5 * lrPull + 6.0 * Math.sin(uA * Math.PI * 8.0) * bothPull;
+          headRollDeg = 11.5 * lrPull;
+          headPitchDeg = -6.5 * Math.max(yank1, yank2) - 10.5 * bothPull + 3.0;
+          spinePitchDeg = 7.5 * Math.max(yank1, yank2, bothPull) - 2.0;
+          spineYawDeg = 9.5 * lrPull;
+          spineRollDeg = 6.5 * lrPull;
+          hipYawDeg = -4.2 * lrPull;
+          hipRollDeg = -2.4 * lrPull;
+          hipPitchDeg = 3.5 * Math.max(yank1, yank2, bothPull);
+          spineArch = 0.08 * bothPull;
+        } else if (t < 8.70) {
+          // PHASE B (4.70 - 8.70s): Wood climbs forehead/temples; hands alternate climbing & prying violently!
+          const uB = clamp01((t - 4.70) / 4.00);
+          const resistPulse = Math.sin(uB * Math.PI * 8.0) * 0.010 * (1.0 - 0.4 * uB);
+          wrapBase = clamp01(0.36 + 0.36 * smoothstep01(uB) + resistPulse);
+          bodyMorphVal = 0.18 + smootherstep01(uB) * 0.40;
+
+          // Alternating hand-over-hand climb & pry across forehead/temples
+          const altWave = Math.sin(uB * Math.PI * 5.0);
+          const pryWave = Math.sin(uB * Math.PI * 10.0);
+          climbL = clamp01(wrapBase + 0.075 * Math.max(0, altWave));
+          climbR = clamp01(wrapBase + 0.075 * Math.max(0, -altWave));
+          tugL = 0.45 + 0.55 * Math.max(0, altWave) + 0.20 * Math.max(0, pryWave);
+          tugR = 0.45 + 0.55 * Math.max(0, -altWave) + 0.20 * Math.max(0, -pryWave);
+          pryL = 0.78 * pryWave;
+          pryR = -0.78 * pryWave;
+
+          // Intense torso twist, shoulder tilt, and backward head arch fighting the creeping wood
+          headPitchDeg = -6.0 - 7.5 * smoothstep01(uB) - 5.0 * Math.abs(altWave);
+          headYawDeg = 15.0 * altWave;
+          headRollDeg = 10.5 * altWave;
+          spineArch = 0.10 + 0.26 * smoothstep01(uB);
+          spinePitchDeg = 5.5 * Math.abs(altWave) - 3.5 * smoothstep01(uB);
+          spineYawDeg = 11.5 * altWave;
+          spineRollDeg = 8.2 * altWave;
+          hipYawDeg = -5.0 * altWave;
+          hipRollDeg = -2.8 * altWave;
+          hipPitchDeg = 3.8 * Math.abs(altWave);
+
+          if (t >= 5.10 && tx.beatStep < 2) {
+            tx.beatStep = 2;
+            callbacks.onSpeech?.('', beats.woodGrowWilling || 'อ๊ะ... เนื้อไม้กำลังเลื้อยข้ามหน้าผากกับขมับไปแล้ว แงะไม่ออกเลยค่ะ!', 'normal');
+            callbacks.onSfx?.('กร๊อบแกร๊บ~ ลามหน้าผาก! 🌿', 'sfx-mask');
+          }
+        } else {
+          // PHASE C (8.70 - 11.40s): Wood wraps ears & seals nape; hands hold high behind ears + subtle tremor + chest arch!
+          const uC = clamp01((t - 8.70) / 2.70);
+          wrapBase = clamp01(0.72 + 0.28 * smoothstep01(uC));
+          bodyMorphVal = 0.58 + smootherstep01(uC) * 0.27;
+
+          const strainEnv = Math.sin(uC * Math.PI * 0.85 + 0.25);
+          const swaySlow = Math.sin(uC * Math.PI * 3.0);
+          // Subtle high-frequency muscle strain tremor (~18 Hz)
+          const tremAmp = 0.0028 * strainEnv;
+          tremorX = Math.sin(t * 113.0) * tremAmp;
+          tremorY = Math.cos(t * 97.0) * tremAmp * 0.85;
+          const headTrem = Math.sin(t * 107.0) * 1.35 * strainEnv;
+
+          climbL = clamp01(0.74 + 0.26 * smoothstep01(uC));
+          climbR = clamp01(0.74 + 0.26 * smoothstep01(uC));
+          tugL = 0.65 * strainEnv + 0.22 * swaySlow;
+          tugR = 0.65 * strainEnv - 0.22 * swaySlow;
+          pryL = 0.55 * Math.sin(uC * Math.PI * 8.0);
+          pryR = 0.55 * Math.cos(uC * Math.PI * 8.0);
+
+          // Chest arches up as bust/hips/height expand near maximum, head trembles resisting final seal
+          headPitchDeg = -11.5 - 3.5 * smoothstep01(uC) + headTrem;
+          headYawDeg = 7.5 * swaySlow + headTrem * 0.8;
+          headRollDeg = 5.5 * swaySlow;
+          spineArch = 0.36 + 0.26 * smoothstep01(uC);
+          spinePitchDeg = -3.0 + headTrem * 0.4;
+          spineYawDeg = 5.5 * swaySlow;
+          spineRollDeg = 4.2 * swaySlow;
+          hipYawDeg = -2.2 * swaySlow;
+          hipRollDeg = -1.5 * swaySlow;
+          hipPitchDeg = 1.8 * strainEnv;
+
+          if (t >= 9.00 && tx.beatStep < 3) {
+            tx.beatStep = 3;
+            callbacks.onSpeech?.('', 'ไม่ไหวแล้ว... มันโอบหลังหัวจนปิดสนิท ร่างกายเกดกำลังร้อนวูบขยายขึ้นหมดเลยค่ะ!', 'normal');
+            callbacks.onSfx?.('กึกกัก!! ปิดท้ายทอย~ 🪵💚', 'sfx-mask');
+          }
+        }
+
+        tx.wrapProgress = wrapBase;
+        // Smooth ponytail fade strictly across second half of wood wrap (uWrapProgress = 0.55 -> 0.95)
         tx.ponytailFade = 1.0 - smootherstep01((tx.wrapProgress - 0.55) / 0.40);
         tx.maskMode = 'hidden';
         tx.maskAlpha = 0;
@@ -841,21 +964,17 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
         tx.woodToRubber = 0;
         tx.eyeRedMix = 0;
         tx.eyelashAlpha = 1.0;
-        tx.vortexIntensity = smoothstep01((woodU - 0.65) / 0.35) * 0.35;
+        tx.vortexIntensity = smoothstep01((tx.wrapProgress - 0.72) / 0.28) * 0.38;
         tx.tornadoStrength = 0;
         tx.lightningStrength = 0;
-
-        // Progressive Body Growth: Smooth Ease-In-Out from uWrapProgress 0.20 -> reaches ~80% as wood closes nape!
-        const growthWrapT = smootherstep01((tx.wrapProgress - 0.20) / 0.80);
-        overlay.bodyMorph = growthWrapT * 0.80;
 
         overlay.weight = 1.0;
         overlay.armMode = 'mask';
         overlay.rightArmLift = 1.0;
         overlay.leftArmLift = 1.0;
         overlay.armBringClose = 1.0;
-        overlay.armReachHigh = smootherstep01((woodU - 0.20) / 0.72);
-        overlay.armReachBack = smootherstep01((woodU - 0.58) / 0.42) * 0.85;
+        overlay.armReachHigh = smootherstep01((tx.wrapProgress - 0.25) / 0.70);
+        overlay.armReachBack = smootherstep01((tx.wrapProgress - 0.65) / 0.35) * 0.85;
         overlay.rightArmPull = 0;
         overlay.leftArmPull = 0;
         overlay.armSpread = 0;
@@ -863,114 +982,110 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
         overlay.hipDropY = 0;
         overlay.staggerLegL = null;
         overlay.staggerLegR = null;
+        overlay.bodyMorph = bodyMorphVal;
+        overlay.struggleTugL = tugL;
+        overlay.struggleTugR = tugR;
 
-        // Continuous rhythmic pulling struggle synced with head rock
-        const tugWave = Math.sin(sTime * Math.PI * 2.5);
-        const tugDir = Math.sin(sTime * Math.PI * 1.25);
-        const tugPeak = Math.max(0, tugWave);
-        overlay.struggleTugR = clamp01(0.55 * tugPeak) + 0.36 * tugDir;
-        overlay.struggleTugL = clamp01(0.55 * tugPeak) - 0.36 * tugDir;
-
-        // 2-Bone Arm IK tracks exact head-local sockets climbing along uWrapProgress (0-0.35 cheeks -> 0.35-0.70 temples -> 0.70-1.00 ears/crown)
         overlay.armIK = {
           mode: 'creep',
           weightL: 1.0,
           weightR: 1.0,
           wrapProgress: tx.wrapProgress,
-          tugL: overlay.struggleTugL,
-          tugR: overlay.struggleTugR
+          climbL,
+          climbR,
+          tugL,
+          tugR,
+          pryL,
+          pryR,
+          tremorX,
+          tremorY
         };
 
-        // Head & neck jerk toward the pulling hands, tilting up slightly as wood climbs over forehead/crown
-        const climbHeadTilt = -5.5 * smoothstep01((woodU - 0.45) / 0.55);
-        overlay.headPitchRad = THREE.MathUtils.degToRad(climbHeadTilt - 7.5 * tugPeak + 4.2 * Math.min(0, tugWave));
-        overlay.headYawRad = THREE.MathUtils.degToRad(13.0 * tugDir);
-        overlay.headRollRad = THREE.MathUtils.degToRad(9.0 * tugDir);
+        overlay.headPitchRad = THREE.MathUtils.degToRad(headPitchDeg);
+        overlay.headYawRad = THREE.MathUtils.degToRad(headYawDeg);
+        overlay.headRollRad = THREE.MathUtils.degToRad(headRollDeg);
+        overlay.spineArch = spineArch;
+        overlay.spinePitchRad = THREE.MathUtils.degToRad(spinePitchDeg);
+        overlay.spineRollRad = THREE.MathUtils.degToRad(spineRollDeg);
+        overlay.spineYawRad = THREE.MathUtils.degToRad(spineYawDeg);
+        overlay.hipRollRad = THREE.MathUtils.degToRad(hipRollDeg);
+        overlay.hipPitchRad = THREE.MathUtils.degToRad(hipPitchDeg);
+        overlay.hipYawRad = THREE.MathUtils.degToRad(hipYawDeg);
 
-        // Torso & hips rock organically with pulling effort
-        overlay.spineArch = 0.26 * smoothstep01((woodU - 0.50) / 0.50);
-        overlay.spinePitchRad = THREE.MathUtils.degToRad(5.8 * tugPeak - 2.0);
-        overlay.spineRollRad = THREE.MathUtils.degToRad(6.0 * tugDir);
-        overlay.spineYawRad = THREE.MathUtils.degToRad(7.5 * tugDir);
-        overlay.hipRollRad = THREE.MathUtils.degToRad(-2.6 * tugDir);
-        overlay.hipPitchRad = THREE.MathUtils.degToRad(3.2 * tugPeak);
-        overlay.hipYawRad = THREE.MathUtils.degToRad(-3.8 * tugDir);
-
-        // Zero-Float Grounded 3-Step Backward Stagger (strictly alternating Planted Foot vs low-skimming Swing Foot <= 0.028m):
-        //   Step 1 (1.85 - 3.05s): L planted at 0.00m,    R steps 0.00 -> -0.18m (hips 0.00 -> -0.09m)
-        //   Step 2 (3.20 - 4.45s): R planted at -0.18m,   L steps 0.00 -> -0.36m (hips -0.09 -> -0.27m)
-        //   Step 3 (4.65 - 5.90s): L planted at -0.36m,   R steps -0.18 -> -0.54m (hips -0.27 -> -0.45m)
-        //   Settle (6.00 - 6.55s): R planted at -0.54m,   L closes -0.36 -> -0.54m (hips -0.45 -> -0.54m)
+        // Zero-Float Grounded 4-Step Backward Stagger + Square Settle (0.00 -> -0.60m, planted foot flat on y = 0 ALWAYS!):
+        //   Step 1 (2.05 - 3.30s): L planted @ 0.00,  R steps 0.00 -> -0.16 (hips 0.00 -> -0.08)
+        //   Step 2 (3.55 - 4.65s): R planted @ -0.16, L steps 0.00 -> -0.32 (hips -0.08 -> -0.24)
+        //   Step 3 (5.15 - 6.45s): L planted @ -0.32, R steps -0.16 -> -0.46 (hips -0.24 -> -0.39)
+        //   Step 4 (6.85 - 8.15s): R planted @ -0.46, L steps -0.32 -> -0.60 (hips -0.39 -> -0.53)
+        //   Settle (8.45 - 9.35s): L planted @ -0.60, R closes -0.46 -> -0.60 (hips -0.53 -> -0.60)
+        //   Hold   (9.35 - 11.40s): Both feet planted firmly at -0.60m while struggling with nape seal!
         let zL = 0.0;
         let zR = 0.0;
         let hipZ = 0.0;
         let liftYL = 0.0;
         let liftYR = 0.0;
 
-        if (t < 1.85) {
+        if (t < 2.05) {
           zL = 0.0; zR = 0.0; hipZ = 0.0;
-        } else if (t < 3.05) {
-          const u = clamp01((t - 1.85) / 1.20);
+        } else if (t < 3.30) {
+          const u = clamp01((t - 2.05) / 1.25);
           const su = smootherstep01(u);
-          zL = 0.0;
-          zR = -0.18 * su;
-          hipZ = -0.09 * su;
+          zL = 0.0; zR = -0.16 * su; hipZ = -0.08 * su;
           liftYR = 0.028 * Math.sin(u * Math.PI);
-        } else if (t < 3.20) {
-          zL = 0.0; zR = -0.18; hipZ = -0.09;
-        } else if (t < 4.45) {
-          const u = clamp01((t - 3.20) / 1.25);
-          const su = smootherstep01(u);
-          zL = -0.36 * su;
-          zR = -0.18;
-          hipZ = -0.09 - 0.18 * su;
-          liftYL = 0.028 * Math.sin(u * Math.PI);
+        } else if (t < 3.55) {
+          zL = 0.0; zR = -0.16; hipZ = -0.08;
         } else if (t < 4.65) {
-          zL = -0.36; zR = -0.18; hipZ = -0.27;
-        } else if (t < 5.90) {
-          const u = clamp01((t - 4.65) / 1.25);
+          const u = clamp01((t - 3.55) / 1.10);
           const su = smootherstep01(u);
-          zL = -0.36;
-          zR = -0.18 - 0.36 * su;
-          hipZ = -0.27 - 0.18 * su;
+          zL = -0.32 * su; zR = -0.16; hipZ = -0.08 - 0.16 * su;
+          liftYL = 0.028 * Math.sin(u * Math.PI);
+        } else if (t < 5.15) {
+          zL = -0.32; zR = -0.16; hipZ = -0.24;
+        } else if (t < 6.45) {
+          const u = clamp01((t - 5.15) / 1.30);
+          const su = smootherstep01(u);
+          zL = -0.32; zR = -0.16 - 0.30 * su; hipZ = -0.24 - 0.15 * su;
           liftYR = 0.028 * Math.sin(u * Math.PI);
-        } else if (t < 6.00) {
-          zL = -0.36; zR = -0.54; hipZ = -0.45;
-        } else {
-          const u = clamp01((t - 6.00) / 0.55);
+        } else if (t < 6.85) {
+          zL = -0.32; zR = -0.46; hipZ = -0.39;
+        } else if (t < 8.15) {
+          const u = clamp01((t - 6.85) / 1.30);
           const su = smootherstep01(u);
-          zL = -0.36 - 0.18 * su;
-          zR = -0.54;
-          hipZ = -0.45 - 0.09 * su;
-          liftYL = 0.022 * Math.sin(u * Math.PI);
+          zL = -0.32 - 0.28 * su; zR = -0.46; hipZ = -0.39 - 0.14 * su;
+          liftYL = 0.028 * Math.sin(u * Math.PI);
+        } else if (t < 8.45) {
+          zL = -0.60; zR = -0.46; hipZ = -0.53;
+        } else if (t < 9.35) {
+          const u = clamp01((t - 8.45) / 0.90);
+          const su = smootherstep01(u);
+          zL = -0.60; zR = -0.46 - 0.14 * su; hipZ = -0.53 - 0.07 * su;
+          liftYR = 0.022 * Math.sin(u * Math.PI);
+        } else {
+          zL = -0.60; zR = -0.60; hipZ = -0.60;
         }
 
-        const stepActiveEnv = smoothstep01((t - 1.72) / 0.22) * (1.0 - smoothstep01((t - 6.42) / 0.22));
+        const stepActiveEnv = smoothstep01((t - 1.75) / 0.25) * (1.0 - smoothstep01((t - 9.35) / 0.45));
         overlay.rootOffsetZ = hipZ;
-        overlay.rootOffsetX = -0.020 * tugDir * stepActiveEnv;
-        overlay.groundedSteps = {
-          relZL: zL - hipZ,
-          relZR: zR - hipZ,
-          liftYL,
-          liftYR,
-          stanceRollDeg: 2.0,
-          activeEnv: stepActiveEnv
-        };
+        overlay.rootOffsetX = -0.022 * Math.sin(t * 2.1) * stepActiveEnv;
+        overlay.groundedSteps = stepActiveEnv > 0.005
+          ? {
+              relZL: zL - hipZ,
+              relZR: zR - hipZ,
+              liftYL,
+              liftYR,
+              stanceRollDeg: 2.2,
+              activeEnv: stepActiveEnv
+            }
+          : null;
 
         overlay.expressionPreset = midPreset;
         overlay.expressionWeight = 1.0;
-
-        if (t >= 3.30 && tx.beatStep < 2) {
-          tx.beatStep = 2;
-          callbacks.onSpeech?.('', beats.woodGrowWilling || 'อ๊ะ... เนื้อไม้กำลังเลื้อยข้ามหน้าผากกับใบหูไปแล้วค่ะ!', 'normal');
-          callbacks.onSfx?.('กร๊อบแกร๊บ~ คลุมหัว! 🌿', 'sfx-mask');
-        }
-      } else if (t < 7.55) {
-        // Phase 4 (6.65 - 7.55s, ~0.9s):
-        // Wood sealed -> Hands release smoothly out of IK into dramatic spread, Wood -> Matte Lime-Green Rubber + Red Eyes
-        // + Final Body Expansion smoothly finishes 80% -> 100% right at z = -0.54m (ZERO sliding before tornado!)
-        const u4 = smootherstep01((t - 6.65) / 0.90);
-        const ikRelease = 1.0 - smootherstep01((t - 6.65) / 0.42);
+      } else if (t < 12.60) {
+        // Phase D (11.40 - 12.60s, 1.20s):
+        // Wood sealed -> Hands fling outward out of IK, Wood -> Matte Lime-Green Rubber + Red Eyes
+        // + Final Body Expansion smoothly surges 85% -> 100% right at z = -0.60m!
+        const uD = smootherstep01((t - 11.40) / 1.20);
+        const ikRelease = 1.0 - smootherstep01((t - 11.40) / 0.45);
         overlay.weight = 1.0;
         overlay.armMode = 'mask';
         overlay.rightArmLift = ikRelease;
@@ -981,7 +1096,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
         overlay.struggleTugL = 0;
         overlay.struggleTugR = 0;
         overlay.armIK = ikRelease > 0.01
-          ? { mode: 'creep', weightL: ikRelease, weightR: ikRelease, wrapProgress: 1.0, tugL: 0, tugR: 0 }
+          ? { mode: 'creep', weightL: ikRelease, weightR: ikRelease, wrapProgress: 1.0, climbL: 1.0, climbR: 1.0, tugL: 0, tugR: 0 }
           : null;
         overlay.groundedSteps = null;
         overlay.staggerLegL = null;
@@ -998,35 +1113,35 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
         overlay.spinYawRad = 0;
 
         overlay.rootOffsetX = 0;
-        overlay.rootOffsetZ = -0.54;
-        overlay.armSpread = u4 * 0.88;
-        overlay.spineArch = 0.26 + 0.58 * u4;
-        overlay.headPitchRad = THREE.MathUtils.degToRad(-5.5 - 6.5 * u4);
-        overlay.bodyMorph = 0.80 + 0.20 * u4;
+        overlay.rootOffsetZ = -0.60;
+        overlay.armSpread = uD * 0.90;
+        overlay.spineArch = 0.62 + 0.24 * uD;
+        overlay.headPitchRad = THREE.MathUtils.degToRad(-14.0 + 2.0 * uD);
+        overlay.bodyMorph = 0.85 + 0.15 * uD;
 
         tx.maskMode = 'hidden';
         tx.maskAlpha = 0;
         tx.glassesAlpha = 0;
         tx.ponytailFade = 0;
         tx.wrapProgress = 1.0;
-        tx.woodToRubber = u4;
-        tx.eyeRedMix = u4;
-        tx.eyelashAlpha = 1.0 - smoothstep01((t - 6.75) / 0.55);
-        tx.vortexIntensity = 0.35 + 0.50 * u4;
-        tx.tornadoStrength = smoothstep01((t - 7.15) / 0.40) * 0.40;
-        tx.lightningStrength = smoothstep01((t - 7.20) / 0.35) * 0.45;
+        tx.woodToRubber = uD;
+        tx.eyeRedMix = uD;
+        tx.eyelashAlpha = 1.0 - smoothstep01((t - 11.50) / 0.60);
+        tx.vortexIntensity = 0.38 + 0.52 * uD;
+        tx.tornadoStrength = smoothstep01((t - 12.10) / 0.50) * 0.42;
+        tx.lightningStrength = smoothstep01((t - 12.15) / 0.45) * 0.48;
         overlay.expressionPreset = midPreset;
         overlay.expressionWeight = 1.0;
 
-        if (t >= 6.70 && tx.beatStep < 3) {
-          tx.beatStep = 3;
+        if (t >= 11.45 && tx.beatStep < 4) {
+          tx.beatStep = 4;
           callbacks.onSpeech?.('', beats.pain || 'อุณหภูมิร่างกายพุ่งสูงขึ้น... หน้ากากกำลังเปลี่ยนเป็นสีเขียวแล้ว!', 'mask');
           callbacks.onSfx?.(sfx.pain || 'ซู่ห์ห์~ ขยายร่าง 💚', 'sfx-mask');
         }
       } else {
-        // Phase 5 (7.55 - 10.65s): ROAMING LIGHTNING TORNADO starting directly from (0, -0.54) -> figure-8 -> (0, 0)
-        // Phase 6 (10.65 - 11.55s): Balanced Grounded Finishing Pose (y = 0) -> Mask Idle
-        const settleOut = 1.0 - smootherstep01((t - 10.75) / 0.80);
+        // Phase E (12.60 - 15.70s): ROAMING LIGHTNING TORNADO starting directly from (0, -0.60) -> figure-8 -> (0, 0)
+        // Phase F (15.70 - 16.60s): Balanced Grounded Finishing Pose (y = 0) -> Mask Idle
+        const settleOut = 1.0 - smootherstep01((t - 15.80) / 0.80);
         overlay.weight = settleOut;
         overlay.armMode = 'mask';
         overlay.rightArmLift = 0;
@@ -1056,28 +1171,28 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
         tx.eyeRedMix = 1.0;
         tx.eyelashAlpha = 0;
 
-        // Roaming figure-8 curve over 7.55s..10.65s (3.10s): starts right at (0, -0.54), loops wide across stage, ends at (0, 0)
-        const roamU = smootherstep01((t - 7.55) / 3.10);
+        // Roaming figure-8 curve over 12.60s..15.70s (3.10s): starts right at (0, -0.60), loops wide across stage, ends at (0, 0)
+        const roamU = smootherstep01((t - 12.60) / 3.10);
         const roamEnv = Math.sin(roamU * Math.PI);
         overlay.rootOffsetX = 0.64 * Math.sin(roamU * Math.PI * 2.0) * roamEnv;
-        overlay.rootOffsetZ = -0.54 * (1.0 - roamU) + 0.42 * Math.sin(roamU * Math.PI * 3.0) * roamEnv;
+        overlay.rootOffsetZ = -0.60 * (1.0 - roamU) + 0.42 * Math.sin(roamU * Math.PI * 3.0) * roamEnv;
 
         // 6 full high-speed revolutions (12*PI) -> lands facing straight forward (0 rad)!
         overlay.spinYawRad = roamU * Math.PI * 12.0;
 
         const tornadoBell = Math.sin(roamU * Math.PI);
-        tx.tornadoStrength = t < 10.65 ? Math.max(0.40 * (1.0 - roamU), Math.pow(tornadoBell, 0.56)) : 0;
-        tx.lightningStrength = t < 10.55 ? Math.pow(tornadoBell, 0.64) : 0;
-        tx.vortexIntensity = Math.max(tx.tornadoStrength, 0.25 * (1.0 - smoothstep01((t - 10.40) / 0.55)));
+        tx.tornadoStrength = t < 15.70 ? Math.max(0.42 * (1.0 - roamU), Math.pow(tornadoBell, 0.56)) : 0;
+        tx.lightningStrength = t < 15.60 ? Math.pow(tornadoBell, 0.64) : 0;
+        tx.vortexIntensity = Math.max(tx.tornadoStrength, 0.25 * (1.0 - smoothstep01((t - 15.45) / 0.55)));
 
-        if (t >= 7.60 && tx.beatStep < 4) {
-          tx.beatStep = 4;
+        if (t >= 12.65 && tx.beatStep < 5) {
+          tx.beatStep = 5;
           callbacks.onSpeech?.('', beats.storm || 'ว้ายยย!! พายุหมุนฟ้าแลบสีเขียวมาแล้ว!!', 'mask');
           callbacks.onSfx?.('เปรี้ยง!! ฟิ้วววว~ ⚡🌪️💚', 'sfx-mask');
         }
 
-        // Instant seamless swap at peak spin velocity + peak lightning flash (t = 9.10s)
-        if (t >= 9.10 && !tx.swapped) {
+        // Instant seamless swap at peak spin velocity + peak lightning flash (t = 14.15s)
+        if (t >= 14.15 && !tx.swapped) {
           tx.swapped = true;
           callbacks.onSwapForm?.('mask');
           callbacks.onSpeech?.('', beats.moan || 'อืมม~ สดชื่นสุด ๆ ไปเลยนะเอก~', 'mask');
@@ -1086,7 +1201,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
 
         overlay.bodyMorph = tx.swapped ? 0 : 1.0;
 
-        if (t < 9.15) {
+        if (t < 14.20) {
           overlay.armSpread = 0.88 + 0.12 * tornadoBell;
           overlay.spineArch = 0.84;
           overlay.hipRollRad = 0;
@@ -1097,7 +1212,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
           overlay.expressionWeight = 1.0;
         } else {
           // Balanced grounded finishing pose: BOTH heels flat on y = 0 (zero hipRoll so heels NEVER lift!)
-          const poseLand = smootherstep01((t - 9.45) / 1.05);
+          const poseLand = smootherstep01((t - 14.50) / 1.05);
           overlay.armSpread = (1.0 - poseLand) * 0.85 + 0.14 * poseLand;
           overlay.spineArch = 0.22 * poseLand;
           overlay.hipRollRad = 0;

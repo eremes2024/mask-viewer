@@ -834,60 +834,53 @@ export function getSharedWoodenMaskTextures() {
       const u = x / size;
       const ux = u * TAU;
 
-      // Subtle organic flow around eye/mouth contours (periodic in u for seamless wrap)
-      const warp1 = Math.sin(vy * 2.0 + Math.cos(ux * 2.0) * 0.9) * 0.22
-        + Math.sin(vy * 5.0 - Math.sin(ux * 3.0) * 0.7) * 0.085
-        + Math.sin(vy * 11.0 + ux * 2.0) * 0.032;
+      // Delicate organic vertical wood flow (2.75x finer frequency than v1, tileable horizontally)
+      const warpFine = Math.sin(vy * 2.0 + Math.cos(ux * 3.0) * 0.75) * 0.14
+        + Math.sin(vy * 5.0 - Math.sin(ux * 5.0) * 0.55) * 0.055
+        + Math.sin(vy * 13.0 + ux * 4.0) * 0.020;
 
-      // Primary deep vertical carved wood ridges & crevices
-      const phasePrimary = ux * 16.0 + warp1 * 6.5;
-      const ridgeRaw = 0.5 + 0.5 * Math.sin(phasePrimary);
-      // Sharp V-grooves carved deeply between broad weathered ridges
-      const deepGroove = Math.pow(ridgeRaw, 0.58);
+      // Dense, fine carved vertical wood striations (~2.75x finer grain)
+      const g1 = 0.5 + 0.5 * Math.sin(ux * 44.0 + warpFine * 11.5);
+      const g2 = 0.5 + 0.5 * Math.sin(ux * 88.0 + warpFine * 18.0 + Math.sin(vy * 4.0) * 1.1);
+      const g3 = 0.5 + 0.5 * Math.sin(ux * 156.0 - vy * 6.0 + warpFine * 22.0);
+      const broadUndulation = 0.5 + 0.5 * Math.sin(ux * 22.0 + warpFine * 6.5 + 0.7);
 
-      // Secondary split-grain striations & wood fibers
-      const phaseSec = ux * 34.0 + warp1 * 11.0 + Math.sin(vy * 3.0) * 1.4;
-      const secGrain = 0.5 + 0.5 * Math.sin(phaseSec);
-      const fineFiber = 0.5 + 0.5 * Math.sin(ux * 78.0 + vy * 4.0 + warp1 * 14.0);
-      const microChisel = 0.5 + 0.5 * Math.sin(ux * 112.0 - vy * 9.0);
+      // Subtle narrow aged wood cracks (fine, NOT thick dark stripes)
+      const fineGroove = Math.pow(g1, 0.72);
+      const microCrack = smooth01((Math.sin(ux * 26.0 + warpFine * 9.5 + 1.3) - 0.86) / 0.14);
 
-      // Aged knot/bark variation across height
-      const barkPatch = 0.5 + 0.5 * Math.sin(ux * 3.0 + Math.sin(vy * 2.0) * 1.6) * Math.cos(vy * 3.0 - Math.sin(ux * 2.0));
-
-      // Combined heightfield [0..1] (0 = deep carved dark crack, 1 = raised weathered wood ridge)
-      let h = deepGroove * 0.58 + Math.pow(secGrain, 0.72) * 0.24 + fineFiber * 0.12 + microChisel * 0.06;
-      // Carve occasional deeper vertical bark fissures
-      const fissure = smooth01((Math.sin(ux * 9.0 + warp1 * 5.2 + 0.8) - 0.78) / 0.22);
-      h = Math.max(0, Math.min(1, h * (1.0 - fissure * 0.62)));
+      let h = fineGroove * 0.44 + Math.pow(g2, 0.80) * 0.28 + g3 * 0.14 + broadUndulation * 0.14;
+      h = Math.max(0, Math.min(1, h * (1.0 - microCrack * 0.34)));
       heightBuf[y * size + x] = h;
 
-      // Color palette matching The_Wooden_Mask_23de8203_2.jpg:
-      // Deep crevices: dark damp brown-charcoal (#1d1711)
-      // Mid wood: weathered muted grey-brown (#58493a)
-      // Moss/olive green patina: washed heavily along raised ridges & recessed streaks (#5c784f -> #769466)
-      const creviceF = smooth01((h - 0.14) / 0.52);
-      const ridgeHiF = smooth01((h - 0.52) / 0.44);
+      // Harmonious low-contrast antique wood patina:
+      // Muted grey-brown weathered wood + dusty olive-moss at closely matched luminance (zero harsh contrasting bands)
+      const grooveTone = smooth01((h - 0.12) / 0.68);
+      const ridgeLift = smooth01((h - 0.58) / 0.40);
 
-      // Organic moss-olive patina distribution (stronger on weathered ridges and streaked patches)
-      const mossNoise = 0.5 + 0.5 * Math.sin(ux * 5.0 + warp1 * 4.0 + Math.cos(vy * 4.0) * 1.1);
-      const mossMask = smooth01((mossNoise * 0.65 + barkPatch * 0.35 - 0.20) / 0.62) * (0.45 + 0.55 * creviceF);
+      const patinaField = 0.5 + 0.5 * (
+        Math.sin(ux * 4.0 + Math.sin(vy * 2.0) * 1.3) * 0.55
+        + Math.cos(vy * 3.0 - Math.cos(ux * 6.0) * 0.9) * 0.45
+      );
+      // Softly distributed moss-olive wash kept in a calm 0.34..0.64 band
+      const mossMix = 0.34 + 0.30 * smooth01((patinaField - 0.18) / 0.64);
 
-      // Base weathered brown (sRGB 0..1)
-      let r = 0.115 + (0.355 - 0.115) * creviceF + 0.065 * ridgeHiF;
-      let g = 0.095 + (0.295 - 0.095) * creviceF + 0.062 * ridgeHiF;
-      let b = 0.070 + (0.225 - 0.070) * creviceF + 0.048 * ridgeHiF;
+      // Muted weathered grey-brown wood (sRGB)
+      const woodR = 0.21 + 0.145 * grooveTone + 0.040 * ridgeLift;
+      const woodG = 0.195 + 0.135 * grooveTone + 0.038 * ridgeLift;
+      const woodB = 0.160 + 0.105 * grooveTone + 0.030 * ridgeLift;
 
-      // Blend dusty mossy / olive-green aged wood patina matching reference photo
-      const mossR = 0.34 + 0.12 * ridgeHiF + 0.04 * fineFiber;
-      const mossG = 0.46 + 0.14 * ridgeHiF + 0.05 * fineFiber;
-      const mossB = 0.30 + 0.09 * ridgeHiF + 0.03 * fineFiber;
-      const mossMix = Math.max(0.28, Math.min(0.82, mossMask * 0.82));
-      r = r * (1 - mossMix) + mossR * mossMix;
-      g = g * (1 - mossMix) + mossG * mossMix;
-      b = b * (1 - mossMix) + mossB * mossMix;
+      // Muted dusty sage/olive-moss patina at matching luminance (blends organically with wood)
+      const mossR = 0.195 + 0.125 * grooveTone + 0.035 * ridgeLift;
+      const mossG = 0.235 + 0.155 * grooveTone + 0.042 * ridgeLift;
+      const mossB = 0.165 + 0.105 * grooveTone + 0.028 * ridgeLift;
 
-      // Darken deep vertical carved channels strongly for crisp antique relief
-      const ao = 0.38 + 0.62 * smooth01(h / 0.55);
+      let r = woodR * (1 - mossMix) + mossR * mossMix;
+      let g = woodG * (1 - mossMix) + mossG * mossMix;
+      let b = woodB * (1 - mossMix) + mossB * mossMix;
+
+      // Gentle ambient occlusion in fine carved grooves (preserves natural antique depth without harsh black stripes)
+      const ao = 0.64 + 0.36 * smooth01(h / 0.60);
       r = Math.max(0, Math.min(1, r * ao));
       g = Math.max(0, Math.min(1, g * ao));
       b = Math.max(0, Math.min(1, b * ao));
@@ -906,8 +899,8 @@ export function getSharedWoodenMaskTextures() {
     }
   }
 
-  // Sobel normal map from exact same heightfield (deep carved wood grain relief)
-  const strength = 5.5;
+  // Crisp fine-grain Sobel normal map from exact same heightfield
+  const strength = 3.8;
   for (let y = 0; y < size; y++) {
     const ym = (y - 1 + size) % size;
     const yp = (y + 1) % size;
@@ -1020,7 +1013,7 @@ function buildNormalHeadTransformMaterial(origMat, cfg, maskMatCfg, headBounds) 
   };
 
   origMat.userData.normalHeadTxUniforms = uniforms;
-  origMat.customProgramCacheKey = () => 'glb-normal-head-woodwrap-v2';
+  origMat.customProgramCacheKey = () => 'glb-normal-head-woodwrap-v3';
 
   origMat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -1102,13 +1095,13 @@ function buildNormalHeadTransformMaterial(origMat, cfg, maskMatCfg, headBounds) 
           float jawF = evalTxJawFactor(p);
           float wrapCoord = evalUnifiedWrapCoord(p);
           float edge = uWrapProgress * 0.96 - 0.01;
-          float cov = smoothstep(edge + 0.024, edge - 0.018, wrapCoord) * jawF;
+          // Slightly crisp raised wooden shell edge that cleanly tucks hair roots underneath with zero bald gap
+          float cov = smoothstep(edge + 0.016, edge - 0.014, wrapCoord) * jawF;
           float rimDist = wrapCoord - edge;
-          float rim = smoothstep(0.048, 0.0, abs(rimDist)) * jawF
+          float rim = smoothstep(0.052, 0.0, abs(rimDist)) * jawF
             * smoothstep(0.02, 0.14, uWrapProgress)
             * (1.0 - smoothstep(0.93, 1.0, uWrapProgress));
-          // Signed slope right on the advancing wooden edge for carved raised-lip shading
-          float rimSlope = clamp(-rimDist / 0.032, -1.0, 1.0) * rim;
+          float rimSlope = clamp(-rimDist / 0.028, -1.0, 1.0) * rim;
           return vec3(cov, rim, rimSlope);
         }
 
@@ -1123,12 +1116,11 @@ function buildNormalHeadTransformMaterial(origMat, cfg, maskMatCfg, headBounds) 
           return backZone * heightEnv * (groove * 0.72 + softShadow * 0.28);
         }
 
-        // Seamless 360-deg cylindrical UV matching the handheld wooden mask prop scale 1:1 on the front face
+        // Seamless 360-deg cylindrical UV matching the fine-grain handheld wooden mask prop 1:1 on the front face
         vec2 evalSharedWoodUV(vec3 p) {
           float dx = (p.x - uHeadCenterX) / uHeadHalfW;
           float dz = (p.z - uHeadCenterZ) / uHeadHalfD;
           float ny = clamp((p.y - uHeadMinY) / uHeadHeight, 0.0, 1.0);
-          // Integer wrap factor (2.0) across [-PI..+PI] -> seamless tile at back nape, 1:1 grain density on face
           float u = atan(dx, dz) / 3.14159265 + 0.5;
           return vec2(u, ny);
         }`
@@ -1144,22 +1136,23 @@ function buildNormalHeadTransformMaterial(origMat, cfg, maskMatCfg, headBounds) 
           vec2 woodUV = evalSharedWoodUV(vTxHeadRestPos);
           vec3 woodTexRgb = uHasWoodMap > 0.5
             ? texture2D(uWoodMap, woodUV).rgb
-            : vec3(0.22, 0.25, 0.16);
+            : vec3(0.24, 0.26, 0.20);
           float woodH = uHasWoodMap > 0.5 ? texture2D(uWoodBumpMap, woodUV).r : 0.5;
-          // Preserve shared weathered brown-moss tone 1:1 with handheld prop (only subtle facial shading)
-          vec3 woodRgb = woodTexRgb * mix(0.90, 1.08, clamp(luma, 0.0, 1.0));
-          // Darken carved edge shadow slightly right under the advancing wood lip
-          woodRgb *= (1.0 - seamD * 0.42) * mix(0.84, 1.06, woodH);
+          // Preserve shared muted grey-brown & dusty-moss patina 1:1 with handheld prop
+          vec3 woodRgb = woodTexRgb * mix(0.92, 1.06, clamp(luma, 0.0, 1.0));
+          woodRgb *= (1.0 - seamD * 0.40) * mix(0.90, 1.05, woodH);
+          // Slightly thicken/darken the carved leading wood lip so hair ends tuck cleanly beneath it
+          float lipBevel = smoothstep(0.032, 0.0, abs(evalUnifiedWrapCoord(vTxHeadRestPos) - (uWrapProgress * 0.96 - 0.015)));
+          woodRgb *= (1.0 - lipBevel * 0.16);
           vec3 rubberRgb = uMaskGreen * detail * (1.0 - seamD * 0.30);
           float toRub = smoothstep(0.0, 1.0, uWoodToRubber);
           vec3 activeMaskRgb = mix(woodRgb, rubberRgb, toRub);
-          // Subtle soft ambient occlusion shadow right ahead of the advancing carved wood lip
-          float preLipShadow = smoothstep(0.055, 0.0, abs(evalUnifiedWrapCoord(vTxHeadRestPos) - (uWrapProgress * 0.96 + 0.012)))
-            * (1.0 - txW.x) * evalTxJawFactor(vTxHeadRestPos) * (1.0 - toRub) * 0.26;
+          float preLipShadow = smoothstep(0.042, 0.0, abs(evalUnifiedWrapCoord(vTxHeadRestPos) - (uWrapProgress * 0.96 + 0.004)))
+            * (1.0 - txW.x) * evalTxJawFactor(vTxHeadRestPos) * (1.0 - toRub) * 0.32;
           diffuseColor.rgb *= (1.0 - preLipShadow);
           diffuseColor.rgb = mix(diffuseColor.rgb, activeMaskRgb, txW.x);
           // Subtle green magical glow on advancing carved wood rim (fades out once sealed or rubberized)
-          diffuseColor.rgb += vec3(0.26, 0.86, 0.20) * txW.y * (1.0 - toRub) * 0.44;
+          diffuseColor.rgb += vec3(0.24, 0.80, 0.20) * txW.y * (1.0 - toRub) * 0.36;
         }`
       )
       .replace(
@@ -1194,12 +1187,12 @@ function buildNormalHeadTransformMaterial(origMat, cfg, maskMatCfg, headBounds) 
             float hU = texture2D(uWoodBumpMap, wUv + vec2(0.0, eps)).r;
             vec3 viewRight = normalize((viewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
             vec3 viewUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-            float bumpAmt = woodWeight * 0.55;
+            float bumpAmt = woodWeight * 0.46;
             normal = normalize(
               normal
               + viewRight * ((hL - hR) * bumpAmt)
-              + viewUp * ((hD - hU) * bumpAmt * 0.55)
-              + normal * (txWN.z * 0.12)
+              + viewUp * ((hD - hU) * bumpAmt * 0.45)
+              + normal * (txWN.z * 0.18)
             );
           }
         }`
@@ -1211,11 +1204,11 @@ function buildNormalHeadTransformMaterial(origMat, cfg, maskMatCfg, headBounds) 
 }
 
 /**
- * Inject Full-Hair Synchronized Engulfing shader onto EVERY hair mesh of kead_before
+ * Inject Tight Hair-to-Mask Seam Engulfing shader onto EVERY hair mesh of kead_before
  * (bangs, crown, side hair, back scalp, AND ponytail roots/accessory).
- * Uses the exact same unified spherical wrap coordinate as o_head with a positive lead margin
- * so ZERO hair strands ever poke through the advancing wooden mask from any viewing angle,
- * while dangling ponytail length fades smoothly across uWrapProgress = 0.55 -> 0.95.
+ * Cuts hair flush/slightly tucked (-0.006) beneath the advancing wooden rim so ZERO bald scalp
+ * strip appears ahead of the mask AND ZERO hair strands poke through the covered wood,
+ * while dangling ponytail length fades smoothly across the second half of wrapping.
  */
 function applyNormalHairTransformShader(mat, headBounds, isPonytail) {
   const uniforms = {
@@ -1232,7 +1225,7 @@ function applyNormalHairTransformShader(mat, headBounds, isPonytail) {
   };
 
   mat.userData.normalHairTxUniforms = uniforms;
-  mat.customProgramCacheKey = () => (isPonytail ? 'glb-normal-hair-ponytail-tx-v2' : 'glb-normal-hair-scalp-tx-v2');
+  mat.customProgramCacheKey = () => (isPonytail ? 'glb-normal-hair-ponytail-tx-v3' : 'glb-normal-hair-scalp-tx-v3');
 
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -1285,24 +1278,26 @@ function applyNormalHairTransformShader(mat, headBounds, isPonytail) {
         '#include <alphatest_fragment>',
         `if (uWrapProgress > 0.005) {
           float hCoord = evalUnifiedWrapCoord(vHairTxRestPos);
-          // Lead margin (+0.125 ahead of o_head wood edge) swallows bangs, crown, sides, and ponytail root BEFORE wood arrives
-          float hEdge = uWrapProgress * 0.96 + 0.115;
+          // Tight Hair-to-Mask Seam: align cut tucked slightly (-0.006) UNDER o_head's wood edge (uWrapProgress * 0.96 - 0.01)
+          // so hair meets the carved wooden rim seamlessly with ZERO bald scalp strip and ZERO poke-through!
+          float woodEdge = uWrapProgress * 0.96 - 0.01;
+          float hEdge = woodEdge - 0.006;
 
           if (uIsPonytail > 0.5) {
             vec3 hCenter = vec3(uHeadCenterX, uHeadMinY + uHeadHeight * 0.52, uHeadCenterZ);
             vec3 hRel = vHairTxRestPos - hCenter;
             vec3 hRelN = vec3(hRel.x / uHeadHalfW, hRel.y / (uHeadHeight * 0.50), hRel.z / uHeadHalfD);
             float radDist = length(hRelN);
-            // Swallow ponytail root & hair tie near scalp ahead of wood rim (zero root poke-through)
-            if (radDist < 1.55 && hCoord < hEdge) discard;
-            // Smoothly fade dangling ponytail length across uWrapProgress 0.55 -> 0.95
-            float tailAlpha = uPonytailFade * smoothstep(hEdge - 0.02, hEdge + 0.04, mix(hCoord, 1.0, smoothstep(1.25, 1.85, radDist)));
+            // Tuck ponytail root cleanly beneath advancing wood rim without exposing bald scalp
+            if (radDist < 1.48 && hCoord < hEdge) discard;
+            float rootBlend = smoothstep(hEdge - 0.006, hEdge + 0.016, mix(hCoord, 1.0, smoothstep(1.22, 1.75, radDist)));
+            float tailAlpha = uPonytailFade * rootBlend;
             diffuseColor.a *= tailAlpha;
             if (tailAlpha < 0.02) discard;
           } else {
             if (hCoord < hEdge) discard;
-            float keepHair = smoothstep(hEdge, hEdge + 0.045, hCoord);
-            keepHair *= (1.0 - smoothstep(0.90, 0.98, uWrapProgress));
+            float keepHair = smoothstep(hEdge, hEdge + 0.018, hCoord);
+            keepHair *= (1.0 - smoothstep(0.95, 1.0, uWrapProgress));
             diffuseColor.a *= keepHair;
             if (keepHair < 0.06) discard;
           }
@@ -1756,7 +1751,7 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
         }
       }
       if (!inspectHideHairFlag) {
-        const shouldHide = (hairE.isPonytail && ponytailFade <= 0.015) || (!hairE.isPonytail && wrapProgress >= 0.96);
+        const shouldHide = (hairE.isPonytail && ponytailFade <= 0.015) || (!hairE.isPonytail && wrapProgress >= 0.992);
         hairE.mesh.visible = !shouldHide;
       }
     }
