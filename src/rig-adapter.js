@@ -3788,95 +3788,228 @@ export function createRigAdapter(modelRoot, meta = {}) {
   }
 
   /**
-   * Pre-clamp a shoulder-to-target or upper-arm unit direction in cf_J_Spine03 (Chest-Local) space:
-   * - Backward Extension (z < 0): HARD LIMIT <= 32 deg behind coronal shoulder plane (<= 35 deg strict ceiling!)
-   * - Forward Flexion (z > 0): <= 135 deg
-   * - Cross-Chest Adduction (inwardX > 0): <= 38 deg
-   * - Overhead Elevation (fromDown): <= 152 deg
+   * Asymmetric Spherical Reach Cone in Chest-Local Space (cf_J_Spine03: [chestOut, chestUp, chestForward]):
+   * - Dynamic Hard Backward Wall: <= 30 deg behind coronal plane when low/mid, tightening smoothly to <= 12 deg
+   *   when raised above shoulder level (up > 0.15) so the arm NEVER swings behind the head/ears!
+   * - Behind-Plane Medial Wall: whenever fwd < 0, out >= 0 strictly (cannot wrap behind spine).
+   * - Front Cross-Chest Wall: inward adduction <= 34 deg (out >= -sin(34)).
+   * - Overhead Elevation Ceiling: <= 148 deg from straight down (up <= cos(32)), never past vertical behind head.
+   * - Continuous Hemisphere Projection: any 360-deg rear/illegal target projects cleanly to the nearest legal boundary.
    */
   function clampArmDirInChestLocal(worldDir, sideSign, charLeft, charUp, charFwd) {
-    let lx = worldDir.dot(charLeft); // +X is character Left
-    let ly = worldDir.dot(charUp);   // +Y is character Up
-    let lz = worldDir.dot(charFwd);  // +Z is character Forward
-    const len = Math.hypot(lx, ly, lz);
+    let out = worldDir.dot(charLeft) * sideSign; // +out is outward away from torso for BOTH L and R
+    let up = worldDir.dot(charUp);               // +up is character Up
+    let fwd = worldDir.dot(charFwd);             // +fwd is character Forward
+    const len = Math.hypot(out, up, fwd);
     if (len < 1e-6) return worldDir.copy(charUp).multiplyScalar(-1);
-    lx /= len; ly /= len; lz /= len;
+    out /= len; up /= len; fwd /= len;
 
-    // 1. Hard Backward Extension Clamp: behind coronal plane (lz < 0), max angle <= 32 deg (sin(32) = 0.5299)
-    const maxBackRad = THREE.MathUtils.degToRad(32.0);
-    const maxNegZ = -Math.sin(maxBackRad);
-    if (lz < maxNegZ) {
-      lz = maxNegZ;
-      const xyLen = Math.hypot(lx, ly);
-      const targetXY = Math.cos(maxBackRad);
-      if (xyLen > 1e-5) {
-        lx = (lx / xyLen) * targetXY;
-        ly = (ly / xyLen) * targetXY;
+    // Helper: max legal backward sin(angle) given current elevation `up`
+    // <= 30 deg when arm is low/mid, smoothly tightening to <= 13 deg by shoulder level (up >= 0.15)
+    const getMaxBackSin = (uVal) => {
+      const highBlend = smoothstep(-0.10, 0.15, uVal);
+      const maxBackDeg = THREE.MathUtils.lerp(30.0, 13.0, highBlend);
+      return Math.sin(THREE.MathUtils.degToRad(maxBackDeg));
+    };
+
+    // 1. Overhead Elevation Ceiling: angle from straight down (-Y) <= 148 deg -> up <= cos(32) = 0.8480
+    const maxUpCos = Math.cos(THREE.MathUtils.degToRad(32.0));
+    if (up > maxUpCos) {
+      up = maxUpCos;
+      const ofLen = Math.hypot(out, fwd);
+      const targetOF = Math.sin(THREE.MathUtils.degToRad(32.0));
+      if (ofLen > 1e-5) {
+        out = (out / ofLen) * targetOF;
+        fwd = (fwd / ofLen) * targetOF;
       } else {
-        lx = sideSign * 0.35 * targetXY;
-        ly = -0.936 * targetXY;
+        out = 0.7071 * targetOF;
+        fwd = 0.7071 * targetOF;
       }
     }
 
-    // 2. Cross-Chest Adduction Clamp: inward toward opposite side <= 38 deg (sin(38) = 0.6157)
-    const inward = -lx * sideSign;
-    const maxInwardSin = Math.sin(THREE.MathUtils.degToRad(38.0));
-    if (inward > maxInwardSin) {
-      lx = -sideSign * maxInwardSin;
-      const yzLen = Math.hypot(ly, lz);
-      const targetYZ = Math.cos(THREE.MathUtils.degToRad(38.0));
-      if (yzLen > 1e-5) {
-        ly = (ly / yzLen) * targetYZ;
-        lz = (lz / yzLen) * targetYZ;
+    // 2. Behind-Plane Medial Wall: if behind coronal plane (fwd < 0), arm CANNOT cross inward behind spine (out >= 0)
+    if (fwd < 0 && out < 0) {
+      out = 0;
+      const ufLen = Math.hypot(up, fwd);
+      if (ufLen > 1e-5) {
+        up /= ufLen;
+        fwd /= ufLen;
       } else {
-        ly = -0.5 * targetYZ;
-        lz = 0.866 * targetYZ;
+        up = -0.866;
+        fwd = -0.5;
       }
     }
 
-    // 3. Overhead Elevation Clamp: angle from straight down (-Y) <= 152 deg -> ly <= cos(28) = 0.8829
-    const maxUpCos = Math.cos(THREE.MathUtils.degToRad(28.0));
-    if (ly > maxUpCos) {
-      ly = maxUpCos;
-      const xzLen = Math.hypot(lx, lz);
-      const targetXZ = Math.sin(THREE.MathUtils.degToRad(28.0));
-      if (xzLen > 1e-5) {
-        lx = (lx / xzLen) * targetXZ;
-        lz = (lz / xzLen) * targetXZ;
+    // 3. Dynamic Hard Backward Wall with Continuous Hemisphere Projection (prevents 180-deg wraparound!)
+    const maxBackSin1 = getMaxBackSin(up);
+    if (fwd < -maxBackSin1) {
+      // Continuously project onto the nearest legal boundary fwd = -maxBackSin
+      fwd = -maxBackSin1;
+      if (out < 0) out = 0;
+      const ouLen = Math.hypot(out, up);
+      const targetOU = Math.sqrt(Math.max(1e-6, 1.0 - fwd * fwd));
+      if (ouLen > 1e-5) {
+        out = (out / ouLen) * targetOU;
+        up = (up / ouLen) * targetOU;
       } else {
-        lx = sideSign * 0.5 * targetXZ;
-        lz = 0.866 * targetXZ;
+        out = 0.65 * targetOU;
+        up = -0.76 * targetOU;
+      }
+      // Re-check overhead & dynamic backward cap after up changed
+      if (up > maxUpCos) up = maxUpCos;
+      const maxBackSin2 = getMaxBackSin(up);
+      if (fwd < -maxBackSin2) fwd = -maxBackSin2;
+      const remOut = Math.sqrt(Math.max(0, 1.0 - up * up - fwd * fwd));
+      out = Math.max(0, remOut);
+    }
+
+    // 4. Front Cross-Chest Adduction Wall: inward <= 34 deg (out >= -sin(34))
+    const maxInwardSin = Math.sin(THREE.MathUtils.degToRad(34.0));
+    if (out < -maxInwardSin) {
+      out = -maxInwardSin;
+      if (fwd < 0) fwd = 0;
+      const ufLen = Math.hypot(up, fwd);
+      const targetUF = Math.sqrt(Math.max(1e-6, 1.0 - out * out));
+      if (ufLen > 1e-5) {
+        up = (up / ufLen) * targetUF;
+        fwd = (fwd / ufLen) * targetUF;
+      } else {
+        up = -0.5 * targetUF;
+        fwd = 0.866 * targetUF;
       }
     }
 
-    // 4. Forward-Upward Flexion Clamp (<= 135 deg in sagittal plane when arm is in front)
-    if (lz > 0 && ly > 0) {
-      const fwdElev = Math.acos(clamp(-ly, -1, 1));
-      const maxFwdElev = THREE.MathUtils.degToRad(135.0);
-      if (fwdElev > maxFwdElev) {
-        const clampedY = -Math.cos(maxFwdElev);
-        const xzLen = Math.hypot(lx, lz);
-        const targetXZ = Math.sin(maxFwdElev);
-        ly = clampedY;
-        if (xzLen > 1e-5) {
-          lx = (lx / xzLen) * targetXZ;
-          lz = (lz / xzLen) * targetXZ;
-        }
+    // 5. Final exact normalization & hard safety guarantee
+    const fLen = Math.hypot(out, up, fwd);
+    if (fLen > 1e-6) {
+      out /= fLen; up /= fLen; fwd /= fLen;
+    }
+    const finalMaxBack = getMaxBackSin(up);
+    if (fwd < -finalMaxBack - 1e-4) {
+      fwd = -finalMaxBack;
+      const rem = Math.sqrt(Math.max(1e-6, 1.0 - fwd * fwd));
+      const ouLen = Math.hypot(Math.max(0, out), up);
+      if (ouLen > 1e-5) {
+        out = (Math.max(0, out) / ouLen) * rem;
+        up = (up / ouLen) * rem;
+      } else {
+        out = rem;
+        up = 0;
       }
     }
 
-    worldDir.copy(charLeft).multiplyScalar(lx)
-      .addScaledVector(charUp, ly)
-      .addScaledVector(charFwd, lz)
+    worldDir.copy(charLeft).multiplyScalar(out * sideSign)
+      .addScaledVector(charUp, up)
+      .addScaledVector(charFwd, fwd)
       .normalize();
     return worldDir;
+  }
+
+  const _authCurU = new THREE.Vector3();
+  const _authClampedU = new THREE.Vector3();
+  const _authQWorld = new THREE.Quaternion();
+  const _authQParent = new THREE.Quaternion();
+  const _authQSwingW = new THREE.Quaternion();
+  const _authQRel = new THREE.Quaternion();
+  const _authQTwist = new THREE.Quaternion();
+  const _authQSwingL = new THREE.Quaternion();
+
+  /**
+   * Final Authoritative Shoulder Anatomical Limit (100% Stateless, runs for BOTH L & R across ALL modes:
+   * wrist IK drag, elbow FK drag, shoulder drag, and presets):
+   * 1. Projects live cf_J_ArmUp00 direction strictly inside the Chest-Local Asymmetric Reach Cone.
+   * 2. Decomposes Quaternion Swing-Twist around real per-side localArmAxis (uDir_L=+X, uDir_R=-X)
+   *    and hard-clamps axial twist to [-45 deg, +60 deg] (eliminates 360-deg shoulder flip & armpit candy-wrapper!).
+   * 3. Syncs progressive upper-arm twist distribution (ArmUp01/02/03_dam) cleanly from the clamped twist.
+   */
+  function enforceShoulderAnatomicalLimit(side) {
+    const isL = side === 'L';
+    const sideSign = isL ? 1 : -1;
+    const calib = isL ? armCalibL : armCalibR;
+    const upperArmBone = isL ? bones.upperArmL : bones.upperArmR;
+    const armUpRoll1Bone = isL ? bones.armUpRoll1L : bones.armUpRoll1R;
+    const armUpRoll2Bone = isL ? bones.armUpRoll2L : bones.armUpRoll2R;
+    const armUpRoll3Bone = isL ? bones.armUpRoll3L : bones.armUpRoll3R;
+    if (!upperArmBone || !calib || !calib.localArmAxis) return;
+    const restUpQ = restQuaternions.get(upperArmBone);
+    if (!restUpQ) return;
+
+    modelRoot.updateMatrixWorld(true);
+    if (bones.spine03) {
+      bones.spine03.getWorldQuaternion(_ikCharQuat);
+    } else {
+      _ikCharQuat.copy(modelRoot.quaternion);
+    }
+    _ikCharLeft.set(1, 0, 0).applyQuaternion(_ikCharQuat).normalize();
+    _ikCharUp.set(0, 1, 0).applyQuaternion(_ikCharQuat).normalize();
+    _ikCharFwd.set(0, 0, 1).applyQuaternion(_ikCharQuat).normalize();
+
+    // 1. Project live upper-arm longitudinal axis into Chest-Local Asymmetric Reach Cone
+    upperArmBone.getWorldQuaternion(_authQWorld);
+    _authCurU.copy(calib.localArmAxis).applyQuaternion(_authQWorld).normalize();
+    _authClampedU.copy(_authCurU);
+    clampArmDirInChestLocal(_authClampedU, sideSign, _ikCharLeft, _ikCharUp, _ikCharFwd);
+
+    if (_authCurU.dot(_authClampedU) < 0.999999) {
+      _authQSwingW.setFromUnitVectors(_authCurU, _authClampedU);
+      if (upperArmBone.parent) {
+        upperArmBone.parent.getWorldQuaternion(_authQParent);
+      } else {
+        _authQParent.identity();
+      }
+      _authQWorld.premultiply(_authQSwingW);
+      upperArmBone.quaternion.copy(_authQParent).invert().multiply(_authQWorld).normalize();
+    }
+
+    // 2. Quaternion Swing-Twist Decomposition around real localArmAxis -> HARD CLAMP [-45 deg, +60 deg]
+    _authQRel.copy(restUpQ).invert().multiply(upperArmBone.quaternion);
+    if (_authQRel.w < 0) _authQRel.set(-_authQRel.x, -_authQRel.y, -_authQRel.z, -_authQRel.w);
+    const uax = calib.localArmAxis;
+    const uProj = _authQRel.x * uax.x + _authQRel.y * uax.y + _authQRel.z * uax.z;
+    _authQTwist.set(uax.x * uProj, uax.y * uProj, uax.z * uProj, _authQRel.w);
+    let clampedTwistRad = 0;
+    if (_authQTwist.lengthSq() > 1e-8) {
+      _authQTwist.normalize();
+      const uSin = _authQTwist.x * uax.x + _authQTwist.y * uax.y + _authQTwist.z * uax.z;
+      const rawTwist = 2 * Math.atan2(uSin, _authQTwist.w);
+      const minTwist = THREE.MathUtils.degToRad(-45.0);
+      const maxTwist = THREE.MathUtils.degToRad(60.0);
+      clampedTwistRad = clamp(rawTwist, minTwist, maxTwist);
+      if (Math.abs(clampedTwistRad - rawTwist) > 1e-4) {
+        _authQSwingL.copy(_authQRel).multiply(_authQTwist.clone().invert());
+        _authQTwist.setFromAxisAngle(uax, clampedTwistRad);
+        upperArmBone.quaternion.copy(restUpQ).multiply(_authQSwingL).multiply(_authQTwist).normalize();
+      }
+    }
+
+    if (calib.hasPivotOffset) applyBonePivotCompensation(upperArmBone, calib.pivotOffsetLocal);
+
+    // 3. Re-sync progressive upper-arm twist bones (ArmUp01/02/03_dam) to clamped axial twist
+    if (armUpRoll1Bone && restQuaternions.has(armUpRoll1Bone) && !calib.isArmUpRoll1AncestorOfLower) {
+      const ax1 = calib.localArmUpRoll1Axis || calib.localArmAxis;
+      _tmpQuat.setFromAxisAngle(ax1, -clampedTwistRad * 0.58);
+      armUpRoll1Bone.quaternion.copy(restQuaternions.get(armUpRoll1Bone)).multiply(_tmpQuat).normalize();
+      if (calib.hasArmUpRoll1PivotOffset) applyBonePivotCompensation(armUpRoll1Bone, calib.armUpRoll1PivotOffsetLocal);
+    }
+    if (armUpRoll2Bone && restQuaternions.has(armUpRoll2Bone)) {
+      const ax2 = calib.localArmUpRoll2Axis || calib.localArmAxis;
+      _tmpQuat.setFromAxisAngle(ax2, -clampedTwistRad * 0.32);
+      armUpRoll2Bone.quaternion.copy(restQuaternions.get(armUpRoll2Bone)).multiply(_tmpQuat).normalize();
+      if (calib.hasArmUpRoll2PivotOffset) applyBonePivotCompensation(armUpRoll2Bone, calib.armUpRoll2PivotOffsetLocal);
+    }
+    if (armUpRoll3Bone && restQuaternions.has(armUpRoll3Bone)) {
+      const ax3 = calib.localArmUpRoll3Axis || calib.localArmAxis;
+      _tmpQuat.setFromAxisAngle(ax3, -clampedTwistRad * 0.12);
+      armUpRoll3Bone.quaternion.copy(restQuaternions.get(armUpRoll3Bone)).multiply(_tmpQuat).normalize();
+      if (calib.hasArmUpRoll3PivotOffset) applyBonePivotCompensation(armUpRoll3Bone, calib.armUpRoll3PivotOffsetLocal);
+    }
   }
 
   /**
    * 100% Stateless Interactive 3D Camera-Plane 2-Bone Arm IK for dragging handL / handR:
    * - ZERO cross-frame feedback or mutation -> 0.0000 rad jitter when mouse is still!
-   * - Chest-Local (cf_J_Spine03) Shoulder Swing-Twist clamp (<=32 deg backward, <=38 deg cross-chest,
-   *   <=152 deg up, -55..+70 deg axial twist) + singularity-safe Pole Vector
+   * - Chest-Local (cf_J_Spine03) Asymmetric Reach Cone (<=30 deg backward low, <=12 deg overhead,
+   *   out>=0 behind plane, <=34 deg cross-chest, <=148 deg up, -45..+60 deg axial twist) + singularity-safe Pole Vector
    * - Strict 1-DOF Anatomical Elbow Hinge [0..140 deg] (user drag 0..135 deg)
    * - One-Shot Multi-Point Hand Probe Collision (wrist, palmCenter +4.5cm, fingertips +9.5cm, forearmMid)
    *   against per-GLB Head+Hair Ellipsoid & Chest/Torso Capsule Colliders
@@ -3968,7 +4101,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
     // Helper: deterministic single-pass analytic 2-Bone IK + Chest-Local Shoulder Swing-Twist clamp
     const solveAnalyticPass = (wristTargetW, headDeflectRad = 0) => {
-      // Pre-clamp target direction in Chest-Local space (prevents pulling arm behind back >32 deg!)
+      // Pre-clamp target direction in Chest-Local Asymmetric Reach Cone
       _ikDir.subVectors(wristTargetW, _ikShoulderW);
       const rawD = _ikDir.length();
       const d = clamp(rawD, minDist, maxDist);
@@ -3991,7 +4124,6 @@ export function createRigAdapter(modelRoot, meta = {}) {
       _ikBendDir.copy(_ikPoleRel).addScaledVector(_ikDir, -_ikPoleRel.dot(_ikDir));
       const bendLen = _ikBendDir.length();
       if (bendLen < 0.25) {
-        // Smooth blend toward outward-backward chest vector near singularity (no sudden discontinuity!)
         _shLocalDir.copy(_ikCharLeft).multiplyScalar(sideSign * 0.82).addScaledVector(_ikCharFwd, -0.57);
         _shLocalDir.addScaledVector(_ikDir, -_shLocalDir.dot(_ikDir));
         if (_shLocalDir.lengthSq() > 1e-6) _shLocalDir.normalize();
@@ -4010,7 +4142,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
         .addScaledVector(_ikDir, L1 * cosA)
         .addScaledVector(_ikBendDir, L1 * sinA);
 
-      // Post-clamp solved upper-arm vector in Chest-Local space so upperArm NEVER exceeds 32 deg backward!
+      // Post-clamp solved upper-arm vector in Chest-Local Asymmetric Reach Cone
       _ikU1.subVectors(_ikElbowW, _ikShoulderW).normalize();
       clampArmDirInChestLocal(_ikU1, sideSign, _ikCharLeft, _ikCharUp, _ikCharFwd);
       _ikElbowW.copy(_ikShoulderW).addScaledVector(_ikU1, L1);
@@ -4045,7 +4177,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
       _ikQTarget.copy(_ikQParent).invert().multiply(_ikQDelta).multiply(calib.upperArmRestWorldQuat);
 
-      // Quaternion Swing-Twist Decomposition on cf_J_ArmUp00 around localArmAxis -> clamp axial twist [-55, +70 deg]
+      // Quaternion Swing-Twist Decomposition on cf_J_ArmUp00 around localArmAxis -> HARD CLAMP [-45, +60 deg]
       let upTwistRad = 0;
       if (calib.localArmAxis) {
         _ikQUpRel.copy(restUpQ).invert().multiply(_ikQTarget);
@@ -4057,8 +4189,8 @@ export function createRigAdapter(modelRoot, meta = {}) {
           _shTwistQ.normalize();
           const uSin = _shTwistQ.x * uax.x + _shTwistQ.y * uax.y + _shTwistQ.z * uax.z;
           const rawTwist = 2 * Math.atan2(uSin, _shTwistQ.w);
-          const minTwist = THREE.MathUtils.degToRad(-55.0);
-          const maxTwist = THREE.MathUtils.degToRad(70.0);
+          const minTwist = THREE.MathUtils.degToRad(-45.0);
+          const maxTwist = THREE.MathUtils.degToRad(60.0);
           upTwistRad = clamp(rawTwist, minTwist, maxTwist);
           if (Math.abs(upTwistRad - rawTwist) > 1e-4) {
             _shSwingQ.copy(_ikQUpRel).multiply(_shTwistQ.clone().invert());
@@ -4067,7 +4199,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
           }
         }
       }
-      upperArmBone.quaternion.copy(_ikQTarget);
+      upperArmBone.quaternion.copy(_ikQTarget).normalize();
 
       // Strict 1-Axis Anatomical Elbow Hinge (cf_J_ArmLow01_L/R, 0..140 deg — ZERO twist/tilt)
       _tmpQuat.setFromAxisAngle(calib.localElbowBendAxis, ikElbowRad);
@@ -5151,6 +5283,13 @@ export function createRigAdapter(modelRoot, meta = {}) {
       }
     } else {
       lastCollisionStats = { resolvedCount: 0, maxPenMm: 0 };
+    }
+
+    // 3.85 Final Authoritative Shoulder Anatomical Limit (Chest-Space Reach Cone + [-45,+60 deg] Swing-Twist)
+    // Enforced across ALL interactive drag modes (wrist IK, elbow FK, shoulder) & presets (zero 360-deg flips!).
+    if (wTx <= 1e-4) {
+      enforceShoulderAnatomicalLimit('L');
+      enforceShoulderAnatomicalLimit('R');
     }
 
     // 3.9 HS2 Elbow Corrective Joint Volume Preservation (driven by exact post-IK / post-collision elbow angles)

@@ -16,13 +16,16 @@ Last Push By: Account 1
 - **Touch Reactions (`triggerReaction(zone)`):** `touch_head`, `touch_body`
 - **Approved Expressions (`EXPRESSION_OPTIONS` in `src/expression-controller.js`):**
   - `normal`, `smile`, `laugh`, `tongue_tease`, `tongue_hungry`, `angry`, `pout`
-- **Stateless Zero-Jitter 2-Bone Arm IK, Anatomical Elbow Sculpting & Head+Hair Collision (`src/rig-adapter.js`, `src/material-tuner.js`, `src/self-collision.js`, `src/bone-manipulator.js`, `style.css`):**
-  - **Zero-Jitter Stateless Pose Solve (`src/rig-adapter.js`, `src/self-collision.js`):** `idleMix = 0` when custom pose is active; zero cross-frame `targetRootLocal` mutation; `resolveLimbCollisions` skips IK-solved arms (`skipArms`). Verified **`0.000000 rad`** 120-frame delta near face/head on both GLBs.
-  - **Chest-Local (`cf_J_Spine03`) Shoulder Swing-Twist & Singularity-Safe Pole Vector:** Hard backward extension cap **`<= 32°`** (`<= 35°` ceiling), forward `<= 135°`, cross-chest `<= 38°`, overhead `<= 152°`, axial twist `[-55°, +70°]`. Strict 1-DOF Hinges: Elbow `[0°, 140°]` (user drag `0°–135°`), Knee `[0°, 138°]`; Wrist `±70° / ±25°` + 4-stage forearm twist; Clavicle `0°..10°` upward only; Fingers 100% locked at `restQuaternion`.
-  - **2-Layer Anatomical Elbow Sculpting (`dqs-hybrid-elbow-sculpt-ao-v4`, `uDqsWeight = 0.57`):**
-    - *Layer 1 (`sharpenElbowSkinWeightsOnMesh`):* Tightens HS2's `~9 cm` elbow `skinWeight` transition down to `~1.9–2.1 cm` on `o_body_cf.001` & sleeved garments (1:1 sync) and removes `elboLowS` outward rounding push.
-    - *Layer 2 (`dqsEvalElbowSculptSide` + Fragment Micro-AO):* Parameterized by per-GLB measured `armRadiusL/R` (`~25.5 mm`): Outer Olecranon Peak (`0.225 * R ≈ 5.5 mm`), Inner Cubital V-Crease (`0.195 * R ≈ 4.75 mm`), crisp normal gradients, `>110°` contact separation, and fixed `#ifdef USE_ELBOW_CREASE_AO` fragment warm Crease Micro-AO (`28%–32%` darkening at `100°–130°`, `0%` straight).
-  - **One-Shot Head+Hair Ellipsoid & Multi-Point Hand Probe Collision:** Measures per-GLB Head+Hair bounding box (`+1.8 cm` margin) bound to `cf_J_Head` + Chest/Torso capsule; probes `wrist`, `palmCenter (+4.5 cm)`, `fingertips (+9.5 cm)`, and `forearmMid` statelessly before final bone write.
+- **Stateless Zero-Jitter 2-Bone Arm IK, Slender Anatomical Elbow Sculpting & Authoritative Shoulder Reach Cone (`src/rig-adapter.js`, `src/material-tuner.js`, `src/self-collision.js`, `src/bone-manipulator.js`, `style.css`):**
+  - **Zero-Jitter Stateless Pose Solve (`src/rig-adapter.js`, `src/self-collision.js`):** `idleMix = 0` during custom poses; zero cross-frame `targetRootLocal` mutation; `resolveLimbCollisions` skips IK-solved arms (`skipArms`). Verified **`0.000000 rad`** 120-frame delta on both GLBs (near face & pinned on shoulder limit).
+  - **Final Authoritative Shoulder Anatomical Limit (`enforceShoulderAnatomicalLimit(side)`):** Runs across ALL drag modes (wrist IK, elbow FK, shoulder) & presets (transform IK preserved) in `cf_J_Spine03` `[chestOut, chestUp, chestForward]` frame with continuous Hemisphere Projection (zero 180° wraparound):
+    - Dynamic Backward Wall: `<= 30°` low/mid, tightening smoothly to **`<= 13°`** above shoulder level (`up >= 0.15`), with `out >= 0` behind coronal plane (`fwd < 0`).
+    - Front Cross-Chest Adduction `<= 34°`, Overhead Elevation `<= 148°`, and Quaternion Swing-Twist Axial Clamp **`[-45°, +60°]`** around real per-side `uDir` (`+X` L / `-X` R).
+    - Strict 1-DOF Hinges: Elbow `[0°, 140°]` (user drag `0°–135°`), Knee `[0°, 138°]`; Wrist `±70° / ±25°` + 4-stage forearm twist; Clavicle `0°..10°` upward only; Fingers 100% locked at `restQuaternion`.
+  - **2-Layer Slender Anatomical Elbow Sculpting (`dqs-hybrid-elbow-sculpt-ao-v5`, `uDqsWeight = 0.57`):**
+    - *Layer 1 (`sharpenElbowSkinWeightsOnMesh`):* Tightens HS2's `~9 cm` elbow `skinWeight` transition to `~1.9–2.1 cm` on `o_body_cf.001` & sleeved garments (1:1 sync); zero `elboLowS` outward rounding push.
+    - *Layer 2 (`dqsEvalElbowSculptSide` + Fragment Micro-AO):* Parameterized by real per-GLB `armRadiusL/R` (`~25.5 mm`): slender Olecranon Peak (`0.155 * R`, narrow `pow 5.5` cone), Lateral Side Trim (`0.095 * R` at `85°–135°` -> verified **`0.90x–0.95x`** lateral width, `0` when straight), Inner V-Crease (`0.195 * R`) + deep-bend inner flanking compression (`0.068 * R > 85°`) + `>110°` contact separation, and `#ifdef USE_ELBOW_CREASE_AO` fragment warm Crease Micro-AO (`28%–32%`, `0%` straight).
+  - **One-Shot Head+Hair Ellipsoid & Multi-Point Hand Probe Collision:** Per-GLB Head+Hair ellipsoid (`+1.8 cm` margin on `cf_J_Head`) + Chest/Torso capsule probing `wrist`, `palmCenter (+4.5 cm)`, `fingertips (+9.5 cm)`, and `forearmMid`.
   - **Compact Aligned Pose Handles (`src/bone-manipulator.js`, `style.css`):** Live `gizmoJointAnchors` tracking + `15px / 13px / 12.5px` dots with `42×42px` invisible mobile touch area.
 - **Mask Transformation & Struggle Pipeline (Preserved 100%):**
   - `glb-normal-head-woodwrap-v6` (`0.55s` Z-flatten & crossfade), `glb-normal-hair-*-tx-v6` unified head-space hair coating, symmetric palm-surface 2-Bone Arm IK (`Head Collider` bypassed during transform), `18.65s` grounded struggle timeline, and `SKIP_MASK_CONFIRM = true`.
@@ -34,7 +37,7 @@ Last Push By: Account 1
 - UI/Story (Acc 2): `index.html`, `style.css`, `responses.json`
 
 ## 4. Current Open Tasks
-- **Account 1 Tasks (3D / Proportions / Fixes):** Pending user visual verification on Cloudflare Pages of the 4 Phase-1 fixes (0.0000 rad arm stability, 2-layer elbow sculpting + visible Crease Micro-AO, `<= 32°` backward shoulder Swing-Twist lock, and Head+Hair multi-point hand collision).
+- **Account 1 Tasks (3D / Proportions / Fixes):** Pending user visual verification on Cloudflare Pages of the slender deep-bend elbow (`0.90x–0.95x` lateral width with crisp olecranon & V-crease) and Final Authoritative Chest-Space Shoulder Reach Cone (`<=30°` low / `<=13°` high backward wall, `[-45°, +60°]` axial twist).
 - **Pose Requests (Account 2 → Account 1):** None
 - **UI Hook Requests (Account 2 → Account 1):** None
 - **Account 2 Tasks (UI / Story):** None

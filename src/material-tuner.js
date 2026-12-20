@@ -195,29 +195,49 @@ void dqsEvalElbowSculptSide(
 
   float cosInner = inOutM / radM;
   float cosOuter = -cosInner;
+  float absLatFrac = abs( latM ) / radM;
 
-  // 1. Outer Olecranon Peak: narrow angular cone (pow 5.0), ~0.22 * armRadius (~5.6mm at 100-120 deg)
+  // 1. Outer Olecranon Peak: slim crisp bony ridge (~0.155 * armRadius, ~30% leaner than v4, narrow pow 5.5 cone)
   if ( cosOuter > 0.0 && elbowBend > 0.24 ) {
     float tTip = smoothstep( 0.24, 0.78, elbowBend );
-    float tipHalfLen = rArm * 1.25;
+    float tipHalfLen = rArm * 1.15;
     float sTip = s - rArm * 0.08;
     float uTip = sTip / tipHalfLen;
     if ( abs( uTip ) < 1.0 ) {
       float oneMinus = 1.0 - uTip * uTip;
       float longTip = oneMinus * oneMinus;
       float dLongDs = ( -4.0 * uTip * oneMinus ) / tipHalfLen;
-      float angTip = pow( cosOuter, 5.0 );
+      float angTip = pow( cosOuter, 5.5 );
       float wTip = tTip * longTip * angTip;
-      float tipAmp = rArm * 0.225;
+      float tipAmp = rArm * 0.155;
       outDisp += liveOutDir * ( tipAmp * wTip * uElbowPostUnitsPerM );
-      outDisp += liveTanDir * ( -sTip * 0.22 * wTip * uElbowPostUnitsPerM );
-      // Convex bony ridge normal tilt so studio lighting catches the crisp olecranon corner
+      outDisp += liveTanDir * ( -sTip * 0.20 * wTip * uElbowPostUnitsPerM );
+      // Convex bony ridge normal tilt so studio lighting catches the crisp slender olecranon corner
       float dhDs = tipAmp * tTip * angTip * dLongDs;
-      outNormTilt += liveTanDir * clamp( -dhDs * 2.2, -0.42, 0.42 );
+      outNormTilt += liveTanDir * clamp( -dhDs * 2.4, -0.40, 0.40 );
     }
   }
 
-  // 2. Inner Cubital V-Crease (~0.19 * armRadius tuck) + flanking soft-tissue anti-intersection
+  // 2. Lateral Side Trim (85-135 deg, 0 when straight): counteracts DQS lateral broadening for slender elbow (0.88x-0.98x)
+  float latFlex = smoothstep( 0.56, 0.96, elbowBend );
+  if ( latFlex > 1e-4 && absLatFrac > 0.18 ) {
+    float uLat = s / ( rArm * 1.55 );
+    if ( abs( uLat ) < 1.0 ) {
+      float omLat = 1.0 - uLat * uLat;
+      float longLat = omLat * omLat;
+      float angLat = pow( smoothstep( 0.18, 0.95, absLatFrac ), 1.4 );
+      vec3 liveLatDir = cross( liveOutDir, liveTanDir );
+      float llLen = length( liveLatDir );
+      if ( llLen > 1e-5 ) {
+        liveLatDir /= llLen;
+        float signLat = latM >= 0.0 ? 1.0 : -1.0;
+        float trimAmp = rArm * 0.095;
+        outDisp += liveLatDir * ( -signLat * trimAmp * latFlex * longLat * angLat * uElbowPostUnitsPerM );
+      }
+    }
+  }
+
+  // 3. Inner Cubital V-Crease (~0.195 * armRadius) + Deep-Bend Inner Flanking Compression (>85 deg) + Anti-Intersection
   if ( cosInner > 0.0 ) {
     float tCrease = smoothstep( 0.16, 0.80, elbowBend );
     float creaseHalfLen = rArm * 0.78;
@@ -244,6 +264,11 @@ void dqsEvalElbowSculptSide(
       float padBell = exp( -dPad * dPad );
       float padWindow = smoothstep( rArm * 0.42, rArm * 0.72, absSC ) * ( 1.0 - smoothstep( rArm * 1.45, rArm * 1.95, absSC ) );
       float angPad = pow( cosInner, 2.5 );
+
+      // Above 85 deg (elbowBend > 0.60), tuck inner flanking soft tissue 0.068*R toward arm axis so upper/forearm hug slenderly
+      float innerCompress = smoothstep( 0.60, 0.96, elbowBend ) * padBell * padWindow * angPad;
+      outDisp += liveOutDir * ( ( rArm * 0.068 ) * innerCompress * uElbowPostUnitsPerM );
+
       // Above 110 deg, biceps & forearm soft pads separate tangentially -> zero self-intersection up to 140 deg
       float contactSep = smoothstep( 0.74, 1.0, elbowBend ) * padBell * padWindow * angPad;
       float signSC = sCrease >= 0.0 ? 1.0 : -1.0;
@@ -417,7 +442,7 @@ function applyDualQuaternionSkinning(mat, dqsWeight = DEFAULT_HYBRID_DQS_WEIGHT,
   mat.userData.dqsUniform = dqsUniform;
   mat.userData.elbowUniforms = elbowUniforms;
 
-  const cacheTag = enableCreaseAO ? 'dqs-hybrid-elbow-sculpt-ao-v4' : 'dqs-hybrid-elbow-sculpt-v4';
+  const cacheTag = enableCreaseAO ? 'dqs-hybrid-elbow-sculpt-ao-v5' : 'dqs-hybrid-elbow-sculpt-v5';
   const prevCacheKey = typeof mat.customProgramCacheKey === 'function' ? mat.customProgramCacheKey.bind(mat) : null;
   mat.customProgramCacheKey = () => `${prevCacheKey ? prevCacheKey() + '|' : ''}${cacheTag}`;
 
