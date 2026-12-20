@@ -108,6 +108,44 @@ const FORM_ARM_PROFILES = {
   }
 };
 
+// Master Human Anatomical Joint Limits (degrees) enforced across BOTH interactive Pose Dragging (IK/FK) & animations:
+// - Elbows (cf_J_ArmLow01_L/R): strict 1-DOF hinge [0, 140] (zero hyperextension <0, zero twist, zero sideways tilt)
+// - Knees  (cf_J_LegLow01_L/R): strict 1-DOF hinge [0, 138] (zero hyperextension <0, zero twist, zero sideways tilt)
+// - Wrists (cf_J_Hand_L/R): flexion/extension [-70, 70], radial/ulnar deviation [-25, 25], forearm twist [-85, 85]
+// - Clavicles (cf_J_Shoulder_L/R): upward elevation [0, 10] ONLY when lifting arm high (0 when lowered, NEVER downward dip)
+export const ANATOMICAL_JOINT_LIMITS = Object.freeze({
+  elbowHinge: [0.0, 140.0],
+  elbowUserDragMax: 135.0,
+  kneeHinge: [0.0, 138.0],
+  kneeUserDragMax: 135.0,
+  wristFlex: [-70.0, 70.0],
+  wristUlnar: [-25.0, 25.0],
+  forearmTwist: [-85.0, 85.0],
+  clavicleLift: [0.0, 10.0],
+  clavicleFwd: [-5.0, 6.0],
+  upperArmDropFromTPose: [-32.0, 74.0],
+  upperArmFwd: [-32.0, 105.0],
+  upperArmRoll: [-78.0, 78.0],
+  neckPitch: [-18.0, 20.0],
+  neckYaw: [-22.0, 22.0],
+  neckRoll: [-14.0, 14.0],
+  headPitch: [-22.0, 24.0],
+  headYaw: [-36.0, 36.0],
+  headRoll: [-16.0, 16.0],
+  torsoPitch: [-14.0, 16.0],
+  torsoYaw: [-24.0, 24.0],
+  torsoRoll: [-12.0, 12.0],
+  hipPitch: [-12.0, 14.0],
+  hipYaw: [-22.0, 22.0],
+  hipRoll: [-12.0, 12.0],
+  legPitch: [-28.0, 52.0],
+  legRoll: [-10.0, 28.0],
+  legYaw: [-24.0, 24.0],
+  footPitch: [-35.0, 42.0],
+  footYaw: [-30.0, 30.0],
+  footRoll: [-18.0, 18.0]
+});
+
 const _tmpEuler = new THREE.Euler(0, 0, 0, 'XYZ');
 const _tmpQuat = new THREE.Quaternion();
 const _tmpQuatB = new THREE.Quaternion();
@@ -1536,15 +1574,20 @@ export function createRigAdapter(modelRoot, meta = {}) {
     return res;
   }
 
-  // Refine hip, knee, and elbow aligned anchors to exact skinned-mesh joint seam centroids (fixes upper-thigh bulge & elbow shift!)
+  // Refine hip, knee, ankle, shoulder, elbow, wrist, and neck anchors to exact skinned-mesh joint seam centroids
+  // so every rotational pivot AND every Pose Gizmo handle tracks its true 3D anatomical joint with zero drift.
   const measuredJointCenters = {};
+  const gizmoJointAnchors = new Map();
   if (hasRig && bodyMesh && bodyMesh.isSkinnedMesh) {
-    const refineAnchor = (role, bone, center) => {
+    const refineAnchor = (role, bone, center, updateAligned = true) => {
       if (!bone || !center) return;
       measuredJointCenters[role] = center.clone();
       const localPt = center.clone();
       bone.worldToLocal(localPt);
-      localAlignedAnchors.set(bone, localPt);
+      gizmoJointAnchors.set(bone, localPt.clone());
+      if (updateAligned) {
+        localAlignedAnchors.set(bone, localPt);
+      }
     };
     for (const s of ['L', 'R']) {
       const hipBone = bones[`upperLeg${s}`];
@@ -1571,10 +1614,34 @@ export function createRigAdapter(modelRoot, meta = {}) {
         );
         refineAnchor(`lowerLeg${s}`, kneeBone, kneeC);
       }
+      const footBone = bones[`foot${s}`];
+      if (footBone) {
+        const fb = getAlignedBoneWorldPos(footBone, new THREE.Vector3());
+        const ankleC = measureSkinnedJointCenter(
+          bodyMesh,
+          new RegExp(`^(?:cf_J_)?LegLow0(?:2|3|Roll).*_${s}$`, 'i'),
+          new RegExp(`^(?:cf_J_)?Foot0[12].*_${s}$`, 'i'),
+          fb,
+          0.12
+        );
+        refineAnchor(`foot${s}`, footBone, ankleC);
+      }
+      const upArmBone = bones[`upperArm${s}`];
+      if (upArmBone) {
+        const fb = getAlignedBoneWorldPos(upArmBone, new THREE.Vector3());
+        const shoulderSeamC = measureSkinnedJointCenter(
+          bodyMesh,
+          new RegExp(`^(?:cf_J_)?(?:Shoulder02_s_${s}|Shoulder_${s}|Spine03(?:_s)?)$`, 'i'),
+          new RegExp(`^(?:cf_J_)?ArmUp0[01](?:_dam|_s)?_${s}$`, 'i'),
+          fb,
+          0.14
+        );
+        // Keep alignedUp heuristic for low-stretch Idle socketTarget while giving Pose Gizmo the exact shoulder joint!
+        refineAnchor(`upperArm${s}`, upArmBone, shoulderSeamC, false);
+      }
       const elbowBone = bones[`lowerArm${s}`];
       if (elbowBone) {
         const fb = getAlignedBoneWorldPos(elbowBone, new THREE.Vector3());
-        // Measure exact skinned upperArm <-> forearm seam ring (via getVertexPosition!) so hinge sits dead-center in the 3.2cm arm shaft
         const elbowShaft = measureSkinnedJointCenter(
           bodyMesh,
           new RegExp(`^(?:cf_J_)?ArmUp0[0-3](?:_dam|_s)?_${s}$`, 'i'),
@@ -1588,6 +1655,29 @@ export function createRigAdapter(modelRoot, meta = {}) {
           : new THREE.Vector3(fb.x, restLandmarks.meshArmY, armMidZ);
         refineAnchor(`lowerArm${s}`, elbowBone, elbowCentered);
       }
+      const wristBone = bones[`hand${s}`];
+      if (wristBone) {
+        const fb = getAlignedBoneWorldPos(wristBone, new THREE.Vector3());
+        const wristSeamC = measureSkinnedJointCenter(
+          bodyMesh,
+          new RegExp(`^(?:cf_J_)?(?:ArmLow02|Hand_Wrist)(?:_dam|_s)?_${s}$`, 'i'),
+          new RegExp(`^(?:cf_J_)?Hand(?:_s)?_${s}$`, 'i'),
+          fb,
+          0.14
+        );
+        refineAnchor(`hand${s}`, wristBone, wristSeamC);
+      }
+    }
+    if (bones.neck) {
+      const fbNeck = getAlignedBoneWorldPos(bones.neck, new THREE.Vector3());
+      const neckSeamC = measureSkinnedJointCenter(
+        bodyMesh,
+        /^(?:cf_J_)?Spine03(?:_s)?$/i,
+        /^(?:cf_J_)?Neck(?:_s)?$/i,
+        fbNeck,
+        0.14
+      );
+      refineAnchor('neck', bones.neck, neckSeamC, false);
     }
   }
 
@@ -1607,7 +1697,6 @@ export function createRigAdapter(modelRoot, meta = {}) {
   ) {
     if (!hasRig || !upperArmBone || !lowerArmBone) return null;
     const sideTag = sideSign > 0 ? 'L' : 'R';
-    const rawUpPos = upperArmBone.getWorldPosition(new THREE.Vector3());
     const alignedUp = getAlignedBoneWorldPos(upperArmBone, new THREE.Vector3());
     const alignedUpRoll1 = armUpRoll1Bone ? getAlignedBoneWorldPos(armUpRoll1Bone, new THREE.Vector3()) : null;
     const alignedUpRoll2 = armUpRoll2Bone ? getAlignedBoneWorldPos(armUpRoll2Bone, new THREE.Vector3()) : null;
@@ -1631,11 +1720,14 @@ export function createRigAdapter(modelRoot, meta = {}) {
       restLandmarks.shoulderSocketY + 0.014,
       armCenterZ
     );
-    // Anchor elbow pivot to exact skinned-mesh upperArm<->forearm seam center when available
     const measuredElbow = measuredJointCenters[`lowerArm${sideTag}`];
     const elbowTarget = measuredElbow
       ? measuredElbow.clone()
       : new THREE.Vector3(alignedLow.x, restLandmarks.meshArmY, armCenterZ);
+    const measuredWrist = measuredJointCenters[`hand${sideTag}`];
+    const handTarget = measuredWrist
+      ? measuredWrist.clone()
+      : (alignedHand ? new THREE.Vector3(alignedHand.x, restLandmarks.meshArmY, armCenterZ) : null);
     const armUpRoll1Target = alignedUpRoll1
       ? new THREE.Vector3(alignedUpRoll1.x, restLandmarks.meshArmY, armCenterZ)
       : socketTarget;
@@ -1650,9 +1742,6 @@ export function createRigAdapter(modelRoot, meta = {}) {
       : null;
     const wristRollTarget = alignedWristRoll
       ? new THREE.Vector3(alignedWristRoll.x, restLandmarks.meshArmY, armCenterZ)
-      : null;
-    const handTarget = alignedHand
-      ? new THREE.Vector3(alignedHand.x, restLandmarks.meshArmY, armCenterZ)
       : null;
 
     return computeArmLocalCalibration(
@@ -1687,6 +1776,67 @@ export function createRigAdapter(modelRoot, meta = {}) {
     -1, bones.upperArmR, bones.armUpRoll1R, bones.armUpRoll2R, bones.armUpRoll3R, bones.lowerArmR,
     bones.armLow02R, bones.wristRollR, bones.handR, bones.shoulderR, workShoulderR
   );
+
+  // Precompute per-GLB bind-space elbow pivots & orthonormal axes for Anatomical Elbow Sculpting shader
+  // (computed directly from this GLB's rest skeleton & bodyMesh — zero hardcoded cross-form coordinates!)
+  const elbowShaderConfig = (() => {
+    if (!hasRig || !bodyMesh || !bodyMesh.isSkinnedMesh || !bodyMesh.skeleton) return null;
+    const skel = bodyMesh.skeleton;
+    const refBone = bones.lowerArmR || bones.lowerArmL || skel.bones[0];
+    const refIdx = skel.bones.indexOf(refBone);
+    if (refIdx < 0) return null;
+    const restSkinToWorld = new THREE.Matrix4().multiplyMatrices(refBone.matrixWorld, skel.boneInverses[refIdx]);
+    const invBindToWorld = restSkinToWorld.clone().invert();
+    const bindScale = Math.max(1e-5, new THREE.Vector3().setFromMatrixScale(restSkinToWorld).x);
+    const postScale = Math.max(1e-5, new THREE.Vector3().setFromMatrixScale(bodyMesh.matrixWorld).x);
+    const bindUnitsPerMeter = 1.0 / bindScale;
+    const postSkinUnitsPerMeter = 1.0 / postScale;
+
+    const buildSideBind = (calib, sideSign) => {
+      const pW = calib?.elbowTargetWorldPos || new THREE.Vector3(sideSign * 0.38, totalHeight * 0.81, -0.038);
+      const uW = (calib?.worldUpperArmDir || new THREE.Vector3(sideSign, 0, 0)).clone().normalize();
+      const bendAxW = (calib?.worldElbowBendAxis || new THREE.Vector3(0, -sideSign, 0)).clone().normalize();
+      const inW = new THREE.Vector3().crossVectors(bendAxW, uW);
+      if (inW.lengthSq() > 1e-6) inW.normalize();
+      else inW.set(0, 0, 1);
+
+      const pivotBind = pW.clone().applyMatrix4(invBindToWorld);
+      const axisUBind = pW.clone().add(uW).applyMatrix4(invBindToWorld).sub(pivotBind).normalize();
+      const axisIBind = pW.clone().add(inW).applyMatrix4(invBindToWorld).sub(pivotBind);
+      axisIBind.addScaledVector(axisUBind, -axisIBind.dot(axisUBind));
+      if (axisIBind.lengthSq() > 1e-8) axisIBind.normalize();
+      else axisIBind.set(0, 0, 1);
+      return { pivotBind, axisUBind, axisIBind };
+    };
+
+    const leftB = buildSideBind(armCalibL, 1);
+    const rightB = buildSideBind(armCalibR, -1);
+    return {
+      bindUnitsPerMeter,
+      postSkinUnitsPerMeter,
+      pivotBindL: leftB.pivotBind,
+      axisUBindL: leftB.axisUBind,
+      axisIBindL: leftB.axisIBind,
+      pivotBindR: rightB.pivotBind,
+      axisUBindR: rightB.axisUBind,
+      axisIBindR: rightB.axisIBind
+    };
+  })();
+
+  const liveElbowShaderState = {
+    bendL: 0,
+    bendR: 0,
+    liveOutDirL: new THREE.Vector3(0, 1, 0),
+    liveTanDirL: new THREE.Vector3(1, 0, 0),
+    liveOutDirR: new THREE.Vector3(0, 1, 0),
+    liveTanDirR: new THREE.Vector3(-1, 0, 0)
+  };
+  const _elbInvMeshW = new THREE.Matrix4();
+  const _elbSL = new THREE.Vector3();
+  const _elbEL = new THREE.Vector3();
+  const _elbHL = new THREE.Vector3();
+  const _elbU = new THREE.Vector3();
+  const _elbF = new THREE.Vector3();
 
   // Compute true 3D anatomical pivots for spine, neck, head, hips, pelvis, thighs, knees, shin rolls, and ankles
   // so every animated or user-dragged joint rotates around its real mesh socket (zero neck slide, waist shear, or ankle shift).
@@ -1898,26 +2048,122 @@ export function createRigAdapter(modelRoot, meta = {}) {
     : null;
   let lastCollisionStats = { resolvedCount: 0, maxPenMm: 0 };
 
-  // Interactive Bone-Drag Pose State with strict anatomical clamps preventing concave mesh folds,
-  // shoulder collapse, elbow/knee hyperextension, wrist candy-wrapper twist, and neck seam distortion.
+  // Interactive Bone-Drag Pose State synced with ANATOMICAL_JOINT_LIMITS:
+  // Prevents concave mesh folds, shoulder depression/collapse, elbow/knee hyperextension (<0 deg),
+  // wrist candy-wrapper twist, and neck seam distortion.
   const USER_POSE_LIMITS = {
-    headYaw: [-26, 26], headPitch: [-14, 16], headRoll: [-12, 12],
-    neckYaw: [-16, 16], neckPitch: [-12, 14], neckRoll: [-10, 10],
-    torsoYaw: [-18, 18], torsoPitch: [-10, 12], torsoRoll: [-8, 8],
-    hipYaw: [-18, 18], hipPitch: [-9, 10], hipRoll: [-9, 9],
-    shoulderShrugL: [-7, 9], shoulderFwdL: [-7, 8],
-    shoulderShrugR: [-7, 9], shoulderFwdR: [-7, 8],
-    armDropL: [-52, 10], armFwdL: [-18, 62], armRollL: [-45, 35], elbowL: [-10, 74],
-    wristRollL: [-65, 60], wristFlexL: [-36, 36], wristUlnarL: [-16, 18],
-    armDropR: [-52, 10], armFwdR: [-18, 62], armRollR: [-35, 45], elbowR: [-10, 74],
-    wristRollR: [-60, 65], wristFlexR: [-36, 36], wristUlnarR: [-16, 18],
-    legPitchL: [-14, 24], legRollL: [-6, 16], legYawL: [-14, 14], kneeL: [0, 48],
-    footPitchL: [-20, 18], footYawL: [-26, 26], footRollL: [-14, 14],
-    legPitchR: [-14, 24], legRollR: [-6, 16], legYawR: [-14, 14], kneeR: [0, 48],
-    footPitchR: [-20, 18], footYawR: [-26, 26], footRollR: [-14, 14]
+    headYaw: [...ANATOMICAL_JOINT_LIMITS.headYaw],
+    headPitch: [...ANATOMICAL_JOINT_LIMITS.headPitch],
+    headRoll: [...ANATOMICAL_JOINT_LIMITS.headRoll],
+    neckYaw: [...ANATOMICAL_JOINT_LIMITS.neckYaw],
+    neckPitch: [...ANATOMICAL_JOINT_LIMITS.neckPitch],
+    neckRoll: [...ANATOMICAL_JOINT_LIMITS.neckRoll],
+    torsoYaw: [...ANATOMICAL_JOINT_LIMITS.torsoYaw],
+    torsoPitch: [...ANATOMICAL_JOINT_LIMITS.torsoPitch],
+    torsoRoll: [...ANATOMICAL_JOINT_LIMITS.torsoRoll],
+    hipYaw: [...ANATOMICAL_JOINT_LIMITS.hipYaw],
+    hipPitch: [...ANATOMICAL_JOINT_LIMITS.hipPitch],
+    hipRoll: [...ANATOMICAL_JOINT_LIMITS.hipRoll],
+    // Clavicle rule: NEVER depress shoulder below neutral (<0 deg); allow gentle 0..10 deg upward shrug only
+    shoulderShrugL: [...ANATOMICAL_JOINT_LIMITS.clavicleLift],
+    shoulderFwdL: [...ANATOMICAL_JOINT_LIMITS.clavicleFwd],
+    shoulderShrugR: [...ANATOMICAL_JOINT_LIMITS.clavicleLift],
+    shoulderFwdR: [...ANATOMICAL_JOINT_LIMITS.clavicleFwd],
+    // FK upper-arm + elbow delta (idle elbow is 16 deg -> [-16, 119] spans 0..135 deg user range, hard-clamped 0..140 deg!)
+    armDropL: [-85, 12], armFwdL: [-32, 95], armRollL: [-68, 68], elbowL: [-16, 119],
+    wristRollL: [...ANATOMICAL_JOINT_LIMITS.forearmTwist],
+    wristFlexL: [...ANATOMICAL_JOINT_LIMITS.wristFlex],
+    wristUlnarL: [...ANATOMICAL_JOINT_LIMITS.wristUlnar],
+    armDropR: [-85, 12], armFwdR: [-32, 95], armRollR: [-68, 68], elbowR: [-16, 119],
+    wristRollR: [...ANATOMICAL_JOINT_LIMITS.forearmTwist],
+    wristFlexR: [...ANATOMICAL_JOINT_LIMITS.wristFlex],
+    wristUlnarR: [...ANATOMICAL_JOINT_LIMITS.wristUlnar],
+    legPitchL: [...ANATOMICAL_JOINT_LIMITS.legPitch],
+    legRollL: [...ANATOMICAL_JOINT_LIMITS.legRoll],
+    legYawL: [...ANATOMICAL_JOINT_LIMITS.legYaw],
+    kneeL: [0, ANATOMICAL_JOINT_LIMITS.kneeUserDragMax],
+    footPitchL: [...ANATOMICAL_JOINT_LIMITS.footPitch],
+    footYawL: [...ANATOMICAL_JOINT_LIMITS.footYaw],
+    footRollL: [...ANATOMICAL_JOINT_LIMITS.footRoll],
+    legPitchR: [...ANATOMICAL_JOINT_LIMITS.legPitch],
+    legRollR: [...ANATOMICAL_JOINT_LIMITS.legRoll],
+    legYawR: [...ANATOMICAL_JOINT_LIMITS.legYaw],
+    kneeR: [0, ANATOMICAL_JOINT_LIMITS.kneeUserDragMax],
+    footPitchR: [...ANATOMICAL_JOINT_LIMITS.footPitch],
+    footYawR: [...ANATOMICAL_JOINT_LIMITS.footYaw],
+    footRollR: [...ANATOMICAL_JOINT_LIMITS.footRoll]
   };
   const userPose = {};
   for (const k of Object.keys(USER_POSE_LIMITS)) userPose[k] = 0;
+
+  // Interactive 3D Camera-Plane 2-Bone Arm IK state for handL / handR dragging
+  const userArmIK = {
+    L: { active: false, targetRootLocal: new THREE.Vector3(), poleSwivelDeg: 0 },
+    R: { active: false, targetRootLocal: new THREE.Vector3(), poleSwivelDeg: 0 }
+  };
+  const _uIkTmpW = new THREE.Vector3();
+  const _uIkShW = new THREE.Vector3();
+  const _uIkDelta = new THREE.Vector3();
+  const _uIkAxis = new THREE.Vector3();
+  const _uIkQuat = new THREE.Quaternion();
+
+  function readLiveGizmoBoneWorld(bone, out = new THREE.Vector3()) {
+    if (!bone) return out;
+    const gAnchor = gizmoJointAnchors.get(bone);
+    if (gAnchor) return out.copy(gAnchor).applyMatrix4(bone.matrixWorld);
+    return getAlignedBoneWorldPos(bone, out);
+  }
+
+  function ensureUserArmIKInitialized(side) {
+    const st = userArmIK[side];
+    const handB = side === 'L' ? bones.handL : bones.handR;
+    if (!st || !handB || !hasRig) return false;
+    if (!st.active) {
+      modelRoot.updateMatrixWorld(true);
+      readLiveGizmoBoneWorld(handB, _uIkTmpW);
+      modelRoot.worldToLocal(_uIkTmpW);
+      st.targetRootLocal.copy(_uIkTmpW);
+      st.poleSwivelDeg = 0;
+      st.active = true;
+    }
+    return true;
+  }
+
+  function beginUserHandleDrag(handleId, opts = {}) {
+    if (!hasRig || opts?.twistMode) return;
+    if (handleId === 'handL') ensureUserArmIKInitialized('L');
+    else if (handleId === 'handR') ensureUserArmIKInitialized('R');
+  }
+
+  function clampUserIkTargetToReach(side, worldTarget) {
+    const calib = side === 'L' ? armCalibL : armCalibR;
+    const upBone = side === 'L' ? bones.upperArmL : bones.upperArmR;
+    if (!calib || !upBone) return worldTarget;
+    modelRoot.updateMatrixWorld(true);
+    if (upBone.parent) {
+      _uIkShW.copy(calib.shoulderSocketInParent).applyMatrix4(upBone.parent.matrixWorld);
+    } else {
+      readLiveGizmoBoneWorld(upBone, _uIkShW);
+    }
+    const armScale = baseRootScale.x > 1e-5 ? (modelRoot.scale.x / baseRootScale.x) : 1.0;
+    const L1 = calib.ikUpperArmLen * armScale;
+    const L2 = calib.ikForearmLen * armScale;
+    const maxFlexRad = THREE.MathUtils.degToRad(ANATOMICAL_JOINT_LIMITS.elbowUserDragMax);
+    const minDist = Math.max(
+      Math.abs(L1 - L2) + 0.020 * armScale,
+      Math.sqrt(Math.max(1e-5, L1 * L1 + L2 * L2 - 2 * L1 * L2 * Math.cos(Math.PI - maxFlexRad)))
+    );
+    const maxDist = (L1 + L2) * 0.9992;
+    _uIkDelta.subVectors(worldTarget, _uIkShW);
+    const dist = _uIkDelta.length();
+    if (dist < 1e-5) {
+      worldTarget.copy(_uIkShW).add(new THREE.Vector3(0, -minDist, 0.05));
+    } else if (dist < minDist || dist > maxDist) {
+      _uIkDelta.multiplyScalar(clamp(dist, minDist, maxDist) / dist);
+      worldTarget.copy(_uIkShW).add(_uIkDelta);
+    }
+    return worldTarget;
+  }
 
   function setUserPoseKey(key, val) {
     const lim = USER_POSE_LIMITS[key];
@@ -1926,6 +2172,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
   }
 
   function hasUserPose() {
+    if (userArmIK.L.active || userArmIK.R.active) return true;
     for (const k of Object.keys(USER_POSE_LIMITS)) {
       if (Math.abs(userPose[k]) > 0.05) return true;
     }
@@ -1934,12 +2181,16 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
   function resetUserPose() {
     for (const k of Object.keys(USER_POSE_LIMITS)) userPose[k] = 0;
+    userArmIK.L.active = false;
+    userArmIK.L.poleSwivelDeg = 0;
+    userArmIK.R.active = false;
+    userArmIK.R.poleSwivelDeg = 0;
   }
 
   /**
-   * Apply camera-relative screen drag deltas (in normalized viewport units) to a joint handle.
-   * Supports 14 anatomical handles + wrist/ankle orientation mode (opts.twistMode),
-   * strictly clamped to anatomical limits with collision-aware inward drag dampening.
+   * Apply camera-relative screen drag deltas (or 3D camera-plane worldDelta for 2-Bone Hand IK)
+   * to a joint handle. Supports 14 anatomical handles + wrist/ankle orientation mode (opts.twistMode),
+   * strictly clamped to ANATOMICAL_JOINT_LIMITS with collision-aware inward drag dampening.
    */
   function adjustUserPose(handleId, dxNorm, dyNorm, facingSign = 1, opts = {}) {
     const sx = dxNorm * facingSign;
@@ -1952,7 +2203,59 @@ export function createRigAdapter(modelRoot, meta = {}) {
     const pen = (!twistMode && selfCollision)
       ? selfCollision.sampleHandlePenetration(handleId, armCalibL, armCalibR)
       : 0;
-    const inDamp = pen > 0.002 ? 0.28 : 1.0;
+    const inDamp = pen > 0.002 ? 0.30 : 1.0;
+
+    const moveHandIkTarget = (side) => {
+      if (!ensureUserArmIKInitialized(side)) return false;
+      const st = userArmIK[side];
+      modelRoot.updateMatrixWorld(true);
+      _uIkTmpW.copy(st.targetRootLocal).applyMatrix4(modelRoot.matrixWorld);
+      if (opts?.worldDelta && opts.worldDelta.isVector3) {
+        _uIkTmpW.addScaledVector(opts.worldDelta, inDamp);
+      } else {
+        // Programmatic / camera-less fallback: map normalized viewport delta to ~0.85m character plane
+        const fallbackScale = totalHeight * 0.54 * inDamp;
+        _uIkTmpW.x += sx * fallbackScale;
+        _uIkTmpW.y -= sy * fallbackScale;
+        // Subtle forward Z lift when pulling hand upward/inward in 2D fallback mode
+        const inwardSign = side === 'L' ? -sx : sx;
+        _uIkTmpW.z += clamp((-sy * 0.45 + inwardSign * 0.40) * fallbackScale, -0.18, 0.22);
+      }
+      clampUserIkTargetToReach(side, _uIkTmpW);
+      modelRoot.worldToLocal(_uIkTmpW);
+      st.targetRootLocal.copy(_uIkTmpW);
+      return true;
+    };
+
+    const swivelOrSwingElbow = (side) => {
+      const st = userArmIK[side];
+      if (st.active) {
+        // When 2-Bone Hand IK is active on this arm, dragging the elbow swivels the Pole Vector
+        // AND gently arcs the IK target around the shoulder so the elbow responds immediately!
+        st.poleSwivelDeg = clamp(st.poleSwivelDeg + (side === 'L' ? -sx : sx) * degScale * 0.55 - sy * degScale * 0.35, -55, 65);
+        const upBone = side === 'L' ? bones.upperArmL : bones.upperArmR;
+        const calib = side === 'L' ? armCalibL : armCalibR;
+        if (upBone && calib) {
+          modelRoot.updateMatrixWorld(true);
+          if (upBone.parent) _uIkShW.copy(calib.shoulderSocketInParent).applyMatrix4(upBone.parent.matrixWorld);
+          else readLiveGizmoBoneWorld(upBone, _uIkShW);
+          _uIkTmpW.copy(st.targetRootLocal).applyMatrix4(modelRoot.matrixWorld).sub(_uIkShW);
+          if (opts?.worldDelta && opts.worldDelta.isVector3) {
+            _uIkTmpW.addScaledVector(opts.worldDelta, 0.42 * inDamp);
+          } else {
+            _uIkAxis.set(1, 0, 0);
+            _uIkQuat.setFromAxisAngle(_uIkAxis, sy * 0.55 * inDamp);
+            _uIkTmpW.applyQuaternion(_uIkQuat);
+          }
+          _uIkTmpW.add(_uIkShW);
+          clampUserIkTargetToReach(side, _uIkTmpW);
+          modelRoot.worldToLocal(_uIkTmpW);
+          st.targetRootLocal.copy(_uIkTmpW);
+        }
+        return true;
+      }
+      return false;
+    };
 
     switch (handleId) {
       case 'head':
@@ -1977,26 +2280,28 @@ export function createRigAdapter(modelRoot, meta = {}) {
         break;
       case 'shoulderL':
         setUserPoseKey('shoulderShrugL', userPose.shoulderShrugL - sy * degScale * 0.36);
-        setUserPoseKey('shoulderFwdL', userPose.shoulderFwdL - sx * degScale * 0.32);
+        setUserPoseKey('shoulderFwdL', userPose.shoulderFwdL - sx * degScale * 0.26);
         break;
       case 'shoulderR':
         setUserPoseKey('shoulderShrugR', userPose.shoulderShrugR - sy * degScale * 0.36);
-        setUserPoseKey('shoulderFwdR', userPose.shoulderFwdR + sx * degScale * 0.32);
+        setUserPoseKey('shoulderFwdR', userPose.shoulderFwdR + sx * degScale * 0.26);
         break;
       case 'elbowL': {
-        const dDrop = (sy * 0.85 - sx * 0.55) * degScale;
-        const dFwd = (-sy * 0.55 - sx * 0.65) * degScale;
-        setUserPoseKey('armDropL', userPose.armDropL + (dDrop > 0 ? dDrop * inDamp : dDrop));
-        setUserPoseKey('armFwdL', userPose.armFwdL + (dFwd > 0 ? dFwd * inDamp : dFwd));
-        setUserPoseKey('armRollL', userPose.armRollL - sx * degScale * 0.22);
+        if (!swivelOrSwingElbow('L')) {
+          const dDrop = (sy * 0.85 - sx * 0.55) * degScale;
+          const dFwd = (-sy * 0.55 - sx * 0.65) * degScale;
+          setUserPoseKey('armDropL', userPose.armDropL + (dDrop > 0 ? dDrop * inDamp : dDrop));
+          setUserPoseKey('armFwdL', userPose.armFwdL + (dFwd > 0 ? dFwd * inDamp : dFwd));
+          setUserPoseKey('armRollL', userPose.armRollL - sx * degScale * 0.22);
+        }
         break;
       }
       case 'handL':
         if (twistMode) {
           setUserPoseKey('wristRollL', userPose.wristRollL - sx * degScale * 1.15);
-          setUserPoseKey('wristFlexL', userPose.wristFlexL + sy * degScale * 0.85);
-          setUserPoseKey('wristUlnarL', userPose.wristUlnarL + sx * degScale * 0.28);
-        } else {
+          setUserPoseKey('wristFlexL', userPose.wristFlexL + sy * degScale * 0.95);
+          setUserPoseKey('wristUlnarL', userPose.wristUlnarL + sx * degScale * 0.36);
+        } else if (!moveHandIkTarget('L')) {
           const dDrop = (sy * 0.65 - sx * 0.45) * degScale;
           const dFwd = (-sy * 0.65 - sx * 0.55) * degScale;
           const dElb = (-sy * 0.95 - sx * 0.45) * degScale;
@@ -2006,19 +2311,21 @@ export function createRigAdapter(modelRoot, meta = {}) {
         }
         break;
       case 'elbowR': {
-        const dDrop = (sy * 0.85 + sx * 0.55) * degScale;
-        const dFwd = (-sy * 0.55 + sx * 0.65) * degScale;
-        setUserPoseKey('armDropR', userPose.armDropR + (dDrop > 0 ? dDrop * inDamp : dDrop));
-        setUserPoseKey('armFwdR', userPose.armFwdR + (dFwd > 0 ? dFwd * inDamp : dFwd));
-        setUserPoseKey('armRollR', userPose.armRollR + sx * degScale * 0.22);
+        if (!swivelOrSwingElbow('R')) {
+          const dDrop = (sy * 0.85 + sx * 0.55) * degScale;
+          const dFwd = (-sy * 0.55 + sx * 0.65) * degScale;
+          setUserPoseKey('armDropR', userPose.armDropR + (dDrop > 0 ? dDrop * inDamp : dDrop));
+          setUserPoseKey('armFwdR', userPose.armFwdR + (dFwd > 0 ? dFwd * inDamp : dFwd));
+          setUserPoseKey('armRollR', userPose.armRollR + sx * degScale * 0.22);
+        }
         break;
       }
       case 'handR':
         if (twistMode) {
           setUserPoseKey('wristRollR', userPose.wristRollR + sx * degScale * 1.15);
-          setUserPoseKey('wristFlexR', userPose.wristFlexR + sy * degScale * 0.85);
-          setUserPoseKey('wristUlnarR', userPose.wristUlnarR - sx * degScale * 0.28);
-        } else {
+          setUserPoseKey('wristFlexR', userPose.wristFlexR + sy * degScale * 0.95);
+          setUserPoseKey('wristUlnarR', userPose.wristUlnarR - sx * degScale * 0.36);
+        } else if (!moveHandIkTarget('R')) {
           const dDrop = (sy * 0.65 + sx * 0.45) * degScale;
           const dFwd = (-sy * 0.65 + sx * 0.55) * degScale;
           const dElb = (-sy * 0.95 + sx * 0.45) * degScale;
@@ -2029,9 +2336,9 @@ export function createRigAdapter(modelRoot, meta = {}) {
         break;
       case 'kneeL': {
         const dRoll = sx * degScale * 0.48;
-        setUserPoseKey('legPitchL', userPose.legPitchL - sy * degScale * 0.60);
+        setUserPoseKey('legPitchL', userPose.legPitchL - sy * degScale * 0.65);
         setUserPoseKey('legRollL', userPose.legRollL + (dRoll < 0 ? dRoll * inDamp : dRoll));
-        setUserPoseKey('kneeL', userPose.kneeL - sy * degScale * 0.78);
+        setUserPoseKey('kneeL', userPose.kneeL - sy * degScale * 1.05);
         break;
       }
       case 'footL':
@@ -2048,9 +2355,9 @@ export function createRigAdapter(modelRoot, meta = {}) {
         break;
       case 'kneeR': {
         const dRoll = -sx * degScale * 0.48;
-        setUserPoseKey('legPitchR', userPose.legPitchR - sy * degScale * 0.60);
+        setUserPoseKey('legPitchR', userPose.legPitchR - sy * degScale * 0.65);
         setUserPoseKey('legRollR', userPose.legRollR + (dRoll < 0 ? dRoll * inDamp : dRoll));
-        setUserPoseKey('kneeR', userPose.kneeR - sy * degScale * 0.78);
+        setUserPoseKey('kneeR', userPose.kneeR - sy * degScale * 1.05);
         break;
       }
       case 'footR':
@@ -2070,8 +2377,8 @@ export function createRigAdapter(modelRoot, meta = {}) {
     }
   }
 
-  // Max allowed natural upward clavicle elevation during high arm lift/spread (smoothly returns clavicle toward neutral 0 deg)
-  const MAX_SHOULDER_LIFT_RAD = THREE.MathUtils.degToRad(10.5);
+  // Ironclad Clavicle Safety Rule: max +10.0 deg upward auto-elevation ONLY when lifting arm high, 0 deg when arm is lowered!
+  const MAX_SHOULDER_LIFT_RAD = THREE.MathUtils.degToRad(ANATOMICAL_JOINT_LIMITS.clavicleLift[1]);
 
   // Smooth state for 3 safe standing poses ('pose_hip' | 'pose_wave' | 'pose_sway') & touch reactions
   const SAFE_POSE_PRESETS = {
@@ -2199,21 +2506,21 @@ export function createRigAdapter(modelRoot, meta = {}) {
   }
 
   /**
-   * HS2 Elbow Corrective Drivers (calibrated for Hybrid DQS-LBS, uDqsWeight = 0.57):
+   * HS2 Elbow Corrective Drivers (calibrated up to 140 deg for Hybrid DQS-LBS + Anatomical Elbow Sculpting):
    * - Symmetric 50% half-angle follow on outer (elboDam) & inner (elboUraDam) elbow bones keeps edge loops smooth
    * - elboLowS: gentle 0.6mm outer olecranon contour only (zero lateral widening)
-   * - elboUraS: 0mm push up to 70 deg; above 70 deg smoothstep inward tuck (<=0.8mm) prevents deep-flexion puffiness
+   * - elboUraS: 0mm push up to 70 deg; above 70 deg smoothstep inward tuck (<=0.8mm) supports V-crease cleanly
    * - low01S: 100% pure rigid (zero bulge, zero distortion)
    */
   function applyElbowCorrectives(sideTag, elbowAngleRad) {
     const corr = sideTag === 'L' ? elbowCorrectiveL : elbowCorrectiveR;
     if (!corr) return;
-    const theta = clamp(elbowAngleRad || 0, 0, THREE.MathUtils.degToRad(120.0));
+    const theta = clamp(elbowAngleRad || 0, 0, THREE.MathUtils.degToRad(ANATOMICAL_JOINT_LIMITS.elbowHinge[1]));
     if (theta < 1e-4) return;
     const sinHalf = Math.sin(theta * 0.5);
 
-    // Smoothstep deep-flexion factor: 0.0 below 70 deg -> 1.0 at 115 deg (gentle inward crease tuck only)
-    const tuckT = clamp((theta - THREE.MathUtils.degToRad(70.0)) / THREE.MathUtils.degToRad(45.0), 0, 1);
+    // Smoothstep deep-flexion factor: 0.0 below 70 deg -> 1.0 at 125 deg (gentle inward crease tuck only)
+    const tuckT = clamp((theta - THREE.MathUtils.degToRad(70.0)) / THREE.MathUtils.degToRad(55.0), 0, 1);
     const deepFlexTuck = tuckT * tuckT * (3.0 - 2.0 * tuckT);
 
     // Outer elbow (cf_J_ArmElbo_dam_01 -> leaf cf_J_ArmElbo_low_s): 50% half-angle + subtle 0.6mm outer contour
@@ -2229,28 +2536,123 @@ export function createRigAdapter(modelRoot, meta = {}) {
   }
 
   /**
-   * HS2 Knee Corrective Drivers (calibrated for Hybrid DQS-LBS, uDqsWeight = 0.57):
+   * HS2 Knee Corrective Drivers (calibrated up to 138 deg 1-DOF knee hinge for Hybrid DQS-LBS):
    * - Half-angle follow on patella (46%) and rear knee (38%) paired with Hybrid DQS-LBS
-   * - Subtle leaf push/scale prevents both LBS collapse and double-bulge on patella & upper calf
+   * - Caps rear leaf cushion smoothly past 85 deg so deep 90-138 deg knee flexion never over-bulges calf
    */
   function applyKneeCorrectives(sideTag, kneeAngleRad) {
     const corr = sideTag === 'L' ? kneeCorrectiveL : kneeCorrectiveR;
     if (!corr) return;
-    const theta = clamp(kneeAngleRad || 0, 0, THREE.MathUtils.degToRad(70.0));
+    const theta = clamp(kneeAngleRad || 0, 0, THREE.MathUtils.degToRad(ANATOMICAL_JOINT_LIMITS.kneeHinge[1]));
     if (theta < 1e-4) return;
     const sinHalf = Math.sin(theta * 0.5);
+    const softSin = Math.min(sinHalf, Math.sin(THREE.MathUtils.degToRad(42.5)));
     const fill = corr.backFillMult || 1.0;
 
     // Front kneecap (cf_J_LegKnee_dam -> leaf cf_J_LegKnee_low_s): 46% half-angle + subtle 1.0mm rounded contour
     driveCorrectiveBone(corr.kneeDam, theta, 0.46, sinHalf, 0, 0, 0);
-    driveCorrectiveBone(corr.kneeLowS, 0, 0, sinHalf, 0, 0, 1.0);
+    driveCorrectiveBone(corr.kneeLowS, 0, 0, softSin, 0, 0, 1.0);
 
     // Back of knee / popliteal fossa (cf_J_LegKnee_back -> leaf cf_J_LegKnee_back_s): 38% follow + soft rear fill
     driveCorrectiveBone(corr.kneeBack, theta, 0.38, sinHalf, 0, 0, 0);
-    driveCorrectiveBone(corr.kneeBackS, 0, 0, sinHalf, 0.012 * fill, 0.025 * fill, 1.0);
+    driveCorrectiveBone(corr.kneeBackS, 0, 0, softSin, 0.012 * fill, 0.025 * fill, 1.0);
 
     // Upper calf collar (leaf cf_J_LegLow01_s under cf_J_LegLow01): gentle -8% transition, zero bulge
     driveCorrectiveBone(corr.low01S, theta, -0.08, sinHalf, 0, 0, 0);
+  }
+
+  /**
+   * Shared 4-stage Forearm Twist Distribution + Clamped Wrist Helper:
+   * Distributes axial pronation/supination smoothly across actual GLB forearm bones:
+   *   0% ArmLow01_s -> 45% ArmLow02_dam -> 78% Hand_Wrist_dam -> 100% Hand,
+   * while strictly clamping wrist flexion (±70 deg) and radial/ulnar deviation (±25 deg).
+   */
+  function applyForearmTwistAndClampedWrist(
+    armLow02Bone,
+    wristRollBone,
+    handBone,
+    calib,
+    rawForearmRollRad,
+    rawWristFlexRad,
+    rawWristUlnarRad
+  ) {
+    const maxTwistRad = THREE.MathUtils.degToRad(ANATOMICAL_JOINT_LIMITS.forearmTwist[1]);
+    const totalForearmRollRad = clamp(rawForearmRollRad, -maxTwistRad, maxTwistRad);
+
+    const hasSplitForearmRoll = !!(armLow02Bone && calib.localArmLow02RollAxis);
+    const hasWristCuffRoll = !!(wristRollBone && calib.localWristRollAxis);
+
+    const midForearmRollRad = hasSplitForearmRoll ? totalForearmRollRad * 0.45 : 0;
+    const wristCuffRollRad = (hasWristCuffRoll && !calib.isWristRollAncestorOfHand)
+      ? totalForearmRollRad * 0.78
+      : 0;
+    const handRemainderRollRad = (hasSplitForearmRoll && calib.isArmLow02AncestorOfHand)
+      ? (totalForearmRollRad - midForearmRollRad)
+      : totalForearmRollRad;
+
+    if (hasSplitForearmRoll) {
+      const restLow02Q = restQuaternions.get(armLow02Bone);
+      if (restLow02Q) {
+        if (Math.abs(midForearmRollRad) > 1e-4) {
+          _tmpQuat.setFromAxisAngle(calib.localArmLow02RollAxis, midForearmRollRad);
+          armLow02Bone.quaternion.copy(restLow02Q).multiply(_tmpQuat);
+        } else {
+          armLow02Bone.quaternion.copy(restLow02Q);
+        }
+        if (calib.hasArmLow02PivotOffset) {
+          applyBonePivotCompensation(armLow02Bone, calib.armLow02PivotOffsetLocal);
+        }
+      }
+    }
+
+    if (hasWristCuffRoll) {
+      const restWstQ = restQuaternions.get(wristRollBone);
+      if (restWstQ) {
+        if (Math.abs(wristCuffRollRad) > 1e-4) {
+          _tmpQuat.setFromAxisAngle(calib.localWristRollAxis, wristCuffRollRad);
+          wristRollBone.quaternion.copy(restWstQ).multiply(_tmpQuat);
+        } else {
+          wristRollBone.quaternion.copy(restWstQ);
+        }
+        if (calib.hasWristRollPivotOffset) {
+          applyBonePivotCompensation(wristRollBone, calib.wristRollPivotOffsetLocal);
+        }
+      }
+    }
+
+    if (handBone) {
+      const restHandQ = restQuaternions.get(handBone);
+      if (restHandQ) {
+        _tmpQuat.identity();
+        if (calib.localHandRollAxis && Math.abs(handRemainderRollRad) > 1e-4) {
+          _tmpQuatB.setFromAxisAngle(calib.localHandRollAxis, handRemainderRollRad);
+          _tmpQuat.multiply(_tmpQuatB);
+        }
+        const netWristFlexRad = clamp(
+          rawWristFlexRad,
+          THREE.MathUtils.degToRad(ANATOMICAL_JOINT_LIMITS.wristFlex[0]),
+          THREE.MathUtils.degToRad(ANATOMICAL_JOINT_LIMITS.wristFlex[1])
+        );
+        if (calib.localHandFlexAxis && Math.abs(netWristFlexRad) > 1e-4) {
+          _tmpQuatB.setFromAxisAngle(calib.localHandFlexAxis, netWristFlexRad);
+          _tmpQuat.multiply(_tmpQuatB);
+        }
+        const netWristUlnarRad = clamp(
+          rawWristUlnarRad,
+          THREE.MathUtils.degToRad(ANATOMICAL_JOINT_LIMITS.wristUlnar[0]),
+          THREE.MathUtils.degToRad(ANATOMICAL_JOINT_LIMITS.wristUlnar[1])
+        );
+        if (calib.localHandUlnarAxis && Math.abs(netWristUlnarRad) > 1e-4) {
+          _tmpQuatB.setFromAxisAngle(calib.localHandUlnarAxis, netWristUlnarRad);
+          _tmpQuat.multiply(_tmpQuatB);
+        }
+
+        handBone.quaternion.copy(restHandQ).multiply(_tmpQuat);
+        if (calib.hasHandPivotOffset) {
+          applyBonePivotCompensation(handBone, calib.handPivotOffsetLocal);
+        }
+      }
+    }
   }
 
   function applyCalibratedArmDrop(
@@ -2288,8 +2690,8 @@ export function createRigAdapter(modelRoot, meta = {}) {
     const reachHigh = wTx * clamp(txOverlay?.armReachHigh || 0, 0, 1);
     const reachBack = wTx * clamp(txOverlay?.armReachBack || 0, 0, 1);
     const tugSide = wTx * clamp((side === 'R' ? txOverlay?.struggleTugR : txOverlay?.struggleTugL) || 0, -1, 1);
-    const uShoulderShrugRad = userArm ? THREE.MathUtils.degToRad(userArm.shoulderShrugDeg || 0) : 0;
-    const uShoulderFwdRad = userArm ? THREE.MathUtils.degToRad(userArm.shoulderFwdDeg || 0) : 0;
+    const uShoulderShrugRad = userArm ? THREE.MathUtils.degToRad(clamp(userArm.shoulderShrugDeg || 0, 0, 10)) : 0;
+    const uShoulderFwdRad = userArm ? THREE.MathUtils.degToRad(clamp(userArm.shoulderFwdDeg || 0, -5, 6)) : 0;
     const uDropRad = userArm ? THREE.MathUtils.degToRad(userArm.dropDeltaDeg || 0) : 0;
     const uFwdRad = userArm ? THREE.MathUtils.degToRad(userArm.fwdDeg || 0) : 0;
     const uArmRollRad = userArm ? THREE.MathUtils.degToRad(userArm.armRollDeg || 0) : 0;
@@ -2297,25 +2699,25 @@ export function createRigAdapter(modelRoot, meta = {}) {
     const uWristRollRad = userArm ? THREE.MathUtils.degToRad(userArm.wristRollDeg || 0) : 0;
     const uWristFlexRad = userArm ? THREE.MathUtils.degToRad(userArm.wristFlexDeg || 0) : 0;
     const uWristUlnarRad = userArm ? THREE.MathUtils.degToRad(userArm.wristUlnarDeg || 0) : 0;
-    const uLiftRatio = userArm ? clamp(-(userArm.dropDeltaDeg || 0) / 48, 0, 1) : 0;
+    const uLiftRatio = userArm ? clamp(-(userArm.dropDeltaDeg || 0) / 52, 0, 1) : 0;
 
-    // 1. Clavicle (cf_J_Shoulder_L/R): soft 11-deg natural downward slope in Idle,
-    //    strictly narrow-clamped so shoulder NEVER caves in even when reaching high above head!
-    const shoulderLiftRatio = clamp(Math.max(spread * 0.85, liftSide, pullSide * 0.65, reachHigh, uLiftRatio * 0.80), 0, 1);
+    // 1. Clavicle (cf_J_Shoulder_L/R): NEVER depress below baseShare (0 deg extra drop when arm is lowered),
+    //    and cap upward auto-elevation + shrug strictly to <= 10.0 deg (MAX_SHOULDER_LIFT_RAD)!
+    const shoulderLiftRatio = clamp(Math.max(spread * 0.75, liftSide, pullSide * 0.55, reachHigh, uLiftRatio * 0.85), 0, 1);
     if (shoulderBone && calib.localShoulderDropAxis) {
       const restShQ = restQuaternions.get(shoulderBone);
       if (restShQ) {
         const baseShare = calib.shoulderShareRad || 0;
-        const shrugUpRad = shoulderLiftRatio * MAX_SHOULDER_LIFT_RAD + reachHigh * THREE.MathUtils.degToRad(2.0);
+        const totalUpLiftRad = clamp(shoulderLiftRatio * MAX_SHOULDER_LIFT_RAD + uShoulderShrugRad, 0, MAX_SHOULDER_LIFT_RAD);
         const netShoulderRad = clamp(
-          baseShare - shrugUpRad - uShoulderShrugRad,
-          THREE.MathUtils.degToRad(-4.5),
-          THREE.MathUtils.degToRad(14.5)
+          baseShare - totalUpLiftRad,
+          baseShare - MAX_SHOULDER_LIFT_RAD,
+          baseShare
         );
         const netShoulderFwdRad = clamp(
-          uShoulderFwdRad + bringClose * liftSide * THREE.MathUtils.degToRad(5.5) - reachBack * THREE.MathUtils.degToRad(4.0),
-          THREE.MathUtils.degToRad(-7.0),
-          THREE.MathUtils.degToRad(8.0)
+          uShoulderFwdRad + bringClose * liftSide * THREE.MathUtils.degToRad(4.5) - reachBack * THREE.MathUtils.degToRad(3.5),
+          THREE.MathUtils.degToRad(ANATOMICAL_JOINT_LIMITS.clavicleFwd[0]),
+          THREE.MathUtils.degToRad(ANATOMICAL_JOINT_LIMITS.clavicleFwd[1])
         );
         if (Math.abs(netShoulderRad) > 1e-5 || Math.abs(netShoulderFwdRad) > 1e-5) {
           _tmpQuat.setFromAxisAngle(calib.localShoulderDropAxis, netShoulderRad);
@@ -2331,28 +2733,25 @@ export function createRigAdapter(modelRoot, meta = {}) {
       }
     }
 
-    // 2. Upper arm (3-DOF glenohumeral ball joint): smooth drop + high-reach climbing + safe bounded progressive twist
+    // 2. Upper arm (3-DOF glenohumeral ball joint): anatomically clamped drop, forward swing, and progressive twist
     const spreadLiftRad = spread * THREE.MathUtils.degToRad(32.0);
     const liftAbductDeg = isWaveMode
       ? 43.0
       : (40.0 - bringClose * 17.0 + reachHigh * 46.0 + reachBack * 12.0 + tugSide * 3.0);
     const liftAbductRad = liftSide * THREE.MathUtils.degToRad(liftAbductDeg);
     const pullAbductRad = pullSide * THREE.MathUtils.degToRad(32.0);
-    // Keep subtle natural Idle inward arm drape on the 3-DOF shoulder joint (NEVER sideways-tilting the elbow!)
     const idleDrapeScale = 1.0 - clamp(Math.max(spread, liftSide, pullSide, uLiftRatio), 0, 1);
     const idleShoulderInwardRad = (calib.forearmInwardRad || 0) * 0.45 * idleDrapeScale;
-    const minDropRad = reachHigh > 1e-4
-      ? THREE.MathUtils.degToRad(12.0 - reachHigh * 36.0)
-      : THREE.MathUtils.degToRad(12.0);
+    const minDropRad = THREE.MathUtils.degToRad(ANATOMICAL_JOINT_LIMITS.upperArmDropFromTPose[0]);
+    const maxDropRad = THREE.MathUtils.degToRad(ANATOMICAL_JOINT_LIMITS.upperArmDropFromTPose[1]);
     const dropAngle = clamp(
       calib.neededDropRad + idleShoulderInwardRad - breathWave * 0.012 - spreadLiftRad - liftAbductRad - pullAbductRad + uDropRad,
       minDropRad,
-      THREE.MathUtils.degToRad(72.0)
+      maxDropRad
     );
 
     _tmpQuat.setFromAxisAngle(calib.localDropAxis, dropAngle);
 
-    // Humeral supination/pronation around dynamic localArmAxis (mirrored polarity for _L (+X) vs _R (-X) so both arms supinate identically)
     const supinSign = (side === 'R') ? 1 : -1;
     const liftSupinDeg = isWaveMode ? 76.0 : (56.0 + bringClose * 10.0 - reachHigh * 14.0 - reachBack * 12.0);
     const rawHumeralRollRad = supinSign * (
@@ -2361,13 +2760,8 @@ export function createRigAdapter(modelRoot, meta = {}) {
         + clamp(uFwdRad / THREE.MathUtils.degToRad(68), 0, 1) * THREE.MathUtils.degToRad(16.0)
       )
       + uArmRollRad;
-    const maxHumeralMin = wTx > 1e-4
-      ? THREE.MathUtils.degToRad(-82.0)
-      : THREE.MathUtils.degToRad(side === 'R' ? -36.0 : -44.0);
-    const maxHumeralMax = wTx > 1e-4
-      ? THREE.MathUtils.degToRad(82.0)
-      : THREE.MathUtils.degToRad(side === 'R' ? 44.0 : 36.0);
-    const totalHumeralRollRad = clamp(rawHumeralRollRad, maxHumeralMin, maxHumeralMax);
+    const maxHumeralRad = THREE.MathUtils.degToRad(ANATOMICAL_JOINT_LIMITS.upperArmRoll[1]);
+    const totalHumeralRollRad = clamp(rawHumeralRollRad, -maxHumeralRad, maxHumeralRad);
     const hasUpRoll1 = !!(armUpRoll1Bone && calib.localArmUpRoll1Axis);
     const upperArmAppliedRoll = (hasUpRoll1 && calib.isArmUpRoll1AncestorOfLower)
       ? totalHumeralRollRad * 0.55
@@ -2385,8 +2779,11 @@ export function createRigAdapter(modelRoot, meta = {}) {
     const txFwdRad = (liftSide * THREE.MathUtils.degToRad(liftFwdDeg))
       + (pullSide * THREE.MathUtils.degToRad(46.0))
       - (spread * THREE.MathUtils.degToRad(10.0));
-    const maxFwdRad = reachHigh > 1e-4 ? THREE.MathUtils.degToRad(104.0) : THREE.MathUtils.degToRad(88.0);
-    const totalFwdRad = clamp(baseFwdRad + txFwdRad + uFwdRad, THREE.MathUtils.degToRad(-20.0), maxFwdRad);
+    const totalFwdRad = clamp(
+      baseFwdRad + txFwdRad + uFwdRad,
+      THREE.MathUtils.degToRad(ANATOMICAL_JOINT_LIMITS.upperArmFwd[0]),
+      THREE.MathUtils.degToRad(ANATOMICAL_JOINT_LIMITS.upperArmFwd[1])
+    );
 
     if (calib.localArmForwardAxis && Math.abs(totalFwdRad) > 1e-4) {
       _tmpQuatB.setFromAxisAngle(calib.localArmForwardAxis, totalFwdRad);
@@ -2395,19 +2792,17 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
     upperArmBone.quaternion.copy(restQ).multiply(_tmpQuat);
 
-    // True 3D glenohumeral socket pivot compensation -> eliminates shoulder tear/dark slit
     if (calib.hasPivotOffset) {
       applyBonePivotCompensation(upperArmBone, calib.pivotOffsetLocal);
     }
 
-    // 2.5 Bounded Upper-Arm Progressive Twist Distribution:
-    // ArmUp01 -> 58% of humeral roll (capped ±20°), ArmUp02 -> 82% (capped ±10°), ArmUp03 -> 100% (ZERO seam above elbow!)
+    // 2.5 Bounded Upper-Arm Progressive Twist Distribution (ArmUp01 -> ArmUp02 -> ArmUp03)
     if (hasUpRoll1 && Math.abs(totalHumeralRollRad) > 1e-4) {
       const restUpR1Q = restQuaternions.get(armUpRoll1Bone);
       if (restUpR1Q) {
         const upRoll1Angle = calib.isArmUpRoll1AncestorOfLower
-          ? clamp(totalHumeralRollRad * 0.45, THREE.MathUtils.degToRad(-22.0), THREE.MathUtils.degToRad(22.0))
-          : clamp(-totalHumeralRollRad * 0.42, THREE.MathUtils.degToRad(-20.0), THREE.MathUtils.degToRad(20.0));
+          ? clamp(totalHumeralRollRad * 0.45, THREE.MathUtils.degToRad(-28.0), THREE.MathUtils.degToRad(28.0))
+          : clamp(-totalHumeralRollRad * 0.45, THREE.MathUtils.degToRad(-26.0), THREE.MathUtils.degToRad(26.0));
         _tmpQuat.setFromAxisAngle(calib.localArmUpRoll1Axis, upRoll1Angle);
         armUpRoll1Bone.quaternion.copy(restUpR1Q).multiply(_tmpQuat);
         if (calib.hasArmUpRoll1PivotOffset) {
@@ -2418,7 +2813,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     if (armUpRoll2Bone && calib.localArmUpRoll2Axis && !calib.isArmUpRoll1AncestorOfLower && Math.abs(totalHumeralRollRad) > 1e-4) {
       const restUpR2Q = restQuaternions.get(armUpRoll2Bone);
       if (restUpR2Q) {
-        const upRoll2Angle = clamp(-totalHumeralRollRad * 0.18, THREE.MathUtils.degToRad(-10.0), THREE.MathUtils.degToRad(10.0));
+        const upRoll2Angle = clamp(-totalHumeralRollRad * 0.22, THREE.MathUtils.degToRad(-14.0), THREE.MathUtils.degToRad(14.0));
         _tmpQuat.setFromAxisAngle(calib.localArmUpRoll2Axis, upRoll2Angle);
         armUpRoll2Bone.quaternion.copy(restUpR2Q).multiply(_tmpQuat);
         if (calib.hasArmUpRoll2PivotOffset) {
@@ -2427,39 +2822,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
       }
     }
 
-    // Progressive forearm + wrist supination/pronation around dynamic worldForearmDir (ZERO twist on cf_J_ArmLow01 elbow hinge!):
-    // 0% at elbow (ArmLow01) -> +45% mid-forearm (ArmLow02_dam, capped ±32°) -> +75% wrist cuff (capped ±48°) -> +100% hand
-    const userForearmRollRad = supinSign * clamp(uElbowRad * 0.08, 0, THREE.MathUtils.degToRad(6.0));
-    const maxForearmMin = wTx > 1e-4
-      ? THREE.MathUtils.degToRad(-78.0)
-      : THREE.MathUtils.degToRad(side === 'R' ? -58.0 : -62.0);
-    const maxForearmMax = wTx > 1e-4
-      ? THREE.MathUtils.degToRad(78.0)
-      : THREE.MathUtils.degToRad(side === 'R' ? 62.0 : 58.0);
-    const totalForearmRollRad = clamp(
-      supinSign * (
-        (liftSide * THREE.MathUtils.degToRad(isWaveMode ? -34.0 : (56.0 + bringClose * 10.0 - reachBack * 20.0)))
-        + (pullSide * THREE.MathUtils.degToRad(34.0))
-      )
-        + userForearmRollRad
-        + uWristRollRad,
-      maxForearmMin,
-      maxForearmMax
-    );
-    const hasSplitForearmRoll = !!(armLow02Bone && calib.localArmLow02RollAxis);
-    const hasWristCuffRoll = !!(wristRollBone && calib.localWristRollAxis);
-
-    const midForearmRollRad = hasSplitForearmRoll
-      ? clamp(totalForearmRollRad * 0.45, THREE.MathUtils.degToRad(-32.0), THREE.MathUtils.degToRad(32.0))
-      : 0;
-    const wristCuffRollRad = (hasWristCuffRoll && !calib.isWristRollAncestorOfHand)
-      ? clamp(totalForearmRollRad * 0.75, THREE.MathUtils.degToRad(-48.0), THREE.MathUtils.degToRad(48.0))
-      : 0;
-    const handRemainderRollRad = hasSplitForearmRoll
-      ? (calib.isArmLow02AncestorOfHand ? (totalForearmRollRad - midForearmRollRad) : totalForearmRollRad)
-      : totalForearmRollRad;
-
-    // 3. Elbow (cf_J_ArmLow01_L/R): STRICT 1-AXIS ANATOMICAL HINGE (ZERO twist, ZERO sideways tilt!)
+    // 3. Elbow (cf_J_ArmLow01_L/R): STRICT 1-DOF ANATOMICAL HINGE [0..140 deg] (ZERO twist, ZERO sideways tilt, NEVER < 0!)
     let elbowAngle = 0;
     if (lowerArmBone) {
       const restLowQ = restQuaternions.get(lowerArmBone);
@@ -2473,8 +2836,8 @@ export function createRigAdapter(modelRoot, meta = {}) {
             + pullSide * THREE.MathUtils.degToRad(34.0)
             - spread * THREE.MathUtils.degToRad(6.0)
             + uElbowRad,
-          THREE.MathUtils.degToRad(3.0),
-          THREE.MathUtils.degToRad(104.0)
+          THREE.MathUtils.degToRad(ANATOMICAL_JOINT_LIMITS.elbowHinge[0]),
+          THREE.MathUtils.degToRad(ANATOMICAL_JOINT_LIMITS.elbowHinge[1])
         );
         _tmpQuat.setFromAxisAngle(calib.localElbowBendAxis, elbowAngle);
         lowerArmBone.quaternion.copy(restLowQ).multiply(_tmpQuat);
@@ -2484,64 +2847,29 @@ export function createRigAdapter(modelRoot, meta = {}) {
       }
     }
 
-    // 3.5 Mid-forearm twist bone (cf_J_ArmLow01_Roll / cf_J_ArmLow02_dam): carries 50% of forearm/wrist axial twist
-    if (hasSplitForearmRoll && Math.abs(midForearmRollRad) > 1e-4) {
-      const restLow02Q = restQuaternions.get(armLow02Bone);
-      if (restLow02Q) {
-        _tmpQuat.setFromAxisAngle(calib.localArmLow02RollAxis, midForearmRollRad);
-        armLow02Bone.quaternion.copy(restLow02Q).multiply(_tmpQuat);
-        if (calib.hasArmLow02PivotOffset) {
-          applyBonePivotCompensation(armLow02Bone, calib.armLow02PivotOffsetLocal);
-        }
-      }
-    }
+    // 4. 4-Stage Forearm Twist Distribution + Clamped Wrist (±70 deg flex, ±25 deg ulnar)
+    const userForearmRollRad = supinSign * clamp(uElbowRad * 0.08, 0, THREE.MathUtils.degToRad(7.0));
+    const rawForearmRollRad = supinSign * (
+        (liftSide * THREE.MathUtils.degToRad(isWaveMode ? -34.0 : (56.0 + bringClose * 10.0 - reachBack * 20.0)))
+        + (pullSide * THREE.MathUtils.degToRad(34.0))
+      )
+      + userForearmRollRad
+      + uWristRollRad;
+    const txWristFlexRad = wTx > 1e-4
+      ? THREE.MathUtils.degToRad(isWaveMode ? (-liftSide * 4.0) : (-liftSide * 6.0 + pullSide * 4.0))
+      : 0;
+    const idleWristScale = wTx > 1e-4 ? 0 : (1.0 - clamp(uLiftRatio * 0.8, 0, 1));
+    const rawWristUlnarRad = (calib.wristRelaxRad || 0) * idleWristScale + uWristUlnarRad;
 
-    // 3.6 Distal wrist-cuff twist bone (cf_J_Hand_Wrist_dam): carries 80% of forearm/wrist axial twist (zero pinch!)
-    if (hasWristCuffRoll && Math.abs(wristCuffRollRad) > 1e-4) {
-      const restWstQ = restQuaternions.get(wristRollBone);
-      if (restWstQ) {
-        _tmpQuat.setFromAxisAngle(calib.localWristRollAxis, wristCuffRollRad);
-        wristRollBone.quaternion.copy(restWstQ).multiply(_tmpQuat);
-        if (calib.hasWristRollPivotOffset) {
-          applyBonePivotCompensation(wristRollBone, calib.wristRollPivotOffsetLocal);
-        }
-      }
-    }
-
-    // 4. Wrist (cf_J_Hand): exact anatomical axes + user orientation controls + mandatory 3D wrist pivot compensation
-    if (handBone) {
-      const restHandQ = restQuaternions.get(handBone);
-      if (restHandQ) {
-        _tmpQuat.identity();
-        if (calib.localHandRollAxis && Math.abs(handRemainderRollRad) > 1e-4) {
-          _tmpQuatB.setFromAxisAngle(calib.localHandRollAxis, handRemainderRollRad);
-          _tmpQuat.multiply(_tmpQuatB);
-        }
-        const txWristFlexRad = wTx > 1e-4
-          ? THREE.MathUtils.degToRad(isWaveMode ? (-liftSide * 4.0) : (-liftSide * 6.0 + pullSide * 4.0))
-          : 0;
-        const netWristFlexRad = clamp(txWristFlexRad + uWristFlexRad, THREE.MathUtils.degToRad(-38.0), THREE.MathUtils.degToRad(38.0));
-        if (calib.localHandFlexAxis && Math.abs(netWristFlexRad) > 1e-4) {
-          _tmpQuatB.setFromAxisAngle(calib.localHandFlexAxis, netWristFlexRad);
-          _tmpQuat.multiply(_tmpQuatB);
-        }
-        const idleWristScale = wTx > 1e-4 ? 0 : (1.0 - clamp(uLiftRatio * 0.8, 0, 1));
-        const netWristUlnarRad = clamp(
-          (calib.wristRelaxRad || 0) * idleWristScale + uWristUlnarRad,
-          THREE.MathUtils.degToRad(-18.0),
-          THREE.MathUtils.degToRad(20.0)
-        );
-        if (calib.localHandUlnarAxis && Math.abs(netWristUlnarRad) > 1e-4) {
-          _tmpQuatB.setFromAxisAngle(calib.localHandUlnarAxis, netWristUlnarRad);
-          _tmpQuat.multiply(_tmpQuatB);
-        }
-
-        handBone.quaternion.copy(restHandQ).multiply(_tmpQuat);
-        if (calib.hasHandPivotOffset) {
-          applyBonePivotCompensation(handBone, calib.handPivotOffsetLocal);
-        }
-      }
-    }
+    applyForearmTwistAndClampedWrist(
+      armLow02Bone,
+      wristRollBone,
+      handBone,
+      calib,
+      rawForearmRollRad,
+      txWristFlexRad + uWristFlexRad,
+      rawWristUlnarRad
+    );
 
     return elbowAngle;
   }
@@ -2848,11 +3176,11 @@ export function createRigAdapter(modelRoot, meta = {}) {
         else _ikEstDir.set(0, 0, 1);
         const armElevRad = Math.acos(clamp(-_ikEstDir.y, -1, 1));
         const elevExcess = Math.max(0, armElevRad - THREE.MathUtils.degToRad(55.0));
-        const autoClavLift = clamp(elevExcess * 0.225, 0, THREE.MathUtils.degToRad(16.0));
+        const autoClavLift = clamp(elevExcess * 0.225, 0, MAX_SHOULDER_LIFT_RAD);
         const baseShare = calib.shoulderShareRad || 0;
-        const shLiftRad = (THREE.MathUtils.degToRad(5.5) + autoClavLift) * w;
-        const netShDrop = clamp(baseShare - shLiftRad, THREE.MathUtils.degToRad(-8.5), THREE.MathUtils.degToRad(13.0));
-        const netShFwd = clamp(THREE.MathUtils.degToRad(11.5) * w, THREE.MathUtils.degToRad(-4.0), THREE.MathUtils.degToRad(13.0));
+        const shLiftRad = clamp((THREE.MathUtils.degToRad(4.0) + autoClavLift) * w, 0, MAX_SHOULDER_LIFT_RAD);
+        const netShDrop = clamp(baseShare - shLiftRad, -MAX_SHOULDER_LIFT_RAD, baseShare);
+        const netShFwd = clamp(THREE.MathUtils.degToRad(10.0) * w, THREE.MathUtils.degToRad(-4.0), THREE.MathUtils.degToRad(10.0));
         _tmpQuat.setFromAxisAngle(calib.localShoulderDropAxis, netShDrop);
         if (calib.localShoulderFwdAxis && Math.abs(netShFwd) > 1e-5) {
           _tmpQuatB.setFromAxisAngle(calib.localShoulderFwdAxis, netShFwd);
@@ -2875,9 +3203,9 @@ export function createRigAdapter(modelRoot, meta = {}) {
       _ikQParent.identity();
     }
 
-    // 3. Single-Pass Analytical Law-of-Cosines 2-Bone IK with 146-deg Soft-Tendon Elbow Cap
-    // (Guarantees 0mm flush cheek/temple contact on BOTH L & R arms even during ±15 deg head turns!)
-    const maxElbowRad = THREE.MathUtils.degToRad(146.0);
+    // 3. Single-Pass Analytical Law-of-Cosines 2-Bone IK with strict 140-deg Anatomical Elbow Cap
+    const minElbowRad = THREE.MathUtils.degToRad(ANATOMICAL_JOINT_LIMITS.elbowHinge[0]);
+    const maxElbowRad = THREE.MathUtils.degToRad(ANATOMICAL_JOINT_LIMITS.elbowHinge[1]);
     const minDistByFlex = Math.sqrt(Math.max(1e-5, L1 * L1 + L2 * L2 - 2 * L1 * L2 * Math.cos(Math.PI - maxElbowRad)));
     const minDist = Math.max(Math.abs(L1 - L2) + 0.018 * armScale, minDistByFlex);
     const maxDist = (L1 + L2) * 0.988;
@@ -2904,11 +3232,11 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
     const cosC = clamp((L1 * L1 + L2 * L2 - d * d) / Math.max(1e-6, 2 * L1 * L2), -1, 1);
     const rawElbowRad = Math.PI - Math.acos(cosC);
-    // Smooth soft-tendon cushion approaching 146 deg above 128 deg (strict 1-axis hinge, zero bounce)
-    const elbowSoftStart = THREE.MathUtils.degToRad(128.0);
+    // Smooth soft-tendon cushion approaching 140 deg above 124 deg (strict 1-axis hinge, never < 0 deg)
+    const elbowSoftStart = THREE.MathUtils.degToRad(124.0);
     const ikElbowRad = rawElbowRad > elbowSoftStart
-      ? clamp(elbowSoftStart + softClampTendon(rawElbowRad - elbowSoftStart, maxElbowRad - elbowSoftStart), THREE.MathUtils.degToRad(5.0), maxElbowRad)
-      : clamp(rawElbowRad, THREE.MathUtils.degToRad(5.0), maxElbowRad);
+      ? clamp(elbowSoftStart + softClampTendon(rawElbowRad - elbowSoftStart, maxElbowRad - elbowSoftStart), minElbowRad, maxElbowRad)
+      : clamp(rawElbowRad, minElbowRad, maxElbowRad);
 
     // 4. Solve exact upper-arm quaternion aligning upper-arm axis + strict 1-axis elbow hinge plane
     _ikU1.subVectors(_ikElbowW, _ikShoulderW).normalize();
@@ -3100,6 +3428,218 @@ export function createRigAdapter(modelRoot, meta = {}) {
     else ikDampState.initR = true;
 
     return THREE.MathUtils.lerp(fkElbowRad, ikElbowRad, w);
+  }
+
+  /**
+   * Interactive 3D Camera-Plane 2-Bone Arm IK for dragging handL / handR:
+   * - Back-downward-outward Pole Vector (with elbow swivel) + Upper-Arm Roll Coupling (ArmUp01/02/03_dam)
+   * - Strict 1-DOF Anatomical Elbow Hinge [0..140 deg] (user drag target 0..135 deg)
+   * - High-elevation clavicle auto-lift strictly clamped [0..10 deg] (0 deg when arm is lowered, never dips!)
+   * - 4-Stage Forearm Twist Distribution + Clamped Wrist (±70 deg flex, ±25 deg ulnar)
+   */
+  function solveInteractiveHandIK(side, userArm = null) {
+    const isL = side === 'L';
+    const sideSign = isL ? 1 : -1;
+    const st = userArmIK[side];
+    const calib = isL ? armCalibL : armCalibR;
+    const shoulderBone = isL ? bones.shoulderL : bones.shoulderR;
+    const upperArmBone = isL ? bones.upperArmL : bones.upperArmR;
+    const armUpRoll1Bone = isL ? bones.armUpRoll1L : bones.armUpRoll1R;
+    const armUpRoll2Bone = isL ? bones.armUpRoll2L : bones.armUpRoll2R;
+    const armUpRoll3Bone = isL ? bones.armUpRoll3L : bones.armUpRoll3R;
+    const lowerArmBone = isL ? bones.lowerArmL : bones.lowerArmR;
+    const armLow02Bone = isL ? bones.armLow02L : bones.armLow02R;
+    const wristRollBone = isL ? bones.wristRollL : bones.wristRollR;
+    const handBone = isL ? bones.handL : bones.handR;
+    if (!st?.active || !upperArmBone || !lowerArmBone || !calib) return 0;
+
+    const restUpQ = restQuaternions.get(upperArmBone);
+    const restLowQ = restQuaternions.get(lowerArmBone);
+    if (!restUpQ || !restLowQ) return 0;
+
+    modelRoot.updateMatrixWorld(true);
+    _ikWristTgt.copy(st.targetRootLocal).applyMatrix4(modelRoot.matrixWorld);
+
+    const armScale = baseRootScale.x > 1e-5 ? (modelRoot.scale.x / baseRootScale.x) : 1.0;
+    const L1 = calib.ikUpperArmLen * armScale;
+    const L2 = calib.ikForearmLen * armScale;
+
+    // 1. Ironclad Clavicle Safety Rule: 0 deg when arm lowered, <= 10 deg upward lift when raised high, NEVER depress!
+    if (shoulderBone && calib.localShoulderDropAxis) {
+      const restShQ = restQuaternions.get(shoulderBone);
+      if (restShQ) {
+        if (upperArmBone.parent) {
+          upperArmBone.parent.updateWorldMatrix(true, false);
+          _ikShoulderW.copy(calib.shoulderSocketInParent).applyMatrix4(upperArmBone.parent.matrixWorld);
+        } else {
+          readLiveGizmoBoneWorld(upperArmBone, _ikShoulderW);
+        }
+        _ikEstDir.subVectors(_ikWristTgt, _ikShoulderW);
+        if (_ikEstDir.lengthSq() > 1e-6) _ikEstDir.normalize();
+        else _ikEstDir.set(0, -1, 0);
+        const armElevRad = Math.acos(clamp(-_ikEstDir.y, -1, 1));
+        const elevExcess = Math.max(0, armElevRad - THREE.MathUtils.degToRad(55.0));
+        const autoLiftRad = clamp(elevExcess * 0.16, 0, MAX_SHOULDER_LIFT_RAD);
+        const userShrugRad = userArm ? THREE.MathUtils.degToRad(clamp(userArm.shoulderShrugDeg || 0, 0, ANATOMICAL_JOINT_LIMITS.clavicleLift[1])) : 0;
+        const userShFwdRad = userArm ? THREE.MathUtils.degToRad(clamp(userArm.shoulderFwdDeg || 0, ANATOMICAL_JOINT_LIMITS.clavicleFwd[0], ANATOMICAL_JOINT_LIMITS.clavicleFwd[1])) : 0;
+        const totalLiftRad = clamp(Math.max(autoLiftRad, userShrugRad), 0, MAX_SHOULDER_LIFT_RAD);
+        const baseShare = calib.shoulderShareRad || 0;
+        const netShDrop = clamp(baseShare - totalLiftRad, -MAX_SHOULDER_LIFT_RAD, baseShare);
+        _tmpQuat.setFromAxisAngle(calib.localShoulderDropAxis, netShDrop);
+        if (calib.localShoulderFwdAxis && Math.abs(userShFwdRad) > 1e-5) {
+          _tmpQuatB.setFromAxisAngle(calib.localShoulderFwdAxis, userShFwdRad);
+          _tmpQuat.premultiply(_tmpQuatB);
+        }
+        shoulderBone.quaternion.copy(restShQ).multiply(_tmpQuat);
+        if (calib.hasShoulderPivotOffset) {
+          applyBonePivotCompensation(shoulderBone, calib.shoulderPivotOffsetLocal);
+        }
+      }
+    }
+
+    if (upperArmBone.parent) {
+      upperArmBone.parent.updateWorldMatrix(true, false);
+      _ikShoulderW.copy(calib.shoulderSocketInParent).applyMatrix4(upperArmBone.parent.matrixWorld);
+      upperArmBone.parent.getWorldQuaternion(_ikQParent);
+    } else {
+      readLiveGizmoBoneWorld(upperArmBone, _ikShoulderW);
+      _ikQParent.identity();
+    }
+
+    // 2. Analytical 2-Bone IK with strict [0..140 deg] 1-DOF elbow hinge (user drag clamped to 0..135 deg)
+    const minElbowRad = THREE.MathUtils.degToRad(ANATOMICAL_JOINT_LIMITS.elbowHinge[0]);
+    const maxUserElbowRad = THREE.MathUtils.degToRad(ANATOMICAL_JOINT_LIMITS.elbowUserDragMax);
+    const maxHardElbowRad = THREE.MathUtils.degToRad(ANATOMICAL_JOINT_LIMITS.elbowHinge[1]);
+    const minDistByFlex = Math.sqrt(Math.max(1e-5, L1 * L1 + L2 * L2 - 2 * L1 * L2 * Math.cos(Math.PI - maxUserElbowRad)));
+    const minDist = Math.max(Math.abs(L1 - L2) + 0.020 * armScale, minDistByFlex);
+    const maxDist = (L1 + L2) * 0.9992;
+
+    _ikDir.subVectors(_ikWristTgt, _ikShoulderW);
+    const rawDist = _ikDir.length();
+    const d = clamp(rawDist, minDist, maxDist);
+    if (rawDist > 1e-5) _ikDir.divideScalar(rawDist);
+    else _ikDir.set(0, -1, 0);
+
+    // 3. Natural Back-Downward-Outward Pole Vector in torso frame + optional elbow swivel
+    if (bones.spine03) {
+      bones.spine03.getWorldQuaternion(_ikCharQuat);
+    } else {
+      _ikCharQuat.copy(modelRoot.quaternion);
+    }
+    _ikCharLeft.set(1, 0, 0).applyQuaternion(_ikCharQuat).normalize();
+    _ikCharUp.set(0, 1, 0).applyQuaternion(_ikCharQuat).normalize();
+    _ikCharFwd.set(0, 0, 1).applyQuaternion(_ikCharQuat).normalize();
+
+    _ikPoleRel.copy(_ikCharLeft).multiplyScalar(sideSign * 0.34)
+      .addScaledVector(_ikCharUp, -0.74)
+      .addScaledVector(_ikCharFwd, -0.52);
+
+    const swivelDeg = (st.poleSwivelDeg || 0) + (userArm ? (userArm.armRollDeg || 0) * 0.45 : 0);
+    if (Math.abs(swivelDeg) > 1e-3) {
+      _uIkQuat.setFromAxisAngle(_ikDir, THREE.MathUtils.degToRad(clamp(swivelDeg, -65, 65)));
+      _ikPoleRel.applyQuaternion(_uIkQuat);
+    }
+
+    _ikBendDir.copy(_ikPoleRel).addScaledVector(_ikDir, -_ikPoleRel.dot(_ikDir));
+    if (_ikBendDir.lengthSq() < 1e-6) {
+      _ikBendDir.copy(_ikCharLeft).multiplyScalar(sideSign * 0.6).addScaledVector(_ikCharFwd, -0.8);
+      _ikBendDir.addScaledVector(_ikDir, -_ikBendDir.dot(_ikDir));
+    }
+    _ikBendDir.normalize();
+
+    const cosA = clamp((L1 * L1 + d * d - L2 * L2) / Math.max(1e-6, 2 * L1 * d), -1, 1);
+    const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+    _ikElbowW.copy(_ikShoulderW)
+      .addScaledVector(_ikDir, L1 * cosA)
+      .addScaledVector(_ikBendDir, L1 * sinA);
+
+    const cosC = clamp((L1 * L1 + L2 * L2 - d * d) / Math.max(1e-6, 2 * L1 * L2), -1, 1);
+    const rawElbowRad = Math.PI - Math.acos(cosC);
+    const elbowSoftStart = THREE.MathUtils.degToRad(122.0);
+    const ikElbowRad = rawElbowRad > elbowSoftStart
+      ? clamp(elbowSoftStart + softClampTendon(rawElbowRad - elbowSoftStart, maxHardElbowRad - elbowSoftStart), minElbowRad, maxHardElbowRad)
+      : clamp(rawElbowRad, minElbowRad, maxHardElbowRad);
+
+    // 4. Upper-Arm Roll Coupling: align cf_J_ArmUp00 so the 1-DOF elbow hinge sits cleanly on the Pole bend plane
+    _ikU1.subVectors(_ikElbowW, _ikShoulderW).normalize();
+    _ikV1.copy(_ikShoulderW).addScaledVector(_ikDir, d).sub(_ikElbowW).normalize();
+    _ikB1.crossVectors(_ikU1, _ikV1);
+    if (_ikB1.lengthSq() < 1e-6) _ikB1.crossVectors(_ikBendDir, _ikU1);
+    _ikB1.normalize();
+    _ikC1.crossVectors(_ikU1, _ikB1).normalize();
+
+    _ikU0.copy(calib.worldUpperArmDir).normalize();
+    _ikB0.copy(calib.worldElbowBendAxis).normalize();
+    _ikC0.crossVectors(_ikU0, _ikB0).normalize();
+    _ikB0.crossVectors(_ikC0, _ikU0).normalize();
+
+    _ikM0.makeBasis(_ikU0, _ikB0, _ikC0);
+    _ikM1.makeBasis(_ikU1, _ikB1, _ikC1);
+    _ikM0.transpose();
+    _ikMDelta.multiplyMatrices(_ikM1, _ikM0);
+    _ikQDelta.setFromRotationMatrix(_ikMDelta);
+
+    _ikQTarget.copy(_ikQParent).invert().multiply(_ikQDelta).multiply(calib.upperArmRestWorldQuat);
+    upperArmBone.quaternion.copy(_ikQTarget);
+
+    // Strict 1-Axis Anatomical Elbow Hinge (cf_J_ArmLow01_L/R, 0..140 deg — ZERO twist/tilt)
+    _tmpQuat.setFromAxisAngle(calib.localElbowBendAxis, ikElbowRad);
+    lowerArmBone.quaternion.copy(restLowQ).multiply(_tmpQuat);
+
+    if (calib.hasPivotOffset) applyBonePivotCompensation(upperArmBone, calib.pivotOffsetLocal);
+    if (calib.hasElbowPivotOffset) applyBonePivotCompensation(lowerArmBone, calib.elbowPivotOffsetLocal);
+
+    // 5. Progressive Upper-Arm Twist Distribution (ArmUp01/02/03_dam) to keep deltoid & biceps smooth
+    let upTwistRad = 0;
+    if (calib.localArmAxis) {
+      _ikQUpRel.copy(restUpQ).invert().multiply(upperArmBone.quaternion);
+      if (_ikQUpRel.w < 0) _ikQUpRel.set(-_ikQUpRel.x, -_ikQUpRel.y, -_ikQUpRel.z, -_ikQUpRel.w);
+      const uax = calib.localArmAxis;
+      const uProj = _ikQUpRel.x * uax.x + _ikQUpRel.y * uax.y + _ikQUpRel.z * uax.z;
+      _ikQUpTwist.set(uax.x * uProj, uax.y * uProj, uax.z * uProj, _ikQUpRel.w);
+      if (_ikQUpTwist.lengthSq() > 1e-8) {
+        _ikQUpTwist.normalize();
+        const uSin = _ikQUpTwist.x * uax.x + _ikQUpTwist.y * uax.y + _ikQUpTwist.z * uax.z;
+        upTwistRad = softClampTendon(2 * Math.atan2(uSin, _ikQUpTwist.w), THREE.MathUtils.degToRad(ANATOMICAL_JOINT_LIMITS.upperArmRoll[1]));
+      }
+    }
+    if (armUpRoll1Bone && restQuaternions.has(armUpRoll1Bone) && !calib.isArmUpRoll1AncestorOfLower) {
+      const ax1 = calib.localArmUpRoll1Axis || calib.localArmAxis;
+      _tmpQuat.setFromAxisAngle(ax1, -upTwistRad * 0.58);
+      armUpRoll1Bone.quaternion.copy(restQuaternions.get(armUpRoll1Bone)).multiply(_tmpQuat);
+      if (calib.hasArmUpRoll1PivotOffset) applyBonePivotCompensation(armUpRoll1Bone, calib.armUpRoll1PivotOffsetLocal);
+    }
+    if (armUpRoll2Bone && restQuaternions.has(armUpRoll2Bone)) {
+      const ax2 = calib.localArmUpRoll2Axis || calib.localArmAxis;
+      _tmpQuat.setFromAxisAngle(ax2, -upTwistRad * 0.32);
+      armUpRoll2Bone.quaternion.copy(restQuaternions.get(armUpRoll2Bone)).multiply(_tmpQuat);
+      if (calib.hasArmUpRoll2PivotOffset) applyBonePivotCompensation(armUpRoll2Bone, calib.armUpRoll2PivotOffsetLocal);
+    }
+    if (armUpRoll3Bone && restQuaternions.has(armUpRoll3Bone)) {
+      const ax3 = calib.localArmUpRoll3Axis || calib.localArmAxis;
+      _tmpQuat.setFromAxisAngle(ax3, -upTwistRad * 0.12);
+      armUpRoll3Bone.quaternion.copy(restQuaternions.get(armUpRoll3Bone)).multiply(_tmpQuat);
+      if (calib.hasArmUpRoll3PivotOffset) applyBonePivotCompensation(armUpRoll3Bone, calib.armUpRoll3PivotOffsetLocal);
+    }
+
+    // 6. 4-Stage Forearm Twist Distribution + Clamped Wrist (auto-pronation coupling + user twistMode offsets)
+    const supinSign = isL ? -1 : 1;
+    const autoForearmRollRad = supinSign * clamp(ikElbowRad * 0.10, 0, THREE.MathUtils.degToRad(10.0));
+    const uWristRollRad = userArm ? THREE.MathUtils.degToRad(userArm.wristRollDeg || 0) : 0;
+    const uWristFlexRad = userArm ? THREE.MathUtils.degToRad(userArm.wristFlexDeg || 0) : 0;
+    const uWristUlnarRad = userArm ? THREE.MathUtils.degToRad(userArm.wristUlnarDeg || 0) : 0;
+
+    applyForearmTwistAndClampedWrist(
+      armLow02Bone,
+      wristRollBone,
+      handBone,
+      calib,
+      autoForearmRollRad + uWristRollRad,
+      uWristFlexRad,
+      uWristUlnarRad
+    );
+
+    return ikElbowRad;
   }
 
   /**
@@ -3470,6 +4010,52 @@ export function createRigAdapter(modelRoot, meta = {}) {
     modelRoot.scale.copy(baseRootScale);
     modelRoot.position.copy(baseRootPosition);
     lastSolvedMaskPose.valid = false;
+    liveElbowShaderState.bendL = 0;
+    liveElbowShaderState.bendR = 0;
+  }
+
+  function updateLiveElbowShaderState(elbowAngleL, elbowAngleR) {
+    if (!elbowShaderConfig || !bodyMesh) {
+      liveElbowShaderState.bendL = 0;
+      liveElbowShaderState.bendR = 0;
+      return;
+    }
+    const maxFlexRad = THREE.MathUtils.degToRad(ANATOMICAL_JOINT_LIMITS.elbowHinge[1]);
+    liveElbowShaderState.bendL = clamp((elbowAngleL || 0) / maxFlexRad, 0, 1);
+    liveElbowShaderState.bendR = clamp((elbowAngleR || 0) / maxFlexRad, 0, 1);
+
+    modelRoot.updateMatrixWorld(true);
+    _elbInvMeshW.copy(bodyMesh.matrixWorld).invert();
+
+    const solveSideDirs = (upB, lowB, handB, outDir, tanDir) => {
+      if (!upB || !lowB || !handB) return;
+      readLiveGizmoBoneWorld(upB, _elbSL);
+      readLiveGizmoBoneWorld(lowB, _elbEL);
+      readLiveGizmoBoneWorld(handB, _elbHL);
+      _elbU.subVectors(_elbEL, _elbSL);
+      _elbF.subVectors(_elbHL, _elbEL);
+      if (_elbU.lengthSq() > 1e-8) _elbU.normalize();
+      else _elbU.set(0, -1, 0);
+      if (_elbF.lengthSq() > 1e-8) _elbF.normalize();
+      else _elbF.copy(_elbU);
+
+      // Outer Olecranon bisector in world space: normalize(uW - fW) points away from inner crease toward outer elbow tip
+      outDir.subVectors(_elbU, _elbF);
+      if (outDir.lengthSq() < 1e-5) {
+        outDir.set(0, 0, -1);
+      }
+      outDir.transformDirection(_elbInvMeshW).normalize();
+
+      // Longitudinal tangent in world space: normalize(uW + fW) points upper-arm -> forearm, orthogonal to outDir
+      tanDir.addVectors(_elbU, _elbF);
+      if (tanDir.lengthSq() < 1e-5) {
+        tanDir.copy(_elbU);
+      }
+      tanDir.transformDirection(_elbInvMeshW).normalize();
+    };
+
+    solveSideDirs(bones.upperArmL, bones.lowerArmL, bones.handL, liveElbowShaderState.liveOutDirL, liveElbowShaderState.liveTanDirL);
+    solveSideDirs(bones.upperArmR, bones.lowerArmR, bones.handR, liveElbowShaderState.liveOutDirR, liveElbowShaderState.liveTanDirR);
   }
 
   function lockProtectedBones(allowTransformShoulderLift = false) {
@@ -3744,6 +4330,13 @@ export function createRigAdapter(modelRoot, meta = {}) {
       armCalibR, breath, 'R', armOverlay, userArmR
     );
 
+    if (useUserPose && userArmIK.L.active) {
+      elbowAngleL = solveInteractiveHandIK('L', userArmL);
+    }
+    if (useUserPose && userArmIK.R.active) {
+      elbowAngleR = solveInteractiveHandIK('R', userArmR);
+    }
+
     // 3. Natural neck & head micro-motion + dedicated neck (cf_J_Neck) & head controls (with true neck-base pivot)
     const lookYaw = mouseNDC ? clamp(mouseNDC.x * 0.13, -0.13, 0.13) * idleMix : 0;
     const lookPitch = mouseNDC ? clamp(-mouseNDC.y * 0.07, -0.07, 0.07) * idleMix : 0;
@@ -3801,7 +4394,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
       applyBonePivotCompensation(bones.head, bonePivots.head);
     }
 
-    // 3.5 Safe clamped leg, progressive thigh twist (LegUp01/02/03), strict 1-axis knee hinge, shin roll, and ankle controls
+    // 3.5 Safe clamped leg, progressive thigh twist (LegUp01/02/03), strict 1-axis knee hinge [0..138 deg], shin roll, and ankle controls
     let kneeAngleL = 0;
     let kneeAngleR = 0;
     const applyLegPose = (sideTag, pitchDeg, rollDeg, yawDeg, kneeDeg, footPitchDeg, footYawDeg, footRollDeg) => {
@@ -3813,13 +4406,17 @@ export function createRigAdapter(modelRoot, meta = {}) {
       const rollKey = sideTag === 'L' ? 'legLowRollL' : 'legLowRollR';
       const ftKey = sideTag === 'L' ? 'footL' : 'footR';
       const sign = sideTag === 'L' ? 1 : -1;
-      const pRad = THREE.MathUtils.degToRad(pitchDeg);
-      const rRad = THREE.MathUtils.degToRad(rollDeg) * sign;
-      const yRad = THREE.MathUtils.degToRad(yawDeg);
-      const kRad = clamp(THREE.MathUtils.degToRad(kneeDeg), 0, THREE.MathUtils.degToRad(48.0));
-      const fPitchRad = THREE.MathUtils.degToRad(footPitchDeg);
-      const fYawRad = THREE.MathUtils.degToRad(footYawDeg);
-      const fRollRad = THREE.MathUtils.degToRad(footRollDeg);
+      const pRad = THREE.MathUtils.degToRad(clamp(pitchDeg, ANATOMICAL_JOINT_LIMITS.legPitch[0], ANATOMICAL_JOINT_LIMITS.legPitch[1]));
+      const rRad = THREE.MathUtils.degToRad(clamp(rollDeg, ANATOMICAL_JOINT_LIMITS.legRoll[0], ANATOMICAL_JOINT_LIMITS.legRoll[1])) * sign;
+      const yRad = THREE.MathUtils.degToRad(clamp(yawDeg, ANATOMICAL_JOINT_LIMITS.legYaw[0], ANATOMICAL_JOINT_LIMITS.legYaw[1]));
+      const kRad = clamp(
+        THREE.MathUtils.degToRad(kneeDeg),
+        THREE.MathUtils.degToRad(ANATOMICAL_JOINT_LIMITS.kneeHinge[0]),
+        THREE.MathUtils.degToRad(ANATOMICAL_JOINT_LIMITS.kneeHinge[1])
+      );
+      const fPitchRad = THREE.MathUtils.degToRad(clamp(footPitchDeg, ANATOMICAL_JOINT_LIMITS.footPitch[0], ANATOMICAL_JOINT_LIMITS.footPitch[1]));
+      const fYawRad = THREE.MathUtils.degToRad(clamp(footYawDeg, ANATOMICAL_JOINT_LIMITS.footYaw[0], ANATOMICAL_JOINT_LIMITS.footYaw[1]));
+      const fRollRad = THREE.MathUtils.degToRad(clamp(footRollDeg, ANATOMICAL_JOINT_LIMITS.footRoll[0], ANATOMICAL_JOINT_LIMITS.footRoll[1]));
 
       if (bones[upKey] && boneBasis[upKey]) {
         if (Math.abs(pRad) > 1e-4) applyAdditiveAxisAngle(bones[upKey], boneBasis[upKey].right, -pRad);
@@ -3843,7 +4440,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
         }
       }
 
-      // Strict 1-Axis Anatomical Knee Hinge on cf_J_LegLow01_L/R (ONLY flexion axis — zero twist or sideways tilt!)
+      // Strict 1-Axis Anatomical Knee Hinge on cf_J_LegLow01_L/R [0..138 deg] (ONLY flexion axis — zero twist or sideways tilt!)
       if (bones[lowKey] && boneBasis[lowKey] && kRad > 1e-4) {
         applyAdditiveAxisAngle(bones[lowKey], boneBasis[lowKey].right, kRad);
         if (bonePivots[lowKey]) applyBonePivotCompensation(bones[lowKey], bonePivots[lowKey]);
@@ -3859,14 +4456,14 @@ export function createRigAdapter(modelRoot, meta = {}) {
       if (bones[ftKey] && boneBasis[ftKey]) {
         const levelComp = pRad - kRad * 0.85 + fPitchRad;
         if (Math.abs(levelComp) > 1e-4) {
-          applyAdditiveAxisAngle(bones[ftKey], boneBasis[ftKey].right, clamp(levelComp, -0.48, 0.45));
+          applyAdditiveAxisAngle(bones[ftKey], boneBasis[ftKey].right, clamp(levelComp, THREE.MathUtils.degToRad(-35.0), THREE.MathUtils.degToRad(42.0)));
         }
         if (Math.abs(footYawRemRad) > 1e-4) {
-          applyAdditiveAxisAngle(bones[ftKey], boneBasis[ftKey].up, clamp(footYawRemRad, -0.46, 0.46));
+          applyAdditiveAxisAngle(bones[ftKey], boneBasis[ftKey].up, clamp(footYawRemRad, THREE.MathUtils.degToRad(-30.0), THREE.MathUtils.degToRad(30.0)));
         }
         const netFootRoll = -rRad * 0.7 + fRollRad;
         if (Math.abs(netFootRoll) > 1e-4) {
-          applyAdditiveAxisAngle(bones[ftKey], boneBasis[ftKey].fwd, clamp(netFootRoll, -0.28, 0.28));
+          applyAdditiveAxisAngle(bones[ftKey], boneBasis[ftKey].fwd, clamp(netFootRoll, THREE.MathUtils.degToRad(-18.0), THREE.MathUtils.degToRad(18.0)));
         }
         if (bonePivots[ftKey]) applyBonePivotCompensation(bones[ftKey], bonePivots[ftKey]);
       }
@@ -3995,6 +4592,19 @@ export function createRigAdapter(modelRoot, meta = {}) {
         elbowAngleL = lastCollisionStats.elbowAngles.L;
         elbowAngleR = lastCollisionStats.elbowAngles.R;
       }
+      if (lastCollisionStats?.resolvedCount > 0) {
+        modelRoot.updateMatrixWorld(true);
+        if (userArmIK.L.active && bones.handL) {
+          readLiveGizmoBoneWorld(bones.handL, _uIkTmpW);
+          modelRoot.worldToLocal(_uIkTmpW);
+          userArmIK.L.targetRootLocal.lerp(_uIkTmpW, 0.45);
+        }
+        if (userArmIK.R.active && bones.handR) {
+          readLiveGizmoBoneWorld(bones.handR, _uIkTmpW);
+          modelRoot.worldToLocal(_uIkTmpW);
+          userArmIK.R.targetRootLocal.lerp(_uIkTmpW, 0.45);
+        }
+      }
     } else {
       lastCollisionStats = { resolvedCount: 0, maxPenMm: 0 };
     }
@@ -4011,6 +4621,9 @@ export function createRigAdapter(modelRoot, meta = {}) {
     if ((poseMode !== 'rest' || wTx > 1e-4) && !useUserPose) {
       groundModelToFloor();
     }
+
+    // 4.8 Sync live anatomical elbow sculpting shader uniforms (post-IK, post-collision, post-ground-lock)
+    updateLiveElbowShaderState(elbowAngleL, elbowAngleR);
   }
 
   function groundModelToFloor() {
@@ -4090,8 +4703,8 @@ export function createRigAdapter(modelRoot, meta = {}) {
   }
 
   /**
-   * Returns 17 anatomical joint world positions synced to the real skinned mesh for BOTH
-   * kead_before.glb and kead_after.glb, powering X-Ray joint drag mode.
+   * Returns 17 anatomical joint world positions synced directly to each live bone's matrixWorld
+   * via real skinned-mesh joint anchors for BOTH kead_before.glb and kead_after.glb.
    */
   function getSkeletonJoints(poseMode = 'idle') {
     modelRoot.updateMatrixWorld(true);
@@ -4102,7 +4715,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     if (hasRig) {
       const read = (role, fallback) => {
         if (bones[role]) {
-          return getAlignedBoneWorldPos(bones[role], new THREE.Vector3());
+          return readLiveGizmoBoneWorld(bones[role], new THREE.Vector3());
         }
         return fallback;
       };
@@ -4110,16 +4723,11 @@ export function createRigAdapter(modelRoot, meta = {}) {
       const spine = read('spine01', toWorld(0, H * 0.61, 0));
       const chest = read('spine02', read('spine03', toWorld(0, H * 0.72, 0)));
       const neck = read('neck', toWorld(0, H * 0.83, 0));
-      const head = read('head', toWorld(0, H * 0.90, 0));
-      // Place draggable shoulder dot right at the visible outer shoulder cap (never colliding with neck/chest)
-      const upArmL = read('upperArmL', toWorld(H * 0.075, H * 0.81, -0.015));
-      const clavL = bones.shoulderL ? read('shoulderL', upArmL) : upArmL;
-      const shoulderL = clavL.clone().lerp(upArmL, 0.78);
+      const head = getHeadWorldPosition(new THREE.Vector3());
+      const shoulderL = read('upperArmL', toWorld(H * 0.075, H * 0.81, -0.015));
       const elbowL = read('lowerArmL', toWorld(H * 0.16, H * 0.65, 0));
       const handL = read('handL', toWorld(H * 0.18, H * 0.49, 0.02));
-      const upArmR = read('upperArmR', toWorld(-H * 0.075, H * 0.81, -0.015));
-      const clavR = bones.shoulderR ? read('shoulderR', upArmR) : upArmR;
-      const shoulderR = clavR.clone().lerp(upArmR, 0.78);
+      const shoulderR = read('upperArmR', toWorld(-H * 0.075, H * 0.81, -0.015));
       const elbowR = read('lowerArmR', toWorld(-H * 0.16, H * 0.65, 0));
       const handR = read('handR', toWorld(-H * 0.18, H * 0.49, 0.02));
       const hipL = read('upperLegL', toWorld(H * 0.052, H * 0.50, 0));
@@ -4279,6 +4887,8 @@ export function createRigAdapter(modelRoot, meta = {}) {
       rootPosition: [r3(modelRoot.position.x), r3(modelRoot.position.y), r3(modelRoot.position.z)],
       rootScale: [r3(modelRoot.scale.x), r3(modelRoot.scale.y), r3(modelRoot.scale.z)],
       userPose: activeDrag,
+      userArmIK: { L: userArmIK.L.active, R: userArmIK.R.active },
+      elbowBend: { L: r3(liveElbowShaderState.bendL), R: r3(liveElbowShaderState.bendR) },
       selfCollision: {
         colliderCount: selfCollision ? selfCollision.colliders.length : 0,
         lastResolvedCount: lastCollisionStats.resolvedCount,
@@ -4308,6 +4918,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     bodyMesh,
     totalHeight,
     restHeadWorldPos,
+    ANATOMICAL_JOINT_LIMITS,
     resetToRestPose,
     groundModelToFloor,
     triggerReaction,
@@ -4318,8 +4929,11 @@ export function createRigAdapter(modelRoot, meta = {}) {
     getSolvedMaskPose,
     getHipsWorldPosition,
     getSkeletonJoints,
+    getElbowShaderConfig: () => elbowShaderConfig,
+    getLiveElbowShaderState: () => liveElbowShaderState,
     createSyncedSkeletonHelper,
     getDebugRigReport,
+    beginUserHandleDrag,
     adjustUserPose,
     resetUserPose,
     hasUserPose

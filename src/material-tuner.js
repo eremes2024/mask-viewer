@@ -69,9 +69,45 @@ function isBodySkinMesh(name, matName) {
 // across both kead_before.glb and kead_after.glb (eliminates Pure DQS joint bulging without LBS V-pinch).
 const DEFAULT_HYBRID_DQS_WEIGHT = 0.57;
 
+function createElbowSculptUniforms(elbowCfg = null) {
+  return {
+    uElbowBendL: { value: 0.0 },
+    uElbowBendR: { value: 0.0 },
+    uElbowBindUnitsPerM: { value: elbowCfg?.bindUnitsPerMeter ?? 0.08376 },
+    uElbowPostUnitsPerM: { value: elbowCfg?.postSkinUnitsPerMeter ?? 0.08376 },
+    uElbowPivotBindL: { value: (elbowCfg?.pivotBindL || new THREE.Vector3(0.032, 0.122, -0.003)).clone() },
+    uElbowAxisUBindL: { value: (elbowCfg?.axisUBindL || new THREE.Vector3(1, 0, 0)).clone() },
+    uElbowAxisIBindL: { value: (elbowCfg?.axisIBindL || new THREE.Vector3(0, 0, 1)).clone() },
+    uElbowPivotBindR: { value: (elbowCfg?.pivotBindR || new THREE.Vector3(-0.032, 0.122, -0.003)).clone() },
+    uElbowAxisUBindR: { value: (elbowCfg?.axisUBindR || new THREE.Vector3(-1, 0, 0)).clone() },
+    uElbowAxisIBindR: { value: (elbowCfg?.axisIBindR || new THREE.Vector3(0, 0, 1)).clone() },
+    uElbowLiveOutDirL: { value: new THREE.Vector3(0, 1, 0) },
+    uElbowLiveTanDirL: { value: new THREE.Vector3(1, 0, 0) },
+    uElbowLiveOutDirR: { value: new THREE.Vector3(0, 1, 0) },
+    uElbowLiveTanDirR: { value: new THREE.Vector3(-1, 0, 0) }
+  };
+}
+
 const DQS_PARS_GLSL = `
 #ifdef USE_SKINNING
 uniform float uDqsWeight;
+uniform float uElbowBendL;
+uniform float uElbowBendR;
+uniform float uElbowBindUnitsPerM;
+uniform float uElbowPostUnitsPerM;
+uniform vec3 uElbowPivotBindL;
+uniform vec3 uElbowAxisUBindL;
+uniform vec3 uElbowAxisIBindL;
+uniform vec3 uElbowPivotBindR;
+uniform vec3 uElbowAxisUBindR;
+uniform vec3 uElbowAxisIBindR;
+uniform vec3 uElbowLiveOutDirL;
+uniform vec3 uElbowLiveTanDirL;
+uniform vec3 uElbowLiveOutDirR;
+uniform vec3 uElbowLiveTanDirR;
+#ifdef USE_ELBOW_CREASE_AO
+varying float vElbowCreaseAO;
+#endif
 
 void dqsMat4ToDQ( const in mat4 m, out vec4 qr, out vec4 qd, out mat4 rigidMat, out float maxScaleDev ) {
   float sx = max( length( m[0].xyz ), 1e-6 );
@@ -124,6 +160,97 @@ void dqsMat4ToDQ( const in mat4 m, out vec4 qr, out vec4 qd, out mat4 rigidMat, 
 
 vec3 dqsRotate( const in vec4 q, const in vec3 v ) {
   return v + 2.0 * cross( q.xyz, cross( q.xyz, v ) + q.w * v );
+}
+
+void dqsEvalElbowSculptSide(
+  const in vec3 bindPos,
+  const in float elbowBend,
+  const in vec3 pivotBind,
+  const in vec3 axisUBind,
+  const in vec3 axisIBind,
+  const in vec3 liveOutDir,
+  const in vec3 liveTanDir,
+  inout vec3 outDisp,
+  inout vec3 outNormTilt,
+  inout float outAO
+) {
+  if ( elbowBend <= 0.02 ) return;
+  float invBindScale = 1.0 / max( uElbowBindUnitsPerM, 1e-5 );
+  vec3 relM = ( bindPos - pivotBind ) * invBindScale;
+  float s = dot( relM, axisUBind );
+  if ( abs( s ) >= 0.052 ) return;
+
+  float inOutM = dot( relM, axisIBind );
+  vec3 axisLBind = cross( axisUBind, axisIBind );
+  float latM = dot( relM, axisLBind );
+  float radM = length( vec2( inOutM, latM ) );
+  if ( radM >= 0.065 || radM < 1e-5 ) return;
+
+  float cosInner = inOutM / radM;
+  float cosOuter = -cosInner;
+
+  // 1. Outer Olecranon Tip: narrow angular cone (pow 4.5) activating past ~42 deg (uElbowBend > 0.30)
+  if ( cosOuter > 0.0 && elbowBend > 0.30 ) {
+    float tTip = smoothstep( 0.30, 0.78, elbowBend );
+    float sTip = s - 0.002;
+    float uTip = sTip / 0.038;
+    if ( abs( uTip ) < 1.0 ) {
+      float oneMinus = 1.0 - uTip * uTip;
+      float longTip = oneMinus * oneMinus;
+      float dLongDs = ( -4.0 * uTip * oneMinus ) / 0.038;
+      float angTip = pow( cosOuter, 4.5 );
+      float wTip = tTip * longTip * angTip;
+      outDisp += liveOutDir * ( 0.0035 * wTip * uElbowPostUnitsPerM );
+      outDisp += liveTanDir * ( -s * 0.18 * wTip * uElbowPostUnitsPerM );
+      // Convex bony ridge normal gradient (-dh/ds along liveTanDir)
+      float dhDs = 0.0035 * tTip * angTip * dLongDs;
+      outNormTilt += liveTanDir * clamp( -dhDs * 1.45, -0.26, 0.26 );
+    }
+  }
+
+  // 2. Inner Cubital V-Crease + 2-3cm Flanking Biceps/Forearm Fullness & Deep-Flexion Contact Cushion
+  if ( cosInner > 0.0 ) {
+    float tCrease = smoothstep( 0.18, 0.84, elbowBend );
+    float sCrease = s + 0.002;
+    float uV = sCrease / 0.021;
+    float angV = pow( cosInner, 4.0 );
+    if ( abs( uV ) < 1.0 ) {
+      float oneMinusV = 1.0 - uV * uV;
+      float longV = oneMinusV * oneMinusV;
+      float dLongVDs = ( -4.0 * uV * oneMinusV ) / 0.021;
+      float wV = tCrease * longV * angV;
+      // Pull rounded C-curve inward toward hinge (+liveOutDir) + converge longitudinally into human V-fold
+      outDisp += liveOutDir * ( 0.0052 * wV * uElbowPostUnitsPerM );
+      outDisp += liveTanDir * ( -sCrease * 0.24 * wV * uElbowPostUnitsPerM );
+      // Concave V-fold normal gradient (+A * dw/ds along liveTanDir)
+      float dVDs = 0.0052 * tCrease * angV * dLongVDs;
+      outNormTilt += liveTanDir * clamp( dVDs * 1.35, -0.30, 0.30 );
+    }
+
+    float absSC = abs( sCrease );
+    if ( absSC > 0.010 && absSC < 0.048 ) {
+      float dPad = ( absSC - 0.024 ) / 0.012;
+      float padBell = exp( -dPad * dPad );
+      float padWindow = smoothstep( 0.010, 0.018, absSC ) * ( 1.0 - smoothstep( 0.036, 0.048, absSC ) );
+      float angPad = pow( cosInner, 2.6 );
+      float padFlex = smoothstep( 0.22, 0.64, elbowBend ) * ( 1.0 - 0.75 * smoothstep( 0.74, 0.94, elbowBend ) );
+      float wPad = padFlex * padBell * padWindow * angPad;
+      outDisp += liveOutDir * ( -0.0012 * wPad * uElbowPostUnitsPerM );
+
+      // Above 112 deg, soft biceps & forearm pads compress tangentially so they never self-intersect up to 140 deg
+      float contactSep = smoothstep( 0.78, 1.0, elbowBend ) * padBell * padWindow * angPad;
+      float signSC = sCrease >= 0.0 ? 1.0 : -1.0;
+      outDisp += liveTanDir * ( signSC * 0.0032 * contactSep * uElbowPostUnitsPerM );
+    }
+
+    float uAO = sCrease / 0.025;
+    if ( abs( uAO ) < 1.0 ) {
+      float omAO = 1.0 - uAO * uAO;
+      float longAO = omAO * omAO;
+      float sideAO = clamp( 1.32 * smoothstep( 0.20, 0.86, elbowBend ) * longAO * pow( cosInner, 2.6 ), 0.0, 1.0 );
+      outAO = max( outAO, sideAO );
+    }
+  }
 }
 #endif
 `;
@@ -215,6 +342,21 @@ const DQS_BASE_GLSL = `
     float scaleAtten = 1.0 - smoothstep( 0.08, 0.24, dqsScaleDev );
     dqsEffWeight = clamp( uDqsWeight, 0.0, 1.0 ) * scaleAtten;
   }
+
+  vec3 dqsElbowDisp = vec3( 0.0 );
+  vec3 dqsElbowNormTilt = vec3( 0.0 );
+  float dqsElbowAO = 0.0;
+  dqsEvalElbowSculptSide(
+    position, uElbowBendL, uElbowPivotBindL, uElbowAxisUBindL, uElbowAxisIBindL,
+    uElbowLiveOutDirL, uElbowLiveTanDirL, dqsElbowDisp, dqsElbowNormTilt, dqsElbowAO
+  );
+  dqsEvalElbowSculptSide(
+    position, uElbowBendR, uElbowPivotBindR, uElbowAxisUBindR, uElbowAxisIBindR,
+    uElbowLiveOutDirR, uElbowLiveTanDirR, dqsElbowDisp, dqsElbowNormTilt, dqsElbowAO
+  );
+  #ifdef USE_ELBOW_CREASE_AO
+    vElbowCreaseAO = dqsElbowAO;
+  #endif
 #endif
 `;
 
@@ -224,7 +366,7 @@ const DQS_NORMAL_GLSL = `
   float lbsNLen = length( lbsNormal );
   vec3 lbsNUnit = lbsNLen > 1e-6 ? ( lbsNormal / lbsNLen ) : objectNormal;
   vec3 dqsNUnit = normalize( dqsRotate( dqsQr, objectNormal ) );
-  vec3 blendedNormal = mix( lbsNUnit, dqsNUnit, dqsEffWeight );
+  vec3 blendedNormal = mix( lbsNUnit, dqsNUnit, dqsEffWeight ) + dqsElbowNormTilt;
   float bnLen = length( blendedNormal );
   objectNormal = bnLen > 1e-6 ? ( blendedNormal / bnLen ) : dqsNUnit;
   #ifdef USE_TANGENT
@@ -246,27 +388,30 @@ const DQS_VERTEX_GLSL = `
   vec3 lbsPos = ( dqsLbsMat * vec4( transformed, 1.0 ) ).xyz;
   vec3 lbsRigidPos = ( dqsLbsRigidMat * vec4( transformed, 1.0 ) ).xyz;
   vec3 dqsRigidPos = dqsRotate( dqsQr, transformed ) + dqsTrans;
-  // Pivot-safe Hybrid DQS-LBS: separates exact per-bone scale displacement (lbsPos - lbsRigidPos)
-  // from rigid joint rotation so Body Growth & multi-pivot bones never over-expand radially.
-  transformed = lbsPos + dqsEffWeight * ( dqsRigidPos - lbsRigidPos );
+  // Pivot-safe Hybrid DQS-LBS + localized anatomical elbow sculpting (olecranon tip + inner V-crease)
+  transformed = lbsPos + dqsEffWeight * ( dqsRigidPos - lbsRigidPos ) + dqsElbowDisp;
 #endif
 `;
 
 /**
  * Patch a Three.js SkinnedMesh material to use Hybrid Dual-Quaternion / Linear Blend Skinning
- * (dqs-hybrid-v2, uDqsWeight = 0.57) eliminating both LBS joint collapse and Pure DQS joint bulging,
- * with Gram-Schmidt aligned normal/tangent blending and pivot-safe Body Growth scale handling.
+ * + localized Anatomical Elbow Sculpting (dqs-hybrid-elbow-sculpt-v3, uDqsWeight = 0.57),
+ * with optional warm Crease Micro-AO (~13% at 120 deg+) on body skin (o_body_cf.001).
  * Preserves Barefoot_Flat morph targets, PBR/SSS lighting, and Slow Morph clipping planes 100%.
  */
-function applyDualQuaternionSkinning(mat, dqsWeight = DEFAULT_HYBRID_DQS_WEIGHT) {
+function applyDualQuaternionSkinning(mat, dqsWeight = DEFAULT_HYBRID_DQS_WEIGHT, opts = {}) {
   if (!mat || mat.userData?.__dqsApplied) return mat;
   mat.userData = mat.userData || {};
   mat.userData.__dqsApplied = true;
   const dqsUniform = { value: dqsWeight };
+  const elbowUniforms = opts.elbowUniforms || createElbowSculptUniforms();
+  const enableCreaseAO = !!opts.enableCreaseAO;
   mat.userData.dqsUniform = dqsUniform;
+  mat.userData.elbowUniforms = elbowUniforms;
 
+  const cacheTag = enableCreaseAO ? 'dqs-hybrid-elbow-sculpt-ao-v3' : 'dqs-hybrid-elbow-sculpt-v3';
   const prevCacheKey = typeof mat.customProgramCacheKey === 'function' ? mat.customProgramCacheKey.bind(mat) : null;
-  mat.customProgramCacheKey = () => `${prevCacheKey ? prevCacheKey() + '|' : ''}dqs-hybrid-v2`;
+  mat.customProgramCacheKey = () => `${prevCacheKey ? prevCacheKey() + '|' : ''}${cacheTag}`;
 
   const prevCompile = typeof mat.onBeforeCompile === 'function' ? mat.onBeforeCompile.bind(mat) : null;
   mat.onBeforeCompile = (shader, renderer) => {
@@ -277,11 +422,43 @@ function applyDualQuaternionSkinning(mat, dqsWeight = DEFAULT_HYBRID_DQS_WEIGHT)
       shader.vertexShader.includes('#include <skinning_vertex>')
     ) {
       shader.uniforms.uDqsWeight = dqsUniform;
+      Object.assign(shader.uniforms, elbowUniforms);
+      const aoDefine = enableCreaseAO ? '#define USE_ELBOW_CREASE_AO\n' : '';
       shader.vertexShader = shader.vertexShader
-        .replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\n${DQS_PARS_GLSL}`)
+        .replace('#include <skinning_pars_vertex>', `${aoDefine}#include <skinning_pars_vertex>\n${DQS_PARS_GLSL}`)
         .replace('#include <skinbase_vertex>', DQS_BASE_GLSL)
         .replace('#include <skinnormal_vertex>', DQS_NORMAL_GLSL)
         .replace('#include <skinning_vertex>', DQS_VERTEX_GLSL);
+
+      if (enableCreaseAO) {
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+            #ifdef USE_SKINNING
+            varying float vElbowCreaseAO;
+            #endif`
+          )
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+            #ifdef USE_SKINNING
+            float elbowCreaseF = clamp( vElbowCreaseAO, 0.0, 1.0 );
+            diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.885, 0.848, 0.834 ), elbowCreaseF );
+            #endif`
+          )
+          .replace(
+            '#include <aomap_fragment>',
+            `#include <aomap_fragment>
+            #ifdef USE_SKINNING
+            float elbowMicroAO = 1.0 - 0.13 * clamp( vElbowCreaseAO, 0.0, 1.0 );
+            reflectedLight.indirectDiffuse *= elbowMicroAO;
+            #if defined( USE_ENVMAP ) && defined( STANDARD )
+              reflectedLight.indirectSpecular *= mix( 1.0, elbowMicroAO, 0.65 );
+            #endif
+            #endif`
+          );
+      }
     }
   };
   return mat;
@@ -1569,6 +1746,9 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
     bodyNeckRef = sampleAndBakePerVertexBodyNeckColor(headMeshForSeam, bodyMeshForSeam, matCfg, seamInfo);
   }
 
+  // Per-GLB shared Anatomical Elbow Sculpting uniforms (identical vertex math across body skin, sleeves/garments & clay)
+  const elbowSculptUniforms = createElbowSculptUniforms(rigAdapter?.getElbowShaderConfig?.());
+
   modelRoot.traverse((obj) => {
     if (!obj.isMesh) return;
     allMeshes.push(obj);
@@ -1769,7 +1949,7 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
         cloned.polygonOffsetUnits = -1;
         if (cloned.roughness !== undefined) cloned.roughness = 0.38;
         obj.renderOrder = 2;
-        if (obj.isSkinnedMesh) applyDualQuaternionSkinning(cloned);
+        if (obj.isSkinnedMesh) applyDualQuaternionSkinning(cloned, DEFAULT_HYBRID_DQS_WEIGHT, { elbowUniforms: elbowSculptUniforms, enableCreaseAO: false });
         cloned.needsUpdate = true;
         return cloned;
       }
@@ -1787,17 +1967,17 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
         }
       }
 
-      // 7. Body skin (Dual-Quaternion Skinning preserves elbow/shoulder/knee/wrist volume natively!)
+      // 7. Body skin (Hybrid DQS-LBS + Anatomical Elbow Sculpting + warm Crease Micro-AO!)
       if (isBodySkinMesh(meshName, matName)) {
         if (cloned.roughness !== undefined) cloned.roughness = matCfg.skinRoughness ?? 0.56;
         if (cloned.metalness !== undefined) cloned.metalness = 0.02;
-        if (obj.isSkinnedMesh) applyDualQuaternionSkinning(cloned);
+        if (obj.isSkinnedMesh) applyDualQuaternionSkinning(cloned, DEFAULT_HYBRID_DQS_WEIGHT, { elbowUniforms: elbowSculptUniforms, enableCreaseAO: true });
         cloned.needsUpdate = true;
         return cloned;
       }
 
-      // Default PBR polish (apply DQS to skinned clothing sleeves/gloves/shorts so garments follow skin 1:1)
-      if (obj.isSkinnedMesh) applyDualQuaternionSkinning(cloned);
+      // Default PBR polish (apply identical DQS + elbow vertex sculpting to skinned sleeves/gloves/garments so they match skin 1:1)
+      if (obj.isSkinnedMesh) applyDualQuaternionSkinning(cloned, DEFAULT_HYBRID_DQS_WEIGHT, { elbowUniforms: elbowSculptUniforms, enableCreaseAO: false });
       cloned.needsUpdate = true;
       return cloned;
     });
@@ -1817,13 +1997,13 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
     }
   });
 
-  // Shared clay material for Inspect Clay Mode (with DQS so Clay inspection matches live skinning)
+  // Shared clay material for Inspect Clay Mode (shares identical DQS + elbow vertex sculpting)
   const clayMaterial = new THREE.MeshStandardMaterial({
     color: 0xb8bdc6,
     roughness: 0.82,
     metalness: 0.02
   });
-  applyDualQuaternionSkinning(clayMaterial);
+  applyDualQuaternionSkinning(clayMaterial, DEFAULT_HYBRID_DQS_WEIGHT, { elbowUniforms: elbowSculptUniforms, enableCreaseAO: false });
 
   const hairMeshSet = new Set(hairMeshes);
   const glassesMeshSet = new Set(glassesMeshes);
@@ -1832,6 +2012,17 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
   let inspectHideEyesFlag = false;
 
   function updateFrame() {
+    // Sync per-side live elbow bend (0..1) and post-skinning outer bisector / tangent axes every frame
+    const liveElbow = rigAdapter?.getLiveElbowShaderState?.();
+    if (liveElbow) {
+      elbowSculptUniforms.uElbowBendL.value = liveElbow.bendL;
+      elbowSculptUniforms.uElbowBendR.value = liveElbow.bendR;
+      elbowSculptUniforms.uElbowLiveOutDirL.value.copy(liveElbow.liveOutDirL);
+      elbowSculptUniforms.uElbowLiveTanDirL.value.copy(liveElbow.liveTanDirL);
+      elbowSculptUniforms.uElbowLiveOutDirR.value.copy(liveElbow.liveOutDirR);
+      elbowSculptUniforms.uElbowLiveTanDirR.value.copy(liveElbow.liveTanDirR);
+    }
+
     if (!maskHeadShader && !normalHeadTxShader && normalEyeShaders.length === 0 && normalHairTxShaders.length === 0) return;
     if (headBone) {
       modelRoot.updateMatrixWorld(true);

@@ -330,8 +330,8 @@ export function createSelfCollisionSystem({
     applyBonePivotCompensation,
     weight = 0.65,
     maxStepRad = 0.35,
-    minAngleRad = THREE.MathUtils.degToRad(3.0),
-    maxAngleRad = THREE.MathUtils.degToRad(102.0)
+    minAngleRad = 0.0,
+    maxAngleRad = THREE.MathUtils.degToRad(138.0)
   ) {
     if (!bone || !restQ || !localHingeAxis) return { moved: false, angleRad: curAngleRad };
     _vDir0.subVectors(probeWorld, pivotWorld);

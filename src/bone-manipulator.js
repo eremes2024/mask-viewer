@@ -48,6 +48,11 @@ const DRAGGABLE_HANDLES = [
 
 const _proj = new THREE.Vector3();
 const _camDir = new THREE.Vector3();
+const _camRight = new THREE.Vector3();
+const _camUp = new THREE.Vector3();
+const _camFwd = new THREE.Vector3();
+const _worldDelta = new THREE.Vector3();
+const _dragOriginW = new THREE.Vector3();
 
 export function createBoneManipulator({
   layerEl,
@@ -66,11 +71,25 @@ export function createBoneManipulator({
   let draggingId = null;
   let dragPointerId = null;
   let dragUseTwist = false;
+  let dragDepthM = 2.0;
   let lastClientX = 0;
   let lastClientY = 0;
 
   const lineEls = [];
   const handleMap = new Map();
+
+  function getLayerSize() {
+    if (layerEl) {
+      const rect = layerEl.getBoundingClientRect();
+      if (rect.width > 1 && rect.height > 1) {
+        return { vw: rect.width, vh: rect.height };
+      }
+    }
+    return {
+      vw: Math.max(1, window.innerWidth),
+      vh: Math.max(1, window.innerHeight)
+    };
+  }
 
   function getIdleStatusText() {
     return twistMode
@@ -159,6 +178,22 @@ export function createBoneManipulator({
         btn.classList.add('is-dragging');
         if (dragUseTwist) btn.classList.add('is-twisting');
         try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+
+        const formObj = getActiveFormObj?.();
+        if (formObj?.rig) {
+          formObj.rig.beginUserHandleDrag?.(h.id, { twistMode: dragUseTwist });
+          const joints = formObj.rig.getSkeletonJoints?.(getPoseMode?.() || 'idle');
+          const pt = joints?.[h.id];
+          if (pt) {
+            camera.updateMatrixWorld();
+            camera.getWorldDirection(_camFwd);
+            _dragOriginW.subVectors(pt, camera.position);
+            dragDepthM = Math.max(0.25, _dragOriginW.dot(_camFwd));
+          } else {
+            dragDepthM = Math.max(0.5, camera.position.distanceTo(controls.target));
+          }
+        }
+
         if (statusEl) {
           statusEl.textContent = dragUseTwist && h.twistLabel
             ? `กำลัง${h.twistLabel}`
@@ -170,19 +205,32 @@ export function createBoneManipulator({
         if (draggingId !== h.id || e.pointerId !== dragPointerId) return;
         e.stopPropagation();
         e.preventDefault();
-        const vw = Math.max(1, window.innerWidth);
-        const vh = Math.max(1, window.innerHeight);
-        const dxNorm = (e.clientX - lastClientX) / Math.min(vw, vh);
-        const dyNorm = (e.clientY - lastClientY) / Math.min(vw, vh);
+        const { vw, vh } = getLayerSize();
+        const dxPx = e.clientX - lastClientX;
+        const dyPx = e.clientY - lastClientY;
+        const dxNorm = dxPx / Math.min(vw, vh);
+        const dyNorm = dyPx / Math.min(vw, vh);
         lastClientX = e.clientX;
         lastClientY = e.clientY;
 
         const formObj = getActiveFormObj?.();
         if (formObj?.rig?.adjustUserPose) {
+          camera.updateMatrixWorld();
           _camDir.subVectors(camera.position, controls.target);
           const facingSign = _camDir.z >= 0 ? 1 : -1;
+
+          // Compute exact 3D camera-plane worldDelta at the dragged joint's camera depth
+          const vFovRad = THREE.MathUtils.degToRad(camera.fov || 45);
+          const visibleH = 2.0 * Math.tan(vFovRad * 0.5) * dragDepthM;
+          const metersPerPx = visibleH / Math.max(1, vh);
+          _camRight.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+          _camUp.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+          _worldDelta.copy(_camRight).multiplyScalar(dxPx * metersPerPx)
+            .addScaledVector(_camUp, -dyPx * metersPerPx);
+
           formObj.rig.adjustUserPose(h.id, dxNorm, dyNorm, facingSign, {
-            twistMode: dragUseTwist
+            twistMode: dragUseTwist,
+            worldDelta: _worldDelta
           });
         }
       });
@@ -249,8 +297,7 @@ export function createBoneManipulator({
     const formObj = getActiveFormObj?.();
     if (!formObj?.rig?.getSkeletonJoints) return;
 
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    const { vw, vh } = getLayerSize();
     const joints = formObj.rig.getSkeletonJoints(getPoseMode?.() || 'idle');
     const projected = {};
     for (const [k, vec] of Object.entries(joints)) {
