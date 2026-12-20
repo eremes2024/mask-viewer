@@ -65,13 +65,233 @@ function isBodySkinMesh(name, matName) {
   return s.includes('o_body') || s.includes('body_cf');
 }
 
+const _weldPosA = new THREE.Vector3();
+const _weldPosB = new THREE.Vector3();
+const _weldNormA = new THREE.Vector3();
+const _weldNormB = new THREE.Vector3();
+const _weldNormMatH = new THREE.Matrix3();
+const _weldNormMatB = new THREE.Matrix3();
+const _weldNormMatHInv = new THREE.Matrix3();
+const _weldNormMatBInv = new THREE.Matrix3();
+const _sampleCol = new THREE.Color();
+
+/**
+ * Weld vertex normals across the coincident neck seam between o_head (bottom ring)
+ * and o_body_cf.001 (top ring) in rest pose so lighting transitions with zero seam crease.
+ * Returns the matched body neck-seam vertex indices for exact texture UV color sampling.
+ */
+function weldHeadBodyNeckSeamNormals(headMesh, bodyMesh) {
+  const matchedBodyIndices = [];
+  if (!headMesh?.geometry || !bodyMesh?.geometry) return matchedBodyIndices;
+
+  const hPos = headMesh.geometry.attributes?.position;
+  const hNorm = headMesh.geometry.attributes?.normal;
+  const bPos = bodyMesh.geometry.attributes?.position;
+  const bNorm = bodyMesh.geometry.attributes?.normal;
+  if (!hPos || !hNorm || !bPos || !bNorm) return matchedBodyIndices;
+
+  headMesh.updateMatrixWorld(true);
+  bodyMesh.updateMatrixWorld(true);
+  _weldNormMatH.getNormalMatrix(headMesh.matrixWorld);
+  _weldNormMatB.getNormalMatrix(bodyMesh.matrixWorld);
+  _weldNormMatHInv.copy(_weldNormMatH).invert();
+  _weldNormMatBInv.copy(_weldNormMatB).invert();
+
+  // Measure world Y range of head bottom and body top to isolate only the neck boundary rings
+  let headMinY = Infinity;
+  for (let i = 0; i < hPos.count; i++) {
+    _weldPosA.fromBufferAttribute(hPos, i).applyMatrix4(headMesh.matrixWorld);
+    if (_weldPosA.y < headMinY) headMinY = _weldPosA.y;
+  }
+  let bodyMaxY = -Infinity;
+  for (let i = 0; i < bPos.count; i++) {
+    _weldPosB.fromBufferAttribute(bPos, i).applyMatrix4(bodyMesh.matrixWorld);
+    if (_weldPosB.y > bodyMaxY) bodyMaxY = _weldPosB.y;
+  }
+  if (!Number.isFinite(headMinY) || !Number.isFinite(bodyMaxY)) return matchedBodyIndices;
+
+  const bandY = 0.085;
+  const headRing = [];
+  for (let i = 0; i < hPos.count; i++) {
+    _weldPosA.fromBufferAttribute(hPos, i).applyMatrix4(headMesh.matrixWorld);
+    if (_weldPosA.y <= headMinY + bandY) {
+      headRing.push({ idx: i, x: _weldPosA.x, y: _weldPosA.y, z: _weldPosA.z });
+    }
+  }
+  const bodyRing = [];
+  for (let i = 0; i < bPos.count; i++) {
+    _weldPosB.fromBufferAttribute(bPos, i).applyMatrix4(bodyMesh.matrixWorld);
+    if (_weldPosB.y >= bodyMaxY - bandY) {
+      bodyRing.push({ idx: i, x: _weldPosB.x, y: _weldPosB.y, z: _weldPosB.z });
+    }
+  }
+  if (headRing.length === 0 || bodyRing.length === 0) return matchedBodyIndices;
+
+  // Match coincident seam vertices (tolerance ~4.5mm in world meters) and average world normals
+  const tolSq = 0.0045 * 0.0045;
+  const matchedBodySet = new Set();
+  let weldedCount = 0;
+
+  for (let hi = 0; hi < headRing.length; hi++) {
+    const hv = headRing[hi];
+    let nearestB = null;
+    let bestD2 = tolSq;
+    const nearBs = [];
+    for (let bi = 0; bi < bodyRing.length; bi++) {
+      const bv = bodyRing[bi];
+      const dx = hv.x - bv.x;
+      const dy = hv.y - bv.y;
+      const dz = hv.z - bv.z;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 <= tolSq) {
+        nearBs.push(bv);
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          nearestB = bv;
+        }
+      }
+    }
+    if (!nearestB) continue;
+
+    _weldNormA.fromBufferAttribute(hNorm, hv.idx).applyMatrix3(_weldNormMatH).normalize();
+    let ax = _weldNormA.x;
+    let ay = _weldNormA.y;
+    let az = _weldNormA.z;
+    for (let k = 0; k < nearBs.length; k++) {
+      const bIdx = nearBs[k].idx;
+      _weldNormB.fromBufferAttribute(bNorm, bIdx).applyMatrix3(_weldNormMatB).normalize();
+      ax += _weldNormB.x;
+      ay += _weldNormB.y;
+      az += _weldNormB.z;
+      matchedBodySet.add(bIdx);
+    }
+    const len = Math.hypot(ax, ay, az);
+    if (len < 1e-6) continue;
+    ax /= len; ay /= len; az /= len;
+
+    // Write averaged world normal back to both o_head and matched o_body_cf.001 seam vertices
+    _weldNormA.set(ax, ay, az).applyMatrix3(_weldNormMatHInv).normalize();
+    hNorm.setXYZ(hv.idx, _weldNormA.x, _weldNormA.y, _weldNormA.z);
+
+    _weldNormB.set(ax, ay, az).applyMatrix3(_weldNormMatBInv).normalize();
+    for (let k = 0; k < nearBs.length; k++) {
+      bNorm.setXYZ(nearBs[k].idx, _weldNormB.x, _weldNormB.y, _weldNormB.z);
+    }
+    weldedCount++;
+  }
+
+  if (weldedCount > 0) {
+    hNorm.needsUpdate = true;
+    bNorm.needsUpdate = true;
+  }
+
+  for (const idx of matchedBodySet) matchedBodyIndices.push(idx);
+  // Fallback: if seam ring wasn't within 4.5mm, collect top-most neck vertices of body for color sampling
+  if (matchedBodyIndices.length === 0) {
+    bodyRing.sort((a, b) => b.y - a.y);
+    const take = Math.min(48, bodyRing.length);
+    for (let i = 0; i < take; i++) matchedBodyIndices.push(bodyRing[i].idx);
+  }
+  return matchedBodyIndices;
+}
+
+/**
+ * Dynamically sample the exact Linear neck skin color & PBR parameters from o_body_cf.001's
+ * actual texture map at the neck-seam UVs multiplied by material.color (zero hardcoded guesswork).
+ */
+function sampleBodyNeckAppearance(bodyMesh, matCfg, seamBodyIndices = []) {
+  const skinRough = matCfg?.neckSkinRoughness ?? matCfg?.skinRoughness ?? 0.56;
+  const skinMetal = 0.02;
+  const skinEnv = 1.0;
+  const fallbackColor = new THREE.Color(matCfg?.neckSkinColor || '#e5b89e');
+
+  if (!bodyMesh) {
+    return { color: fallbackColor, roughness: skinRough, metalness: skinMetal, envMapIntensity: skinEnv, sampled: false };
+  }
+
+  const rawMat = Array.isArray(bodyMesh.material) ? bodyMesh.material[0] : bodyMesh.material;
+  const matColor = rawMat?.color ? rawMat.color.clone() : new THREE.Color(0xffffff);
+  const map = rawMat?.map || null;
+  const uvAttr = bodyMesh.geometry?.attributes?.uv || null;
+
+  if (map && map.image && uvAttr && seamBodyIndices.length > 0 && typeof document !== 'undefined') {
+    try {
+      const img = map.image;
+      const srcW = img.naturalWidth || img.videoWidth || img.width || 0;
+      const srcH = img.naturalHeight || img.videoHeight || img.height || 0;
+      if (srcW > 0 && srcH > 0) {
+        const w = Math.min(512, srcW);
+        const h = Math.min(512, srcH);
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, w, h);
+          const data = ctx.getImageData(0, 0, w, h).data;
+          const flipY = !!map.flipY;
+          let sumR = 0, sumG = 0, sumB = 0, count = 0;
+
+          for (let i = 0; i < seamBodyIndices.length; i++) {
+            const vIdx = seamBodyIndices[i];
+            if (vIdx < 0 || vIdx >= uvAttr.count) continue;
+            let u = uvAttr.getX(vIdx);
+            let v = uvAttr.getY(vIdx);
+            u = ((u % 1) + 1) % 1;
+            v = ((v % 1) + 1) % 1;
+            const px = Math.min(w - 1, Math.max(0, Math.floor(u * (w - 1))));
+            const py = Math.min(h - 1, Math.max(0, Math.floor((flipY ? (1 - v) : v) * (h - 1))));
+            const off = (py * w + px) * 4;
+            const a = data[off + 3];
+            if (a < 16) continue;
+            // Convert sRGB texture pixel to Linear color space before averaging
+            _sampleCol.setRGB(data[off] / 255, data[off + 1] / 255, data[off + 2] / 255, THREE.SRGBColorSpace);
+            sumR += _sampleCol.r;
+            sumG += _sampleCol.g;
+            sumB += _sampleCol.b;
+            count++;
+          }
+
+          if (count > 0) {
+            const avgLinear = new THREE.Color(sumR / count, sumG / count, sumB / count);
+            avgLinear.multiply(matColor);
+            return {
+              color: avgLinear,
+              roughness: skinRough,
+              metalness: skinMetal,
+              envMapIntensity: rawMat?.envMapIntensity ?? skinEnv,
+              sampled: true
+            };
+          }
+        }
+      }
+    } catch (_) {
+      // Fallback cleanly if canvas readback is unavailable
+    }
+  }
+
+  return {
+    color: fallbackColor,
+    roughness: skinRough,
+    metalness: skinMetal,
+    envMapIntensity: rawMat?.envMapIntensity ?? skinEnv,
+    sampled: false
+  };
+}
+
 /**
  * Upgrade a standard/PBR material to MeshPhysicalMaterial preserving textures & skinning flags,
- * then inject crisp jawline cutoff shader for the glossy lime-green rubber mask.
+ * then inject crisp jawline cutoff shader for the matte latex green mask and seamless body-matched neck skin.
  */
-function buildMaskHeadMaterial(origMat, cfg, headBounds) {
+function buildMaskHeadMaterial(origMat, cfg, headBounds, bodyNeckRef = null) {
   const greenCol = new THREE.Color(cfg.maskGreenColor || '#6fa64a');
-  const skinCol = new THREE.Color(cfg.neckSkinColor || '#e5b89e');
+  const bodyNeckCol = bodyNeckRef?.color
+    ? bodyNeckRef.color.clone()
+    : new THREE.Color(cfg.neckSkinColor || '#e5b89e');
+  const skinRough = bodyNeckRef?.roughness ?? (cfg.neckSkinRoughness ?? cfg.skinRoughness ?? 0.56);
+  const skinMetal = bodyNeckRef?.metalness ?? 0.02;
+  const skinEnv = bodyNeckRef?.envMapIntensity ?? 1.0;
+  const hasSampledBodyNeck = bodyNeckRef?.sampled ? 1.0 : 0.0;
   const jawCut = cfg.jawCut || {};
 
   const physMat = new THREE.MeshPhysicalMaterial({
@@ -83,11 +303,11 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds) {
     roughnessMap: origMat?.roughnessMap || null,
     aoMap: origMat?.aoMap || null,
     roughness: cfg.maskRoughness ?? 0.70,
-    metalness: 0.0,
+    metalness: skinMetal,
     clearcoat: cfg.maskClearcoat ?? 0.02,
     clearcoatRoughness: cfg.maskClearcoatRoughness ?? 0.65,
-    specularIntensity: cfg.maskSpecularIntensity ?? 0.32,
-    envMapIntensity: 1.0,
+    specularIntensity: 1.0,
+    envMapIntensity: skinEnv,
     sheen: 0.0,
     side: origMat?.side ?? THREE.FrontSide
   });
@@ -101,11 +321,15 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds) {
     uHeadCenterZ: { value: headBounds.centerZ },
     uHeadHalfD: { value: Math.max(0.03, headBounds.halfD) },
     uMaskGreen: { value: greenCol },
-    uNeckSkin: { value: skinCol },
+    uBodyNeckColor: { value: bodyNeckCol },
+    uHasSampledBodyNeck: { value: hasSampledBodyNeck },
     uHasHeadMap: { value: origMat?.map ? 1.0 : 0.0 },
     uMaskRough: { value: cfg.maskRoughness ?? 0.70 },
-    uSkinRough: { value: cfg.neckSkinRoughness ?? cfg.skinRoughness ?? 0.56 },
+    uSkinRough: { value: skinRough },
+    uSkinMetal: { value: skinMetal },
     uMaskClearcoat: { value: cfg.maskClearcoat ?? 0.02 },
+    uMaskSpecular: { value: cfg.maskSpecularIntensity ?? 0.32 },
+    uSkinEnvIntensity: { value: skinEnv },
     uMaskEnvIntensity: { value: cfg.maskEnvMapIntensity ?? 0.30 },
     uChinY: { value: jawCut.chinY ?? 0.008 },
     uEarUnderY: { value: jawCut.earUnderY ?? 0.195 },
@@ -114,7 +338,7 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds) {
   };
 
   physMat.userData.maskShaderUniforms = uniforms;
-  physMat.customProgramCacheKey = () => 'glb-green-rubber-mask-jawcut-v10';
+  physMat.customProgramCacheKey = () => 'glb-green-rubber-mask-jawcut-v11';
 
   physMat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -159,11 +383,15 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds) {
         uniform float uHeadCenterZ;
         uniform float uHeadHalfD;
         uniform vec3 uMaskGreen;
-        uniform vec3 uNeckSkin;
+        uniform vec3 uBodyNeckColor;
+        uniform float uHasSampledBodyNeck;
         uniform float uHasHeadMap;
         uniform float uMaskRough;
         uniform float uSkinRough;
+        uniform float uSkinMetal;
         uniform float uMaskClearcoat;
+        uniform float uMaskSpecular;
+        uniform float uSkinEnvIntensity;
         uniform float uMaskEnvIntensity;
         uniform float uChinY;
         uniform float uEarUnderY;
@@ -228,16 +456,14 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds) {
         `#include <color_fragment>
         float maskF = evalGreenMaskFactor(vMaskWorldRestPos);
         vec2 backSeamCol = evalBackSeam(vMaskWorldRestPos);
-        // Color-balance unmasked upper-neck skin on o_head (pinker/darker) to match warm cream o_body_cf.001
         float luma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
         float detail = mix(0.84, 1.12, clamp(luma, 0.0, 1.0));
         vec3 greenRubberRgb = uMaskGreen * detail;
         // Tightly sealed darker-green vertical crease on back of head (never exposes skin)
         greenRubberRgb *= (1.0 - backSeamCol.x * 0.30);
-        vec3 fallbackNeckRgb = uNeckSkin * mix(0.88, 1.08, clamp(luma, 0.0, 1.0));
-        vec3 rawHeadSkinRgb = mix(fallbackNeckRgb, diffuseColor.rgb, uHasHeadMap);
-        // Warm cream lift matching o_body_cf.001 neck tone seamlessly
-        vec3 neckSkinRgb = min(rawHeadSkinRgb * vec3(1.08, 1.24, 1.15), vec3(1.0));
+        // Unmasked neck skin uses exact dynamically sampled Linear color from o_body_cf.001 neck UVs
+        vec3 fallbackHeadSkin = mix(uBodyNeckColor, diffuseColor.rgb, uHasHeadMap);
+        vec3 neckSkinRgb = mix(fallbackHeadSkin, uBodyNeckColor, uHasSampledBodyNeck);
         diffuseColor.rgb = mix(neckSkinRgb, greenRubberRgb, maskF);`
       )
       .replace(
@@ -247,6 +473,12 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds) {
         vec2 backSeamRough = evalBackSeam(vMaskWorldRestPos);
         roughnessFactor = mix(uSkinRough, uMaskRough, maskFRough);
         roughnessFactor = mix(roughnessFactor, 0.88, backSeamRough.x * maskFRough);`
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        `#include <metalnessmap_fragment>
+        float maskFMetal = evalGreenMaskFactor(vMaskWorldRestPos);
+        metalnessFactor = mix(uSkinMetal, 0.0, maskFMetal);`
       )
       .replace(
         '#include <normal_fragment_maps>',
@@ -259,11 +491,19 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds) {
         }`
       )
       .replace(
+        '#include <lights_physical_fragment>',
+        `#include <lights_physical_fragment>
+        float maskFSpec = evalGreenMaskFactor(vMaskWorldRestPos);
+        float specScale = mix(1.0, uMaskSpecular, maskFSpec);
+        material.specularColor *= specScale;
+        material.specularF90 *= specScale;`
+      )
+      .replace(
         '#include <lights_fragment_maps>',
         `#include <lights_fragment_maps>
         #ifdef USE_ENVMAP
           float maskFEnv = evalGreenMaskFactor(vMaskWorldRestPos);
-          float envScale = mix(1.0, uMaskEnvIntensity, maskFEnv);
+          float envScale = mix(uSkinEnvIntensity, uMaskEnvIntensity, maskFEnv) / max(0.001, uSkinEnvIntensity);
           radiance *= envScale;
           iblIrradiance *= envScale;
         #endif`
@@ -327,6 +567,21 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
     headBone.getWorldPosition(restHeadBonePos);
     headBone.getWorldQuaternion(restHeadBoneQuat);
     _restHeadQuatInv.copy(restHeadBoneQuat).invert();
+  }
+
+  // Pre-pass for mask form: weld o_head <-> o_body_cf.001 neck seam normals & sample exact body neck color
+  let bodyNeckRef = null;
+  if (formKey === 'mask') {
+    let headMeshForSeam = rigAdapter.headMesh || null;
+    let bodyMeshForSeam = null;
+    modelRoot.traverse((obj) => {
+      if (!obj.isMesh) return;
+      const n = obj.name || '';
+      if (!headMeshForSeam && isHeadMesh(n, '')) headMeshForSeam = obj;
+      if (!bodyMeshForSeam && isBodySkinMesh(n, '')) bodyMeshForSeam = obj;
+    });
+    const seamBodyIndices = weldHeadBodyNeckSeamNormals(headMeshForSeam, bodyMeshForSeam);
+    bodyNeckRef = sampleBodyNeckAppearance(bodyMeshForSeam, matCfg, seamBodyIndices);
   }
 
   modelRoot.traverse((obj) => {
@@ -524,10 +779,10 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
         return cloned;
       }
 
-      // 6. Head (Mask form gets Physical Green Rubber + Jawline Cutoff Shader)
+      // 6. Head (Mask form gets Physical Matte Latex + Jawline Cutoff + Body-Matched Neck Skin)
       if (isHeadMesh(meshName, matName)) {
         if (formKey === 'mask') {
-          const maskPhys = buildMaskHeadMaterial(cloned, matCfg, headBounds);
+          const maskPhys = buildMaskHeadMaterial(cloned, matCfg, headBounds, bodyNeckRef);
           maskHeadShader = maskPhys.userData.maskShaderUniforms;
           return maskPhys;
         } else {
