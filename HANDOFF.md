@@ -4,30 +4,25 @@
 - Static Vanilla HTML/CSS/JS + Three.js (`0.187.0` + `GLTFLoader` + `DRACOLoader`, Cloudflare Pages, branch `main`, root directory).
 - ไม่มี Backend และไม่มี Paid API.
 - ห้ามเปิดเบราว์เซอร์พรีวิว ห้ามเรนเดอร์ทดสอบ และห้ามแคปภาพ (ยกเว้นกรณีผู้ใช้สั่ง `/browser` เอง) — ตรวจ Syntax ภายใน (`node --check`) แล้ว commit + `git push origin main`.
-- คงระบบเดิมทั้งหมด: งานส่วนหัว/หน้ากาก `kead_after` (ขอบหน้ากากใต้คาง, รอยเชื่อมด้านหลังท้ายทอย, วัสดุหน้ากากยางด้าน, ซ่อน `o_eyelashes`, สีผิวรอยต่อลำคอ `aBodyNeckColor`), ปุ่มสีหน้า 7 อารมณ์ + แอนิเมชันหัวเราะ, `Barefoot_Flat`, แสง Three-Point Studio, กล้อง 360°, โหมด Inspect, แอนิเมชันแปลงร่าง/ถอดหน้ากาก 3 ช่วงอารมณ์, Clothing Toggle, Mood 1–100 (`responses.json`), อัดวิดีโอ 360° (`src/video-recorder.js`), Responsive HUD และ Multi-Character Switcher.
-- แยก `boneMap` / `restQuaternion` / `selfCollision` / corrective drivers ของแต่ละไฟล์ `.glb` ออกจากกันสมบูรณ์ และล็อกกระดูกนิ้วมือทั้งหมดที่ `restQuaternion` เสมอ.
+- คงระบบเดิมทั้งหมด: งานส่วนหัว/หน้ากาก `kead_after` (`buildMaskHeadMaterial` ถูกล็อกห้ามแก้ทับ — ขอบหน้ากากใต้คาง, รอยเชื่อมด้านหลังท้ายทอย, วัสดุหน้ากากยางด้าน, ซ่อน `o_eyelashes`, สีผิวรอยต่อลำคอ `aBodyNeckColor`), ปุ่มสีหน้า 7 อารมณ์ + แอนิเมชันหัวเราะ, `Barefoot_Flat`, แสง Three-Point Studio, กล้อง 360°, โหมด Inspect, Clothing Toggle, Mood 1–100 (`responses.json`), อัดวิดีโอ 360° (`src/video-recorder.js`), Responsive HUD และ Multi-Character Switcher.
+- แยก `boneMap` / `restQuaternion` / `restScale` / `selfCollision` / corrective drivers ของแต่ละไฟล์ `.glb` ออกจากกันสมบูรณ์ และล็อกกระดูกนิ้วมือทั้งหมดที่ `restQuaternion` เสมอ.
 
 ## 2. สเปกปัจจุบัน
 - **โมเดลหลักและการทำความสะอาด Skinning ตอนโหลด (`characters.json`, `src/characters-config.js`, `src/glb-loader.js`)**:
   - ร่างปกติ (`normal`): `models/kead_before.glb` (393 กระดูกจริง, `targetHeight = 1.65 m`, `uniformScale ≈ 11.94`).
   - ร่างหน้ากาก (`mask`): `models/kead_after.glb` (404 กระดูกจริง, มี Shape Key `"Barefoot_Flat"` บน `o_body_cf.001` และ `o_panst_a`) ใช้ `normal.uniformScale` เป็น `fixedScale` คงความสูงจริง (~`1.81 m` ส้นสูง / ~`1.76 m` เท้าเปล่า).
-  - `stitchCoincidentSeamVertices()` เย็บรอยต่อ UV Seam + Skin Weights โดยกันไม่ให้เชื่อมข้ามเส้นกลาง `X = 0` ในโซนขา.
-  - `sanitizeCrossLegSkinWeights()` ทำงานกับทั้ง 2 ร่างหลัง grounding: จำแนกกระดูกขา/สะโพกซ้าย–ขวาจากทั้งชื่อและสายกระดูกแม่ (รวม `cf_J_Legsk_01..07`), ลบน้ำหนักข้ามขาและเก็บจุดยอดผิวโคนขาด้านในของ `o_body_cf*` ที่ล้ำเส้นกลาง `X = 0` / `o_panst_a` (ผ่านการยืนยันแล้ว).
-- **วัสดุและขอบหน้ากากยางโฟมลาเท็กซ์ (`src/material-tuner.js`, `characters.json`)**:
-  - `buildMaskHeadMaterial` (`glb-green-rubber-mask-jawcut-v12`) ล็อกรูปทรงหน้ากาก + U-curve ใต้คาง + รอยเชื่อมด้านหลังท้ายทอย + ผิวด้าน `#6fa64a` (`roughness = 0.70`) และผิวลำคอ `aBodyNeckColor` 360° + เชื่อม normal รอบรอยต่อ `7.5 mm`, ซ่อน `o_eyelashes` เฉพาะร่างหน้ากาก.
-- **ระบบลากจัดท่า 14 จุด + หันข้อมือ/ข้อเท้า + SkeletonHelper ซิงก์ตามสัดส่วนเมช (`src/bone-manipulator.js`, `src/rig-adapter.js`, `index.html`, `style.css`, `app.js`)**:
-  - จุดลากจัดท่า 14 จุด: ศีรษะ (`head`), คอ (`neck`), อก/ลำตัว (`chest`), สะโพก/เชิงกราน (`hips` → `cf_J_Hips` + `cf_J_Kosi01`), ไหล่ซ้าย–ขวา (`shoulderL/R` ล็อกองศาแคบกันไหล่ยุบ), ศอกซ้าย–ขวา, ข้อมือซ้าย–ขวา, เข่าซ้าย–ขวา, ข้อเท้าซ้าย–ขวา พร้อมปุ่ม `🔄 หันข้อมือ/ข้อเท้า` (และคีย์ลัด `Shift`/คลิกขวา).
-  - `measureSkinnedJointCenter()` และ `measureSkinnedBoneCentroid()` ใช้ `mesh.getVertexPosition()` (หลัง `skeleton.update()`) วัดพิกัดจุดศูนย์กลางรอยต่อผิวเมชจริงของสะโพก (`upperLegL/R`), เข่า (`lowerLegL/R`), ศอก (`lowerArmL/R` กึ่งกลางลำแขนจริง) และกระดูกใบประคองเนื้อ (`*_s`) ทุกชิ้นอย่างแม่นยำ.
-- **Dynamic Bone-Axis Twist + Strict 1-Axis Hinge + Tuned Corrective Volume Preservation (`src/rig-adapter.js`, `src/self-collision.js`)**:
-  - คำนวณ `localBoneAxis`, `localBendAxis`, `localBendDepthAxis`, `worldElbowInsideDir` (`+Z`) และ `worldElbowOutsideDir` (`-Z`) แบบไดนามิกจากเวกเตอร์กระดูกแม่→ลูกจริงทั้ง `_L` และ `_R` พร้อมกลับขั้ว supination/limits ของแขนซ้าย–ขวาให้สมมาตร.
-  - บังคับ `cf_J_ArmLow01_L/R` (ศอก `3°–102°`) และ `cf_J_LegLow01_L/R` (เข่า `0°–48°`) เป็นบานพับแกนเดียวแท้ทั้งขณะจัดท่าและขณะ Self-Collision push-out (`applyHingePushOut`).
-  - กระจายแรงบิดแบบไล่ระดับและจำกัดเพดานปลอดภัยบนต้นแขน (`ArmUp01_dam` 58% คลิป ±20° → `ArmUp02_dam` 82% คลิป ±10° → `ArmUp03_dam` 100%), แขนท่อนล่าง (`ArmLow01` 0% → `ArmLow02_dam` +45% → `Hand_Wrist_dam` +75% → `Hand` 100%, auto-roll ตามศอกสูงสุด 6°), ต้นขา (`LegUp01/02/03` 42%/70%/90%→100%) และหน้าแข้ง (`LegLowRoll` 45% → `Foot01` 100%).
-  - กระดูกเสริมข้อศอก (ผ่านการตรวจภาพมุมบน 90° บน Local Preview ทั้ง 2 ร่างแล้ว): `elboDam` Half-Angle 50% + `elboLowS` (push นอก `4 mm`, scale `0.06/0.12`), `elboUraDam` Half-Angle 35% รอบ `elbowPivot` ที่วัดจริง + `elboUraS` (push หน้าข้อพับ `+Z` `18 mm` ชดเชยน้ำหนักเฉลี่ย `0.09`, scale `0.06/0.16`), และ `low01S` (`wSum ≈ 101`, `push = 0` ไม่บวมปูด, scale เบาๆ `0.04/0.08`).
-  - กระดูกเสริมหัวเข่า (ผ่านการยืนยันแล้ว): หน้าเข่า `kneeLowS` push `2.2 mm` scale `0.03/0.05`; หลังเข่า/น่อง `kneeBack` 38% + `kneeBackS` push `4.0 mm` scale `0.05/0.10` + `low01S` push `1.5 mm` scale `0.03/0.06`; รีเซ็ตท่าคืน `restQuaternion` / `restPosition` / `restScale` 100%.
-- **ระบบกันทะลุผิว Self-Collision ล่องหน (`src/self-collision.js`, `src/rig-adapter.js`)**:
-  - เกราะ Capsule/Sphere ล่องหนผูกติดกระดูกหลักปรับขนาดอัตโนมัติตามสัดส่วนเมชของทั้ง 2 ร่าง พร้อม Push-out ตามแนว Normal ทันทีขณะจัดท่า (ไม่กระทบ Idle/Transform).
-- **สีหน้า 7 อารมณ์ + แปลงร่าง + ถอดส้นสูง (`src/expression-controller.js`, `src/transform-controller.js`, `src/clothing-manager.js`)**:
-  - คงระบบเดิมครบ 100%.
+  - `stitchCoincidentSeamVertices()` + `sanitizeCrossLegSkinWeights()` ทำความสะอาด UV Seam และน้ำหนักข้ามขาทั้ง 2 ร่างแล้ว.
+- **วัสดุและ Shader หน้ากาก (`src/material-tuner.js`, `characters.json`)**:
+  - `kead_after` (`mask`): `buildMaskHeadMaterial` (`glb-green-rubber-mask-jawcut-v12`) ล็อกสมบูรณ์ (ยางด้าน `#6fa64a`, `roughness = 0.70`, U-curve ใต้คาง, รอยเชื่อมหลังท้ายทอย, ซ่อน `o_eyelashes`, สีผิวลำคอ `aBodyNeckColor`).
+  - `kead_before` (`normal`): `buildNormalHeadTransformMaterial` (`uWrapProgress` 0→1 ไล่จากแนวหน้า→หน้าผาก→ขมับ/ใบหู→รอยเชื่อมท้ายทอย, `uWoodToRubber` 0→1 เปลี่ยนลายไม้เป็นยางสีเขียวมะนาวผิวด้าน), `uEyeRedMix` เปลี่ยนม่านตาเป็นสีแดงสด, `applyNormalHairTransformShader` ยุบ/เฟดผมส่วนหัวตาม `uWrapProgress` และเฟดหางม้า (`uPonytailFade`) นุ่มนวล, พร้อม `setTransformState()` / `resetTransformState()` สำหรับซ่อนแว่นตา/ขนตา และ Cross-Fade ทั้งร่าง/ทรงผมใหม่.
+- **ระบบสวมหน้ากากและแปลงร่างแบบหนัง The Mask (1994) (`index.html`, `style.css`, `app.js`, `src/transform-controller.js`, `src/rig-adapter.js`)**:
+  - **ถามยืนยันในแชตก่อนสวม**: กดปุ่มหน้ากากในร่างปกติจะแสดงคำถามยืนยันใน `#speech-box` พร้อม 3 ปุ่มคลิกได้ (`สวม (ค่อย ๆ ขยายร่าง)`, `สวม (พายุแบบในหนัง)`, `ยังก่อน`) ซ่อนปุ่มทันทีเมื่อเลือกและล็อกปุ่มระหว่างเล่นแอนิเมชัน.
+  - **จังหวะที่ 1–4 (ใช้ร่วมกันทั้ง 2 โหมด)**: ยกสองมือถือหน้ากากไม้ลายตรง Shader เข้าชิดใบหน้า → ดูดติดใบหน้าพร้อมซ่อนแว่นตา + Zero-Pop Handoff เข้าสู่ `o_head` → สองมือจับขอบหน้ากากพยายามแกะ 3 จังหวะพร้อมศีรษะ/คอ/ลำตัว/สะโพก/ขาเซเสียหลัก (`cf_J_Head`, `cf_J_Neck`, `cf_J_Spine01–03`, `cf_J_Hips`, `cf_J_LegUp/LegLow`, นิ้วมือยังล็อก 100%) → หน้ากากไม้แผ่นเดียวงอกคลุมศีรษะไปบรรจบรอยเชื่อมท้ายทอยพร้อมผมหัวเฟดหลบและหางม้าเฟดจางนุ่มนวล.
+  - **จังหวะที่ 5 โหมด A (`slow` — ค่อย ๆ ขยายร่าง)**: เฟดไม้→ยางเขียวมะนาว + ตาแดง → ขยายสัดส่วนร่าง `kead_before` ผ่านกระดูก (`cf_J_Mune*`, `cf_J_Kosi*`/`cf_J_Siri*`/`cf_J_LegUp01_s*`, `modelRoot.scale.y`) → แสงเขียวฟุ้งบาง ๆ + Smooth Cross-Fade สลับสู่ `kead_after` พร้อมเฟดทรงผมใหม่ปรากฏ แล้วคืน `restScale` / `resetTransformState()` ของ `kead_before` สะอาด 100%.
+  - **จังหวะที่ 5 โหมด B (`tornado` — พายุแบบในหนัง)**: เฟดไม้→ยางเขียวมะนาว + ตาแดง → หมุนตัวความเร็วสูงรอบแกน Y (`5` รอบเต็ม) พร้อมเอฟเฟกต์เกลียวพายุหมุนสีเขียว + วงแหวนลม + อนุภาค → สลับเป็น `kead_after` กลางจังหวะหมุนเร็วสุด → ชะลอหยุดเผยท่าโพสจบอย่างมั่นใจ.
+  - **ถอดหน้ากาก**: คืนค่าร่าง `kead_before` (`resetAllTransformVisuals()`) สะอาด 100%.
+- **ระบบลากจัดท่า 14 จุด + Self-Collision + Corrective Volume Preservation (`src/bone-manipulator.js`, `src/rig-adapter.js`, `src/self-collision.js`)**:
+  - คงระบบเดิมครบ 100% (Dynamic Bone-Axis Twist, Strict 1-Axis Elbow/Knee Hinges, Tuned Elbow/Knee Correctives, Self-Collision, `SkeletonHelper`).
 
 ## 3. โครงสร้างไฟล์หลัก
 - `index.html`, `style.css`, `app.js`
@@ -36,4 +31,4 @@
 - `models/kead_before.glb`, `models/kead_after.glb`
 
 ## 4. งานค้างปัจจุบัน
-- ผ่านการตรวจมุมบน/ซูมใกล้ข้อศอก 90° บน Local Preview ทั้ง `kead_before.glb` และ `kead_after.glb` แล้ว (โคนแขนล่างไม่ปูดบวม ข้อพับและต้นแขนล่างเรียบมน) รอผู้ใช้ตรวจยืนยันบนหน้าเว็บจริงหลัง Cloudflare Pages deploy.
+- อัปเกรดระบบถามยืนยันในแชตและแอนิเมชันสวมหน้ากาก 2 โหมด (Slow Morph & Movie Tornado) เสร็จสมบูรณ์และผ่านการตรวจ Syntax (`node --check`) แล้ว รอผู้ใช้ทดสอบจริงบนหน้าเว็บหลัง Cloudflare Pages deploy.

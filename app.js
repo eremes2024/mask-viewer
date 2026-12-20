@@ -395,6 +395,10 @@ const ui = {
   speechBoxWrap: document.getElementById('speech-box-wrap'),
   speechBox: document.getElementById('speech-box'),
   speechText: document.getElementById('speech-text'),
+  speechChoices: document.getElementById('speech-choices'),
+  btnMaskSlow: document.getElementById('btn-mask-slow'),
+  btnMaskTornado: document.getElementById('btn-mask-tornado'),
+  btnMaskCancel: document.getElementById('btn-mask-cancel'),
   btnSpeechHide: document.getElementById('btn-speech-hide'),
   btnSpeechShow: document.getElementById('btn-speech-show'),
   charSwitcher: document.getElementById('char-switcher'),
@@ -475,8 +479,40 @@ function projectWorldToScreen(worldVec, vw, vh) {
   };
 }
 
-function showFloatingSpeech(_speaker, text, formOverride = null) {
+let maskConfirmOpen = false;
+
+function hideMaskConfirmChoices() {
+  maskConfirmOpen = false;
+  if (ui.speechChoices) {
+    ui.speechChoices.hidden = true;
+  }
+}
+
+function showMaskConfirmChoices() {
+  if (state.loading || transformCtrl.isTransforming() || state.form !== 'normal') return;
+  closeAllDrawers();
+  if (state.inspectSkeleton) setSkeletonMode(false);
+  if (state.inspectAiSkeleton) setAiSkeletonMode(false);
+  ui.speechBoxWrap?.classList.remove('is-collapsed');
+
+  const promptText = state.mood >= 70
+    ? 'จะให้เกดสวมหน้ากากจริง ๆ ใช่ไหมคะ? อยากให้แปลงร่างแบบไหนดี~'
+    : (state.mood <= 30
+      ? 'ดะ...เดี๋ยวก่อนค่ะ! จะให้เกดสวมหน้ากากนี้จริง ๆ เหรอคะ?'
+      : 'จะให้เกดสวมหน้ากากนี้จริง ๆ ใช่ไหมคะ? เลือกวิธีแปลงร่างได้เลยนะคะ');
+
+  showFloatingSpeech('', promptText, 'normal', true);
+  maskConfirmOpen = true;
+  if (ui.speechChoices) {
+    ui.speechChoices.hidden = false;
+  }
+}
+
+function showFloatingSpeech(_speaker, text, formOverride = null, keepChoices = false) {
   if (!text || !ui.speechText) return;
+  if (!keepChoices && maskConfirmOpen) {
+    hideMaskConfirmChoices();
+  }
   const isMaskStyle = formOverride ? formOverride === 'mask' : state.form === 'mask';
   state.lastSpeechAt = performance.now();
 
@@ -1173,12 +1209,31 @@ function setActiveForm(nextForm) {
   updateHUD();
 }
 
+function resetAllTransformVisuals() {
+  if (!state.bundle?.forms) return;
+  const { normal, mask } = state.bundle.forms;
+  normal?.materials?.resetTransformState?.();
+  mask?.materials?.resetTransformState?.();
+  normal?.rig?.resetToRestPose?.();
+  mask?.rig?.resetToRestPose?.();
+}
+
 const transformCtrl = createTransformController(scene, magicLight, {
   onSpeech: (speaker, text, formKey) => showFloatingSpeech(speaker, text, formKey),
   onSfx: (sfxText, variant) => spawnFloatingSFX(sfxText, variant),
-  onSwapForm: (nextForm) => setActiveForm(nextForm),
+  onSwapForm: (nextForm) => {
+    const prevKey = nextForm === 'mask' ? 'normal' : 'mask';
+    const prevForm = state.bundle?.forms?.[prevKey];
+    prevForm?.materials?.resetTransformState?.();
+    prevForm?.rig?.resetToRestPose?.();
+    if (nextForm === 'normal') {
+      state.bundle?.forms?.normal?.materials?.resetTransformState?.();
+    }
+    setActiveForm(nextForm);
+  },
   onStateChange: () => updateHUD(),
   onComplete: (finalForm) => {
+    resetAllTransformVisuals();
     setActiveForm(finalForm);
     triggerInteraction(finalForm === 'mask' ? 'transform_on' : 'transform_off', finalForm);
   }
@@ -1225,6 +1280,7 @@ async function loadAndActivateCharacter(charId) {
   if (!charConfig) return;
 
   state.loading = true;
+  hideMaskConfirmChoices();
   transformCtrl.cancel();
   setLoadingOverlay(true, 0, `กำลังโหลด ${charConfig.label || charConfig.id}...`);
 
@@ -1275,11 +1331,42 @@ async function loadAndActivateCharacter(charId) {
 // ======================================================
 // 9. Event Listeners & Raycaster (Bound to Real GLB Meshes)
 // ======================================================
+function startMaskTransformWithMode(mode) {
+  if (state.loading || transformCtrl.isTransforming() || state.form !== 'normal') return;
+  hideMaskConfirmChoices();
+  setManualExpression('normal');
+  transformCtrl.start(1, getActiveCharConfig(), state.mood, mode);
+}
+
 ui.btnMask?.addEventListener('click', () => {
   if (state.loading || transformCtrl.isTransforming()) return;
+  if (state.form === 'normal') {
+    if (maskConfirmOpen) {
+      hideMaskConfirmChoices();
+    } else {
+      showMaskConfirmChoices();
+    }
+    return;
+  }
+  hideMaskConfirmChoices();
   setManualExpression('normal');
-  const dir = state.form === 'normal' ? 1 : -1;
-  transformCtrl.start(dir, getActiveCharConfig(), state.mood);
+  transformCtrl.start(-1, getActiveCharConfig(), state.mood);
+});
+
+ui.btnMaskSlow?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  startMaskTransformWithMode('slow');
+});
+
+ui.btnMaskTornado?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  startMaskTransformWithMode('tornado');
+});
+
+ui.btnMaskCancel?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  hideMaskConfirmChoices();
+  showFloatingSpeech('', 'โอเคค่ะ งั้นยังไม่สวมนะคะ~', 'normal');
 });
 
 ui.btnOutfit?.addEventListener('click', () => setOutfitDrawerOpen(!drawerState.outfitOpen));
@@ -1821,22 +1908,33 @@ function animate() {
   // 1. Advance 4-stage transform pose overlay & mid-pose form swap using clamped dt
   transformCtrl.stepPose(dt, getActiveCharConfig());
 
-  // 2. Update active form's isolated rig (Idle + safe pose + additive transform overlay), expressions & mask shader
+  // 2. Update active form's isolated rig (plus target form during Slow Morph cross-fade), expressions & shaders
   const formObj = getActiveFormObj();
   if (formObj) {
     const txOverlay = transformCtrl.getPoseOverlay();
-    formObj.rig.update(state.poseMode, elapsedSec, state.mouseNDC, txOverlay, state.expression);
-    formObj.expressions?.update?.(dt, {
-      poseMode: state.poseMode,
-      mood: state.mood,
-      txOverlay,
-      manualExpression: state.expression
-    });
-    formObj.materials.updateFrame();
+    const updateSingleForm = (fObj) => {
+      if (!fObj) return;
+      fObj.rig.update(state.poseMode, elapsedSec, state.mouseNDC, txOverlay, state.expression);
+      fObj.expressions?.update?.(dt, {
+        poseMode: state.poseMode,
+        mood: state.mood,
+        txOverlay,
+        manualExpression: state.expression
+      });
+      fObj.materials.updateFrame();
+    };
+
+    updateSingleForm(formObj);
+    if (transformCtrl.isCrossFading() && state.bundle?.forms) {
+      const otherForm = state.form === 'normal' ? state.bundle.forms.mask : state.bundle.forms.normal;
+      if (otherForm && otherForm !== formObj) {
+        updateSingleForm(otherForm);
+      }
+    }
   }
 
-  // 3. Sync wooden mask prop (cf_J_Hand_R / cf_J_Head) & green vortex AFTER rig update (zero lag)
-  transformCtrl.syncVisuals(formObj);
+  // 3. Sync wooden mask prop, shader uniforms, cross-fade & green vortex/tornado AFTER rig update (zero lag)
+  transformCtrl.syncVisuals(formObj, state.bundle);
 
   if (auto360Recorder.isActive()) {
     auto360Recorder.update(dt);

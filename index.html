@@ -306,7 +306,14 @@
   <!-- กรอบคำพูดด้านล่างพื้นกึ่งโปร่งแสง (แสดงประโยคล่าสุดค้างไว้ ไม่มีชื่อ/ร่าง กดซ่อนได้) -->
   <div id="speech-box-wrap" class="speech-box-wrap" aria-live="polite">
     <div id="speech-box" class="speech-box">
-      <p id="speech-text" class="speech-text is-placeholder">แตะที่ตัวละครเพื่อพูดคุย...</p>
+      <div class="speech-body">
+        <p id="speech-text" class="speech-text is-placeholder">แตะที่ตัวละครเพื่อพูดคุย...</p>
+        <div id="speech-choices" class="speech-choices" role="group" aria-label="ตัวเลือกการสวมหน้ากาก" hidden>
+          <button id="btn-mask-slow" type="button" class="speech-choice-btn is-primary" data-mask-mode="slow">🌿 สวม (ค่อย ๆ ขยายร่าง)</button>
+          <button id="btn-mask-tornado" type="button" class="speech-choice-btn is-tornado" data-mask-mode="tornado">🌪️ สวม (พายุแบบในหนัง)</button>
+          <button id="btn-mask-cancel" type="button" class="speech-choice-btn is-cancel" data-mask-mode="cancel">ยังก่อน</button>
+        </div>
+      </div>
       <button id="btn-speech-hide" type="button" class="speech-hide-btn" aria-label="ซ่อนกรอบคำพูด" title="ซ่อนกรอบคำพูด">▾</button>
     </div>
     <button id="btn-speech-show" type="button" class="speech-reopen-btn" aria-label="แสดงกรอบคำพูด" title="แสดงกรอบคำพูด">💬 คำพูด</button>

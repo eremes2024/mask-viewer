@@ -608,17 +608,308 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds, bodyNeckRef = null) {
   return physMat;
 }
 
+function isPonytailHairMesh(name) {
+  const s = (name || '').toLowerCase();
+  return s.includes('ponytail') || s.includes('03_01') || s.includes('03_02') || s.includes('_acs') || s.includes('_acc');
+}
+
+/**
+ * Inject seamless single-piece wood-growth + wood-to-matte-lime-rubber shader onto normal form's o_head.
+ * When uWrapProgress == 0, renders 100% identical to original normal skin.
+ * NEVER touches kead_after's locked buildMaskHeadMaterial.
+ */
+function buildNormalHeadTransformMaterial(origMat, cfg, maskMatCfg, headBounds) {
+  const greenCol = new THREE.Color(maskMatCfg?.maskGreenColor || '#6fa64a');
+  const jawCut = maskMatCfg?.jawCut || {};
+  const skinRough = cfg?.skinRoughness ?? 0.56;
+  const maskRough = maskMatCfg?.maskRoughness ?? 0.70;
+
+  if (origMat.roughness !== undefined) origMat.roughness = skinRough;
+  if (origMat.metalness !== undefined) origMat.metalness = 0.02;
+
+  const uniforms = {
+    uHeadDeltaInv: { value: new THREE.Matrix4() },
+    uHeadMinY: { value: headBounds.minY },
+    uHeadHeight: { value: Math.max(0.05, headBounds.height) },
+    uHeadCenterX: { value: headBounds.centerX },
+    uHeadHalfW: { value: Math.max(0.03, headBounds.halfW) },
+    uHeadCenterZ: { value: headBounds.centerZ },
+    uHeadHalfD: { value: Math.max(0.03, headBounds.halfD) },
+    uWrapProgress: { value: 0.0 },
+    uWoodToRubber: { value: 0.0 },
+    uMaskGreen: { value: greenCol },
+    uMaskRough: { value: maskRough },
+    uSkinRough: { value: skinRough },
+    uChinY: { value: jawCut.chinY ?? 0.008 },
+    uNapeY: { value: jawCut.napeY ?? 0.268 },
+    uEdgeSoft: { value: jawCut.edgeSoftness ?? 0.0075 }
+  };
+
+  origMat.userData.normalHeadTxUniforms = uniforms;
+  origMat.customProgramCacheKey = () => 'glb-normal-head-woodwrap-v1';
+
+  origMat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform mat4 uHeadDeltaInv;
+        varying vec3 vTxHeadRestPos;`
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        vec4 txWp = vec4(position, 1.0);
+        #ifdef USE_SKINNING
+          vec4 txSkinV = bindMatrix * txWp;
+          vec4 txSkinned = vec4(0.0);
+          txSkinned += boneMatX * txSkinV * skinWeight.x;
+          txSkinned += boneMatY * txSkinV * skinWeight.y;
+          txSkinned += boneMatZ * txSkinV * skinWeight.z;
+          txSkinned += boneMatW * txSkinV * skinWeight.w;
+          txWp = bindMatrixInverse * txSkinned;
+        #endif
+        #ifdef USE_INSTANCING
+          txWp = instanceMatrix * txWp;
+        #endif
+        txWp = modelMatrix * txWp;
+        vTxHeadRestPos = (uHeadDeltaInv * txWp).xyz;`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uHeadMinY;
+        uniform float uHeadHeight;
+        uniform float uHeadCenterX;
+        uniform float uHeadHalfW;
+        uniform float uHeadCenterZ;
+        uniform float uHeadHalfD;
+        uniform float uWrapProgress;
+        uniform float uWoodToRubber;
+        uniform vec3 uMaskGreen;
+        uniform float uMaskRough;
+        uniform float uSkinRough;
+        uniform float uChinY;
+        uniform float uNapeY;
+        uniform float uEdgeSoft;
+        varying vec3 vTxHeadRestPos;
+
+        float evalTxJawFactor(vec3 p) {
+          float ny = (p.y - uHeadMinY) / uHeadHeight;
+          float nx = abs(p.x - uHeadCenterX) / uHeadHalfW;
+          float nz = (p.z - uHeadCenterZ) / uHeadHalfD;
+          float u = clamp((0.50 - nz) / 1.08, 0.0, 1.0);
+          float s = smoothstep(0.0, 1.0, u);
+          float curve = 1.0 - pow(1.0 - s, 1.55);
+          float jawCutY = mix(uChinY, uNapeY, curve);
+          float chinCenterU = exp(-pow(nx / 0.34, 2.0)) * smoothstep(0.10, 0.42, nz);
+          jawCutY -= chinCenterU * 0.022;
+          float napeNotchX = exp(-pow(nx / 0.095, 2.0));
+          float napeNotchZ = smoothstep(-0.20, -0.52, nz);
+          jawCutY += napeNotchX * napeNotchZ * 0.026;
+          float earKeep = smoothstep(0.78, 0.93, nx) * smoothstep(-0.24, 0.14, nz) * (1.0 - smoothstep(0.28, 0.62, nz));
+          jawCutY -= earKeep * 0.085;
+          return smoothstep(jawCutY - uEdgeSoft, jawCutY + uEdgeSoft, ny);
+        }
+
+        // Returns vec2(wrapMask, activeRimGlow)
+        vec2 evalTxWrap(vec3 p) {
+          if (uWrapProgress <= 0.001) return vec2(0.0);
+          float ny = (p.y - uHeadMinY) / uHeadHeight;
+          float nx = abs(p.x - uHeadCenterX) / uHeadHalfW;
+          float nz = (p.z - uHeadCenterZ) / uHeadHalfD;
+          float jawF = evalTxJawFactor(p);
+
+          // Front face (nz = +1) -> forehead -> temples/ears -> wraps around to back nape seam (nz = -1, nx = 0)
+          float frontToBack = clamp((1.0 - nz) * 0.5, 0.0, 1.0);
+          float foreheadDelay = clamp((ny - 0.46) / 0.54, 0.0, 1.0) * 0.10;
+          float sideSpread = nx * 0.14;
+          float backSeamFinal = smoothstep(-0.22, -0.78, nz) * (1.0 - smoothstep(0.0, 0.42, nx)) * 0.09;
+          float wrapCoord = clamp(frontToBack * 0.80 + sideSpread + foreheadDelay + backSeamFinal, 0.0, 1.0);
+
+          float edge = uWrapProgress * 1.12 - 0.04;
+          float cov = smoothstep(edge + 0.032, edge - 0.022, wrapCoord) * jawF;
+          float rim = smoothstep(0.055, 0.0, abs(wrapCoord - edge)) * jawF
+            * smoothstep(0.02, 0.14, uWrapProgress)
+            * (1.0 - smoothstep(0.92, 1.0, uWrapProgress));
+          return vec2(cov, rim);
+        }
+
+        float evalTxBackSeam(vec3 p) {
+          float ny = (p.y - uHeadMinY) / uHeadHeight;
+          float dx = (p.x - uHeadCenterX) / uHeadHalfW;
+          float nz = (p.z - uHeadCenterZ) / uHeadHalfD;
+          float backZone = smoothstep(-0.18, -0.45, nz);
+          float heightEnv = smoothstep(uNapeY - 0.01, uNapeY + 0.04, ny) * (1.0 - smoothstep(0.46, 0.66, ny));
+          float groove = exp(-pow(dx / 0.020, 2.0));
+          float softShadow = exp(-pow(dx / 0.055, 2.0));
+          return backZone * heightEnv * (groove * 0.72 + softShadow * 0.28);
+        }
+
+        vec3 evalWoodGrainRgb(vec3 p) {
+          float px = (p.x - uHeadCenterX) / uHeadHalfW;
+          float py = (p.y - uHeadMinY) / uHeadHeight;
+          float pz = (p.z - uHeadCenterZ) / uHeadHalfD;
+          float warp = sin(py * 16.0 + pz * 5.0) * 0.35 + sin(py * 34.0) * 0.12;
+          float grain = 0.5 + 0.5 * sin((px * 26.0 + warp * 4.0) + pz * 9.0);
+          float fine = 0.5 + 0.5 * sin(px * 64.0 + py * 11.0);
+          vec3 woodDark = vec3(0.11, 0.055, 0.022);
+          vec3 woodMid  = vec3(0.24, 0.135, 0.062);
+          vec3 woodHi   = vec3(0.36, 0.220, 0.105);
+          vec3 col = mix(woodDark, woodMid, smoothstep(0.18, 0.78, grain));
+          col = mix(col, woodHi, fine * 0.24);
+          return col;
+        }`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        if (uWrapProgress > 0.001) {
+          vec2 txW = evalTxWrap(vTxHeadRestPos);
+          float seamD = evalTxBackSeam(vTxHeadRestPos);
+          float luma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+          float detail = mix(0.84, 1.12, clamp(luma, 0.0, 1.0));
+          vec3 woodRgb = evalWoodGrainRgb(vTxHeadRestPos) * mix(0.82, 1.10, clamp(luma, 0.0, 1.0));
+          woodRgb *= (1.0 - seamD * 0.42);
+          vec3 rubberRgb = uMaskGreen * detail * (1.0 - seamD * 0.30);
+          vec3 activeMaskRgb = mix(woodRgb, rubberRgb, smoothstep(0.0, 1.0, uWoodToRubber));
+          diffuseColor.rgb = mix(diffuseColor.rgb, activeMaskRgb, txW.x);
+          diffuseColor.rgb += vec3(0.24, 0.85, 0.18) * txW.y * 0.65;
+        }`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        if (uWrapProgress > 0.001) {
+          vec2 txWR = evalTxWrap(vTxHeadRestPos);
+          float targetMaskR = mix(0.66, uMaskRough, uWoodToRubber);
+          roughnessFactor = mix(uSkinRough, targetMaskR, txWR.x);
+        }`
+      );
+  };
+
+  origMat.needsUpdate = true;
+  return origMat;
+}
+
+/**
+ * Inject progressive hair recede/fade shader onto normal form's hair meshes so hair smoothly
+ * tucks & fades beneath the advancing wooden mask without rigid clipping, while ponytails fade softly.
+ */
+function applyNormalHairTransformShader(mat, headBounds, isPonytail) {
+  const uniforms = {
+    uHeadDeltaInv: { value: new THREE.Matrix4() },
+    uHeadMinY: { value: headBounds.minY },
+    uHeadHeight: { value: Math.max(0.05, headBounds.height) },
+    uHeadCenterX: { value: headBounds.centerX },
+    uHeadHalfW: { value: Math.max(0.03, headBounds.halfW) },
+    uHeadCenterZ: { value: headBounds.centerZ },
+    uHeadHalfD: { value: Math.max(0.03, headBounds.halfD) },
+    uHairWrapProgress: { value: 0.0 },
+    uPonytailFade: { value: 1.0 },
+    uIsPonytail: { value: isPonytail ? 1.0 : 0.0 }
+  };
+
+  mat.userData.normalHairTxUniforms = uniforms;
+  mat.customProgramCacheKey = () => (isPonytail ? 'glb-normal-hair-ponytail-tx-v1' : 'glb-normal-hair-scalp-tx-v1');
+
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform mat4 uHeadDeltaInv;
+        uniform float uHeadMinY;
+        uniform float uHeadHeight;
+        uniform float uHeadCenterX;
+        uniform float uHeadHalfW;
+        uniform float uHeadCenterZ;
+        uniform float uHeadHalfD;
+        uniform float uHairWrapProgress;
+        uniform float uIsPonytail;
+        varying vec3 vHairTxRestPos;`
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        vec4 hTxWp = vec4(transformed, 1.0);
+        #ifdef USE_SKINNING
+          vec4 hSkinV = bindMatrix * hTxWp;
+          vec4 hSkinned = vec4(0.0);
+          hSkinned += boneMatX * hSkinV * skinWeight.x;
+          hSkinned += boneMatY * hSkinV * skinWeight.y;
+          hSkinned += boneMatZ * hSkinV * skinWeight.z;
+          hSkinned += boneMatW * hSkinV * skinWeight.w;
+          hTxWp = bindMatrixInverse * hSkinned;
+        #endif
+        hTxWp = modelMatrix * hTxWp;
+        vHairTxRestPos = (uHeadDeltaInv * hTxWp).xyz;`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uHeadMinY;
+        uniform float uHeadHeight;
+        uniform float uHeadCenterX;
+        uniform float uHeadHalfW;
+        uniform float uHeadCenterZ;
+        uniform float uHeadHalfD;
+        uniform float uHairWrapProgress;
+        uniform float uPonytailFade;
+        uniform float uIsPonytail;
+        varying vec3 vHairTxRestPos;`
+      )
+      .replace(
+        '#include <alphatest_fragment>',
+        `if (uIsPonytail > 0.5) {
+          diffuseColor.a *= uPonytailFade;
+          if (uPonytailFade < 0.015) discard;
+        } else if (uHairWrapProgress > 0.001) {
+          float hNy = (vHairTxRestPos.y - uHeadMinY) / uHeadHeight;
+          float hNx = abs(vHairTxRestPos.x - uHeadCenterX) / uHeadHalfW;
+          float hNz = (vHairTxRestPos.z - uHeadCenterZ) / uHeadHalfD;
+          float hFrontToBack = clamp((1.0 - hNz) * 0.5, 0.0, 1.0);
+          float hForehead = clamp((hNy - 0.46) / 0.54, 0.0, 1.0) * 0.10;
+          float hCoord = clamp(hFrontToBack * 0.80 + hNx * 0.14 + hForehead, 0.0, 1.0);
+          float hEdge = uHairWrapProgress * 1.18 - 0.04;
+          float keepHair = smoothstep(hEdge - 0.08, hEdge + 0.04, hCoord);
+          keepHair *= (1.0 - smoothstep(0.88, 1.0, uHairWrapProgress));
+          diffuseColor.a *= keepHair;
+          if (keepHair < 0.04) discard;
+        }
+        #include <alphatest_fragment>`
+      );
+  };
+
+  mat.needsUpdate = true;
+  return uniforms;
+}
+
 /**
  * Tune all materials on a loaded GLB form ('normal' or 'mask').
- * Returns a controller object for per-frame shader head-matrix updates & Inspect toggles.
+ * Returns a controller object for per-frame shader head-matrix updates, transform shaders & Inspect toggles.
  */
 export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
   const matCfg = charConfig?.materials?.[formKey] || {};
+  const maskMatCfg = charConfig?.materials?.mask || {};
   const hairMeshes = [];
   const eyeMeshes = [];
+  const glassesMeshes = [];
+  const eyelashMeshes = [];
   const allMeshes = [];
   const originalMaterials = new Map();
+  const baseMatFlags = new Map();
   let maskHeadShader = null;
+  let normalHeadTxShader = null;
+  const normalHairTxShaders = [];
   const normalEyeShaders = [];
 
   modelRoot.updateMatrixWorld(true);
@@ -695,6 +986,10 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
         cloned.alphaTest = 0.35;
         cloned.transparent = false;
         cloned.depthWrite = true;
+        if (formKey === 'normal') {
+          const hUni = applyNormalHairTransformShader(cloned, headBounds, isPonytailHairMesh(meshName));
+          normalHairTxShaders.push({ mesh: obj, mat: cloned, uniforms: hUni, isPonytail: isPonytailHairMesh(meshName) });
+        }
         cloned.needsUpdate = true;
         return cloned;
       }
@@ -714,6 +1009,7 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
           obj.visible = false;
         } else {
           eyeMeshes.push(obj);
+          eyelashMeshes.push(obj);
         }
         cloned.alphaTest = matCfg.eyelashAlphaTest ?? 0.34;
         cloned.transparent = true;
@@ -749,6 +1045,7 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
         } else {
           // Normal form o_eyebase_L/R: synthesize crisp dark-brown iris + black pupil + twin catchlights
           // mapped back into rest eyeball space via uHeadDeltaInv so iris tracks real cf_J_Head rotations
+          // + uEyeRedMix (0 -> 1) for seamless Slow Morph red-eye transition
           const eyeBox = computeAccurateMeshWorldBox(obj, new THREE.Box3());
           const eyeCenter = new THREE.Vector3();
           const eyeSize = new THREE.Vector3();
@@ -772,10 +1069,11 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
           const eyeUniforms = {
             uHeadDeltaInv: { value: new THREE.Matrix4() },
             uEyeCenter: { value: eyeCenter },
-            uEyeHalfSize: { value: new THREE.Vector2(eyeHalfW, eyeHalfH) }
+            uEyeHalfSize: { value: new THREE.Vector2(eyeHalfW, eyeHalfH) },
+            uEyeRedMix: { value: 0.0 }
           };
           normalEyeShaders.push(eyeUniforms);
-          eyeMat.customProgramCacheKey = () => 'glb-normal-natural-iris-v2';
+          eyeMat.customProgramCacheKey = () => 'glb-normal-natural-iris-v3';
           eyeMat.onBeforeCompile = (shader) => {
             Object.assign(shader.uniforms, eyeUniforms);
             shader.vertexShader = shader.vertexShader
@@ -797,6 +1095,7 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
                 `#include <common>
                 uniform vec3 uEyeCenter;
                 uniform vec2 uEyeHalfSize;
+                uniform float uEyeRedMix;
                 varying vec3 vEyeWorldPos;`
               )
               .replace(
@@ -810,8 +1109,8 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
                 float upperShade = smoothstep(0.10, 0.85, ep.y);
 
                 vec3 scleraCol = mix(vec3(0.95, 0.93, 0.91), vec3(0.76, 0.72, 0.72), upperShade * 0.48);
-                vec3 irisInner = vec3(0.38, 0.22, 0.12);
-                vec3 irisOuter = vec3(0.18, 0.10, 0.06);
+                vec3 irisInner = mix(vec3(0.38, 0.22, 0.12), vec3(0.92, 0.09, 0.09), uEyeRedMix);
+                vec3 irisOuter = mix(vec3(0.18, 0.10, 0.06), vec3(0.54, 0.03, 0.03), uEyeRedMix);
                 vec3 irisCol = mix(irisInner, irisOuter, smoothstep(0.20, 0.48, r));
                 irisCol = mix(irisCol, vec3(0.08, 0.05, 0.04), limbalF * 0.75);
                 vec3 eyeCol = mix(scleraCol, irisCol, irisF);
@@ -833,6 +1132,7 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
 
       // 4. Glasses (Normal form — lens strictly renders AFTER eyes & lashes with depthWrite: false)
       if (isGlassesMesh(meshName, matName)) {
+        glassesMeshes.push(obj);
         if (isGlassesLensMesh(obj, meshName, matName)) {
           cloned.color = new THREE.Color(matCfg.glassesLensColor || '#eef6ff');
           cloned.opacity = matCfg.glassesLensOpacity ?? 0.18;
@@ -868,17 +1168,16 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
         return cloned;
       }
 
-      // 6. Head (Mask form gets Physical Matte Latex + Jawline Cutoff + Body-Matched Neck Skin)
+      // 6. Head (Mask form gets locked Physical Matte Latex; Normal form gets wood-wrap transform shader)
       if (isHeadMesh(meshName, matName)) {
         if (formKey === 'mask') {
           const maskPhys = buildMaskHeadMaterial(cloned, matCfg, headBounds, bodyNeckRef);
           maskHeadShader = maskPhys.userData.maskShaderUniforms;
           return maskPhys;
         } else {
-          if (cloned.roughness !== undefined) cloned.roughness = matCfg.skinRoughness ?? 0.56;
-          if (cloned.metalness !== undefined) cloned.metalness = 0.02;
-          cloned.needsUpdate = true;
-          return cloned;
+          const normHeadMat = buildNormalHeadTransformMaterial(cloned, matCfg, maskMatCfg, headBounds);
+          normalHeadTxShader = normHeadMat.userData.normalHeadTxUniforms;
+          return normHeadMat;
         }
       }
 
@@ -897,6 +1196,17 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
 
     obj.material = Array.isArray(obj.material) ? tunedMats : tunedMats[0];
     originalMaterials.set(obj, obj.material);
+
+    const finalMats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const fm of finalMats) {
+      if (!fm) continue;
+      baseMatFlags.set(fm, {
+        transparent: !!fm.transparent,
+        depthWrite: fm.depthWrite !== false,
+        opacity: fm.opacity ?? 1.0,
+        alphaTest: fm.alphaTest ?? 0
+      });
+    }
   });
 
   // Shared clay material for Inspect Clay Mode
@@ -906,8 +1216,14 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
     metalness: 0.02
   });
 
+  const hairMeshSet = new Set(hairMeshes);
+  const glassesMeshSet = new Set(glassesMeshes);
+  const eyelashMeshSet = new Set(eyelashMeshes);
+  let inspectHideHairFlag = false;
+  let inspectHideEyesFlag = false;
+
   function updateFrame() {
-    if (!maskHeadShader && normalEyeShaders.length === 0) return;
+    if (!maskHeadShader && !normalHeadTxShader && normalEyeShaders.length === 0 && normalHairTxShaders.length === 0) return;
     if (headBone) {
       modelRoot.updateMatrixWorld(true);
       headBone.getWorldPosition(_headPos);
@@ -919,20 +1235,179 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
       _invDeltaMatrix.makeTranslation(restHeadBonePos.x, restHeadBonePos.y, restHeadBonePos.z);
       _invDeltaMatrix.multiply(_tmpMatB).multiply(_tmpMatA);
       if (maskHeadShader) maskHeadShader.uHeadDeltaInv.value.copy(_invDeltaMatrix);
+      if (normalHeadTxShader) normalHeadTxShader.uHeadDeltaInv.value.copy(_invDeltaMatrix);
       for (const eyeU of normalEyeShaders) eyeU.uHeadDeltaInv.value.copy(_invDeltaMatrix);
+      for (const hairE of normalHairTxShaders) hairE.uniforms.uHeadDeltaInv.value.copy(_invDeltaMatrix);
     } else {
       if (maskHeadShader) maskHeadShader.uHeadDeltaInv.value.identity();
+      if (normalHeadTxShader) normalHeadTxShader.uHeadDeltaInv.value.identity();
       for (const eyeU of normalEyeShaders) eyeU.uHeadDeltaInv.value.identity();
+      for (const hairE of normalHairTxShaders) hairE.uniforms.uHeadDeltaInv.value.identity();
+    }
+  }
+
+  function applyMeshAlpha(mesh, alphaScale) {
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const fading = alphaScale < 0.995;
+    for (const m of mats) {
+      if (!m) continue;
+      const base = baseMatFlags.get(m);
+      if (!base) continue;
+      if (fading) {
+        m.transparent = true;
+        m.depthWrite = alphaScale > 0.72 ? base.depthWrite : false;
+        m.opacity = base.opacity * Math.max(0, Math.min(1, alphaScale));
+      } else {
+        m.transparent = base.transparent;
+        m.depthWrite = base.depthWrite;
+        m.opacity = base.opacity;
+      }
+    }
+  }
+
+  /**
+   * Drive transformation visual effects (wood growth wrap, wood->rubber, red eyes,
+   * hair recede/ponytail fade, glasses hide, and Slow Morph cross-fade).
+   */
+  function setTransformState({
+    wrapProgress = 0,
+    woodToRubber = 0,
+    eyeRedMix = 0,
+    ponytailFade = 1,
+    glassesAlpha = 1,
+    eyelashAlpha = 1,
+    formAlpha = 1,
+    hairAlpha = 1
+  } = {}) {
+    if (normalHeadTxShader) {
+      normalHeadTxShader.uWrapProgress.value = wrapProgress;
+      normalHeadTxShader.uWoodToRubber.value = woodToRubber;
+    }
+    for (const eyeU of normalEyeShaders) {
+      eyeU.uEyeRedMix.value = eyeRedMix;
+    }
+    for (const hairE of normalHairTxShaders) {
+      hairE.uniforms.uHairWrapProgress.value = wrapProgress;
+      hairE.uniforms.uPonytailFade.value = ponytailFade;
+      const base = baseMatFlags.get(hairE.mat);
+      if (hairE.isPonytail) {
+        if (ponytailFade < 0.995) {
+          hairE.mat.transparent = true;
+          hairE.mat.depthWrite = false;
+          hairE.mat.alphaTest = 0.02;
+        } else if (base) {
+          hairE.mat.transparent = base.transparent;
+          hairE.mat.depthWrite = base.depthWrite;
+          hairE.mat.alphaTest = base.alphaTest;
+        }
+      }
+      if (!inspectHideHairFlag) {
+        const shouldHide = (hairE.isPonytail && ponytailFade <= 0.015) || (!hairE.isPonytail && wrapProgress >= 0.995);
+        hairE.mesh.visible = !shouldHide;
+      }
+    }
+
+    if (formKey === 'normal') {
+      for (const gm of glassesMeshes) {
+        if (gm.userData._txGlassesSavedVis === undefined) {
+          gm.userData._txGlassesSavedVis = gm.visible;
+        }
+        const visAllowed = gm.userData._txGlassesSavedVis !== false;
+        if (!visAllowed) continue;
+        gm.visible = glassesAlpha > 0.02;
+        applyMeshAlpha(gm, glassesAlpha * formAlpha);
+      }
+      for (const em of eyelashMeshes) {
+        if (!inspectHideEyesFlag) {
+          em.visible = eyelashAlpha > 0.02;
+        }
+        applyMeshAlpha(em, eyelashAlpha * formAlpha);
+      }
+    }
+
+    // Whole-form opacity cross-fade (used in Slow Morph mode)
+    for (const m of allMeshes) {
+      if (formKey === 'mask' && isEyelashMesh(m.name || '', '')) continue;
+      if (formKey === 'normal' && (glassesMeshSet.has(m) || eyelashMeshSet.has(m))) continue;
+      if (hairMeshSet.has(m)) {
+        if (formKey === 'mask') {
+          const effHairA = formAlpha * hairAlpha;
+          if (!inspectHideHairFlag) {
+            m.visible = effHairA > 0.02;
+          }
+          applyMeshAlpha(m, effHairA);
+          const hmats = Array.isArray(m.material) ? m.material : [m.material];
+          for (const hm of hmats) {
+            const base = baseMatFlags.get(hm);
+            if (!base) continue;
+            hm.alphaTest = effHairA < 0.995 ? 0.02 : base.alphaTest;
+          }
+        } else {
+          applyMeshAlpha(m, formAlpha);
+        }
+      } else {
+        applyMeshAlpha(m, formAlpha);
+      }
+    }
+  }
+
+  function resetTransformState() {
+    if (normalHeadTxShader) {
+      normalHeadTxShader.uWrapProgress.value = 0;
+      normalHeadTxShader.uWoodToRubber.value = 0;
+    }
+    for (const eyeU of normalEyeShaders) {
+      eyeU.uEyeRedMix.value = 0;
+    }
+    for (const hairE of normalHairTxShaders) {
+      hairE.uniforms.uHairWrapProgress.value = 0;
+      hairE.uniforms.uPonytailFade.value = 1;
+      const base = baseMatFlags.get(hairE.mat);
+      if (base) {
+        hairE.mat.transparent = base.transparent;
+        hairE.mat.depthWrite = base.depthWrite;
+        hairE.mat.opacity = base.opacity;
+        hairE.mat.alphaTest = base.alphaTest;
+      }
+      hairE.mesh.visible = !inspectHideHairFlag;
+    }
+    for (const gm of glassesMeshes) {
+      if (gm.userData._txGlassesSavedVis !== undefined) {
+        gm.visible = gm.userData._txGlassesSavedVis;
+        delete gm.userData._txGlassesSavedVis;
+      }
+      applyMeshAlpha(gm, 1);
+    }
+    for (const em of eyelashMeshes) {
+      em.visible = !inspectHideEyesFlag;
+      applyMeshAlpha(em, 1);
+    }
+    for (const m of allMeshes) {
+      if (formKey === 'mask' && isEyelashMesh(m.name || '', '')) {
+        m.visible = false;
+        continue;
+      }
+      if (hairMeshSet.has(m)) {
+        m.visible = !inspectHideHairFlag;
+        const hmats = Array.isArray(m.material) ? m.material : [m.material];
+        for (const hm of hmats) {
+          const base = baseMatFlags.get(hm);
+          if (base) hm.alphaTest = base.alphaTest;
+        }
+      }
+      applyMeshAlpha(m, 1);
     }
   }
 
   function setHairHidden(hidden) {
+    inspectHideHairFlag = !!hidden;
     for (const m of hairMeshes) {
       m.visible = !hidden;
     }
   }
 
   function setEyesHidden(hidden) {
+    inspectHideEyesFlag = !!hidden;
     for (const m of eyeMeshes) {
       m.visible = !hidden;
     }
@@ -947,8 +1422,11 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
   return {
     hairMeshes,
     eyeMeshes,
+    glassesMeshes,
     headBounds,
     updateFrame,
+    setTransformState,
+    resetTransformState,
     setHairHidden,
     setEyesHidden,
     setClayMode

@@ -2162,8 +2162,14 @@ export function createRigAdapter(modelRoot, meta = {}) {
     const armMode = txOverlay?.armMode || 'mask';
     const isWaveMode = armMode === 'wave';
     const spread = wTx * clamp(txOverlay?.armSpread || 0, 0, 1);
-    const liftR = (side === 'R') ? (wTx * clamp(txOverlay?.rightArmLift || 0, 0, 1)) : 0;
-    const pullR = (side === 'R') ? (wTx * clamp(txOverlay?.rightArmPull || 0, 0, 1)) : 0;
+    const liftSide = (side === 'R')
+      ? (wTx * clamp(txOverlay?.rightArmLift || 0, 0, 1))
+      : (wTx * clamp(txOverlay?.leftArmLift || 0, 0, 1));
+    const pullSide = (side === 'R')
+      ? (wTx * clamp(txOverlay?.rightArmPull || 0, 0, 1))
+      : (wTx * clamp(txOverlay?.leftArmPull || 0, 0, 1));
+    const bringClose = wTx * clamp(txOverlay?.armBringClose || 0, 0, 1);
+    const tugSide = wTx * clamp((side === 'R' ? txOverlay?.struggleTugR : txOverlay?.struggleTugL) || 0, -1, 1);
     const uShoulderShrugRad = userArm ? THREE.MathUtils.degToRad(userArm.shoulderShrugDeg || 0) : 0;
     const uShoulderFwdRad = userArm ? THREE.MathUtils.degToRad(userArm.shoulderFwdDeg || 0) : 0;
     const uDropRad = userArm ? THREE.MathUtils.degToRad(userArm.dropDeltaDeg || 0) : 0;
@@ -2177,7 +2183,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
     // 1. Clavicle (cf_J_Shoulder_L/R): soft 11-deg natural downward slope in Idle,
     //    strictly narrow-clamped during user drag ([-2.5°, +14.5°] vertical, [-7°, +8°] fwd) so shoulder never caves in!
-    const shoulderLiftRatio = clamp(Math.max(spread * 0.85, liftR, pullR * 0.65, uLiftRatio * 0.80), 0, 1);
+    const shoulderLiftRatio = clamp(Math.max(spread * 0.85, liftSide, pullSide * 0.65, uLiftRatio * 0.80), 0, 1);
     if (shoulderBone && calib.localShoulderDropAxis) {
       const restShQ = restQuaternions.get(shoulderBone);
       if (restShQ) {
@@ -2188,7 +2194,11 @@ export function createRigAdapter(modelRoot, meta = {}) {
           THREE.MathUtils.degToRad(-2.5),
           THREE.MathUtils.degToRad(14.5)
         );
-        const netShoulderFwdRad = clamp(uShoulderFwdRad, THREE.MathUtils.degToRad(-7.0), THREE.MathUtils.degToRad(8.0));
+        const netShoulderFwdRad = clamp(
+          uShoulderFwdRad + bringClose * liftSide * THREE.MathUtils.degToRad(6.0),
+          THREE.MathUtils.degToRad(-7.0),
+          THREE.MathUtils.degToRad(8.0)
+        );
         if (Math.abs(netShoulderRad) > 1e-5 || Math.abs(netShoulderFwdRad) > 1e-5) {
           _tmpQuat.setFromAxisAngle(calib.localShoulderDropAxis, netShoulderRad);
           if (calib.localShoulderFwdAxis && Math.abs(netShoulderFwdRad) > 1e-5) {
@@ -2205,11 +2215,11 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
     // 2. Upper arm (3-DOF glenohumeral ball joint): smooth drop + anatomical clamp + safe bounded progressive twist
     const spreadLiftRad = spread * THREE.MathUtils.degToRad(32.0);
-    const liftAbductDeg = isWaveMode ? 43.0 : 40.0;
-    const liftAbductRad = liftR * THREE.MathUtils.degToRad(liftAbductDeg);
-    const pullAbductRad = pullR * THREE.MathUtils.degToRad(32.0);
+    const liftAbductDeg = isWaveMode ? 43.0 : (40.0 - bringClose * 10.0 + tugSide * 7.0);
+    const liftAbductRad = liftSide * THREE.MathUtils.degToRad(liftAbductDeg);
+    const pullAbductRad = pullSide * THREE.MathUtils.degToRad(32.0);
     // Keep subtle natural Idle inward arm drape on the 3-DOF shoulder joint (NEVER sideways-tilting the elbow!)
-    const idleDrapeScale = 1.0 - clamp(Math.max(spread, liftR, pullR, uLiftRatio), 0, 1);
+    const idleDrapeScale = 1.0 - clamp(Math.max(spread, liftSide, pullSide, uLiftRatio), 0, 1);
     const idleShoulderInwardRad = (calib.forearmInwardRad || 0) * 0.45 * idleDrapeScale;
     const dropAngle = clamp(
       calib.neededDropRad + idleShoulderInwardRad - breathWave * 0.012 - spreadLiftRad - liftAbductRad - pullAbductRad + uDropRad,
@@ -2221,13 +2231,15 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
     // Humeral supination/pronation around dynamic localArmAxis (mirrored polarity for _L (+X) vs _R (-X) so both arms supinate identically)
     const supinSign = (side === 'R') ? 1 : -1;
-    const liftSupinDeg = isWaveMode ? 76.0 : 56.0;
-    const rawHumeralRollRad = (liftR * THREE.MathUtils.degToRad(liftSupinDeg))
-      + (pullR * THREE.MathUtils.degToRad(38.0))
-      + supinSign * clamp(uFwdRad / THREE.MathUtils.degToRad(68), 0, 1) * THREE.MathUtils.degToRad(16.0)
+    const liftSupinDeg = isWaveMode ? 76.0 : (56.0 + bringClose * 8.0);
+    const rawHumeralRollRad = supinSign * (
+        (liftSide * THREE.MathUtils.degToRad(liftSupinDeg))
+        + (pullSide * THREE.MathUtils.degToRad(38.0))
+        + clamp(uFwdRad / THREE.MathUtils.degToRad(68), 0, 1) * THREE.MathUtils.degToRad(16.0)
+      )
       + uArmRollRad;
     const maxHumeralMin = wTx > 1e-4
-      ? THREE.MathUtils.degToRad(-48.0)
+      ? THREE.MathUtils.degToRad(-82.0)
       : THREE.MathUtils.degToRad(side === 'R' ? -36.0 : -44.0);
     const maxHumeralMax = wTx > 1e-4
       ? THREE.MathUtils.degToRad(82.0)
@@ -2244,11 +2256,11 @@ export function createRigAdapter(modelRoot, meta = {}) {
     }
 
     const baseFwdRad = calib.armForwardRad || 0;
-    const liftFwdDeg = isWaveMode ? 32.0 : 75.0;
-    const txFwdRad = (liftR * THREE.MathUtils.degToRad(liftFwdDeg))
-      + (pullR * THREE.MathUtils.degToRad(46.0))
+    const liftFwdDeg = isWaveMode ? 32.0 : (75.0 + bringClose * 8.0 + tugSide * 6.0);
+    const txFwdRad = (liftSide * THREE.MathUtils.degToRad(liftFwdDeg))
+      + (pullSide * THREE.MathUtils.degToRad(46.0))
       - (spread * THREE.MathUtils.degToRad(10.0));
-    const totalFwdRad = clamp(baseFwdRad + txFwdRad + uFwdRad, THREE.MathUtils.degToRad(-20.0), THREE.MathUtils.degToRad(84.0));
+    const totalFwdRad = clamp(baseFwdRad + txFwdRad + uFwdRad, THREE.MathUtils.degToRad(-20.0), THREE.MathUtils.degToRad(86.0));
 
     if (calib.localArmForwardAxis && Math.abs(totalFwdRad) > 1e-4) {
       _tmpQuatB.setFromAxisAngle(calib.localArmForwardAxis, totalFwdRad);
@@ -2293,14 +2305,16 @@ export function createRigAdapter(modelRoot, meta = {}) {
     // 0% at elbow (ArmLow01) -> +45% mid-forearm (ArmLow02_dam, capped ±32°) -> +75% wrist cuff (capped ±48°) -> +100% hand
     const userForearmRollRad = supinSign * clamp(uElbowRad * 0.08, 0, THREE.MathUtils.degToRad(6.0));
     const maxForearmMin = wTx > 1e-4
-      ? THREE.MathUtils.degToRad(-72.0)
+      ? THREE.MathUtils.degToRad(-78.0)
       : THREE.MathUtils.degToRad(side === 'R' ? -58.0 : -62.0);
     const maxForearmMax = wTx > 1e-4
       ? THREE.MathUtils.degToRad(78.0)
       : THREE.MathUtils.degToRad(side === 'R' ? 62.0 : 58.0);
     const totalForearmRollRad = clamp(
-      (liftR * THREE.MathUtils.degToRad(isWaveMode ? -34.0 : 56.0))
-        + (pullR * THREE.MathUtils.degToRad(34.0))
+      supinSign * (
+        (liftSide * THREE.MathUtils.degToRad(isWaveMode ? -34.0 : (56.0 + bringClose * 10.0)))
+        + (pullSide * THREE.MathUtils.degToRad(34.0))
+      )
         + userForearmRollRad
         + uWristRollRad,
       maxForearmMin,
@@ -2324,11 +2338,11 @@ export function createRigAdapter(modelRoot, meta = {}) {
     if (lowerArmBone) {
       const restLowQ = restQuaternions.get(lowerArmBone);
       if (restLowQ) {
-        const liftElbowDeg = isWaveMode ? 58.0 : 74.0;
+        const liftElbowDeg = isWaveMode ? 58.0 : (74.0 + bringClose * 14.0 - tugSide * 14.0);
         elbowAngle = clamp(
           calib.elbowBendRad
-            + liftR * THREE.MathUtils.degToRad(liftElbowDeg)
-            + pullR * THREE.MathUtils.degToRad(34.0)
+            + liftSide * THREE.MathUtils.degToRad(liftElbowDeg)
+            + pullSide * THREE.MathUtils.degToRad(34.0)
             - spread * THREE.MathUtils.degToRad(6.0)
             + uElbowRad,
           THREE.MathUtils.degToRad(3.0),
@@ -2376,7 +2390,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
           _tmpQuat.multiply(_tmpQuatB);
         }
         const txWristFlexRad = wTx > 1e-4
-          ? THREE.MathUtils.degToRad(isWaveMode ? (-liftR * 4.0) : (-liftR * 6.0 + pullR * 4.0))
+          ? THREE.MathUtils.degToRad(isWaveMode ? (-liftSide * 4.0) : (-liftSide * 6.0 + pullSide * 4.0))
           : 0;
         const netWristFlexRad = clamp(txWristFlexRad + uWristFlexRad, THREE.MathUtils.degToRad(-38.0), THREE.MathUtils.degToRad(38.0));
         if (calib.localHandFlexAxis && Math.abs(netWristFlexRad) > 1e-4) {
@@ -2404,6 +2418,16 @@ export function createRigAdapter(modelRoot, meta = {}) {
     return elbowAngle;
   }
 
+  const baseRootScale = modelRoot.scale.clone();
+  const morphScaleGroups = {
+    bustPrimary: ['cf_J_Mune00_L_00', 'cf_J_Mune00_R_00'].map((n) => rawBoneMap.get(n)).filter(Boolean),
+    bustSecondary: ['cf_J_Mune01_L_00', 'cf_J_Mune01_R_00'].map((n) => rawBoneMap.get(n)).filter(Boolean),
+    bustTip: ['cf_J_Mune02_L_00', 'cf_J_Mune02_R_00'].map((n) => rawBoneMap.get(n)).filter(Boolean),
+    hipsThighs: ['cf_J_Kosi01_s', 'cf_J_Kosi02_s', 'cf_J_Siri_s_L', 'cf_J_Siri_s_R', 'cf_J_LegUp01_s_L', 'cf_J_LegUp01_s_R']
+      .map((n) => rawBoneMap.get(n))
+      .filter(Boolean)
+  };
+
   function resetToRestPose() {
     for (const [bone, q] of restQuaternions.entries()) {
       bone.quaternion.copy(q);
@@ -2418,6 +2442,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
       staticTPoseRelaxer.apply('rest');
     }
     modelRoot.rotation.set(0, 0, 0);
+    modelRoot.scale.copy(baseRootScale);
   }
 
   function lockProtectedBones(allowTransformShoulderLift = false) {
@@ -2566,9 +2591,12 @@ export function createRigAdapter(modelRoot, meta = {}) {
     const uHipPitchDeg = useUserPose ? userPose.hipPitch : 0;
 
     const baseHipRollRad = THREE.MathUtils.degToRad(idleHipRollDeg + poseHipRollDeg);
-    const totalHipRollRad = baseHipRollRad + THREE.MathUtils.degToRad(uTorsoRollDeg * 0.28 + uHipRollDeg * 0.60);
-    const hipsYawRad = THREE.MathUtils.degToRad(uHipYawDeg * 0.60);
-    const hipsPitchRad = THREE.MathUtils.degToRad(uHipPitchDeg * 0.55);
+    const txHipRollRad = wTx > 1e-4 ? (wTx * (transformOverlay.hipRollRad || 0)) : 0;
+    const txHipYawRad = wTx > 1e-4 ? (wTx * (transformOverlay.hipYawRad || 0)) : 0;
+    const txHipPitchRad = wTx > 1e-4 ? (wTx * (transformOverlay.hipPitchRad || 0)) : 0;
+    const totalHipRollRad = baseHipRollRad + txHipRollRad + THREE.MathUtils.degToRad(uTorsoRollDeg * 0.28 + uHipRollDeg * 0.60);
+    const hipsYawRad = txHipYawRad + THREE.MathUtils.degToRad(uHipYawDeg * 0.60);
+    const hipsPitchRad = txHipPitchRad + THREE.MathUtils.degToRad(uHipPitchDeg * 0.55);
 
     if (bones.hips && boneBasis.hips && (Math.abs(totalHipRollRad) > 1e-5 || Math.abs(hipsYawRad) > 1e-5 || Math.abs(hipsPitchRad) > 1e-5)) {
       if (Math.abs(totalHipRollRad) > 1e-5) applyAdditiveAxisAngle(bones.hips, boneBasis.hips.fwd, totalHipRollRad);
@@ -2590,31 +2618,43 @@ export function createRigAdapter(modelRoot, meta = {}) {
     }
 
     // 1. Torso & chest breathing + counter-balance hip shift + additive transform/pose/user spine motion
+    const txSpinePitchRad = wTx > 1e-4 ? (wTx * (transformOverlay.spinePitchRad || 0)) : 0;
+    const txSpineRollRad = wTx > 1e-4 ? (wTx * (transformOverlay.spineRollRad || 0)) : 0;
+    const txSpineYawRad = wTx > 1e-4 ? (wTx * (transformOverlay.spineYawRad || 0)) : 0;
+
     if (bones.spine01) {
       applySafeDeltaEuler(bones.spine01, breath * 0.008 * idleMix, swaySlow * 0.010 * idleMix, swayCos * 0.006 * idleMix);
       if (boneBasis.spine01) {
-        const sp1Roll = -baseHipRollRad * 0.72 + THREE.MathUtils.degToRad(uTorsoRollDeg * 0.42 - uHipRollDeg * 0.18);
+        const sp1Roll = -baseHipRollRad * 0.72 + txSpineRollRad * 0.32 + THREE.MathUtils.degToRad(uTorsoRollDeg * 0.42 - uHipRollDeg * 0.18);
         if (Math.abs(sp1Roll) > 1e-5) {
           applyAdditiveAxisAngle(bones.spine01, boneBasis.spine01.fwd, sp1Roll);
         }
-        if (Math.abs(uTorsoYawDeg) > 0.05) applyAdditiveAxisAngle(bones.spine01, boneBasis.spine01.up, THREE.MathUtils.degToRad(uTorsoYawDeg * 0.36));
-        if (Math.abs(uTorsoPitchDeg) > 0.05) applyAdditiveAxisAngle(bones.spine01, boneBasis.spine01.right, THREE.MathUtils.degToRad(uTorsoPitchDeg * 0.35));
+        const sp1Yaw = txSpineYawRad * 0.30 + THREE.MathUtils.degToRad(uTorsoYawDeg * 0.36);
+        const sp1Pitch = txSpinePitchRad * 0.30 + THREE.MathUtils.degToRad(uTorsoPitchDeg * 0.35);
+        if (Math.abs(sp1Yaw) > 1e-4) applyAdditiveAxisAngle(bones.spine01, boneBasis.spine01.up, sp1Yaw);
+        if (Math.abs(sp1Pitch) > 1e-4) applyAdditiveAxisAngle(bones.spine01, boneBasis.spine01.right, sp1Pitch);
       }
     }
     if (bones.spine02) {
       applySafeDeltaEuler(bones.spine02, breath * 0.022 * idleMix, swaySlow * 0.012 * idleMix, 0);
-      if (boneBasis.spine02 && useUserPose) {
-        if (Math.abs(uTorsoYawDeg) > 0.05) applyAdditiveAxisAngle(bones.spine02, boneBasis.spine02.up, THREE.MathUtils.degToRad(uTorsoYawDeg * 0.38));
-        if (Math.abs(uTorsoPitchDeg) > 0.05) applyAdditiveAxisAngle(bones.spine02, boneBasis.spine02.right, THREE.MathUtils.degToRad(uTorsoPitchDeg * 0.35));
-        if (Math.abs(uTorsoRollDeg) > 0.05) applyAdditiveAxisAngle(bones.spine02, boneBasis.spine02.fwd, THREE.MathUtils.degToRad(uTorsoRollDeg * 0.33));
+      if (boneBasis.spine02) {
+        const sp2Yaw = txSpineYawRad * 0.36 + (useUserPose ? THREE.MathUtils.degToRad(uTorsoYawDeg * 0.38) : 0);
+        const sp2Pitch = txSpinePitchRad * 0.36 + (useUserPose ? THREE.MathUtils.degToRad(uTorsoPitchDeg * 0.35) : 0);
+        const sp2Roll = txSpineRollRad * 0.36 + (useUserPose ? THREE.MathUtils.degToRad(uTorsoRollDeg * 0.33) : 0);
+        if (Math.abs(sp2Yaw) > 1e-4) applyAdditiveAxisAngle(bones.spine02, boneBasis.spine02.up, sp2Yaw);
+        if (Math.abs(sp2Pitch) > 1e-4) applyAdditiveAxisAngle(bones.spine02, boneBasis.spine02.right, sp2Pitch);
+        if (Math.abs(sp2Roll) > 1e-4) applyAdditiveAxisAngle(bones.spine02, boneBasis.spine02.fwd, sp2Roll);
       }
     }
     if (bones.spine03) {
       applySafeDeltaEuler(bones.spine03, breath * 0.026 * idleMix, 0, swayCos * 0.008 * idleMix);
-      if (boneBasis.spine03 && useUserPose) {
-        if (Math.abs(uTorsoYawDeg) > 0.05) applyAdditiveAxisAngle(bones.spine03, boneBasis.spine03.up, THREE.MathUtils.degToRad(uTorsoYawDeg * 0.26));
-        if (Math.abs(uTorsoPitchDeg) > 0.05) applyAdditiveAxisAngle(bones.spine03, boneBasis.spine03.right, THREE.MathUtils.degToRad(uTorsoPitchDeg * 0.30));
-        if (Math.abs(uTorsoRollDeg) > 0.05) applyAdditiveAxisAngle(bones.spine03, boneBasis.spine03.fwd, THREE.MathUtils.degToRad(uTorsoRollDeg * 0.25));
+      if (boneBasis.spine03) {
+        const sp3Yaw = txSpineYawRad * 0.34 + (useUserPose ? THREE.MathUtils.degToRad(uTorsoYawDeg * 0.26) : 0);
+        const sp3Pitch = txSpinePitchRad * 0.34 + (useUserPose ? THREE.MathUtils.degToRad(uTorsoPitchDeg * 0.30) : 0);
+        const sp3Roll = txSpineRollRad * 0.32 + (useUserPose ? THREE.MathUtils.degToRad(uTorsoRollDeg * 0.25) : 0);
+        if (Math.abs(sp3Yaw) > 1e-4) applyAdditiveAxisAngle(bones.spine03, boneBasis.spine03.up, sp3Yaw);
+        if (Math.abs(sp3Pitch) > 1e-4) applyAdditiveAxisAngle(bones.spine03, boneBasis.spine03.right, sp3Pitch);
+        if (Math.abs(sp3Roll) > 1e-4) applyAdditiveAxisAngle(bones.spine03, boneBasis.spine03.fwd, sp3Roll);
       }
     }
 
@@ -2702,8 +2742,9 @@ export function createRigAdapter(modelRoot, meta = {}) {
     const reactHeadPitch = (reactionState.zone === 'touch_head' && wTx <= 0.05) ? reactPulse * THREE.MathUtils.degToRad(4.0) : 0;
     const laughHeadPitchRad = laughBlend * THREE.MathUtils.degToRad(-1.4 * laughBreath + 1.15 * laughOsc * laughBreath);
     const laughHeadRollRad = laughBlend * THREE.MathUtils.degToRad(0.85 * Math.sin(elapsed * 1.6));
+    const txHeadRoll = wEff > 1e-4 ? (wEff * (effectiveOverlay.headRollRad || 0)) : 0;
     const headPitch = (wEff > 1e-4 ? wEff * (effectiveOverlay.headPitchRad || 0) : 0) + reactHeadPitch + laughHeadPitchRad + (useUserPose ? THREE.MathUtils.degToRad(userPose.headPitch) : 0);
-    const headRoll = (wTx <= 1e-4 ? THREE.MathUtils.degToRad(activePoseBlend.headRollDeg) : 0) + reactHeadRoll + laughHeadRollRad + (useUserPose ? THREE.MathUtils.degToRad(userPose.headRoll) : 0);
+    const headRoll = (wTx <= 1e-4 ? THREE.MathUtils.degToRad(activePoseBlend.headRollDeg) : 0) + txHeadRoll + reactHeadRoll + laughHeadRollRad + (useUserPose ? THREE.MathUtils.degToRad(userPose.headRoll) : 0);
     const headYaw = (wEff > 1e-4 ? wEff * (effectiveOverlay.headYawRad || 0) : 0) + (useUserPose ? THREE.MathUtils.degToRad(userPose.headYaw) : 0);
 
     const uNeckPitch = useUserPose ? THREE.MathUtils.degToRad(userPose.neckPitch) : 0;
@@ -2713,7 +2754,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     // Safely cap combined neck rotation to protect the o_head/o_body_cf neck seam
     const netNeckPitch = clamp(headPitch * 0.35 + uNeckPitch, THREE.MathUtils.degToRad(-18.0), THREE.MathUtils.degToRad(20.0));
     const netNeckYaw = clamp(headYaw * 0.35 + uNeckYaw, THREE.MathUtils.degToRad(-22.0), THREE.MathUtils.degToRad(22.0));
-    const netNeckRoll = clamp(uNeckRoll, THREE.MathUtils.degToRad(-12.0), THREE.MathUtils.degToRad(12.0));
+    const netNeckRoll = clamp(txHeadRoll * 0.35 + uNeckRoll, THREE.MathUtils.degToRad(-14.0), THREE.MathUtils.degToRad(14.0));
 
     if (bones.neck && boneBasis.neck) {
       if (Math.abs(netNeckPitch) > 1e-4) applyAdditiveAxisAngle(bones.neck, boneBasis.neck.right, netNeckPitch);
@@ -2723,7 +2764,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     if (bones.head && boneBasis.head) {
       if (Math.abs(headPitch) > 1e-4) applyAdditiveAxisAngle(bones.head, boneBasis.head.right, headPitch * 0.65);
       if (Math.abs(headYaw) > 1e-4) applyAdditiveAxisAngle(bones.head, boneBasis.head.up, headYaw * 0.65);
-      if (Math.abs(headRoll) > 1e-4) applyAdditiveAxisAngle(bones.head, boneBasis.head.fwd, headRoll);
+      if (Math.abs(headRoll) > 1e-4) applyAdditiveAxisAngle(bones.head, boneBasis.head.fwd, headRoll * 0.65);
     }
 
     if (bones.neck && bonePivots.neck) {
@@ -2736,77 +2777,114 @@ export function createRigAdapter(modelRoot, meta = {}) {
     // 3.5 Safe clamped leg, progressive thigh twist (LegUp01/02/03), strict 1-axis knee hinge, shin roll, and ankle controls
     let kneeAngleL = 0;
     let kneeAngleR = 0;
+    const applyLegPose = (sideTag, pitchDeg, rollDeg, yawDeg, kneeDeg, footPitchDeg, footYawDeg, footRollDeg) => {
+      const upKey = sideTag === 'L' ? 'upperLegL' : 'upperLegR';
+      const up01Key = sideTag === 'L' ? 'legUp01L' : 'legUp01R';
+      const up02Key = sideTag === 'L' ? 'legUp02L' : 'legUp02R';
+      const up03Key = sideTag === 'L' ? 'legUp03L' : 'legUp03R';
+      const lowKey = sideTag === 'L' ? 'lowerLegL' : 'lowerLegR';
+      const rollKey = sideTag === 'L' ? 'legLowRollL' : 'legLowRollR';
+      const ftKey = sideTag === 'L' ? 'footL' : 'footR';
+      const sign = sideTag === 'L' ? 1 : -1;
+      const pRad = THREE.MathUtils.degToRad(pitchDeg);
+      const rRad = THREE.MathUtils.degToRad(rollDeg) * sign;
+      const yRad = THREE.MathUtils.degToRad(yawDeg);
+      const kRad = clamp(THREE.MathUtils.degToRad(kneeDeg), 0, THREE.MathUtils.degToRad(48.0));
+      const fPitchRad = THREE.MathUtils.degToRad(footPitchDeg);
+      const fYawRad = THREE.MathUtils.degToRad(footYawDeg);
+      const fRollRad = THREE.MathUtils.degToRad(footRollDeg);
+
+      if (bones[upKey] && boneBasis[upKey]) {
+        if (Math.abs(pRad) > 1e-4) applyAdditiveAxisAngle(bones[upKey], boneBasis[upKey].right, -pRad);
+        if (Math.abs(rRad) > 1e-4) applyAdditiveAxisAngle(bones[upKey], boneBasis[upKey].fwd, rRad);
+        if (Math.abs(yRad) > 1e-4) applyAdditiveAxisAngle(bones[upKey], boneBasis[upKey].up, yRad);
+        if (bonePivots[upKey]) applyBonePivotCompensation(bones[upKey], bonePivots[upKey]);
+      }
+
+      // Progressive 3-stage thigh twist distribution (LegUp01 -> 42%, LegUp02 -> 70%, LegUp03 -> 90%, Knee -> 100%)
+      if (Math.abs(yRad) > 1e-4) {
+        const thighStages = [
+          [up01Key, -0.58],
+          [up02Key, -0.30],
+          [up03Key, -0.10]
+        ];
+        for (const [key, counterRatio] of thighStages) {
+          if (bones[key] && boneBasis[key]) {
+            applyAdditiveAxisAngle(bones[key], boneBasis[key].up, yRad * counterRatio);
+            if (bonePivots[key]) applyBonePivotCompensation(bones[key], bonePivots[key]);
+          }
+        }
+      }
+
+      // Strict 1-Axis Anatomical Knee Hinge on cf_J_LegLow01_L/R (ONLY flexion axis — zero twist or sideways tilt!)
+      if (bones[lowKey] && boneBasis[lowKey] && kRad > 1e-4) {
+        applyAdditiveAxisAngle(bones[lowKey], boneBasis[lowKey].right, kRad);
+        if (bonePivots[lowKey]) applyBonePivotCompensation(bones[lowKey], bonePivots[lowKey]);
+      }
+      // Distribute ~45% of ankle turn (footYaw) onto cf_J_LegLowRoll_L/R so shin & ankle stay smooth
+      const hasLegRoll = !!(bones[rollKey] && boneBasis[rollKey]);
+      const shinTwistRad = hasLegRoll ? fYawRad * 0.45 : 0;
+      const footYawRemRad = hasLegRoll ? fYawRad * 0.55 : fYawRad;
+      if (hasLegRoll && Math.abs(shinTwistRad) > 1e-4) {
+        applyAdditiveAxisAngle(bones[rollKey], boneBasis[rollKey].up, shinTwistRad);
+        if (bonePivots[rollKey]) applyBonePivotCompensation(bones[rollKey], bonePivots[rollKey]);
+      }
+      if (bones[ftKey] && boneBasis[ftKey]) {
+        const levelComp = pRad - kRad * 0.85 + fPitchRad;
+        if (Math.abs(levelComp) > 1e-4) {
+          applyAdditiveAxisAngle(bones[ftKey], boneBasis[ftKey].right, clamp(levelComp, -0.38, 0.35));
+        }
+        if (Math.abs(footYawRemRad) > 1e-4) {
+          applyAdditiveAxisAngle(bones[ftKey], boneBasis[ftKey].up, clamp(footYawRemRad, -0.46, 0.46));
+        }
+        const netFootRoll = -rRad * 0.7 + fRollRad;
+        if (Math.abs(netFootRoll) > 1e-4) {
+          applyAdditiveAxisAngle(bones[ftKey], boneBasis[ftKey].fwd, clamp(netFootRoll, -0.28, 0.28));
+        }
+        if (bonePivots[ftKey]) applyBonePivotCompensation(bones[ftKey], bonePivots[ftKey]);
+      }
+      return kRad;
+    };
+
     if (useUserPose) {
-      const applyUserLeg = (sideTag, pitchDeg, rollDeg, yawDeg, kneeDeg, footPitchDeg, footYawDeg, footRollDeg) => {
-        const upKey = sideTag === 'L' ? 'upperLegL' : 'upperLegR';
-        const up01Key = sideTag === 'L' ? 'legUp01L' : 'legUp01R';
-        const up02Key = sideTag === 'L' ? 'legUp02L' : 'legUp02R';
-        const up03Key = sideTag === 'L' ? 'legUp03L' : 'legUp03R';
-        const lowKey = sideTag === 'L' ? 'lowerLegL' : 'lowerLegR';
-        const rollKey = sideTag === 'L' ? 'legLowRollL' : 'legLowRollR';
-        const ftKey = sideTag === 'L' ? 'footL' : 'footR';
-        const sign = sideTag === 'L' ? 1 : -1;
-        const pRad = THREE.MathUtils.degToRad(pitchDeg);
-        const rRad = THREE.MathUtils.degToRad(rollDeg) * sign;
-        const yRad = THREE.MathUtils.degToRad(yawDeg);
-        const kRad = clamp(THREE.MathUtils.degToRad(kneeDeg), 0, THREE.MathUtils.degToRad(48.0));
-        const fPitchRad = THREE.MathUtils.degToRad(footPitchDeg);
-        const fYawRad = THREE.MathUtils.degToRad(footYawDeg);
-        const fRollRad = THREE.MathUtils.degToRad(footRollDeg);
+      kneeAngleL = applyLegPose('L', userPose.legPitchL, userPose.legRollL, userPose.legYawL, userPose.kneeL, userPose.footPitchL, userPose.footYawL, userPose.footRollL);
+      kneeAngleR = applyLegPose('R', userPose.legPitchR, userPose.legRollR, userPose.legYawR, userPose.kneeR, userPose.footPitchR, userPose.footYawR, userPose.footRollR);
+    } else if (wTx > 1e-4 && (transformOverlay.staggerLegL || transformOverlay.staggerLegR)) {
+      const sL = transformOverlay.staggerLegL;
+      const sR = transformOverlay.staggerLegR;
+      if (sL) kneeAngleL = applyLegPose('L', (sL.pitchDeg || 0) * wTx, (sL.rollDeg || 0) * wTx, 0, (sL.kneeDeg || 0) * wTx, 0, 0, 0);
+      if (sR) kneeAngleR = applyLegPose('R', (sR.pitchDeg || 0) * wTx, (sR.rollDeg || 0) * wTx, 0, (sR.kneeDeg || 0) * wTx, 0, 0, 0);
+    }
 
-        if (bones[upKey] && boneBasis[upKey]) {
-          if (Math.abs(pRad) > 1e-4) applyAdditiveAxisAngle(bones[upKey], boneBasis[upKey].right, -pRad);
-          if (Math.abs(rRad) > 1e-4) applyAdditiveAxisAngle(bones[upKey], boneBasis[upKey].fwd, rRad);
-          if (Math.abs(yRad) > 1e-4) applyAdditiveAxisAngle(bones[upKey], boneBasis[upKey].up, yRad);
-          if (bonePivots[upKey]) applyBonePivotCompensation(bones[upKey], bonePivots[upKey]);
-        }
+    // 3.6 Slow Morph continuous body proportion growth (kead_before only; resetToRestPose restores restScales cleanly)
+    const bm = (wTx > 1e-4 && formKey === 'normal') ? clamp(transformOverlay.bodyMorph || 0, 0, 1) : 0;
+    if (bm > 1e-4) {
+      for (const b of morphScaleGroups.bustPrimary) {
+        const rs = restScales.get(b);
+        if (rs) b.scale.set(rs.x * (1 + 0.19 * bm), rs.y * (1 + 0.19 * bm), rs.z * (1 + 0.22 * bm));
+      }
+      for (const b of morphScaleGroups.bustSecondary) {
+        const rs = restScales.get(b);
+        if (rs) b.scale.set(rs.x * (1 + 0.13 * bm), rs.y * (1 + 0.13 * bm), rs.z * (1 + 0.16 * bm));
+      }
+      for (const b of morphScaleGroups.bustTip) {
+        const rs = restScales.get(b);
+        if (rs) b.scale.set(rs.x * (1 + 0.08 * bm), rs.y * (1 + 0.08 * bm), rs.z * (1 + 0.10 * bm));
+      }
+      for (const b of morphScaleGroups.hipsThighs) {
+        const rs = restScales.get(b);
+        if (rs) b.scale.set(rs.x * (1 + 0.085 * bm), rs.y * (1 + 0.03 * bm), rs.z * (1 + 0.085 * bm));
+      }
+      modelRoot.scale.set(
+        baseRootScale.x * (1 + 0.018 * bm),
+        baseRootScale.y * (1 + 0.068 * bm),
+        baseRootScale.z * (1 + 0.018 * bm)
+      );
+    }
 
-        // Progressive 3-stage thigh twist distribution (LegUp01 -> 42%, LegUp02 -> 70%, LegUp03 -> 90%, Knee -> 100%)
-        if (Math.abs(yRad) > 1e-4) {
-          const thighStages = [
-            [up01Key, -0.58],
-            [up02Key, -0.30],
-            [up03Key, -0.10]
-          ];
-          for (const [key, counterRatio] of thighStages) {
-            if (bones[key] && boneBasis[key]) {
-              applyAdditiveAxisAngle(bones[key], boneBasis[key].up, yRad * counterRatio);
-              if (bonePivots[key]) applyBonePivotCompensation(bones[key], bonePivots[key]);
-            }
-          }
-        }
-
-        // Strict 1-Axis Anatomical Knee Hinge on cf_J_LegLow01_L/R (ONLY flexion axis — zero twist or sideways tilt!)
-        if (bones[lowKey] && boneBasis[lowKey] && kRad > 1e-4) {
-          applyAdditiveAxisAngle(bones[lowKey], boneBasis[lowKey].right, kRad);
-          if (bonePivots[lowKey]) applyBonePivotCompensation(bones[lowKey], bonePivots[lowKey]);
-        }
-        // Distribute ~45% of ankle turn (footYaw) onto cf_J_LegLowRoll_L/R so shin & ankle stay smooth
-        const hasLegRoll = !!(bones[rollKey] && boneBasis[rollKey]);
-        const shinTwistRad = hasLegRoll ? fYawRad * 0.45 : 0;
-        const footYawRemRad = hasLegRoll ? fYawRad * 0.55 : fYawRad;
-        if (hasLegRoll && Math.abs(shinTwistRad) > 1e-4) {
-          applyAdditiveAxisAngle(bones[rollKey], boneBasis[rollKey].up, shinTwistRad);
-          if (bonePivots[rollKey]) applyBonePivotCompensation(bones[rollKey], bonePivots[rollKey]);
-        }
-        if (bones[ftKey] && boneBasis[ftKey]) {
-          const levelComp = pRad - kRad * 0.85 + fPitchRad;
-          if (Math.abs(levelComp) > 1e-4) {
-            applyAdditiveAxisAngle(bones[ftKey], boneBasis[ftKey].right, clamp(levelComp, -0.38, 0.35));
-          }
-          if (Math.abs(footYawRemRad) > 1e-4) {
-            applyAdditiveAxisAngle(bones[ftKey], boneBasis[ftKey].up, clamp(footYawRemRad, -0.46, 0.46));
-          }
-          const netFootRoll = -rRad * 0.7 + fRollRad;
-          if (Math.abs(netFootRoll) > 1e-4) {
-            applyAdditiveAxisAngle(bones[ftKey], boneBasis[ftKey].fwd, clamp(netFootRoll, -0.28, 0.28));
-          }
-          if (bonePivots[ftKey]) applyBonePivotCompensation(bones[ftKey], bonePivots[ftKey]);
-        }
-        return kRad;
-      };
-      kneeAngleL = applyUserLeg('L', userPose.legPitchL, userPose.legRollL, userPose.legYawL, userPose.kneeL, userPose.footPitchL, userPose.footYawL, userPose.footRollL);
-      kneeAngleR = applyUserLeg('R', userPose.legPitchR, userPose.legRollR, userPose.legYawR, userPose.kneeR, userPose.footPitchR, userPose.footYawR, userPose.footRollR);
+    // 3.7 Movie Tornado Y-axis root spin
+    if (wTx > 1e-4 && Math.abs(transformOverlay.spinYawRad || 0) > 1e-5) {
+      modelRoot.rotation.y = transformOverlay.spinYawRad;
     }
 
     // 3.8 Invisible Capsule/Sphere Self-Collision Push-Out (only during interactive Pose Dragging — preserves strict 1-axis elbow/knee hinges!)
@@ -2879,6 +2957,20 @@ export function createRigAdapter(modelRoot, meta = {}) {
     }
     const headPos = getHeadWorldPosition(_tmpVecB);
     return out.set(headPos.x - 0.12, headPos.y - 0.08, headPos.z + 0.14);
+  }
+
+  function getLeftHandWorldPosition(out = new THREE.Vector3()) {
+    modelRoot.updateMatrixWorld(true);
+    if (bones.handL && armCalibL?.palmLocalAnchor) {
+      return out.copy(armCalibL.palmLocalAnchor).applyMatrix4(bones.handL.matrixWorld);
+    }
+    if (bones.handL) {
+      getAlignedBoneWorldPos(bones.handL, out);
+      out.z -= 0.015;
+      return out;
+    }
+    const headPos = getHeadWorldPosition(_tmpVecB);
+    return out.set(headPos.x + 0.12, headPos.y - 0.08, headPos.z + 0.14);
   }
 
   function getHipsWorldPosition(out = new THREE.Vector3()) {
@@ -3116,6 +3208,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     update,
     getHeadWorldPosition,
     getRightHandWorldPosition,
+    getLeftHandWorldPosition,
     getHipsWorldPosition,
     getSkeletonJoints,
     createSyncedSkeletonHelper,
