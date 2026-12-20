@@ -1317,6 +1317,150 @@ export function createRigAdapter(modelRoot, meta = {}) {
     return bone.getWorldPosition(out);
   }
 
+  // Measure the exact 3D world-space rest centroid of the skinned-mesh seam ring shared by two bone groups
+  // (e.g. pelvis<->upperLeg, thigh<->shin, upperArm<->forearm) so hip, knee, and elbow pivots sit dead-center
+  // inside the actual sculpted skin with ZERO forward/backward shift when bent.
+  function measureSkinnedJointCenter(mesh, groupARegex, groupBRegex, fallbackPos = null, maxDrift = 0.16) {
+    if (!mesh || !mesh.isSkinnedMesh || !mesh.geometry || !mesh.skeleton) return null;
+    const skelBones = mesh.skeleton.bones;
+    const posAttr = mesh.geometry.attributes?.position;
+    const skinIdxAttr = mesh.geometry.attributes?.skinIndex;
+    const skinWAttr = mesh.geometry.attributes?.skinWeight;
+    if (!Array.isArray(skelBones) || !posAttr || !skinIdxAttr || !skinWAttr) return null;
+
+    const numB = skelBones.length;
+    const maskA = new Uint8Array(numB);
+    const maskB = new Uint8Array(numB);
+    let hasA = false;
+    let hasB = false;
+    for (let b = 0; b < numB; b++) {
+      const nm = skelBones[b]?.name || '';
+      if (groupARegex.test(nm)) { maskA[b] = 1; hasA = true; }
+      if (groupBRegex.test(nm)) { maskB[b] = 1; hasB = true; }
+    }
+    if (!hasA || !hasB) return null;
+
+    const isNormW = !!skinWAttr.normalized;
+    const normDiv = isNormW
+      ? (skinWAttr.array instanceof Uint16Array ? 65535 : (skinWAttr.array instanceof Uint8Array ? 255 : 1))
+      : 1;
+    const readW = (i, k) => (isNormW ? skinWAttr.array[i * 4 + k] / normDiv : skinWAttr.array[i * 4 + k]);
+
+    let sx = 0, sy = 0, sz = 0, sw = 0;
+    const count = posAttr.count;
+    for (let i = 0; i < count; i++) {
+      const i0 = skinIdxAttr.getX(i), i1 = skinIdxAttr.getY(i), i2 = skinIdxAttr.getZ(i), i3 = skinIdxAttr.getW(i);
+      const w0 = readW(i, 0), w1 = readW(i, 1), w2 = readW(i, 2), w3 = readW(i, 3);
+      let wA = 0, wB = 0;
+      if (w0 > 1e-4) { if (maskA[i0]) wA += w0; if (maskB[i0]) wB += w0; }
+      if (w1 > 1e-4) { if (maskA[i1]) wA += w1; if (maskB[i1]) wB += w1; }
+      if (w2 > 1e-4) { if (maskA[i2]) wA += w2; if (maskB[i2]) wB += w2; }
+      if (w3 > 1e-4) { if (maskA[i3]) wA += w3; if (maskB[i3]) wB += w3; }
+      if (wA > 0.08 && wB > 0.08) {
+        const pw = Math.min(wA, wB);
+        _tmpV.fromBufferAttribute(posAttr, i).applyMatrix4(mesh.matrixWorld);
+        sx += _tmpV.x * pw;
+        sy += _tmpV.y * pw;
+        sz += _tmpV.z * pw;
+        sw += pw;
+      }
+    }
+    if (sw < 0.25) return null;
+    const res = new THREE.Vector3(sx / sw, sy / sw, sz / sw);
+    if (fallbackPos && res.distanceTo(fallbackPos) > maxDrift) return null;
+    return res;
+  }
+
+  // Measure the exact 3D world-space rest centroid of vertices weighted to a single corrective leaf bone
+  // so radial volume scaling expands symmetrically around its own skin patch with zero unwanted translation.
+  function measureSkinnedBoneCentroid(mesh, boneObj, fallbackPos = null, maxDrift = 0.14) {
+    if (!mesh || !mesh.isSkinnedMesh || !mesh.geometry || !mesh.skeleton || !boneObj) return null;
+    const skelBones = mesh.skeleton.bones;
+    const targetIdx = skelBones.indexOf(boneObj);
+    if (targetIdx < 0) return null;
+    const posAttr = mesh.geometry.attributes?.position;
+    const skinIdxAttr = mesh.geometry.attributes?.skinIndex;
+    const skinWAttr = mesh.geometry.attributes?.skinWeight;
+    if (!posAttr || !skinIdxAttr || !skinWAttr) return null;
+
+    const isNormW = !!skinWAttr.normalized;
+    const normDiv = isNormW
+      ? (skinWAttr.array instanceof Uint16Array ? 65535 : (skinWAttr.array instanceof Uint8Array ? 255 : 1))
+      : 1;
+    const readW = (i, k) => (isNormW ? skinWAttr.array[i * 4 + k] / normDiv : skinWAttr.array[i * 4 + k]);
+
+    let sx = 0, sy = 0, sz = 0, sw = 0;
+    const count = posAttr.count;
+    for (let i = 0; i < count; i++) {
+      let w = 0;
+      if (skinIdxAttr.getX(i) === targetIdx) w += readW(i, 0);
+      if (skinIdxAttr.getY(i) === targetIdx) w += readW(i, 1);
+      if (skinIdxAttr.getZ(i) === targetIdx) w += readW(i, 2);
+      if (skinIdxAttr.getW(i) === targetIdx) w += readW(i, 3);
+      if (w > 0.05) {
+        _tmpV.fromBufferAttribute(posAttr, i).applyMatrix4(mesh.matrixWorld);
+        sx += _tmpV.x * w;
+        sy += _tmpV.y * w;
+        sz += _tmpV.z * w;
+        sw += w;
+      }
+    }
+    if (sw < 0.15) return null;
+    const res = new THREE.Vector3(sx / sw, sy / sw, sz / sw);
+    if (fallbackPos && res.distanceTo(fallbackPos) > maxDrift) return null;
+    return res;
+  }
+
+  // Refine hip, knee, and elbow aligned anchors to exact skinned-mesh joint seam centroids (fixes upper-thigh bulge & elbow shift!)
+  const measuredJointCenters = {};
+  if (hasRig && bodyMesh && bodyMesh.isSkinnedMesh) {
+    const refineAnchor = (role, bone, center) => {
+      if (!bone || !center) return;
+      measuredJointCenters[role] = center.clone();
+      const localPt = center.clone();
+      bone.worldToLocal(localPt);
+      localAlignedAnchors.set(bone, localPt);
+    };
+    for (const s of ['L', 'R']) {
+      const hipBone = bones[`upperLeg${s}`];
+      if (hipBone) {
+        const fb = getAlignedBoneWorldPos(hipBone, new THREE.Vector3());
+        const hipC = measureSkinnedJointCenter(
+          bodyMesh,
+          new RegExp(`^(?:cf_J_)?(?:Kosi0[12]|Hips|Waist02|Siri_${s})$`, 'i'),
+          new RegExp(`^(?:cf_J_)?LegUp0[01](?:_s)?_${s}$`, 'i'),
+          fb,
+          0.16
+        );
+        refineAnchor(`upperLeg${s}`, hipBone, hipC);
+      }
+      const kneeBone = bones[`lowerLeg${s}`];
+      if (kneeBone) {
+        const fb = getAlignedBoneWorldPos(kneeBone, new THREE.Vector3());
+        const kneeC = measureSkinnedJointCenter(
+          bodyMesh,
+          new RegExp(`^(?:cf_J_)?Leg(?:Up0[23]|Knee_dam|Knee_low|Knee_back).*_${s}$`, 'i'),
+          new RegExp(`^(?:cf_J_)?LegLow0(?:1|2|Roll).*_${s}$`, 'i'),
+          fb,
+          0.14
+        );
+        refineAnchor(`lowerLeg${s}`, kneeBone, kneeC);
+      }
+      const elbowBone = bones[`lowerArm${s}`];
+      if (elbowBone) {
+        const fb = getAlignedBoneWorldPos(elbowBone, new THREE.Vector3());
+        const elbowC = measureSkinnedJointCenter(
+          bodyMesh,
+          new RegExp(`^(?:cf_J_)?Arm(?:Up0[23]|Elbo_dam|Elbo_low|Elboura).*_${s}$`, 'i'),
+          new RegExp(`^(?:cf_J_)?ArmLow0[12].*_${s}$`, 'i'),
+          fb,
+          0.14
+        );
+        refineAnchor(`lowerArm${s}`, elbowBone, elbowC);
+      }
+    }
+  }
+
   // Build true 3D anatomical socket targets for shoulders, upper arms, roll bones, elbows, mid-forearms, and wrists
   function buildArmCalibrationForSide(
     sideSign,
@@ -1332,6 +1476,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     workShoulderNode
   ) {
     if (!hasRig || !upperArmBone || !lowerArmBone) return null;
+    const sideTag = sideSign > 0 ? 'L' : 'R';
     const rawUpPos = upperArmBone.getWorldPosition(new THREE.Vector3());
     const alignedUp = getAlignedBoneWorldPos(upperArmBone, new THREE.Vector3());
     const alignedUpRoll1 = armUpRoll1Bone ? getAlignedBoneWorldPos(armUpRoll1Bone, new THREE.Vector3()) : null;
@@ -1356,7 +1501,11 @@ export function createRigAdapter(modelRoot, meta = {}) {
       restLandmarks.shoulderSocketY + 0.014,
       rawUpPos.z
     );
-    const elbowTarget = new THREE.Vector3(alignedLow.x, restLandmarks.meshArmY, armCenterZ);
+    // Anchor elbow pivot to exact skinned-mesh upperArm<->forearm seam center when available
+    const measuredElbow = measuredJointCenters[`lowerArm${sideTag}`];
+    const elbowTarget = measuredElbow
+      ? measuredElbow.clone()
+      : new THREE.Vector3(alignedLow.x, restLandmarks.meshArmY, armCenterZ);
     const armUpRoll1Target = alignedUpRoll1
       ? new THREE.Vector3(alignedUpRoll1.x, restLandmarks.meshArmY, armCenterZ)
       : socketTarget;
@@ -1432,7 +1581,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     ]) {
       const b = bones[role];
       if (!b) continue;
-      const aligned = getAlignedBoneWorldPos(b, new THREE.Vector3());
+      const aligned = measuredJointCenters[role] || getAlignedBoneWorldPos(b, new THREE.Vector3());
       const pv = computeBone3DPivotLocal(b, aligned);
       if (pv.lengthSq() > 1e-6) bonePivots[role] = pv;
     }
@@ -1503,18 +1652,26 @@ export function createRigAdapter(modelRoot, meta = {}) {
     const elboLowSBone = bones[`armElboLowS${sideTag}`];
     const elboUraSBone = bones[`armElboUraS${sideTag}`];
     const low01SBone = bones[`armLow01S${sideTag}`];
-    const elboLowSPivot = elboLowSBone ? getAlignedBoneWorldPos(elboLowSBone, new THREE.Vector3()) : elbowPivot;
-    const elboUraSPivot = elboUraSBone ? getAlignedBoneWorldPos(elboUraSBone, new THREE.Vector3()) : elbowPivot;
-    const low01SPivot = low01SBone ? getAlignedBoneWorldPos(low01SBone, new THREE.Vector3()) : elbowPivot;
+
+    const resolveLeafPivot = (bone, fallback) => {
+      if (!bone) return fallback;
+      const aligned = getAlignedBoneWorldPos(bone, new THREE.Vector3());
+      const measured = bodyMesh ? measureSkinnedBoneCentroid(bodyMesh, bone, aligned, 0.14) : null;
+      return measured || aligned || fallback;
+    };
+
+    const elboLowSPivot = resolveLeafPivot(elboLowSBone, elbowPivot);
+    const elboUraSPivot = resolveLeafPivot(elboUraSBone, elbowPivot);
+    const low01SPivot = resolveLeafPivot(low01SBone, elbowPivot);
 
     return {
-      // Half-angle outer elbow bone (sits ~1.1cm from hinge) + true leaf volume bone (NO position offset!)
+      // Half-angle outer elbow bone around exact skinned elbow seam + true leaf volume bone centered on its skin patch
       elboDam: calibrateCorrectiveNode(bones[`armElboDam${sideTag}`], upperLong, bendAxis, elbowPivot, null),
       elboLowS: calibrateCorrectiveNode(elboLowSBone, upperLong, bendAxis, elboLowSPivot, null),
-      // Proximal inner-crease leaf (NO distal pivot swing that sucked lower bicep backward, NO position offset!)
+      // Proximal inner-crease leaf (centered on its own skin patch, NO distal pivot swing, NO position offset!)
       elboUraDam: calibrateCorrectiveNode(bones[`armElboUraDam${sideTag}`], upperLong, bendAxis, elboUraSPivot, null),
       elboUraS: calibrateCorrectiveNode(elboUraSBone, upperLong, bendAxis, elboUraSPivot, null),
-      // Upper forearm collar true leaf volume bone (NO position offset!)
+      // Upper forearm collar true leaf volume bone (pivots/scales around its own skin patch, NO position offset!)
       low01S: calibrateCorrectiveNode(low01SBone, foreLong, bendAxis, low01SPivot, null)
     };
   }
@@ -1548,28 +1705,33 @@ export function createRigAdapter(modelRoot, meta = {}) {
     const worldKneeInsideDir = new THREE.Vector3().crossVectors(bendAxis, worldThighDir).normalize();
     const worldKneeOutsideDir = worldKneeInsideDir.clone().negate();
 
-    const kneePivot = getAlignedBoneWorldPos(lowLeg, new THREE.Vector3());
+    const kneePivot = measuredJointCenters[`lowerLeg${sideTag}`] || getAlignedBoneWorldPos(lowLeg, new THREE.Vector3());
     const kneeLowSBone = bones[`legKneeLowS${sideTag}`];
     const kneeBackBone = bones[`legKneeBack${sideTag}`];
     const kneeBackSBone = bones[`legKneeBackS${sideTag}`];
     const low01SBone = bones[`legLow01S${sideTag}`];
 
-    const kneeLowSPivot = kneeLowSBone ? getAlignedBoneWorldPos(kneeLowSBone, new THREE.Vector3()) : kneePivot;
-    const kneeBackAligned = kneeBackBone ? getAlignedBoneWorldPos(kneeBackBone, new THREE.Vector3()) : kneePivot;
-    // Blend kneeBack pivot near its own proximal height so half-angle follow curves smoothly without pulling thigh inward
-    const kneeBackMidPivot = kneeBackAligned.clone().lerp(kneePivot, 0.30);
-    const kneeBackSPivot = kneeBackSBone ? getAlignedBoneWorldPos(kneeBackSBone, new THREE.Vector3()) : kneeBackAligned;
+    const resolveLeafPivot = (bone, fallback) => {
+      if (!bone) return fallback;
+      const aligned = getAlignedBoneWorldPos(bone, new THREE.Vector3());
+      const measured = bodyMesh ? measureSkinnedBoneCentroid(bodyMesh, bone, aligned, 0.14) : null;
+      return measured || aligned || fallback;
+    };
 
-    // Gentle form-calibrated fill: slightly fuller rear crease on slimmer kead_before, softer on sculpted kead_after
-    const backFillMult = formKey === 'mask' ? 0.96 : 1.14;
+    const kneeLowSPivot = resolveLeafPivot(kneeLowSBone, kneePivot);
+    const kneeBackSPivot = resolveLeafPivot(kneeBackSBone, kneePivot);
+    const low01SPivot = resolveLeafPivot(low01SBone, kneePivot);
+    // Smooth mid-pivot between rear-knee skin centroid and knee hinge so rear thigh curves without pulling inward or bulging
+    const kneeBackMidPivot = kneeBackSPivot.clone().lerp(kneePivot, 0.45);
 
-    // Front kneecap push reduced ~67% (0.0025m vs 0.0075m) -> prevents pointy patella on kead_after.glb
-    const frontPush = worldKneeOutsideDir.clone().multiplyScalar(0.0025);
-    // Rear-knee popliteal fill along dynamic inside-bend direction (-Z) + subtle downward slide along thigh
-    const backPush = worldKneeInsideDir.clone()
-      .multiplyScalar(0.0155 * backFillMult)
-      .addScaledVector(worldThighDir, 0.0025);
-    const calfPush = worldKneeInsideDir.clone().multiplyScalar(0.0115 * backFillMult);
+    // Balanced form-calibrated fill (eliminates the upper-calf lump on normal kead_before while keeping crease full)
+    const backFillMult = formKey === 'mask' ? 0.90 : 1.00;
+
+    // Gentle patella cushion (2.2mm) -> smoothly rounded kneecap on kead_after.glb (never pointy)
+    const frontPush = worldKneeOutsideDir.clone().multiplyScalar(0.0022);
+    // Subtle rear-knee popliteal cushion (4.0mm) & gentle upper-calf transition (1.5mm) -> zero calf bulge!
+    const backPush = worldKneeInsideDir.clone().multiplyScalar(0.0040 * backFillMult);
+    const calfPush = worldKneeInsideDir.clone().multiplyScalar(0.0015 * backFillMult);
 
     return {
       backFillMult,
@@ -1577,7 +1739,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
       kneeLowS: calibrateCorrectiveNode(kneeLowSBone, worldThighDir, bendAxis, kneeLowSPivot, frontPush),
       kneeBack: calibrateCorrectiveNode(kneeBackBone, worldThighDir, bendAxis, kneeBackMidPivot, null),
       kneeBackS: calibrateCorrectiveNode(kneeBackSBone, worldThighDir, bendAxis, kneeBackSPivot, backPush),
-      low01S: calibrateCorrectiveNode(low01SBone, worldShinDir, bendAxis, kneePivot, calfPush)
+      low01S: calibrateCorrectiveNode(low01SBone, worldShinDir, bendAxis, low01SPivot, calfPush)
     };
   }
 
@@ -1900,9 +2062,9 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
   /**
    * HS2 Elbow Corrective Volume Preservation:
-   * - Half-Angle Follow (48%) ONLY on cf_J_ArmElbo_dam_01 around the exact cf_J_ArmLow01 elbow hinge
-   * - ZERO risky position offsets & ZERO proximal ArmElboura_dam swing (eliminates lower-bicep pinch!)
-   * - Subtle perpendicular cross-section scale (<= 1.06-1.08) strictly on true leaf (*_s) bones
+   * - Half-Angle Follow (50%) on cf_J_ArmElbo_dam_01 around exact skinned elbow seam center
+   * - ZERO risky position offsets & ZERO proximal ArmElboura_dam swing
+   * - Balanced perpendicular cross-section support strictly on true leaf (*_s) bones centered on their own skin patch
    */
   function applyElbowCorrectives(sideTag, elbowAngleRad) {
     const corr = sideTag === 'L' ? elbowCorrectiveL : elbowCorrectiveR;
@@ -1911,22 +2073,22 @@ export function createRigAdapter(modelRoot, meta = {}) {
     if (theta < 1e-4) return;
     const sinHalf = Math.sin(theta * 0.5);
 
-    // Outer elbow (cf_J_ArmElbo_dam_01 -> leaf cf_J_ArmElbo_low_s): 48% half-angle + subtle <=1.07 perpendicular scale
-    driveCorrectiveBone(corr.elboDam, theta, 0.48, sinHalf, 0, 0, 0);
-    driveCorrectiveBone(corr.elboLowS, 0, 0, sinHalf, 0.05, 0.08, 0);
+    // Outer elbow (cf_J_ArmElbo_dam_01 -> leaf cf_J_ArmElbo_low_s): 50% half-angle + smooth radial volume support
+    driveCorrectiveBone(corr.elboDam, theta, 0.50, sinHalf, 0, 0, 0);
+    driveCorrectiveBone(corr.elboLowS, 0, 0, sinHalf, 0.08, 0.14, 0);
 
-    // Proximal inner elbow (cf_J_ArmElboura_s): stays aligned (no distal swing, no push), subtle <=1.06 perpendicular scale
-    driveCorrectiveBone(corr.elboUraS, 0, 0, sinHalf, 0.04, 0.07, 0);
+    // Proximal inner elbow (leaf cf_J_ArmElboura_s): centered on its own skin patch, gentle perpendicular cushion
+    driveCorrectiveBone(corr.elboUraS, 0, 0, sinHalf, 0.06, 0.10, 0);
 
-    // Upper forearm collar (leaf cf_J_ArmLow01_s under cf_J_ArmLow01): no push, subtle <=1.06 perpendicular scale
-    driveCorrectiveBone(corr.low01S, 0, 0, sinHalf, 0.04, 0.07, 0);
+    // Upper forearm collar (leaf cf_J_ArmLow01_s under cf_J_ArmLow01): gentle -12% collar blend + radial cushion
+    driveCorrectiveBone(corr.low01S, theta, -0.12, sinHalf, 0.06, 0.11, 0);
   }
 
   /**
    * HS2 Knee Corrective Volume Preservation:
-   * - Front patella (cf_J_LegKnee_low_s): reduced ~65% push & scale so kead_after.glb knee stays smoothly rounded (never pointy)
-   * - Back of knee (cf_J_LegKnee_back -> cf_J_LegKnee_back_s + cf_J_LegLow01_s): smooth mid-pivot half-angle + rear crease fill
-   *   so slimmer kead_before.glb rear-knee dimple fills cleanly without bulging
+   * - Front patella (cf_J_LegKnee_low_s): gentle rounded contour (never pointy on kead_after.glb)
+   * - Back of knee (cf_J_LegKnee_back -> cf_J_LegKnee_back_s + cf_J_LegLow01_s): soft anatomical curve
+   *   with dialed-back rear/calf push & scale so upper calf never bulges into a lump on kead_before.glb
    */
   function applyKneeCorrectives(sideTag, kneeAngleRad) {
     const corr = sideTag === 'L' ? kneeCorrectiveL : kneeCorrectiveR;
@@ -1936,16 +2098,16 @@ export function createRigAdapter(modelRoot, meta = {}) {
     const sinHalf = Math.sin(theta * 0.5);
     const fill = corr.backFillMult || 1.0;
 
-    // Front kneecap (cf_J_LegKnee_dam -> leaf cf_J_LegKnee_low_s): gentle 46% follow + ~65% reduced patella fill
+    // Front kneecap (cf_J_LegKnee_dam -> leaf cf_J_LegKnee_low_s): 46% half-angle + gentle rounded patella support
     driveCorrectiveBone(corr.kneeDam, theta, 0.46, sinHalf, 0, 0, 0);
-    driveCorrectiveBone(corr.kneeLowS, 0, 0, sinHalf, 0.035, 0.06, 1.0);
+    driveCorrectiveBone(corr.kneeLowS, 0, 0, sinHalf, 0.03, 0.05, 1.0);
 
-    // Back of knee / popliteal fossa (cf_J_LegKnee_back -> leaf cf_J_LegKnee_back_s): smooth 30% mid-pivot follow + rear crease fill
-    driveCorrectiveBone(corr.kneeBack, theta, 0.30, sinHalf, 0, 0, 0);
-    driveCorrectiveBone(corr.kneeBackS, 0, 0, sinHalf, 0.12 * fill, 0.32 * fill, 1.0);
+    // Back of knee / popliteal fossa (cf_J_LegKnee_back -> leaf cf_J_LegKnee_back_s): 38% smooth follow + soft rear fill
+    driveCorrectiveBone(corr.kneeBack, theta, 0.38, sinHalf, 0, 0, 0);
+    driveCorrectiveBone(corr.kneeBackS, 0, 0, sinHalf, 0.05 * fill, 0.10 * fill, 1.0);
 
-    // Upper calf collar (leaf cf_J_LegLow01_s under cf_J_LegLow01): -14% transition + upper calf fullness
-    driveCorrectiveBone(corr.low01S, theta, -0.14, sinHalf, 0.11 * fill, 0.28 * fill, 1.0);
+    // Upper calf collar (leaf cf_J_LegLow01_s under cf_J_LegLow01): gentle -10% transition + minimal volume support (zero lump!)
+    driveCorrectiveBone(corr.low01S, theta, -0.10, sinHalf, 0.03 * fill, 0.06 * fill, 1.0);
   }
 
   function applyCalibratedArmDrop(

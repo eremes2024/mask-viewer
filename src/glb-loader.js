@@ -240,10 +240,13 @@ function stitchCoincidentSeamVertices(modelRoot) {
           for (let dz = -1; dz <= 1; dz++) {
             const bucket = grid.get(keyOf(cx + dx, cy + dy, cz + dz));
             if (!bucket) continue;
+            const lowerHalfMaxY = bb.min.y + _tmpSize.y * 0.52;
             for (let bi = 0; bi < bucket.length; bi++) {
               const j = bucket[bi];
               if (visited[j]) continue;
-              const ddx = posAttr.getX(j) - x0;
+              const xj = posAttr.getX(j);
+              if (y0 < lowerHalfMaxY && x0 * xj < -1e-10) continue;
+              const ddx = xj - x0;
               const ddy = posAttr.getY(j) - y0;
               const ddz = posAttr.getZ(j) - z0;
               if (ddx * ddx + ddy * ddy + ddz * ddz <= tolSq) {
@@ -364,6 +367,268 @@ function stitchCoincidentSeamVertices(modelRoot) {
   });
 }
 
+const LEFT_LEG_BONE_REGEX = /(?:leg|knee|foot|toe|siri|thigh|calf|ankle|sk_).*(?:_L|\.L)$|^(?:left(?:up)?leg|mixamorigleft(?:up)?leg|j_bip_l_(?:upper|lower)leg|j_bip_l_foot)/i;
+const RIGHT_LEG_BONE_REGEX = /(?:leg|knee|foot|toe|siri|thigh|calf|ankle|sk_).*(?:_R|\.R)$|^(?:right(?:up)?leg|mixamorigright(?:up)?leg|j_bip_r_(?:upper|lower)leg|j_bip_r_foot)/i;
+const _tmpInvMat = new THREE.Matrix4();
+
+/**
+ * Clean cross-leg skin weight bleeding & rest-pose inner-thigh midline overlap on SkinnedMeshes
+ * (o_body_cf.001, o_panst_a, etc.) for BOTH forms so raising/abducting a leg never creates a
+ * flesh/fabric bridge or poking skin wedge between thighs.
+ * Runs right after normalizeScaleAndGround when rest-pose world X=0 is exact midline and Y is world meters.
+ */
+function sanitizeCrossLegSkinWeights(modelRoot, totalHeight = 1.65) {
+  modelRoot.updateMatrixWorld(true);
+  const legZoneMaxY = totalHeight * 0.515;
+  const innerTuckMaxY = totalHeight * 0.485;
+
+  // Step 0: Measure o_panst_a inner-thigh surface X per 1cm height slice (when present)
+  // so thick sculpted inner-thigh skin on o_body_cf.001 never pokes inward through o_panst_a.
+  const sliceCount = 100;
+  const panstLeftMinX = new Float32Array(sliceCount).fill(Infinity);
+  const panstRightMaxX = new Float32Array(sliceCount).fill(-Infinity);
+  let hasPanstBounds = false;
+
+  modelRoot.traverse((obj) => {
+    if (!obj.isSkinnedMesh || !obj.geometry) return;
+    if (!/panst/i.test(obj.name || '')) return;
+    const posAttr = obj.geometry.attributes?.position;
+    if (!posAttr) return;
+    for (let i = 0; i < posAttr.count; i++) {
+      _tmpV.fromBufferAttribute(posAttr, i).applyMatrix4(obj.matrixWorld);
+      if (_tmpV.y < 0.05 || _tmpV.y >= innerTuckMaxY) continue;
+      const bi = Math.min(sliceCount - 1, Math.max(0, Math.floor((_tmpV.y / innerTuckMaxY) * sliceCount)));
+      if (_tmpV.x > 0.001 && _tmpV.x < panstLeftMinX[bi]) {
+        panstLeftMinX[bi] = _tmpV.x;
+        hasPanstBounds = true;
+      } else if (_tmpV.x < -0.001 && _tmpV.x > panstRightMaxX[bi]) {
+        panstRightMaxX[bi] = _tmpV.x;
+        hasPanstBounds = true;
+      }
+    }
+  });
+
+  modelRoot.traverse((obj) => {
+    if (!obj.isSkinnedMesh || !obj.geometry || !obj.skeleton) return;
+    const bones = obj.skeleton.bones;
+    if (!Array.isArray(bones) || bones.length === 0) return;
+
+    const geo = obj.geometry;
+    const posAttr = geo.attributes?.position;
+    const skinIdxAttr = geo.attributes?.skinIndex;
+    let skinWAttr = geo.attributes?.skinWeight;
+    if (!posAttr || !skinIdxAttr || !skinWAttr) return;
+
+    // Classify every bone as 'L', 'R', or '' using BOTH name regex AND parent-chain ancestry
+    // (catches unnamed-side children like cf_J_Legsk_01_00..07_02 under cf_J_Legsk_root_L/R!).
+    const numBones = bones.length;
+    const boneSide = new Array(numBones).fill('');
+    const nameToIdx = new Map();
+    let fallbackLegL = -1;
+    let fallbackLegR = -1;
+    let hasAnyLegBone = false;
+
+    for (let b = 0; b < numBones; b++) {
+      const bone = bones[b];
+      const nm = bone?.name || '';
+      nameToIdx.set(nm, b);
+      let side = '';
+      if (LEFT_LEG_BONE_REGEX.test(nm)) side = 'L';
+      else if (RIGHT_LEG_BONE_REGEX.test(nm)) side = 'R';
+      else {
+        let cur = bone?.parent;
+        while (cur) {
+          const pnm = cur.name || '';
+          if (LEFT_LEG_BONE_REGEX.test(pnm)) { side = 'L'; break; }
+          if (RIGHT_LEG_BONE_REGEX.test(pnm)) { side = 'R'; break; }
+          cur = cur.parent;
+        }
+      }
+      if (side) {
+        boneSide[b] = side;
+        hasAnyLegBone = true;
+        if (side === 'L' && fallbackLegL < 0 && /LegUp0(0|1)_L$/i.test(nm)) fallbackLegL = b;
+        if (side === 'R' && fallbackLegR < 0 && /LegUp0(0|1)_R$/i.test(nm)) fallbackLegR = b;
+      }
+    }
+    if (!hasAnyLegBone) return;
+
+    // Precompute mirrored bone index (_L <-> _R) for zero-sum fallback so no vertex ever collapses to origin
+    const mirrorBoneIdx = new Int32Array(numBones).fill(-1);
+    for (let b = 0; b < numBones; b++) {
+      if (!boneSide[b]) continue;
+      const nm = bones[b]?.name || '';
+      let mirrored = '';
+      if (nm.endsWith('_L')) mirrored = `${nm.slice(0, -2)}_R`;
+      else if (nm.endsWith('_R')) mirrored = `${nm.slice(0, -2)}_L`;
+      else if (nm.endsWith('.L')) mirrored = `${nm.slice(0, -2)}.R`;
+      else if (nm.endsWith('.R')) mirrored = `${nm.slice(0, -2)}.L`;
+      if (mirrored && nameToIdx.has(mirrored)) {
+        mirrorBoneIdx[b] = nameToIdx.get(mirrored);
+      }
+    }
+
+    const isBodyMesh = /o_body/i.test(obj.name || '');
+    const count = posAttr.count;
+    const isNormW = !!skinWAttr.normalized;
+    const normDiv = isNormW
+      ? (skinWAttr.array instanceof Uint16Array ? 65535 : (skinWAttr.array instanceof Uint8Array ? 255 : 1))
+      : 1;
+    const readW = (i, k) => {
+      const raw = skinWAttr.array[i * 4 + k];
+      return isNormW ? (raw / normDiv) : raw;
+    };
+
+    _tmpInvMat.copy(obj.matrixWorld).invert();
+    let cleanedCount = 0;
+    let tuckedCount = 0;
+    let floatWeights = null;
+    const idxs = [0, 0, 0, 0];
+    const ws = [0, 0, 0, 0];
+
+    for (let i = 0; i < count; i++) {
+      _tmpV.fromBufferAttribute(posAttr, i).applyMatrix4(obj.matrixWorld);
+      if (_tmpV.y >= legZoneMaxY) continue;
+
+      idxs[0] = skinIdxAttr.getX(i);
+      idxs[1] = skinIdxAttr.getY(i);
+      idxs[2] = skinIdxAttr.getZ(i);
+      idxs[3] = skinIdxAttr.getW(i);
+      ws[0] = readW(i, 0);
+      ws[1] = readW(i, 1);
+      ws[2] = readW(i, 2);
+      ws[3] = readW(i, 3);
+
+      let wL = 0;
+      let wR = 0;
+      for (let k = 0; k < 4; k++) {
+        const bIdx = idxs[k];
+        if (ws[k] > 1e-6 && bIdx >= 0 && bIdx < numBones) {
+          if (boneSide[bIdx] === 'L') wL += ws[k];
+          else if (boneSide[bIdx] === 'R') wR += ws[k];
+        }
+      }
+
+      // 1. Determine if this vertex has forbidden cross-leg weight bleeding:
+      //    - Clearly left (x > 0.015): strip all right-leg ('R') weights
+      //    - Clearly right (x < -0.015): strip all left-leg ('L') weights
+      //    - Midline inner-thigh band (|x| <= 0.015, below crotch): if blended between BOTH legs, keep dominant side only
+      let badSide = '';
+      if (_tmpV.x > 0.015 && wR > 1e-6) {
+        badSide = 'R';
+      } else if (_tmpV.x < -0.015 && wL > 1e-6) {
+        badSide = 'L';
+      } else if (_tmpV.y < innerTuckMaxY && wL > 1e-5 && wR > 1e-5) {
+        badSide = (wL >= wR) ? 'R' : 'L';
+      }
+
+      if (badSide) {
+        let bestBadSlot = -1;
+        let bestBadW = 0;
+        for (let k = 0; k < 4; k++) {
+          const bIdx = idxs[k];
+          if (ws[k] > 1e-6 && bIdx >= 0 && bIdx < numBones && boneSide[bIdx] === badSide) {
+            if (ws[k] > bestBadW) {
+              bestBadW = ws[k];
+              bestBadSlot = k;
+            }
+            ws[k] = 0;
+          }
+        }
+
+        const remSum = ws[0] + ws[1] + ws[2] + ws[3];
+        if (remSum > 1e-5) {
+          const inv = 1.0 / remSum;
+          ws[0] *= inv;
+          ws[1] *= inv;
+          ws[2] *= inv;
+          ws[3] *= inv;
+        } else {
+          const srcIdx = bestBadSlot >= 0 ? idxs[bestBadSlot] : 0;
+          const mirrored = (srcIdx >= 0 && srcIdx < numBones) ? mirrorBoneIdx[srcIdx] : -1;
+          const targetBone = mirrored >= 0
+            ? mirrored
+            : (badSide === 'R' ? fallbackLegL : fallbackLegR);
+          if (targetBone >= 0) {
+            idxs[0] = targetBone; idxs[1] = 0; idxs[2] = 0; idxs[3] = 0;
+            ws[0] = 1.0; ws[1] = 0; ws[2] = 0; ws[3] = 0;
+          }
+        }
+
+        if (isNormW && !floatWeights) {
+          floatWeights = new Float32Array(count * 4);
+          for (let v = 0; v < count * 4; v++) {
+            floatWeights[v] = skinWAttr.array[v] / normDiv;
+          }
+        }
+
+        skinIdxAttr.setXYZW(i, idxs[0], idxs[1], idxs[2], idxs[3]);
+        if (floatWeights) {
+          floatWeights[i * 4] = ws[0];
+          floatWeights[i * 4 + 1] = ws[1];
+          floatWeights[i * 4 + 2] = ws[2];
+          floatWeights[i * 4 + 3] = ws[3];
+        } else {
+          skinWAttr.setXYZW(i, ws[0], ws[1], ws[2], ws[3]);
+        }
+        cleanedCount++;
+
+        // Recompute wL/wR after cleanup
+        wL = 0;
+        wR = 0;
+        for (let k = 0; k < 4; k++) {
+          const bIdx = idxs[k];
+          if (ws[k] > 1e-6 && bIdx >= 0 && bIdx < numBones) {
+            if (boneSide[bIdx] === 'L') wL += ws[k];
+            else if (boneSide[bIdx] === 'R') wR += ws[k];
+          }
+        }
+      }
+
+      // 2. Tuck rest-pose inner-thigh skin interpenetration on o_body_cf* (e.g. kead_after curvy thighs
+      //    where left-leg skin crossed X=0 past o_panst_a into the right thigh and popped out when legs spread).
+      if (isBodyMesh && _tmpV.y > 0.08 && _tmpV.y < innerTuckMaxY) {
+        const bi = Math.min(sliceCount - 1, Math.max(0, Math.floor((_tmpV.y / innerTuckMaxY) * sliceCount)));
+        if (wL > 0.35 && wR < 0.05) {
+          let minAllowedX = 0.0045;
+          if (hasPanstBounds && Number.isFinite(panstLeftMinX[bi]) && panstLeftMinX[bi] < 0.025) {
+            minAllowedX = Math.max(minAllowedX, panstLeftMinX[bi] + 0.0025);
+          }
+          if (_tmpV.x < minAllowedX) {
+            _tmpV.x = minAllowedX;
+            _tmpV.applyMatrix4(_tmpInvMat);
+            posAttr.setXYZ(i, _tmpV.x, _tmpV.y, _tmpV.z);
+            tuckedCount++;
+          }
+        } else if (wR > 0.35 && wL < 0.05) {
+          let maxAllowedX = -0.0045;
+          if (hasPanstBounds && Number.isFinite(panstRightMaxX[bi]) && panstRightMaxX[bi] > -0.025) {
+            maxAllowedX = Math.min(maxAllowedX, panstRightMaxX[bi] - 0.0025);
+          }
+          if (_tmpV.x > maxAllowedX) {
+            _tmpV.x = maxAllowedX;
+            _tmpV.applyMatrix4(_tmpInvMat);
+            posAttr.setXYZ(i, _tmpV.x, _tmpV.y, _tmpV.z);
+            tuckedCount++;
+          }
+        }
+      }
+    }
+
+    if (cleanedCount > 0) {
+      if (floatWeights) {
+        skinWAttr = new THREE.BufferAttribute(floatWeights, 4, false);
+        geo.setAttribute('skinWeight', skinWAttr);
+      }
+      skinIdxAttr.needsUpdate = true;
+      skinWAttr.needsUpdate = true;
+    }
+    if (tuckedCount > 0) {
+      posAttr.needsUpdate = true;
+    }
+  });
+}
+
 /**
  * Tag real GLB meshes for Raycaster hit zones ('touch_head' | 'touch_body') and enable shadows.
  */
@@ -412,6 +677,10 @@ function buildGlbFormBundle(gltf, url, formKey, charConfig, fixedScale = null) {
 
   const targetHeight = charConfig?.targetHeight || 1.65;
   const normInfo = normalizeScaleAndGround(root, targetHeight, fixedScale);
+
+  // Clean cross-leg skin weight bleeding on o_body_cf.001, o_panst_a, etc. for BOTH forms
+  sanitizeCrossLegSkinWeights(root, normInfo.totalHeight);
+
   const hitMeshes = configureMeshesAndHitZones(root);
 
   // Isolated per-GLB rig adapter (never shared between forms)
