@@ -1045,8 +1045,8 @@ const UNIFIED_WRAP_COORD_GLSL = `
           float backPenalty = smoothstep(0.45, -0.35, dir.z) * 0.65;
           float squareCoord = clamp(boxDist * 0.195 + backPenalty, 0.0, 1.0);
 
-          // Hold square-top silhouette during suction handoff, then smoothly morph into curved skull wrap above uWrapProgress > 0.24
-          float curveMorph = smoothstep(0.24, 0.56, uWrapProgress);
+          // Hold square-top silhouette during Suction Shock Hold (uWrapProgress ~ 0.20), then smoothly bend corners into curved skull wrap
+          float curveMorph = smoothstep(0.21, 0.52, uWrapProgress);
           return mix(squareCoord, curvedCoord, curveMorph);
         }
 `;
@@ -1091,7 +1091,7 @@ function buildNormalHeadTransformMaterial(origMat, cfg, maskMatCfg, headBounds) 
   };
 
   origMat.userData.normalHeadTxUniforms = uniforms;
-  origMat.customProgramCacheKey = () => 'glb-normal-head-woodwrap-v4';
+  origMat.customProgramCacheKey = () => 'glb-normal-head-woodwrap-v5';
 
   origMat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -1339,15 +1339,24 @@ function buildNormalHeadTransformMaterial(origMat, cfg, maskMatCfg, headBounds) 
 }
 
 /**
- * Inject Tight Hair-to-Mask Seam Engulfing shader onto EVERY hair mesh of kead_before
- * (bangs, crown, side hair, back scalp, AND ponytail roots/accessory).
- * Cuts hair flush/slightly tucked (-0.006) beneath the advancing wooden rim so ZERO bald scalp
- * strip appears ahead of the mask AND ZERO hair strands poke through the covered wood,
- * while dangling ponytail length fades smoothly across the second half of wrapping.
+ * Inject Zero-Gap Tight Hair Coating shader onto EVERY hair mesh of kead_before
+ * (bangs, crown, side hair, back scalp, AND ponytail roots/accessory):
+ * - Computes exact wood coverage in the SAME cf_J_Head local rest space as o_head
+ * - NEVER discards hair ahead of the advancing wood edge (discard trails behind at woodCoverage > 0.58)
+ * - Smoothly tucks hair vertices inward toward the live skull center across woodCoverage 0.0 -> 0.58
+ *   so hair meets the wooden shell with 0% bald scalp gap AND 0% strands poking through the wood!
+ * - Preserves smooth dangling ponytail fade across uWrapProgress = 0.55 -> 0.95.
  */
 function applyNormalHairTransformShader(mat, headBounds, isPonytail) {
   const uniforms = {
     uHeadDeltaInv: { value: new THREE.Matrix4() },
+    uLiveHeadCenterW: {
+      value: new THREE.Vector3(
+        headBounds.centerX,
+        headBounds.minY + headBounds.height * 0.52,
+        headBounds.centerZ
+      )
+    },
     uHeadMinY: { value: headBounds.minY },
     uHeadHeight: { value: Math.max(0.05, headBounds.height) },
     uHeadCenterX: { value: headBounds.centerX },
@@ -1360,7 +1369,7 @@ function applyNormalHairTransformShader(mat, headBounds, isPonytail) {
   };
 
   mat.userData.normalHairTxUniforms = uniforms;
-  mat.customProgramCacheKey = () => (isPonytail ? 'glb-normal-hair-ponytail-tx-v4' : 'glb-normal-hair-scalp-tx-v4');
+  mat.customProgramCacheKey = () => (isPonytail ? 'glb-normal-hair-ponytail-tx-v5' : 'glb-normal-hair-scalp-tx-v5');
 
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -1370,13 +1379,21 @@ function applyNormalHairTransformShader(mat, headBounds, isPonytail) {
         '#include <common>',
         `#include <common>
         uniform mat4 uHeadDeltaInv;
-        varying vec3 vHairTxRestPos;`
+        uniform vec3 uLiveHeadCenterW;
+        uniform float uHeadMinY;
+        uniform float uHeadHeight;
+        uniform float uHeadCenterX;
+        uniform float uHeadHalfW;
+        uniform float uHeadCenterZ;
+        uniform float uHeadHalfD;
+        uniform float uWrapProgress;
+        uniform float uIsPonytail;
+        varying vec3 vHairTxRestPos;
+        ${UNIFIED_WRAP_COORD_GLSL}`
       )
       .replace(
-        '#include <worldpos_vertex>',
-        `#include <worldpos_vertex>
-        // Use pre-skinned position (matching buildNormalHeadTransformMaterial) so hair rest coords NEVER double-skin!
-        vec4 hTxWp = vec4(position, 1.0);
+        '#include <project_vertex>',
+        `vec4 hTxWp = vec4(position, 1.0);
         #ifdef USE_SKINNING
           vec4 hSkinV = bindMatrix * hTxWp;
           vec4 hSkinned = vec4(0.0);
@@ -1390,7 +1407,29 @@ function applyNormalHairTransformShader(mat, headBounds, isPonytail) {
           hTxWp = instanceMatrix * hTxWp;
         #endif
         hTxWp = modelMatrix * hTxWp;
-        vHairTxRestPos = (uHeadDeltaInv * hTxWp).xyz;`
+        vHairTxRestPos = (uHeadDeltaInv * hTxWp).xyz;
+        if (uWrapProgress > 0.005) {
+          float vCoord = evalUnifiedWrapCoord(vHairTxRestPos);
+          float vEdge = uWrapProgress * 0.96 - 0.01;
+          // Vertex tuck-in band: smoothly pulls hair roots/strands inward toward skull center as wood glides over
+          float vTuck = smoothstep(vEdge + 0.036, vEdge - 0.014, vCoord);
+          if (uIsPonytail > 0.5) {
+            vec3 pCen = vec3(uHeadCenterX, uHeadMinY + uHeadHeight * 0.52, uHeadCenterZ);
+            vec3 pRel = vHairTxRestPos - pCen;
+            vec3 pRelN = vec3(pRel.x / uHeadHalfW, pRel.y / (uHeadHeight * 0.50), pRel.z / uHeadHalfD);
+            vTuck *= (1.0 - smoothstep(1.18, 1.68, length(pRelN)));
+          }
+          if (vTuck > 0.001) {
+            vec3 toSkull = uLiveHeadCenterW - hTxWp.xyz;
+            float distToSkull = length(toSkull);
+            if (distToSkull > 0.025) {
+              float maxPull = min(0.026, max(0.0, distToSkull - 0.045));
+              hTxWp.xyz += (toSkull / distToSkull) * (vTuck * maxPull);
+            }
+          }
+        }
+        vec4 mvPosition = viewMatrix * hTxWp;
+        gl_Position = projectionMatrix * mvPosition;`
       );
 
     shader.fragmentShader = shader.fragmentShader
@@ -1413,28 +1452,29 @@ function applyNormalHairTransformShader(mat, headBounds, isPonytail) {
         '#include <alphatest_fragment>',
         `if (uWrapProgress > 0.005) {
           float hCoord = evalUnifiedWrapCoord(vHairTxRestPos);
-          // Tight Hair-to-Mask Seam: align cut tucked slightly (-0.006) UNDER o_head's wood edge (uWrapProgress * 0.96 - 0.01)
-          // so hair meets the carved wooden rim seamlessly with ZERO bald scalp strip and ZERO poke-through!
+          // Exact same woodCoverage formula as o_head (0 = exposed skin, 1 = inside wooden mask)
           float woodEdge = uWrapProgress * 0.96 - 0.01;
-          float hEdge = woodEdge - 0.006;
+          float woodCov = smoothstep(woodEdge + 0.016, woodEdge - 0.014, hCoord);
 
           if (uIsPonytail > 0.5) {
             vec3 hCenter = vec3(uHeadCenterX, uHeadMinY + uHeadHeight * 0.52, uHeadCenterZ);
             vec3 hRel = vHairTxRestPos - hCenter;
             vec3 hRelN = vec3(hRel.x / uHeadHalfW, hRel.y / (uHeadHeight * 0.50), hRel.z / uHeadHalfD);
             float radDist = length(hRelN);
-            // Tuck ponytail root cleanly beneath advancing wood rim without exposing bald scalp
-            if (radDist < 1.48 && hCoord < hEdge) discard;
-            float rootBlend = smoothstep(hEdge - 0.006, hEdge + 0.016, mix(hCoord, 1.0, smoothstep(1.22, 1.75, radDist)));
-            float tailAlpha = uPonytailFade * rootBlend;
+            // Trailing discard ONLY inside already-covered wood (woodCov > 0.58) so zero bald scalp ever shows
+            if (radDist < 1.48 && woodCov > 0.58) discard;
+            float rootCov = woodCov * (1.0 - smoothstep(1.22, 1.72, radDist));
+            float rootKeep = 1.0 - smoothstep(0.46, 0.62, rootCov);
+            float tailAlpha = uPonytailFade * rootKeep;
             diffuseColor.a *= tailAlpha;
             if (tailAlpha < 0.02) discard;
           } else {
-            if (hCoord < hEdge) discard;
-            float keepHair = smoothstep(hEdge, hEdge + 0.018, hCoord);
-            keepHair *= (1.0 - smoothstep(0.95, 1.0, uWrapProgress));
+            // Trailing discard strictly INSIDE the covered wood zone (woodCov > 0.58 -> 0% bald scalp strip!)
+            if (woodCov > 0.58) discard;
+            float keepHair = 1.0 - smoothstep(0.48, 0.62, woodCov);
+            keepHair *= (1.0 - smoothstep(0.96, 1.0, uWrapProgress));
             diffuseColor.a *= keepHair;
-            if (keepHair < 0.06) discard;
+            if (keepHair < 0.04) discard;
           }
         }
         #include <alphatest_fragment>`
@@ -1498,11 +1538,20 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
   const restHeadQuatInv = new THREE.Quaternion();
   const restHeadWorldMatrix = new THREE.Matrix4();
   const invScaleSafeDeltaMatrix = new THREE.Matrix4();
+  const restHeadCenterWorld = new THREE.Vector3(
+    headBounds.centerX,
+    headBounds.minY + headBounds.height * 0.52,
+    headBounds.centerZ
+  );
+  const restHeadCenterLocal = new THREE.Vector3();
+  const _liveHeadCenterW = new THREE.Vector3();
   if (headBone) {
     headBone.getWorldPosition(restHeadBonePos);
     headBone.getWorldQuaternion(restHeadBoneQuat);
     restHeadQuatInv.copy(restHeadBoneQuat).invert();
     restHeadWorldMatrix.copy(headBone.matrixWorld);
+    restHeadCenterLocal.copy(restHeadCenterWorld);
+    headBone.worldToLocal(restHeadCenterLocal);
   }
 
   // Pre-pass for mask form: weld o_head <-> o_body_cf.001 neck seam normals & sample exact body neck color
@@ -1801,9 +1850,13 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
         // Full scale-safe inverse matrix (restHeadWorld * inv(liveHeadWorld)) so height growth (1.06x) never shifts wood wrap or hair cut!
         _tmpMatA.copy(headBone.matrixWorld).invert();
         invScaleSafeDeltaMatrix.copy(restHeadWorldMatrix).multiply(_tmpMatA);
+        _liveHeadCenterW.copy(restHeadCenterLocal).applyMatrix4(headBone.matrixWorld);
         if (normalHeadTxShader) normalHeadTxShader.uHeadDeltaInv.value.copy(invScaleSafeDeltaMatrix);
         for (const eyeU of normalEyeShaders) eyeU.uHeadDeltaInv.value.copy(invScaleSafeDeltaMatrix);
-        for (const hairE of normalHairTxShaders) hairE.uniforms.uHeadDeltaInv.value.copy(invScaleSafeDeltaMatrix);
+        for (const hairE of normalHairTxShaders) {
+          hairE.uniforms.uHeadDeltaInv.value.copy(invScaleSafeDeltaMatrix);
+          hairE.uniforms.uLiveHeadCenterW.value.copy(_liveHeadCenterW);
+        }
       }
     } else {
       if (maskHeadShader) maskHeadShader.uHeadDeltaInv.value.identity();

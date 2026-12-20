@@ -107,16 +107,28 @@ export function createSelfCollisionSystem({
 
   const lm = restLandmarks || {};
 
-  // 1. Head sphere (bound to cf_J_Head)
+  // 1. Head sphere (bound to cf_J_Head) + oriented ellipsoid parameters for zero-jitter Surface-Slide during mask transformation
+  let headSlideInfo = null;
   if (bones.head) {
+    const headRx = clamp(lm.headRadiusX || H * 0.056, H * 0.045, H * 0.075);
+    const headRz = clamp(lm.headRadiusZ || H * 0.058, H * 0.048, H * 0.078);
+    const headRy = clamp((lm.headHeight || H * 0.13) * 0.48, H * 0.055, H * 0.088);
     const headR = clamp(
-      Math.max(lm.headRadiusX || H * 0.056, lm.headRadiusZ || H * 0.058) * 1.02,
+      Math.max(headRx, headRz) * 1.02,
       H * 0.052,
       H * 0.072
     );
     const headY = lm.headCenterY || H * 0.915;
     const headZ = Number.isFinite(lm.headCenterZ) ? lm.headCenterZ : 0.0;
     addSphere('head', 'head', bones.head, 0, headY, headZ, headR);
+    headSlideInfo = {
+      bone: bones.head,
+      localCenter: toBoneLocal(bones.head, 0, headY, headZ),
+      rx: headRx,
+      ry: headRy,
+      rz: headRz,
+      restWorldScale: bones.head.matrixWorld.getMaxScaleOnAxis() || 1.0
+    };
   }
 
   // 2. Neck capsule (bound to cf_J_Neck)
@@ -713,6 +725,46 @@ export function createSelfCollisionSystem({
     return 0;
   }
 
+  /**
+   * Surface-Slide Head Collider (used exclusively during mask transformation IK):
+   * Analytically projects any palm target that dips inside the live oriented head/mask ellipsoid
+   * smoothly onto its outer surface + extraOffsetM so hands glide flush across cheeks/temples/ears
+   * with ZERO skull penetration and ZERO bounce/jitter!
+   */
+  function projectPalmToHeadSurfaceSlide(palmWorld, extraOffsetM = 0.002) {
+    if (!headSlideInfo || !headSlideInfo.bone || !palmWorld) return false;
+    const bone = headSlideInfo.bone;
+    bone.updateWorldMatrix(true, false);
+    const liveScale = (bone.matrixWorld.getMaxScaleOnAxis() || headSlideInfo.restWorldScale) / (headSlideInfo.restWorldScale || 1.0);
+    _vA.copy(headSlideInfo.localCenter).applyMatrix4(bone.matrixWorld);
+    bone.getWorldQuaternion(_qBoneWorld);
+    _qBoneWorldInv.copy(_qBoneWorld).invert();
+
+    // Express palm offset in live head-local meter axes
+    _vDiff.subVectors(palmWorld, _vA).applyQuaternion(_qBoneWorldInv);
+    const rx = Math.max(0.04, headSlideInfo.rx * liveScale + extraOffsetM);
+    const ry = Math.max(0.05, headSlideInfo.ry * liveScale + extraOffsetM);
+    const rz = Math.max(0.04, headSlideInfo.rz * liveScale + extraOffsetM);
+
+    const nx = _vDiff.x / rx;
+    const ny = _vDiff.y / ry;
+    const nz = _vDiff.z / rz;
+    const normR = Math.hypot(nx, ny, nz);
+
+    if (normR < 1.0) {
+      if (normR > 1e-5) {
+        const pushScale = 1.0 / normR;
+        _vDiff.multiplyScalar(pushScale);
+      } else {
+        _vDiff.set(0, 0, rz);
+      }
+      _vDiff.applyQuaternion(_qBoneWorld);
+      palmWorld.copy(_vA).add(_vDiff);
+      return true;
+    }
+    return false;
+  }
+
   function getColliderDebugSummary() {
     return colliders.map((c) => ({
       id: c.id,
@@ -725,6 +777,7 @@ export function createSelfCollisionSystem({
   return {
     colliders,
     setHeadColliderEnabled,
+    projectPalmToHeadSurfaceSlide,
     resolveLimbCollisions,
     sampleHandlePenetration,
     getColliderDebugSummary
