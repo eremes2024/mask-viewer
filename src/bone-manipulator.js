@@ -30,16 +30,20 @@ const BONE_EDGES = [
 ];
 
 const DRAGGABLE_HANDLES = [
-  { id: 'head',   label: 'ศีรษะ' },
-  { id: 'chest',  label: 'ลำตัว/สะโพก' },
-  { id: 'elbowL', label: 'แขนซ้าย' },
-  { id: 'handL',  label: 'มือซ้าย' },
-  { id: 'elbowR', label: 'แขนขวา' },
-  { id: 'handR',  label: 'มือขวา' },
-  { id: 'kneeL',  label: 'ขาซ้าย' },
-  { id: 'footL',  label: 'เท้าซ้าย' },
-  { id: 'kneeR',  label: 'ขาขวา' },
-  { id: 'footR',  label: 'เท้าขวา' }
+  { id: 'head',      label: 'ศีรษะ',          tier: 'core' },
+  { id: 'neck',      label: 'คอ',             tier: 'secondary' },
+  { id: 'chest',     label: 'อก/ลำตัว',       tier: 'core' },
+  { id: 'hips',      label: 'สะโพก/เชิงกราน', tier: 'secondary' },
+  { id: 'shoulderL', label: 'ไหล่ซ้าย',        tier: 'shoulder' },
+  { id: 'elbowL',    label: 'ศอกซ้าย',         tier: 'limb' },
+  { id: 'handL',     label: 'ข้อมือซ้าย',      tier: 'extremity', twistLabel: 'หมุนข้อมือซ้าย' },
+  { id: 'shoulderR', label: 'ไหล่ขวา',         tier: 'shoulder' },
+  { id: 'elbowR',    label: 'ศอกขวา',          tier: 'limb' },
+  { id: 'handR',     label: 'ข้อมือขวา',       tier: 'extremity', twistLabel: 'หมุนข้อมือขวา' },
+  { id: 'kneeL',     label: 'เข่าซ้าย',         tier: 'limb' },
+  { id: 'footL',     label: 'ข้อเท้าซ้าย',     tier: 'extremity', twistLabel: 'หันข้อเท้าซ้าย' },
+  { id: 'kneeR',     label: 'เข่าขวา',          tier: 'limb' },
+  { id: 'footR',     label: 'ข้อเท้าขวา',      tier: 'extremity', twistLabel: 'หันข้อเท้าขวา' }
 ];
 
 const _proj = new THREE.Vector3();
@@ -50,6 +54,7 @@ export function createBoneManipulator({
   svgEl,
   handlesEl,
   statusEl,
+  twistBtnEl,
   camera,
   controls,
   getActiveFormObj,
@@ -57,13 +62,51 @@ export function createBoneManipulator({
   isTransforming
 }) {
   let active = false;
+  let twistMode = false;
   let draggingId = null;
   let dragPointerId = null;
+  let dragUseTwist = false;
   let lastClientX = 0;
   let lastClientY = 0;
 
   const lineEls = [];
   const handleMap = new Map();
+
+  function getIdleStatusText() {
+    return twistMode
+      ? '🔄 โหมดหันข้อมือ/ข้อเท้า (ลากจุดสีส้มเพื่อหมุน)'
+      : '✋ ลากจุดข้อต่อเพื่อจัดท่า (กันทะลุผิวอัตโนมัติ)';
+  }
+
+  function syncTwistUI() {
+    layerEl?.classList.toggle('is-twist-mode', twistMode);
+    if (twistBtnEl) {
+      twistBtnEl.classList.toggle('active', twistMode);
+      twistBtnEl.setAttribute('aria-pressed', twistMode ? 'true' : 'false');
+      twistBtnEl.textContent = twistMode ? '🔄 หันข้อมือ/ข้อเท้า (เปิด)' : '🔄 หันข้อมือ/ข้อเท้า';
+    }
+    for (const h of DRAGGABLE_HANDLES) {
+      const btn = handleMap.get(h.id);
+      if (!btn) continue;
+      const tip = btn.querySelector('.bone-handle-tip');
+      if (tip) {
+        tip.textContent = (twistMode && h.twistLabel) ? h.twistLabel : h.label;
+      }
+      if (h.tier === 'extremity') {
+        btn.classList.toggle('is-twist-active', twistMode);
+      }
+    }
+    if (statusEl && active && draggingId === null) {
+      statusEl.textContent = getIdleStatusText();
+    }
+  }
+
+  if (twistBtnEl) {
+    twistBtnEl.addEventListener('click', () => {
+      twistMode = !twistMode;
+      syncTwistUI();
+    });
+  }
 
   // Build SVG bone lines once
   if (svgEl) {
@@ -83,14 +126,25 @@ export function createBoneManipulator({
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'bone-handle-dot';
+      if (h.tier === 'secondary') btn.classList.add('is-secondary');
+      else if (h.tier === 'shoulder') btn.classList.add('is-shoulder');
+      else if (h.tier === 'extremity') btn.classList.add('is-extremity');
       btn.dataset.handleId = h.id;
       btn.setAttribute('aria-label', `ดึงขยับ${h.label}`);
-      btn.title = `ลากเพื่อขยับ${h.label}`;
+      btn.title = h.twistLabel
+        ? `ลากเพื่อขยับ${h.label} (กด Shift/คลิกขวา หรือเปิดปุ่มหันเพื่อ${h.twistLabel})`
+        : `ลากเพื่อขยับ${h.label}`;
 
       const tip = document.createElement('span');
       tip.className = 'bone-handle-tip';
       tip.textContent = h.label;
       btn.appendChild(tip);
+
+      if (h.tier === 'extremity') {
+        btn.addEventListener('contextmenu', (e) => {
+          if (active) e.preventDefault();
+        });
+      }
 
       btn.addEventListener('pointerdown', (e) => {
         if (!active || isTransforming?.()) return;
@@ -98,12 +152,18 @@ export function createBoneManipulator({
         e.preventDefault();
         draggingId = h.id;
         dragPointerId = e.pointerId;
+        dragUseTwist = h.tier === 'extremity' && (twistMode || e.shiftKey || e.button === 2);
         lastClientX = e.clientX;
         lastClientY = e.clientY;
         controls.enabled = false;
         btn.classList.add('is-dragging');
+        if (dragUseTwist) btn.classList.add('is-twisting');
         try { btn.setPointerCapture(e.pointerId); } catch (_) {}
-        if (statusEl) statusEl.textContent = `กำลังดึง: ${h.label}`;
+        if (statusEl) {
+          statusEl.textContent = dragUseTwist && h.twistLabel
+            ? `กำลัง${h.twistLabel}`
+            : `กำลังดึง: ${h.label}`;
+        }
       });
 
       btn.addEventListener('pointermove', (e) => {
@@ -121,22 +181,25 @@ export function createBoneManipulator({
         if (formObj?.rig?.adjustUserPose) {
           _camDir.subVectors(camera.position, controls.target);
           const facingSign = _camDir.z >= 0 ? 1 : -1;
-          formObj.rig.adjustUserPose(h.id, dxNorm, dyNorm, facingSign);
+          formObj.rig.adjustUserPose(h.id, dxNorm, dyNorm, facingSign, {
+            twistMode: dragUseTwist
+          });
         }
       });
 
       const endDrag = (e) => {
         if (draggingId !== h.id || (dragPointerId !== null && e.pointerId !== dragPointerId)) return;
         draggingId = null;
+        dragUseTwist = false;
         controls.enabled = true;
-        btn.classList.remove('is-dragging');
+        btn.classList.remove('is-dragging', 'is-twisting');
         try {
           if (dragPointerId !== null && btn.hasPointerCapture(dragPointerId)) {
             btn.releasePointerCapture(dragPointerId);
           }
         } catch (_) {}
         dragPointerId = null;
-        if (statusEl) statusEl.textContent = '🦴 ลากจุดข้อต่อเพื่อจัดท่า';
+        if (statusEl) statusEl.textContent = getIdleStatusText();
       };
 
       btn.addEventListener('pointerup', endDrag);
@@ -149,17 +212,24 @@ export function createBoneManipulator({
 
   function setActive(next) {
     active = !!next;
-    if (!active && draggingId !== null) {
-      draggingId = null;
-      dragPointerId = null;
-      controls.enabled = true;
-      for (const btn of handleMap.values()) btn.classList.remove('is-dragging');
+    if (!active) {
+      if (draggingId !== null) {
+        draggingId = null;
+        dragPointerId = null;
+        dragUseTwist = false;
+        controls.enabled = true;
+        for (const btn of handleMap.values()) btn.classList.remove('is-dragging', 'is-twisting');
+      }
+      if (twistMode) {
+        twistMode = false;
+      }
     }
     document.body.classList.toggle('bone-mode-active', active);
     layerEl?.classList.toggle('open', active);
     layerEl?.setAttribute('aria-hidden', active ? 'false' : 'true');
+    syncTwistUI();
     if (statusEl && active) {
-      statusEl.textContent = '🦴 ลากจุดข้อต่อเพื่อจัดท่า';
+      statusEl.textContent = getIdleStatusText();
     }
     if (active) update();
   }
@@ -215,6 +285,11 @@ export function createBoneManipulator({
 
   return {
     setActive,
+    setTwistMode: (v) => {
+      twistMode = !!v;
+      syncTwistUI();
+    },
+    isTwistMode: () => twistMode,
     isActive: () => active,
     isDragging: () => draggingId !== null,
     update
