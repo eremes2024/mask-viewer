@@ -50,6 +50,11 @@ export function createSelfCollisionSystem({
   const H = totalHeight || 1.65;
   const isMask = formKey === 'mask';
   const colliders = [];
+  let headColliderEnabled = true;
+
+  function setHeadColliderEnabled(enabled) {
+    headColliderEnabled = Boolean(enabled);
+  }
 
   // Helper to convert a rest-pose world point into an owner bone's local space
   const toBoneLocal = (bone, wx, wy, wz) => {
@@ -215,6 +220,7 @@ export function createSelfCollisionSystem({
 
     for (let i = 0; i < colliders.length; i++) {
       const c = colliders[i];
+      if (!headColliderEnabled && c.id === 'head') continue;
       if (allowTags && !allowTags.has(c.tag)) continue;
 
       if (c.type === 'sphere') {
@@ -718,6 +724,7 @@ export function createSelfCollisionSystem({
 
   return {
     colliders,
+    setHeadColliderEnabled,
     resolveLimbCollisions,
     sampleHandlePenetration,
     getColliderDebugSummary

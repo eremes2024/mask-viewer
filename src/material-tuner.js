@@ -1017,21 +1017,44 @@ const UNIFIED_WRAP_COORD_GLSL = `
           vec3 rel = p - headCenter;
           vec3 relN = vec3(rel.x / uHeadHalfW, rel.y / (uHeadHeight * 0.50), rel.z / uHeadHalfD);
           vec3 dir = normalize(relN + vec3(0.0, 0.0, 1e-5));
+
+          // 1. Curved full-skull spherical wrap (sweeps smoothly over forehead, temples, ears, crown, and back nape seam)
           float frontToBack = clamp((1.0 - dir.z) * 0.5, 0.0, 1.0);
-          // Match handheld wooden mask footprint (forehead + cheeks + tapered chin) at initial wrap,
-          // then sweep smoothly over temples, ears, crown, and back nape seam
           float topBias = clamp(dir.y, 0.0, 1.0) * 0.13;
           float chinKeep = smoothstep(-0.15, -0.72, dir.y) * smoothstep(0.15, 0.55, dir.z) * 0.05;
           float sideBias = abs(dir.x) * 0.075;
           float backCenter = smoothstep(-0.35, -0.88, dir.z) * (1.0 - smoothstep(0.0, 0.45, abs(dir.x))) * 0.10;
-          return clamp(frontToBack * 0.78 + topBias + sideBias + backCenter - chinKeep, 0.0, 1.0);
+          float curvedCoord = clamp(frontToBack * 0.78 + topBias + sideBias + backCenter - chinKeep, 0.0, 1.0);
+
+          // 2. Square-top carved wooden mask contour (superellipse flat/slightly-flared brow + straight temple sides + rounded chin)
+          // Matches the sculpted handheld wooden mask prop 1:1 at suction handoff (uWrapProgress ~ 0.20)
+          float ax = abs(relN.x);
+          float yMask = relN.y + 0.06;
+          float topLim = 0.72 + 0.055 * clamp(ax * ax, 0.0, 1.0);
+          float dTop = clamp(yMask / topLim, 0.0, 2.0);
+          float dBot = clamp(-yMask / 0.98, 0.0, 2.0);
+          float dY = max(dTop, dBot);
+          float lowT = clamp((0.02 - yMask) / 0.95, 0.0, 1.0);
+          float upperSideLim = 0.86 + 0.03 * clamp(yMask, 0.0, 1.0);
+          float lowerSideLim = 0.86 * pow(max(0.0, 1.0 - pow(lowT, 2.05)), 0.56);
+          float sideLim = mix(lowerSideLim, upperSideLim, smoothstep(-0.04, 0.08, yMask));
+          float dSide = ax / max(0.18, sideLim);
+          // L8 rounded-square norm on upper brow/temples transitioning to smooth L2.6 chin curve
+          float pExp = mix(2.6, 8.0, smoothstep(-0.08, 0.22, yMask));
+          float boxDist = pow(pow(max(dSide, 0.0), pExp) + pow(max(dY, 0.0), pExp), 1.0 / pExp);
+          float backPenalty = smoothstep(0.45, -0.35, dir.z) * 0.65;
+          float squareCoord = clamp(boxDist * 0.195 + backPenalty, 0.0, 1.0);
+
+          // Hold square-top silhouette during suction handoff, then smoothly morph into curved skull wrap above uWrapProgress > 0.24
+          float curveMorph = smoothstep(0.24, 0.56, uWrapProgress);
+          return mix(squareCoord, curvedCoord, curveMorph);
         }
 `;
 
 /**
- * Inject seamless single-piece wood-growth + wood-to-matte-lime-rubber shader onto normal form's o_head.
+ * Inject seamless single-piece wood-growth + organic wood-to-matte-lime-rubber shader onto normal form's o_head.
  * Uses the EXACT SAME shared procedural wooden mask Diffuse + Bump texture as the handheld prop
- * for 100% single-piece visual continuity from suction handoff through full-head wrap.
+ * for 100% single-piece visual continuity from square-top suction handoff through full-head wrap.
  * When uWrapProgress == 0, renders 100% identical to original normal skin.
  * NEVER touches kead_after's locked buildMaskHeadMaterial.
  */
@@ -1068,7 +1091,7 @@ function buildNormalHeadTransformMaterial(origMat, cfg, maskMatCfg, headBounds) 
   };
 
   origMat.userData.normalHeadTxUniforms = uniforms;
-  origMat.customProgramCacheKey = () => 'glb-normal-head-woodwrap-v3';
+  origMat.customProgramCacheKey = () => 'glb-normal-head-woodwrap-v4';
 
   origMat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -1144,16 +1167,71 @@ function buildNormalHeadTransformMaterial(origMat, cfg, maskMatCfg, headBounds) 
 
         ${UNIFIED_WRAP_COORD_GLSL}
 
-        // Returns vec3(wrapMask, activeRimGlow, raisedRimSlope)
+        // Procedural 3D value noise + fBm for organic patchy + wave-front Wood -> Matte Rubber morph (ZERO neon edge)
+        float txHash31(vec3 p) {
+          p = fract(p * vec3(443.8975, 397.2973, 491.1871));
+          p += dot(p, p.yzx + 19.19);
+          return fract((p.x + p.y) * p.z);
+        }
+
+        float txNoise3D(vec3 p) {
+          vec3 i = floor(p);
+          vec3 f = fract(p);
+          vec3 u = f * f * (3.0 - 2.0 * f);
+          float n000 = txHash31(i + vec3(0.0, 0.0, 0.0));
+          float n100 = txHash31(i + vec3(1.0, 0.0, 0.0));
+          float n010 = txHash31(i + vec3(0.0, 1.0, 0.0));
+          float n110 = txHash31(i + vec3(1.0, 1.0, 0.0));
+          float n001 = txHash31(i + vec3(0.0, 0.0, 1.0));
+          float n101 = txHash31(i + vec3(1.0, 0.0, 1.0));
+          float n011 = txHash31(i + vec3(0.0, 1.0, 1.0));
+          float n111 = txHash31(i + vec3(1.0, 1.0, 1.0));
+          float nx00 = mix(n000, n100, u.x);
+          float nx10 = mix(n010, n110, u.x);
+          float nx01 = mix(n001, n101, u.x);
+          float nx11 = mix(n011, n111, u.x);
+          float nxy0 = mix(nx00, nx10, u.y);
+          float nxy1 = mix(nx01, nx11, u.y);
+          return mix(nxy0, nxy1, u.z);
+        }
+
+        float txFbm3D(vec3 p) {
+          float v = 0.0;
+          float a = 0.54;
+          for (int i = 0; i < 3; i++) {
+            v += a * txNoise3D(p);
+            p = p * 2.07 + vec3(11.3, 5.7, 17.1);
+            a *= 0.48;
+          }
+          return clamp(v, 0.0, 1.0);
+        }
+
+        float evalOrganicRubberFactor(vec3 p) {
+          if (uWoodToRubber <= 0.001) return 0.0;
+          if (uWoodToRubber >= 0.999) return 1.0;
+          vec3 headCenter = vec3(uHeadCenterX, uHeadMinY + uHeadHeight * 0.52, uHeadCenterZ);
+          vec3 q = (p - headCenter) / vec3(uHeadHalfW, uHeadHeight * 0.50, uHeadHalfD);
+          vec3 dir = normalize(q + vec3(0.0, 0.0, 1e-5));
+          // Sweeps outward from center face (nose/cheeks/brow) toward temples, ears, and nape
+          float frontWave = clamp((1.0 - dir.z) * 0.5, 0.0, 1.0);
+          float nFbm = txFbm3D(q * 3.25 + vec3(2.1, -1.4, 0.7));
+          float nFine = txNoise3D(q * 8.4 + vec3(-3.2, 4.5, 1.9));
+          float ripple = sin(frontWave * 15.0 - uWoodToRubber * 11.5 + nFbm * 4.4) * 0.072;
+          float field = frontWave * 0.42 + nFbm * 0.47 + nFine * 0.11 + ripple;
+          float thresh = mix(-0.14, 1.14, smoothstep(0.0, 1.0, uWoodToRubber));
+          return smoothstep(field - 0.085, field + 0.085, thresh);
+        }
+
+        // Returns vec3(wrapMask, carvedEdgeFactor, raisedRimSlope) — ZERO neon green rim glow!
         vec3 evalTxWrap(vec3 p) {
           if (uWrapProgress <= 0.001) return vec3(0.0);
           float jawF = evalTxJawFactor(p);
           float wrapCoord = evalUnifiedWrapCoord(p);
           float edge = uWrapProgress * 0.96 - 0.01;
-          // Slightly crisp raised wooden shell edge that cleanly tucks hair roots underneath with zero bald gap
+          // Crisp raised carved wooden shell edge that cleanly tucks hair roots underneath with zero bald gap
           float cov = smoothstep(edge + 0.016, edge - 0.014, wrapCoord) * jawF;
           float rimDist = wrapCoord - edge;
-          float rim = smoothstep(0.052, 0.0, abs(rimDist)) * jawF
+          float rim = smoothstep(0.044, 0.0, abs(rimDist)) * jawF
             * smoothstep(0.02, 0.14, uWrapProgress)
             * (1.0 - smoothstep(0.93, 1.0, uWrapProgress));
           float rimSlope = clamp(-rimDist / 0.028, -1.0, 1.0) * rim;
@@ -1196,18 +1274,16 @@ function buildNormalHeadTransformMaterial(origMat, cfg, maskMatCfg, headBounds) 
           // Preserve shared muted grey-brown & dusty-moss patina 1:1 with handheld prop
           vec3 woodRgb = woodTexRgb * mix(0.92, 1.06, clamp(luma, 0.0, 1.0));
           woodRgb *= (1.0 - seamD * 0.40) * mix(0.90, 1.05, woodH);
-          // Slightly thicken/darken the carved leading wood lip so hair ends tuck cleanly beneath it
+          // Natural carved dark-wood bevel along leading rim (ZERO green/emissive glow!)
           float lipBevel = smoothstep(0.032, 0.0, abs(evalUnifiedWrapCoord(vTxHeadRestPos) - (uWrapProgress * 0.96 - 0.015)));
-          woodRgb *= (1.0 - lipBevel * 0.16);
+          woodRgb *= (1.0 - lipBevel * 0.20);
           vec3 rubberRgb = uMaskGreen * detail * (1.0 - seamD * 0.30);
-          float toRub = smoothstep(0.0, 1.0, uWoodToRubber);
+          float toRub = evalOrganicRubberFactor(vTxHeadRestPos);
           vec3 activeMaskRgb = mix(woodRgb, rubberRgb, toRub);
           float preLipShadow = smoothstep(0.042, 0.0, abs(evalUnifiedWrapCoord(vTxHeadRestPos) - (uWrapProgress * 0.96 + 0.004)))
-            * (1.0 - txW.x) * evalTxJawFactor(vTxHeadRestPos) * (1.0 - toRub) * 0.32;
+            * (1.0 - txW.x) * evalTxJawFactor(vTxHeadRestPos) * (1.0 - toRub) * 0.30;
           diffuseColor.rgb *= (1.0 - preLipShadow);
           diffuseColor.rgb = mix(diffuseColor.rgb, activeMaskRgb, txW.x);
-          // Subtle green magical glow on advancing carved wood rim (fades out once sealed or rubberized)
-          diffuseColor.rgb += vec3(0.24, 0.80, 0.20) * txW.y * (1.0 - toRub) * 0.36;
         }`
       )
       .replace(
@@ -1215,7 +1291,8 @@ function buildNormalHeadTransformMaterial(origMat, cfg, maskMatCfg, headBounds) 
         `#include <roughnessmap_fragment>
         if (uWrapProgress > 0.001) {
           vec3 txWR = evalTxWrap(vTxHeadRestPos);
-          float targetMaskR = mix(uWoodRough, uMaskRough, smoothstep(0.0, 1.0, uWoodToRubber));
+          float toRubR = evalOrganicRubberFactor(vTxHeadRestPos);
+          float targetMaskR = mix(uWoodRough, uMaskRough, toRubR);
           roughnessFactor = mix(uSkinRough, targetMaskR, txWR.x);
         }`
       )
@@ -1232,8 +1309,11 @@ function buildNormalHeadTransformMaterial(origMat, cfg, maskMatCfg, headBounds) 
         `#include <normal_fragment_maps>
         if (uWrapProgress > 0.001 && uHasWoodMap > 0.5) {
           vec3 txWN = evalTxWrap(vTxHeadRestPos);
-          float woodWeight = txWN.x * (1.0 - smoothstep(0.0, 1.0, uWoodToRubber));
-          if (woodWeight > 0.01 || abs(txWN.z) > 0.01) {
+          float toRubN = evalOrganicRubberFactor(vTxHeadRestPos);
+          // Flatten carved wood grain bump locally per-patch as wood melts into smooth matte rubber
+          float woodWeight = txWN.x * (1.0 - toRubN);
+          float edgeSlope = txWN.z * (1.0 - toRubN);
+          if (woodWeight > 0.01 || abs(edgeSlope) > 0.01) {
             vec2 wUv = evalSharedWoodUV(vTxHeadRestPos);
             float eps = 1.0 / 512.0;
             float hL = texture2D(uWoodBumpMap, wUv - vec2(eps, 0.0)).r;
@@ -1247,7 +1327,7 @@ function buildNormalHeadTransformMaterial(origMat, cfg, maskMatCfg, headBounds) 
               normal
               + viewRight * ((hL - hR) * bumpAmt)
               + viewUp * ((hD - hU) * bumpAmt * 0.45)
-              + normal * (txWN.z * 0.18)
+              + normal * (edgeSlope * 0.18)
             );
           }
         }`
@@ -1280,7 +1360,7 @@ function applyNormalHairTransformShader(mat, headBounds, isPonytail) {
   };
 
   mat.userData.normalHairTxUniforms = uniforms;
-  mat.customProgramCacheKey = () => (isPonytail ? 'glb-normal-hair-ponytail-tx-v3' : 'glb-normal-hair-scalp-tx-v3');
+  mat.customProgramCacheKey = () => (isPonytail ? 'glb-normal-hair-ponytail-tx-v4' : 'glb-normal-hair-scalp-tx-v4');
 
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
