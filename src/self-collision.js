@@ -380,7 +380,8 @@ export function createSelfCollisionSystem({
     restQuaternions,
     elbowAngles,
     bonePivots,
-    applyBonePivotCompensation
+    applyBonePivotCompensation,
+    skipArms = null
   }) {
     const outElbowAngles = {
       L: elbowAngles?.L ?? 0,
@@ -419,6 +420,7 @@ export function createSelfCollisionSystem({
 
       for (const arm of armConfigs) {
         if (!arm.upper || !arm.lower) continue;
+        if (skipArms?.[arm.key]) continue;
         _vFallback.set(arm.sideSign * 0.7, 0.1, 0.7).normalize();
         const restLowQ = restQuaternions?.get(arm.lower) || null;
 

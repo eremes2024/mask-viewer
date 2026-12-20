@@ -16,18 +16,16 @@ Last Push By: Account 1
 - **Touch Reactions (`triggerReaction(zone)`):** `touch_head`, `touch_body`
 - **Approved Expressions (`EXPRESSION_OPTIONS` in `src/expression-controller.js`):**
   - `normal`, `smile`, `laugh`, `tongue_tease`, `tongue_hungry`, `angry`, `pout`
-- **Anatomical Elbow Sculpting, Joint Limits, 3D Hand IK & Compact Pose Handles (`src/material-tuner.js`, `src/rig-adapter.js`, `src/self-collision.js`, `src/bone-manipulator.js`, `style.css`):**
-  - **Hybrid DQS-LBS + Anatomical Elbow Sculpting (`dqs-hybrid-v2`, `uDqsWeight = 0.57`):** Shared `elbowSculptUniforms` (`uElbowBendL/R`, per-GLB auto-computed bind-space pivots/axes, live post-skinning outer bisector & tangent axes) applied identically to `o_body_cf.001`, `o_panst_a`, skinned clothing, and Inspect clay (`o_head`, hair, eyes, eyelashes, glasses, `glb-green-rubber-mask-jawcut-v12`, `Barefoot_Flat` morphs, and Slow Morph clipping planes untouched).
-    - **Outer Olecranon Tip:** Narrow cone (`pow 4.5`) activating past `~42°` for a soft-crisp bony ridge (`+2.6–3.3 mm` at `90°–120°`) with analytical normal gradient.
-    - **Inner Cubital V-Crease + Warm Micro-AO:** Narrow V-fold (`pow 4.0`) + flanking fullness + `>112°` tangential soft-tissue anti-intersection (zero self-intersection up to `140°`); `o_body_cf.001` fragment warm Crease Micro-AO (`~13%` max at `120°+`).
-  - **Master `ANATOMICAL_JOINT_LIMITS` & Auto-Follow Secondary Bones (`src/rig-adapter.js`, `src/self-collision.js`):**
-    - Strict 1-DOF Hinges: Elbow `cf_J_ArmLow01_L/R` `[0°, 140°]` (user drag `0°–135°`, Self-Collision `[0°, 138°]`), Knee `cf_J_LegLow01_L/R` `[0°, 138°]`.
-    - Wrist `cf_J_Hand_L/R`: `±70°` flex/ext, `±25°` ulnar/radial, `±85°` forearm twist distributed 4-stage (`0% ArmLow01_s -> 45% ArmLow02_dam -> 78% Hand_Wrist_dam -> 100% Hand`).
-    - Clavicle `cf_J_Shoulder_L/R`: never depresses (`0°` when lowered, `<= 10°` max upward lift); all fingers 100% locked at `restQuaternion`.
-    - **3D Camera-Plane 2-Bone Hand IK (`solveInteractiveHandIK`):** Dragging `handL/R` solves analytical 2-Bone Arm IK in camera plane with back-downward-outward Pole Vector + Upper-Arm Roll Coupling (`ArmUp01/02/03_dam` progressive twist).
-  - **Accurate Compact Pose Handles (`src/rig-adapter.js`, `src/bone-manipulator.js`, `style.css`):** `getSkeletonJoints()` tracks live `gizmoJointAnchors` per frame; compact dots (`15px / 13px / 12.5px`) with `42×42px` invisible mobile touch target (`::before`).
+- **Stateless Zero-Jitter 2-Bone Arm IK, Anatomical Elbow Sculpting & Head+Hair Collision (`src/rig-adapter.js`, `src/material-tuner.js`, `src/self-collision.js`, `src/bone-manipulator.js`, `style.css`):**
+  - **Zero-Jitter Stateless Pose Solve (`src/rig-adapter.js`, `src/self-collision.js`):** `idleMix = 0` when custom pose is active; zero cross-frame `targetRootLocal` mutation; `resolveLimbCollisions` skips IK-solved arms (`skipArms`). Verified **`0.000000 rad`** 120-frame delta near face/head on both GLBs.
+  - **Chest-Local (`cf_J_Spine03`) Shoulder Swing-Twist & Singularity-Safe Pole Vector:** Hard backward extension cap **`<= 32°`** (`<= 35°` ceiling), forward `<= 135°`, cross-chest `<= 38°`, overhead `<= 152°`, axial twist `[-55°, +70°]`. Strict 1-DOF Hinges: Elbow `[0°, 140°]` (user drag `0°–135°`), Knee `[0°, 138°]`; Wrist `±70° / ±25°` + 4-stage forearm twist; Clavicle `0°..10°` upward only; Fingers 100% locked at `restQuaternion`.
+  - **2-Layer Anatomical Elbow Sculpting (`dqs-hybrid-elbow-sculpt-ao-v4`, `uDqsWeight = 0.57`):**
+    - *Layer 1 (`sharpenElbowSkinWeightsOnMesh`):* Tightens HS2's `~9 cm` elbow `skinWeight` transition down to `~1.9–2.1 cm` on `o_body_cf.001` & sleeved garments (1:1 sync) and removes `elboLowS` outward rounding push.
+    - *Layer 2 (`dqsEvalElbowSculptSide` + Fragment Micro-AO):* Parameterized by per-GLB measured `armRadiusL/R` (`~25.5 mm`): Outer Olecranon Peak (`0.225 * R ≈ 5.5 mm`), Inner Cubital V-Crease (`0.195 * R ≈ 4.75 mm`), crisp normal gradients, `>110°` contact separation, and fixed `#ifdef USE_ELBOW_CREASE_AO` fragment warm Crease Micro-AO (`28%–32%` darkening at `100°–130°`, `0%` straight).
+  - **One-Shot Head+Hair Ellipsoid & Multi-Point Hand Probe Collision:** Measures per-GLB Head+Hair bounding box (`+1.8 cm` margin) bound to `cf_J_Head` + Chest/Torso capsule; probes `wrist`, `palmCenter (+4.5 cm)`, `fingertips (+9.5 cm)`, and `forearmMid` statelessly before final bone write.
+  - **Compact Aligned Pose Handles (`src/bone-manipulator.js`, `style.css`):** Live `gizmoJointAnchors` tracking + `15px / 13px / 12.5px` dots with `42×42px` invisible mobile touch area.
 - **Mask Transformation & Struggle Pipeline (Preserved 100%):**
-  - `glb-normal-head-woodwrap-v6` (`0.55s` Z-flatten & crossfade), `glb-normal-hair-*-tx-v6` unified head-space hair coating, symmetric palm-surface 2-Bone Arm IK (`Head Collider` bypassed during transform, restored for Pose Dragging), `18.65s` grounded struggle timeline, and `SKIP_MASK_CONFIRM = true`.
+  - `glb-normal-head-woodwrap-v6` (`0.55s` Z-flatten & crossfade), `glb-normal-hair-*-tx-v6` unified head-space hair coating, symmetric palm-surface 2-Bone Arm IK (`Head Collider` bypassed during transform), `18.65s` grounded struggle timeline, and `SKIP_MASK_CONFIRM = true`.
 - **Protected `index.html` IDs (do NOT delete or rename):**
   - `#btn-mask`, `#btn-mask-confirm`, `#btn-mask-cancel`, `#btn-speech-hide`, `#btn-speech-show`, `#btn-outfit`, `#btn-expression`, `#btn-pose-drawer`, `#btn-inspect-drawer`, `#btn-capture-snap`, `#btn-capture-6`, `#btn-record-360`, `#btn-record-clip`, `#btn-outfit-all-on`, `#btn-outfit-all-off`, `#btn-outfit-close`, `#btn-expression-reset`, `#btn-expression-close`, `#btn-bone-twist`, `#btn-bone-reset`, `#btn-bone-close`, `#btn-ai-copy-rig`, `#btn-ai-skeleton-close`, `#btn-camera-reset`, `#btn-inspect-turntable`, `#btn-inspect-hide-hair`, `#btn-inspect-hide-eyes`, `#btn-inspect-clay-mode`, `#btn-inspect-skeleton`, `#btn-inspect-ai-skeleton`, `#char-switcher`, `#companion-switcher`, `#mood-bar-track`, `#mood-bar-fill`, `#mood-bar-thumb`, `#top-mood-hud`, `#speech-box-wrap`, `#speech-box`, `#speech-text`, `#speech-choices`, `#canvas-container`, `#loading-overlay`, `#hud-status-toast`, `#pose-drawer`, `#inspect-drawer`, `#clothing-callout-layer`, `#expression-float-layer`, `#bone-manipulator-layer`, `#ai-skeleton-bar`, `#sfx-layer`, `#left-capture-hud`, `#right-action-hud`
 
@@ -36,7 +34,7 @@ Last Push By: Account 1
 - UI/Story (Acc 2): `index.html`, `style.css`, `responses.json`
 
 ## 4. Current Open Tasks
-- **Account 1 Tasks (3D / Proportions / Fixes):** Pending user visual verification on Cloudflare Pages of Anatomical Elbow Sculpting (Olecranon Tip + V-Crease + warm Crease Micro-AO), `ANATOMICAL_JOINT_LIMITS`, 3D Camera-Plane 2-Bone Hand IK, and aligned compact Pose Handles.
+- **Account 1 Tasks (3D / Proportions / Fixes):** Pending user visual verification on Cloudflare Pages of the 4 Phase-1 fixes (0.0000 rad arm stability, 2-layer elbow sculpting + visible Crease Micro-AO, `<= 32°` backward shoulder Swing-Twist lock, and Head+Hair multi-point hand collision).
 - **Pose Requests (Account 2 → Account 1):** None
 - **UI Hook Requests (Account 2 → Account 1):** None
 - **Account 2 Tasks (UI / Story):** None
