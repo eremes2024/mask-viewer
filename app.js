@@ -681,6 +681,7 @@ function renderClothingMenu() {
       btn.classList.toggle('is-on', !!next);
       btn.classList.toggle('is-off', !next);
       btn.setAttribute('aria-pressed', next ? 'true' : 'false');
+      groundActiveModelToFloor();
       if (drawerState.outfitOpen) updateClothingCallouts();
       triggerInteraction(next ? 'outfit_on' : 'outfit_off');
     });
@@ -1200,6 +1201,18 @@ function applyInspectMaterialToggles() {
   syncSkeletonHelper();
 }
 
+function groundActiveModelToFloor() {
+  const formObj = getActiveFormObj();
+  if (!formObj) return;
+  if (state.poseMode !== 'rest') {
+    formObj.rig?.groundModelToFloor?.();
+  }
+  if (formObj.root) {
+    contactShadowMesh.position.x = formObj.root.position.x;
+    contactShadowMesh.position.z = formObj.root.position.z;
+  }
+}
+
 function setActiveForm(nextForm) {
   if (!state.bundle) return;
   state.form = nextForm === 'mask' ? 'mask' : 'normal';
@@ -1208,6 +1221,7 @@ function setActiveForm(nextForm) {
   if (mask?.root) mask.root.visible = (state.form === 'mask');
 
   applyInspectMaterialToggles();
+  groundActiveModelToFloor();
   renderClothingMenu();
   updateHUD();
 }
@@ -1240,6 +1254,7 @@ const transformCtrl = createTransformController(scene, magicLight, {
   onComplete: (finalForm) => {
     resetAllTransformVisuals();
     setActiveForm(finalForm);
+    groundActiveModelToFloor();
     triggerInteraction(finalForm === 'mask' ? 'transform_on' : 'transform_off', finalForm);
   }
 });
@@ -1389,6 +1404,7 @@ ui.btnOutfitAllOn?.addEventListener('click', () => {
   const formObj = getActiveFormObj();
   if (!formObj?.clothing) return;
   formObj.clothing.setAllVisible(true);
+  groundActiveModelToFloor();
   renderClothingMenu();
   triggerInteraction('outfit_on');
 });
@@ -1397,6 +1413,7 @@ ui.btnOutfitAllOff?.addEventListener('click', () => {
   const formObj = getActiveFormObj();
   if (!formObj?.clothing) return;
   formObj.clothing.setAllVisible(false);
+  groundActiveModelToFloor();
   renderClothingMenu();
   triggerInteraction('outfit_off');
 });
@@ -1410,6 +1427,8 @@ ui.poseModeBtns.forEach((btn) => {
     if (mode === 'rest') {
       formObj?.rig?.resetToRestPose?.();
       formObj?.expressions?.clearAll?.();
+    } else {
+      groundActiveModelToFloor();
     }
     updatePoseUI();
   });

@@ -1963,9 +1963,9 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
   // Smooth state for 3 safe standing poses ('pose_hip' | 'pose_wave' | 'pose_sway') & touch reactions
   const SAFE_POSE_PRESETS = {
-    pose_hip:  { armMode: 'hip',  rightArmLift: 0.0,  rightArmPull: 0.42, armSpread: 0.14, spineArch: 0.22, hipRollDeg: 3.2,  headRollDeg: -5.5, headPitchDeg: -2.0 },
-    pose_wave: { armMode: 'wave', rightArmLift: 0.92, rightArmPull: 0.0,  armSpread: 0.08, spineArch: 0.14, hipRollDeg: -2.0, headRollDeg: 6.0,  headPitchDeg: -3.0 },
-    pose_sway: { armMode: 'sway', rightArmLift: 0.0,  rightArmPull: 0.0,  armSpread: 0.22, spineArch: 0.28, hipRollDeg: 4.2,  headRollDeg: 5.0,  headPitchDeg: 1.5 }
+    pose_hip:  { armMode: 'hip',  rightArmLift: 0.0,  rightArmPull: 0.42, armSpread: 0.14, spineArch: 0.22, hipRollDeg: 2.0,  headRollDeg: -5.5, headPitchDeg: -2.0 },
+    pose_wave: { armMode: 'wave', rightArmLift: 0.92, rightArmPull: 0.0,  armSpread: 0.08, spineArch: 0.14, hipRollDeg: -1.4, headRollDeg: 6.0,  headPitchDeg: -3.0 },
+    pose_sway: { armMode: 'sway', rightArmLift: 0.0,  rightArmPull: 0.0,  armSpread: 0.22, spineArch: 0.26, hipRollDeg: 2.5,  headRollDeg: 5.0,  headPitchDeg: 1.5 }
   };
   const activePoseBlend = {
     weight: 0, armMode: null, rightArmLift: 0, rightArmPull: 0, armSpread: 0,
@@ -2169,6 +2169,8 @@ export function createRigAdapter(modelRoot, meta = {}) {
       ? (wTx * clamp(txOverlay?.rightArmPull || 0, 0, 1))
       : (wTx * clamp(txOverlay?.leftArmPull || 0, 0, 1));
     const bringClose = wTx * clamp(txOverlay?.armBringClose || 0, 0, 1);
+    const reachHigh = wTx * clamp(txOverlay?.armReachHigh || 0, 0, 1);
+    const reachBack = wTx * clamp(txOverlay?.armReachBack || 0, 0, 1);
     const tugSide = wTx * clamp((side === 'R' ? txOverlay?.struggleTugR : txOverlay?.struggleTugL) || 0, -1, 1);
     const uShoulderShrugRad = userArm ? THREE.MathUtils.degToRad(userArm.shoulderShrugDeg || 0) : 0;
     const uShoulderFwdRad = userArm ? THREE.MathUtils.degToRad(userArm.shoulderFwdDeg || 0) : 0;
@@ -2182,20 +2184,20 @@ export function createRigAdapter(modelRoot, meta = {}) {
     const uLiftRatio = userArm ? clamp(-(userArm.dropDeltaDeg || 0) / 48, 0, 1) : 0;
 
     // 1. Clavicle (cf_J_Shoulder_L/R): soft 11-deg natural downward slope in Idle,
-    //    strictly narrow-clamped during user drag ([-2.5°, +14.5°] vertical, [-7°, +8°] fwd) so shoulder never caves in!
-    const shoulderLiftRatio = clamp(Math.max(spread * 0.85, liftSide, pullSide * 0.65, uLiftRatio * 0.80), 0, 1);
+    //    strictly narrow-clamped so shoulder NEVER caves in even when reaching high above head!
+    const shoulderLiftRatio = clamp(Math.max(spread * 0.85, liftSide, pullSide * 0.65, reachHigh, uLiftRatio * 0.80), 0, 1);
     if (shoulderBone && calib.localShoulderDropAxis) {
       const restShQ = restQuaternions.get(shoulderBone);
       if (restShQ) {
         const baseShare = calib.shoulderShareRad || 0;
-        const shrugUpRad = shoulderLiftRatio * MAX_SHOULDER_LIFT_RAD;
+        const shrugUpRad = shoulderLiftRatio * MAX_SHOULDER_LIFT_RAD + reachHigh * THREE.MathUtils.degToRad(2.0);
         const netShoulderRad = clamp(
           baseShare - shrugUpRad - uShoulderShrugRad,
-          THREE.MathUtils.degToRad(-2.5),
+          THREE.MathUtils.degToRad(-4.5),
           THREE.MathUtils.degToRad(14.5)
         );
         const netShoulderFwdRad = clamp(
-          uShoulderFwdRad + bringClose * liftSide * THREE.MathUtils.degToRad(6.0),
+          uShoulderFwdRad + bringClose * liftSide * THREE.MathUtils.degToRad(5.5) - reachBack * THREE.MathUtils.degToRad(4.0),
           THREE.MathUtils.degToRad(-7.0),
           THREE.MathUtils.degToRad(8.0)
         );
@@ -2213,17 +2215,22 @@ export function createRigAdapter(modelRoot, meta = {}) {
       }
     }
 
-    // 2. Upper arm (3-DOF glenohumeral ball joint): smooth drop + anatomical clamp + safe bounded progressive twist
+    // 2. Upper arm (3-DOF glenohumeral ball joint): smooth drop + high-reach climbing + safe bounded progressive twist
     const spreadLiftRad = spread * THREE.MathUtils.degToRad(32.0);
-    const liftAbductDeg = isWaveMode ? 43.0 : (40.0 - bringClose * 17.5 + tugSide * 2.8);
+    const liftAbductDeg = isWaveMode
+      ? 43.0
+      : (40.0 - bringClose * 17.0 + reachHigh * 46.0 + reachBack * 12.0 + tugSide * 3.0);
     const liftAbductRad = liftSide * THREE.MathUtils.degToRad(liftAbductDeg);
     const pullAbductRad = pullSide * THREE.MathUtils.degToRad(32.0);
     // Keep subtle natural Idle inward arm drape on the 3-DOF shoulder joint (NEVER sideways-tilting the elbow!)
     const idleDrapeScale = 1.0 - clamp(Math.max(spread, liftSide, pullSide, uLiftRatio), 0, 1);
     const idleShoulderInwardRad = (calib.forearmInwardRad || 0) * 0.45 * idleDrapeScale;
+    const minDropRad = reachHigh > 1e-4
+      ? THREE.MathUtils.degToRad(12.0 - reachHigh * 36.0)
+      : THREE.MathUtils.degToRad(12.0);
     const dropAngle = clamp(
       calib.neededDropRad + idleShoulderInwardRad - breathWave * 0.012 - spreadLiftRad - liftAbductRad - pullAbductRad + uDropRad,
-      THREE.MathUtils.degToRad(12.0),
+      minDropRad,
       THREE.MathUtils.degToRad(72.0)
     );
 
@@ -2231,7 +2238,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
     // Humeral supination/pronation around dynamic localArmAxis (mirrored polarity for _L (+X) vs _R (-X) so both arms supinate identically)
     const supinSign = (side === 'R') ? 1 : -1;
-    const liftSupinDeg = isWaveMode ? 76.0 : (56.0 + bringClose * 10.0);
+    const liftSupinDeg = isWaveMode ? 76.0 : (56.0 + bringClose * 10.0 - reachHigh * 14.0 - reachBack * 12.0);
     const rawHumeralRollRad = supinSign * (
         (liftSide * THREE.MathUtils.degToRad(liftSupinDeg))
         + (pullSide * THREE.MathUtils.degToRad(38.0))
@@ -2256,11 +2263,14 @@ export function createRigAdapter(modelRoot, meta = {}) {
     }
 
     const baseFwdRad = calib.armForwardRad || 0;
-    const liftFwdDeg = isWaveMode ? 32.0 : (75.0 + bringClose * 10.0 + tugSide * 2.5);
+    const liftFwdDeg = isWaveMode
+      ? 32.0
+      : (75.0 + bringClose * 10.0 + reachHigh * 14.0 - reachBack * 34.0 + tugSide * 2.8);
     const txFwdRad = (liftSide * THREE.MathUtils.degToRad(liftFwdDeg))
       + (pullSide * THREE.MathUtils.degToRad(46.0))
       - (spread * THREE.MathUtils.degToRad(10.0));
-    const totalFwdRad = clamp(baseFwdRad + txFwdRad + uFwdRad, THREE.MathUtils.degToRad(-20.0), THREE.MathUtils.degToRad(88.0));
+    const maxFwdRad = reachHigh > 1e-4 ? THREE.MathUtils.degToRad(104.0) : THREE.MathUtils.degToRad(88.0);
+    const totalFwdRad = clamp(baseFwdRad + txFwdRad + uFwdRad, THREE.MathUtils.degToRad(-20.0), maxFwdRad);
 
     if (calib.localArmForwardAxis && Math.abs(totalFwdRad) > 1e-4) {
       _tmpQuatB.setFromAxisAngle(calib.localArmForwardAxis, totalFwdRad);
@@ -2312,7 +2322,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
       : THREE.MathUtils.degToRad(side === 'R' ? 62.0 : 58.0);
     const totalForearmRollRad = clamp(
       supinSign * (
-        (liftSide * THREE.MathUtils.degToRad(isWaveMode ? -34.0 : (56.0 + bringClose * 10.0)))
+        (liftSide * THREE.MathUtils.degToRad(isWaveMode ? -34.0 : (56.0 + bringClose * 10.0 - reachBack * 20.0)))
         + (pullSide * THREE.MathUtils.degToRad(34.0))
       )
         + userForearmRollRad
@@ -2338,7 +2348,9 @@ export function createRigAdapter(modelRoot, meta = {}) {
     if (lowerArmBone) {
       const restLowQ = restQuaternions.get(lowerArmBone);
       if (restLowQ) {
-        const liftElbowDeg = isWaveMode ? 58.0 : (74.0 + bringClose * 19.0 - tugSide * 4.5);
+        const liftElbowDeg = isWaveMode
+          ? 58.0
+          : (74.0 + bringClose * 19.0 - reachHigh * 6.0 + reachBack * 8.0 - tugSide * 4.5);
         elbowAngle = clamp(
           calib.elbowBendRad
             + liftSide * THREE.MathUtils.degToRad(liftElbowDeg)
@@ -3017,15 +3029,19 @@ export function createRigAdapter(modelRoot, meta = {}) {
     // 4. Enforce lock on all fingers, all *_s_* deltoid/shoulder scale helpers
     lockProtectedBones(wEff > 1e-4 || useUserPose);
 
-    // 4.5 True Skinned Sole Ground-Lock EVERY frame during transformation:
+    // 4.5 Universal Skinned Sole Ground-Lock (Idle, Pose Presets, Transform, Finish Pose, Barefoot_Flat):
     // Measures exact lowest skinned shoe/foot vertex in world space and locks it strictly to y = 0.000!
-    if (wTx > 1e-4) {
+    if (poseMode !== 'rest' && !useUserPose) {
+      groundModelToFloor();
+    }
+  }
+
+  function groundModelToFloor() {
+    modelRoot.updateMatrixWorld(true);
+    const lowestSoleY = measureLowestFootWorldY();
+    if (Number.isFinite(lowestSoleY) && Math.abs(lowestSoleY) > 1e-5) {
+      modelRoot.position.y -= lowestSoleY;
       modelRoot.updateMatrixWorld(true);
-      const lowestSoleY = measureLowestFootWorldY();
-      if (Number.isFinite(lowestSoleY) && Math.abs(lowestSoleY) > 1e-5) {
-        modelRoot.position.y -= lowestSoleY;
-        modelRoot.updateMatrixWorld(true);
-      }
     }
   }
 
@@ -3316,6 +3332,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     totalHeight,
     restHeadWorldPos,
     resetToRestPose,
+    groundModelToFloor,
     triggerReaction,
     update,
     getHeadWorldPosition,

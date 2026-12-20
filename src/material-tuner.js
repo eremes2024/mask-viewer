@@ -838,7 +838,8 @@ function applyNormalHairTransformShader(mat, headBounds, isPonytail) {
       .replace(
         '#include <worldpos_vertex>',
         `#include <worldpos_vertex>
-        vec4 hTxWp = vec4(transformed, 1.0);
+        // Use pre-skinned position (matching buildNormalHeadTransformMaterial) so hair rest coords NEVER double-skin!
+        vec4 hTxWp = vec4(position, 1.0);
         #ifdef USE_SKINNING
           vec4 hSkinV = bindMatrix * hTxWp;
           vec4 hSkinned = vec4(0.0);
@@ -847,6 +848,9 @@ function applyNormalHairTransformShader(mat, headBounds, isPonytail) {
           hSkinned += boneMatZ * hSkinV * skinWeight.z;
           hSkinned += boneMatW * hSkinV * skinWeight.w;
           hTxWp = bindMatrixInverse * hSkinned;
+        #endif
+        #ifdef USE_INSTANCING
+          hTxWp = instanceMatrix * hTxWp;
         #endif
         hTxWp = modelMatrix * hTxWp;
         vHairTxRestPos = (uHeadDeltaInv * hTxWp).xyz;`
@@ -872,18 +876,21 @@ function applyNormalHairTransformShader(mat, headBounds, isPonytail) {
         `if (uIsPonytail > 0.5) {
           diffuseColor.a *= uPonytailFade;
           if (uPonytailFade < 0.015) discard;
-        } else if (uHairWrapProgress > 0.001) {
+        } else if (uHairWrapProgress > 0.005) {
           float hNy = (vHairTxRestPos.y - uHeadMinY) / uHeadHeight;
           float hNx = abs(vHairTxRestPos.x - uHeadCenterX) / uHeadHalfW;
           float hNz = (vHairTxRestPos.z - uHeadCenterZ) / uHeadHalfD;
           float hFrontToBack = clamp((1.0 - hNz) * 0.5, 0.0, 1.0);
           float hForehead = clamp((hNy - 0.46) / 0.54, 0.0, 1.0) * 0.10;
-          float hCoord = clamp(hFrontToBack * 0.80 + hNx * 0.14 + hForehead, 0.0, 1.0);
-          float hEdge = uHairWrapProgress * 1.18 - 0.04;
-          float keepHair = smoothstep(hEdge - 0.08, hEdge + 0.04, hCoord);
-          keepHair *= (1.0 - smoothstep(0.88, 1.0, uHairWrapProgress));
+          float hBackSeam = smoothstep(-0.22, -0.78, hNz) * (1.0 - smoothstep(0.0, 0.42, hNx)) * 0.09;
+          float hCoord = clamp(hFrontToBack * 0.80 + hNx * 0.14 + hForehead + hBackSeam, 0.0, 1.0);
+          // Slightly lead the wood edge (+0.045) so bangs & scalp hair are cleanly swallowed under wood with zero poke-through
+          float hEdge = uHairWrapProgress * 1.14 + 0.045;
+          if (hCoord < hEdge) discard;
+          float keepHair = smoothstep(hEdge, hEdge + 0.045, hCoord);
+          keepHair *= (1.0 - smoothstep(0.92, 1.0, uHairWrapProgress));
           diffuseColor.a *= keepHair;
-          if (keepHair < 0.04) discard;
+          if (keepHair < 0.05) discard;
         }
         #include <alphatest_fragment>`
       );

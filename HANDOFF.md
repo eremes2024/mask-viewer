@@ -12,19 +12,20 @@
   - ร่างปกติ (`normal`): `models/kead_before.glb` (393 กระดูกจริง, `targetHeight = 1.65 m`, `uniformScale ≈ 11.94`).
   - ร่างหน้ากาก (`mask`): `models/kead_after.glb` (404 กระดูกจริง, มี Shape Key `"Barefoot_Flat"` บน `o_body_cf.001` และ `o_panst_a`) ใช้ `normal.uniformScale` เป็น `fixedScale` คงความสูงจริง (~`1.81 m` ส้นสูง / ~`1.76 m` เท้าเปล่า).
   - `stitchCoincidentSeamVertices()` + `sanitizeCrossLegSkinWeights()` ทำความสะอาด UV Seam และน้ำหนักข้ามขาทั้ง 2 ร่างแล้ว.
-- **วัสดุและ Shader หน้ากาก (`src/material-tuner.js`, `characters.json`)**:
-  - `kead_after` (`mask`): `buildMaskHeadMaterial` (`glb-green-rubber-mask-jawcut-v12`) ล็อกสมบูรณ์ (ยางด้าน `#6fa64a`, `roughness = 0.70`, U-curve ใต้คาง, รอยเชื่อมหลังท้ายทอย, ซ่อน `o_eyelashes`, สีผิวลำคอ `aBodyNeckColor`).
-  - `kead_before` (`normal`): `buildNormalHeadTransformMaterial` (`uWrapProgress` 0→1 ไล่จากแนวหน้า→หน้าผาก→ขมับ/ใบหู→รอยเชื่อมท้ายทอย, `uWoodToRubber` 0→1 เปลี่ยนลายไม้เป็นยางสีเขียวมะนาวผิวด้าน), `uEyeRedMix` เปลี่ยนม่านตาเป็นสีแดงสด, `applyNormalHairTransformShader` ยุบ/เฟดผมส่วนหัวตาม `uWrapProgress` และเฟดหางม้า (`uPonytailFade`) นุ่มนวล.
+- **วัสดุและ Shader หน้ากาก + ตัดผมซิงก์กับหน้ากากไม้ (`src/material-tuner.js`, `characters.json`)**:
+  - `kead_after` (`mask`): `buildMaskHeadMaterial` (`glb-green-rubber-mask-jawcut-v12`) ล็อกสมบูรณ์.
+  - `kead_before` (`normal`): `buildNormalHeadTransformMaterial` (`uWrapProgress` 0→1, `uWoodToRubber` 0→1), `uEyeRedMix` เปลี่ยนม่านตาเป็นสีแดงสด, และ `applyNormalHairTransformShader` ใช้พิกัด pre-skinned `position` (แก้บั๊ก double-skinning) ตัดผมหน้าม้าและผมคลุมศีรษะด้วย `discard` นำขอบหน้ากากไม้ตั้งแต่เฟรมแรกที่ดูดติดหน้า (ไม่ดีดโผล่กลับมา) และเฟดหางม้า (`uPonytailFade`) นุ่มนวลในช่วงครึ่งหลังของการคลุม.
 - **ระบบสวมหน้ากากแบบเดียว + พายุหมุนฟ้าแลบวิ่งวนรอบเวที (`index.html`, `style.css`, `app.js`, `src/transform-controller.js`, `src/rig-adapter.js`)**:
-  - **ถามยืนยันในแชต 2 ปุ่ม**: กดปุ่มหน้ากากในร่างปกติจะแสดงคำถามยืนยันใน `#speech-box` พร้อม 2 ปุ่ม (`🌿 สวมหน้ากาก` / `ยังก่อน`) ไม่มีตัวเลือกแยกโหมด.
-  - **ลำดับการสวมหน้ากากมาตรฐาน (~9.25 วินาที, 100% Opaque ไม่มีเงาซ้อน)**:
-    1. ยกสองมือถือหน้ากากไม้ชิดหน้า → ดูดติดใบหน้าพร้อมซ่อนแว่นตา + Zero-Pop Handoff เข้าสู่ `o_head`.
-    2. **True Grounded 2-Step Backward Stagger**: สองมือจับชิดขอบแก้ม/แนวกรามของหน้ากากไม้พยายามแกะ 3 จังหวะพร้อมหัว/คอ/ลำตัวโยก และก้าวเซถอยหลังสลับเท้า 2 ก้าว (`~0.23 m` ตาม `-Z`, ลด `cf_J_Hips.position.y` ตามมุมเข่า) + **Skinned Sole Ground-Lock** (`measureLowestFootWorldY()`) วัดจุดยอดฝ่าเท้า/พื้นรองเท้าจริงใน world space ล็อกติดพื้น `y = 0.000` และซิงค์ `contactShadowMesh` ทุกเฟรม.
-    3. หน้ากากไม้แผ่นเดียวงอกคลุมศีรษะบรรจบรอยเชื่อมท้ายทอย (ผมหัวเฟดหลบ + หางม้าเฟดจางนุ่มนวล) → เฟดเปลี่ยนเป็นยางสีเขียวมะนาวผิวด้าน + ตาสีแดงสด + ขยายสัดส่วนร่างช่วงสั้น (~1.0s).
-    4. **Roaming Lightning Tornado**: ระเบิดกรวยพายุหมุนสีเขียว + วงแหวนลม + วงลมฝุ่นฐานพื้น + อนุภาค + สายฟ้าแลบ 3D Jagged Lightning Bolts (`createLightningBoltsEffect`) และ `PointLight` กะพริบ หมุนความเร็วสูง (`6` รอบ) โฉบวนเป็นเลข 8 รอบแท่นเวที (รัศมี `~0.62 m`, ติดพื้น `y = 0`) สลับเป็น `kead_after.glb` กลางจุดหมุนเร็วสุดและแสงฟ้าแลบ แล้วโค้งกลับจุดศูนย์กลาง `(0, 0)` สลายพายุเผยท่าโพสจบมั่นใจ (~0.8s) ก่อนคลายเข้า Mask Idle.
-  - **ถอดหน้ากาก**: คืนค่าร่าง `kead_before.glb` กลับ `(0, 0)` ติดพื้นสะอาด 100%.
+  - **ถามยืนยันในแชต 2 ปุ่ม**: `🌿 สวมหน้ากาก` / `ยังก่อน`.
+  - **ลำดับการสวมหน้ากากมาตรฐาน (~11.55 วินาที, กล้องอยู่นิ่ง, 100% Opaque)**:
+    1. ยกสองมือถือหน้ากากไม้ชิดหน้า → ดูดติดใบหน้าพร้อมซ่อนแว่นตา + Zero-Pop Handoff (หน้าม้าถูกตัดหลบใต้ไม้ทันที).
+    2. **Slow Wood Creep (5.0s) + Continuous High-Reach Struggle + Long 3-Step Grounded Stagger (`0 -> -0.66 m`)**: ห้ามปล่อยแขนตก A-Pose — สองมือยกค้างและไต่ระดับสูงขึ้นตามแนวขอบไม้ (`armReachHigh` / `armReachBack`: 0–30% แก้ม/กราม → 30–65% หน้าผาก/ขมับ/ใบหู → 65–100% กระหม่อม/หลังหู/ท้ายทอย, คุมไหล่ไม่ยุบและล็อกนิ้วมือ 100%) พร้อมก้าวเซถอยหลังสลับเท้า 3 ก้าว (`~0.66 m` ตาม `-Z`, เท้าหลักปักพื้น เท้าก้าวถอยเรี่ยพื้น, ลด `cf_J_Hips.position.y` ตามมุมเข่า) โดยไม่ไถลกลับกลางเวทีก่อนเข้าพายุ.
+    3. เปลี่ยนเป็นยางสีเขียวมะนาวผิวด้าน + ตาแดง + ขยายสัดส่วนร่างสั้น ๆ (~`0.9s`) ณ จุดที่เซถอยหลัง (`z = -0.66 m`) แล้วระเบิด **Roaming Lightning Tornado** (กรวยพายุสีเขียว + วงแหวนลม + วงลมฝุ่นพื้น + สายฟ้า 3D Jagged Lightning Bolts + `PointLight` กะพริบ) หมุน `6` รอบโฉบวนเป็นเลข 8 จาก `(0, -0.66)` กลับมาหยุด `(0, 0)` สลับเป็น `kead_after.glb` กลางจุดหมุนเร็วสุดและแสงฟ้าแลบ.
+    4. **Balanced Grounded Finishing Pose (~`0.9s`)**: จบด้วยท่าโพสสมดุลเท้าทั้งสองข้างติดพื้น `y = 0.000` แน่นสนิท (`hipRollRad = 0`) แล้วคลายเข้า Mask Idle.
+- **ระบบวางเท้าติดพื้นทุกเฟรม (`groundModelToFloor` / `groundActiveModelToFloor` ใน `src/rig-adapter.js`, `app.js`)**:
+  - วัดจุดยอดฝ่าเท้า/พื้นรองเท้าจริง (`collectSoleSamples` / `measureLowestFootWorldY`) ของเมชรองเท้าที่มองเห็น (`o_shoes_beasan1` / `o_shoes_cmsneak1`) หรือฝ่าเท้าเมื่อถอดรองเท้า (`Barefoot_Flat`) ล็อกจุดต่ำสุดแตะ `y = 0.000` ทุกเฟรมทั้ง Idle, ปุ่มท่าทาง, ท่าจบพายุ, ระหว่างเซถอยหลัง และตอนสลับเสื้อผ้า/รองเท้า พร้อมซิงค์เงาพื้น `contactShadowMesh`.
 - **ระบบบันทึกภาพและวิดีโอ (`src/video-recorder.js`, `index.html`, `style.css`, `app.js`)**:
-  - แถบซ้ายมี 4 ปุ่มเท่ากันใน Safe Area: `แคปภาพ` (.png), `6 มุม` (ตาราง 3×2), `360°` (`createAuto360Recorder` หมุนอัตโนมัติ 1 รอบ), และ **`อัดคลิป`** (`createFreeCameraRecorder` อัดมุมกล้องปัจจุบันโดยไม่หมุนกล้องอัตโนมัติ ซ้อนพื้นหลังสตูดิโอสีเข้ม แสดงจุดแดงกะพริบ + เวลา `MM:SS` ล็อกไม่ชนกับปุ่ม `360°` สูงสุด 60 วินาที ดาวน์โหลด `*_clip_*.mp4/.webm`).
+  - แถบซ้าย 4 ปุ่ม: `แคปภาพ`, `6 มุม`, `360°`, และ **`อัดคลิป`** (`createFreeCameraRecorder` อัดมุมกล้องปัจจุบันไม่หมุนกล้องอัตโนมัติ ซ้อนพื้นหลังสตูดิโอสีเข้ม จุดแดงกะพริบ + `MM:SS` ล็อกไม่ชน `360°` สูงสุด 60 วิ).
 - **ระบบลากจัดท่า 14 จุด + Self-Collision + Corrective Volume Preservation (`src/bone-manipulator.js`, `src/rig-adapter.js`, `src/self-collision.js`)**:
   - คงระบบเดิมครบ 100%.
 
@@ -35,4 +36,4 @@
 - `models/kead_before.glb`, `models/kead_after.glb`
 
 ## 4. งานค้างปัจจุบัน
-- อัปเกรด True Grounded Backward Stagger (วัดฝ่าเท้า/พื้นรองเท้าจริงติด `y = 0.000`), รวมระบบสวมหน้ากากเหลือรูปแบบเดียวปิดท้ายด้วย Roaming Lightning Tornado วิ่งวนเลข 8 รอบเวที, และเพิ่มปุ่ม `อัดคลิป` แบบไม่หมุนกล้องพร้อมซ้อนพื้นหลังสตูดิโอ ผ่านการตรวจ Syntax (`node --check`) และ push ขึ้น `main` แล้ว รอผู้ใช้ทดสอบจริงบนหน้าเว็บ.
+- แก้ครบทั้ง 4 จุดจากคลิปผลลัพธ์ (แก้ผมหน้าม้าทะลุหน้ากากไม้ด้วย pre-skinned hair shader, ยืดไม้คลุมช้า 5.0 วิ + มือยกสูงไต่ยื้อตลอดช่วง, ก้าวเซถอยหลัง 3 ก้าว 0.66 ม. ติดพื้น + ระเบิดพายุจากจุดที่ถอยเลย, และ Universal Grounding `groundModelToFloor()` ติดพื้น `y = 0.000` ทั้ง `kead_before` และ `kead_after` ในทุกท่า) ตรวจ Syntax (`node --check`) ผ่านและ push ขึ้น `main` แล้ว รอผู้ใช้ทดสอบคลิปจริงบนหน้าเว็บ.
