@@ -2215,7 +2215,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
     // 2. Upper arm (3-DOF glenohumeral ball joint): smooth drop + anatomical clamp + safe bounded progressive twist
     const spreadLiftRad = spread * THREE.MathUtils.degToRad(32.0);
-    const liftAbductDeg = isWaveMode ? 43.0 : (40.0 - bringClose * 10.0 + tugSide * 7.0);
+    const liftAbductDeg = isWaveMode ? 43.0 : (40.0 - bringClose * 17.5 + tugSide * 2.8);
     const liftAbductRad = liftSide * THREE.MathUtils.degToRad(liftAbductDeg);
     const pullAbductRad = pullSide * THREE.MathUtils.degToRad(32.0);
     // Keep subtle natural Idle inward arm drape on the 3-DOF shoulder joint (NEVER sideways-tilting the elbow!)
@@ -2231,7 +2231,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
     // Humeral supination/pronation around dynamic localArmAxis (mirrored polarity for _L (+X) vs _R (-X) so both arms supinate identically)
     const supinSign = (side === 'R') ? 1 : -1;
-    const liftSupinDeg = isWaveMode ? 76.0 : (56.0 + bringClose * 8.0);
+    const liftSupinDeg = isWaveMode ? 76.0 : (56.0 + bringClose * 10.0);
     const rawHumeralRollRad = supinSign * (
         (liftSide * THREE.MathUtils.degToRad(liftSupinDeg))
         + (pullSide * THREE.MathUtils.degToRad(38.0))
@@ -2256,11 +2256,11 @@ export function createRigAdapter(modelRoot, meta = {}) {
     }
 
     const baseFwdRad = calib.armForwardRad || 0;
-    const liftFwdDeg = isWaveMode ? 32.0 : (75.0 + bringClose * 8.0 + tugSide * 6.0);
+    const liftFwdDeg = isWaveMode ? 32.0 : (75.0 + bringClose * 10.0 + tugSide * 2.5);
     const txFwdRad = (liftSide * THREE.MathUtils.degToRad(liftFwdDeg))
       + (pullSide * THREE.MathUtils.degToRad(46.0))
       - (spread * THREE.MathUtils.degToRad(10.0));
-    const totalFwdRad = clamp(baseFwdRad + txFwdRad + uFwdRad, THREE.MathUtils.degToRad(-20.0), THREE.MathUtils.degToRad(86.0));
+    const totalFwdRad = clamp(baseFwdRad + txFwdRad + uFwdRad, THREE.MathUtils.degToRad(-20.0), THREE.MathUtils.degToRad(88.0));
 
     if (calib.localArmForwardAxis && Math.abs(totalFwdRad) > 1e-4) {
       _tmpQuatB.setFromAxisAngle(calib.localArmForwardAxis, totalFwdRad);
@@ -2338,7 +2338,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     if (lowerArmBone) {
       const restLowQ = restQuaternions.get(lowerArmBone);
       if (restLowQ) {
-        const liftElbowDeg = isWaveMode ? 58.0 : (74.0 + bringClose * 14.0 - tugSide * 14.0);
+        const liftElbowDeg = isWaveMode ? 58.0 : (74.0 + bringClose * 19.0 - tugSide * 4.5);
         elbowAngle = clamp(
           calib.elbowBendRad
             + liftSide * THREE.MathUtils.degToRad(liftElbowDeg)
@@ -2346,7 +2346,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
             - spread * THREE.MathUtils.degToRad(6.0)
             + uElbowRad,
           THREE.MathUtils.degToRad(3.0),
-          THREE.MathUtils.degToRad(102.0)
+          THREE.MathUtils.degToRad(104.0)
         );
         _tmpQuat.setFromAxisAngle(calib.localElbowBendAxis, elbowAngle);
         lowerArmBone.quaternion.copy(restLowQ).multiply(_tmpQuat);
@@ -2419,6 +2419,23 @@ export function createRigAdapter(modelRoot, meta = {}) {
   }
 
   const baseRootScale = modelRoot.scale.clone();
+  const baseRootPosition = modelRoot.position.clone();
+  let restFootSoleOffset = 0.06;
+  {
+    modelRoot.updateMatrixWorld(true);
+    let minFootY = Infinity;
+    if (bones.footL) {
+      bones.footL.getWorldPosition(_tmpBonePosA);
+      if (_tmpBonePosA.y < minFootY) minFootY = _tmpBonePosA.y;
+    }
+    if (bones.footR) {
+      bones.footR.getWorldPosition(_tmpBonePosB);
+      if (_tmpBonePosB.y < minFootY) minFootY = _tmpBonePosB.y;
+    }
+    if (Number.isFinite(minFootY)) {
+      restFootSoleOffset = Math.max(0.01, minFootY);
+    }
+  }
   const morphScaleGroups = {
     bustPrimary: ['cf_J_Mune00_L_00', 'cf_J_Mune00_R_00'].map((n) => rawBoneMap.get(n)).filter(Boolean),
     bustSecondary: ['cf_J_Mune01_L_00', 'cf_J_Mune01_R_00'].map((n) => rawBoneMap.get(n)).filter(Boolean),
@@ -2443,6 +2460,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     }
     modelRoot.rotation.set(0, 0, 0);
     modelRoot.scale.copy(baseRootScale);
+    modelRoot.position.copy(baseRootPosition);
   }
 
   function lockProtectedBones(allowTransformShoulderLift = false) {
@@ -2861,30 +2879,35 @@ export function createRigAdapter(modelRoot, meta = {}) {
     if (bm > 1e-4) {
       for (const b of morphScaleGroups.bustPrimary) {
         const rs = restScales.get(b);
-        if (rs) b.scale.set(rs.x * (1 + 0.19 * bm), rs.y * (1 + 0.19 * bm), rs.z * (1 + 0.22 * bm));
+        if (rs) b.scale.set(rs.x * (1 + 0.22 * bm), rs.y * (1 + 0.22 * bm), rs.z * (1 + 0.26 * bm));
       }
       for (const b of morphScaleGroups.bustSecondary) {
         const rs = restScales.get(b);
-        if (rs) b.scale.set(rs.x * (1 + 0.13 * bm), rs.y * (1 + 0.13 * bm), rs.z * (1 + 0.16 * bm));
+        if (rs) b.scale.set(rs.x * (1 + 0.15 * bm), rs.y * (1 + 0.15 * bm), rs.z * (1 + 0.19 * bm));
       }
       for (const b of morphScaleGroups.bustTip) {
         const rs = restScales.get(b);
-        if (rs) b.scale.set(rs.x * (1 + 0.08 * bm), rs.y * (1 + 0.08 * bm), rs.z * (1 + 0.10 * bm));
+        if (rs) b.scale.set(rs.x * (1 + 0.09 * bm), rs.y * (1 + 0.09 * bm), rs.z * (1 + 0.12 * bm));
       }
       for (const b of morphScaleGroups.hipsThighs) {
         const rs = restScales.get(b);
-        if (rs) b.scale.set(rs.x * (1 + 0.085 * bm), rs.y * (1 + 0.03 * bm), rs.z * (1 + 0.085 * bm));
+        if (rs) b.scale.set(rs.x * (1 + 0.10 * bm), rs.y * (1 + 0.03 * bm), rs.z * (1 + 0.10 * bm));
       }
       modelRoot.scale.set(
-        baseRootScale.x * (1 + 0.018 * bm),
-        baseRootScale.y * (1 + 0.068 * bm),
-        baseRootScale.z * (1 + 0.018 * bm)
+        baseRootScale.x * (1 + 0.022 * bm),
+        baseRootScale.y * (1 + 0.082 * bm),
+        baseRootScale.z * (1 + 0.022 * bm)
       );
     }
 
-    // 3.7 Movie Tornado Y-axis root spin
-    if (wTx > 1e-4 && Math.abs(transformOverlay.spinYawRad || 0) > 1e-5) {
-      modelRoot.rotation.y = transformOverlay.spinYawRad;
+    // 3.7 Transform root displacement (grounded backward stagger) & Movie Tornado Y-axis spin
+    if (wTx > 1e-4) {
+      const rx = (transformOverlay.rootOffsetX || 0) * wTx;
+      const rz = (transformOverlay.rootOffsetZ || 0) * wTx;
+      modelRoot.position.set(baseRootPosition.x + rx, baseRootPosition.y, baseRootPosition.z + rz);
+      if (Math.abs(transformOverlay.spinYawRad || 0) > 1e-5) {
+        modelRoot.rotation.y = transformOverlay.spinYawRad;
+      }
     }
 
     // 3.8 Invisible Capsule/Sphere Self-Collision Push-Out (only during interactive Pose Dragging — preserves strict 1-axis elbow/knee hinges!)
@@ -2915,6 +2938,32 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
     // 4. Enforce lock on all fingers, all *_s_* deltoid/shoulder scale helpers
     lockProtectedBones(wEff > 1e-4 || useUserPose);
+
+    // 4.5 Per-frame Ground Clamp during transformation stagger / height morph:
+    // Lock lowest weight-bearing foot sole strictly to stage y = 0 so feet NEVER float or sink!
+    if (wTx > 1e-4 && (bones.footL || bones.footR)) {
+      const needsGroundClamp = (kneeAngleL > 1e-4 || kneeAngleR > 1e-4 || bm > 1e-4 || Math.abs(transformOverlay.rootOffsetZ || 0) > 1e-4);
+      if (needsGroundClamp) {
+        modelRoot.updateMatrixWorld(true);
+        let minFootY = Infinity;
+        if (bones.footL) {
+          bones.footL.getWorldPosition(_tmpBonePosA);
+          if (_tmpBonePosA.y < minFootY) minFootY = _tmpBonePosA.y;
+        }
+        if (bones.footR) {
+          bones.footR.getWorldPosition(_tmpBonePosB);
+          if (_tmpBonePosB.y < minFootY) minFootY = _tmpBonePosB.y;
+        }
+        if (Number.isFinite(minFootY)) {
+          const yScaleRatio = baseRootScale.y > 1e-5 ? (modelRoot.scale.y / baseRootScale.y) : 1.0;
+          const lowestSoleY = minFootY - restFootSoleOffset * yScaleRatio;
+          if (Math.abs(lowestSoleY) > 1e-5) {
+            modelRoot.position.y -= lowestSoleY;
+            modelRoot.updateMatrixWorld(true);
+          }
+        }
+      }
+    }
   }
 
   function getHeadWorldPosition(out = new THREE.Vector3()) {

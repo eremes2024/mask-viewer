@@ -6,12 +6,14 @@ import * as THREE from 'three';
 // Shared Put-On Phases 1-4 (both modes):
 //   Phase 1: Both hands lift wooden mask close to the face (never hovering far away)
 //   Phase 2: Suction snap flush onto face + smooth glasses hide + zero-pop handoff to o_head shader
-//   Phase 3: 3-beat Struggle & Stagger (hands tug mask edges, head/neck jerk, torso leans, hips/legs stagger)
+//   Phase 3: Struggle & Grounded Stagger (hands grip cheek/jaw mask edges tightly, 3 tugs rocking head/neck/torso,
+//            real 2-step backward stagger along -Z ~0.24m with per-frame ground clamp y = 0)
 //   Phase 4: Single-piece wood wrap across forehead -> temples/ears -> back nape seam + smooth hair recede & ponytail fade
 //
 // Phase 5 — Mode A ('slow' — Slow Morph):
-//   Wood -> matte lime-green latex rubber + red eyes -> continuous bone proportion growth (chest/hips/height)
-//   -> soft emerald glow + smooth cross-fade into kead_after + new hair fade-in -> reset kead_before restScale
+//   Wood -> matte lime-green latex rubber + red eyes -> continuous bone proportion expansion (chest/hips/height)
+//   -> 100% opaque Solid Clipping-Plane Wipe top-to-bottom with glowing emerald energy ring (ZERO ghosting/eye bleed)
+//   -> hide kead_before, clear clippingPlanes, restore restScale -> confident Mask Idle
 //
 // Phase 5 — Mode B ('tornado' — Movie Tornado):
 //   Wood -> matte lime-green rubber + red eyes -> explosive Y-axis tornado spin with green funnel & wind streaks
@@ -66,7 +68,6 @@ function createMatchingWoodTexture() {
       const grain = 0.5 + 0.5 * Math.sin(px * 26.0 + warp * 4.0);
       const fine = 0.5 + 0.5 * Math.sin(px * 64.0 + py * 11.0);
       const t = smoothstep01((grain - 0.18) / 0.60);
-      // Matches linear woodDark(0.11,0.055,0.022), woodMid(0.24,0.135,0.062), woodHi(0.36,0.22,0.105) in sRGB
       const lr = (0.11 + (0.24 - 0.11) * t) * (1 - fine * 0.24) + 0.36 * (fine * 0.24);
       const lg = (0.055 + (0.135 - 0.055) * t) * (1 - fine * 0.24) + 0.22 * (fine * 0.24);
       const lb = (0.022 + (0.062 - 0.022) * t) * (1 - fine * 0.24) + 0.105 * (fine * 0.24);
@@ -128,7 +129,6 @@ function createWoodenMaskProp() {
   group.visible = false;
 
   const woodTex = createMatchingWoodTexture();
-  // Contoured front-face wooden mask shell matching o_head's front face silhouette
   const shellGeo = new THREE.SphereGeometry(0.088, 28, 22, -Math.PI * 0.40, Math.PI * 0.80, Math.PI * 0.24, Math.PI * 0.54);
   shellGeo.scale(0.84, 1.10, 0.68);
   const woodMat = new THREE.MeshStandardMaterial({
@@ -180,12 +180,92 @@ function createWoodenMaskProp() {
   return { group, woodMat, ridgeMat, eyeGlowMat, setFade };
 }
 
+/**
+ * Bright green horizontal energy wipe ring that rides along y = wipeY
+ * to conceal the clipping-plane seam during Mode A (Slow Morph).
+ */
+function createWipeRingEffect() {
+  const group = new THREE.Group();
+  group.name = 'TransformWipeRing';
+  group.visible = false;
+
+  const coreMat = new THREE.MeshBasicMaterial({
+    color: 0xd9ff9e,
+    transparent: true,
+    opacity: 0.95,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const coreRing = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.020, 14, 64), coreMat);
+  coreRing.rotation.x = Math.PI * 0.5;
+  group.add(coreRing);
+
+  const glowMat = new THREE.MeshBasicMaterial({
+    color: 0x4dff38,
+    transparent: true,
+    opacity: 0.65,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const outerRing = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.044, 14, 64), glowMat);
+  outerRing.rotation.x = Math.PI * 0.5;
+  group.add(outerRing);
+
+  const bandMat = new THREE.MeshBasicMaterial({
+    color: 0x6dff47,
+    transparent: true,
+    opacity: 0.42,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const energyBand = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.095, 48, 1, true), bandMat);
+  group.add(energyBand);
+
+  const discMat = new THREE.MeshBasicMaterial({
+    color: 0x8cff5c,
+    transparent: true,
+    opacity: 0.28,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const scanDisc = new THREE.Mesh(new THREE.RingGeometry(0.02, 0.34, 48), discMat);
+  scanDisc.rotation.x = -Math.PI * 0.5;
+  group.add(scanDisc);
+
+  function update(elapsed, active, wipeY, centerX = 0, centerZ = 0, strength = 1.0) {
+    group.visible = active && strength > 0.01;
+    if (!group.visible) return;
+
+    group.position.set(centerX, wipeY, centerZ);
+    // Contour ring radius gently wider at shoulders/hips and tighter at head/ankles
+    const bodyWidthScale = wipeY > 1.38
+      ? 0.74
+      : (wipeY > 0.72 ? 1.08 : (wipeY > 0.28 ? 0.92 : 0.78));
+    const pulse = 1.0 + Math.sin(elapsed * 26.0) * 0.04;
+    const s = bodyWidthScale * pulse;
+    coreRing.scale.set(s, s, 1);
+    outerRing.scale.set(s * 1.05, s * 1.05, 1);
+    energyBand.scale.set(s, 1, s);
+    scanDisc.scale.set(s, s, 1);
+    group.rotation.y = elapsed * 6.5;
+
+    coreMat.opacity = clamp01(0.95 * strength);
+    glowMat.opacity = clamp01(0.68 * strength);
+    bandMat.opacity = clamp01(0.44 * strength);
+    discMat.opacity = clamp01(0.30 * strength);
+  }
+
+  return { group, update };
+}
+
 function createGreenVortexEffect() {
   const group = new THREE.Group();
   group.name = 'TransformGreenVortex';
   group.visible = false;
 
-  // 1. Spiraling emerald particles (works for both soft aura and full Movie Tornado)
   const count = 340;
   const positions = new Float32Array(count * 3);
   const baseAngles = new Float32Array(count);
@@ -216,7 +296,6 @@ function createGreenVortexEffect() {
   const points = new THREE.Points(ptGeo, ptMat);
   group.add(points);
 
-  // 2. Movie Tornado Funnel Cone (inner + outer counter-scrolling emerald wind layers)
   const funnelTex = createTornadoFunnelTexture();
   const outerFunnelMat = new THREE.MeshBasicMaterial({
     color: 0x5eff3b,
@@ -244,7 +323,6 @@ function createGreenVortexEffect() {
   innerFunnel.position.y = 0.94;
   group.add(innerFunnel);
 
-  // 3. Swirling Wind Streak Rings (rising & tilting along the funnel)
   const ringMat = new THREE.MeshBasicMaterial({
     color: 0x6dff42,
     transparent: true,
@@ -264,11 +342,12 @@ function createGreenVortexEffect() {
     group.add(r);
   }
 
-  function update(elapsed, intensity, spinDir = 1, tornadoStrength = 0) {
+  function update(elapsed, intensity, spinDir = 1, tornadoStrength = 0, centerX = 0, centerZ = 0) {
     const active = intensity > 0.005 || tornadoStrength > 0.005;
     group.visible = active;
     if (!active) return;
 
+    group.position.set(centerX, 0, centerZ);
     const eff = Math.max(intensity, tornadoStrength);
     const speedMult = 1.0 + tornadoStrength * 2.8;
     const pos = ptGeo.attributes.position.array;
@@ -324,8 +403,18 @@ function createGreenVortexEffect() {
 export function createTransformController(scene, magicLight, callbacks = {}) {
   const woodenMask = createWoodenMaskProp();
   const vortex = createGreenVortexEffect();
+  const wipeRing = createWipeRingEffect();
   scene.add(woodenMask.group);
   scene.add(vortex.group);
+  scene.add(wipeRing.group);
+
+  // Two opposing horizontal clipping planes for 100% opaque Solid Energy Wipe:
+  //   clipAfterPlane  (normal +Y, constant = -wipeY): keeps y >= wipeY on kead_after
+  //   clipBeforePlane (normal -Y, constant = +wipeY): keeps y <= wipeY on kead_before
+  const clipAfterPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const clipBeforePlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
+  const clipAfterList = [clipAfterPlane];
+  const clipBeforeList = [clipBeforePlane];
 
   const tx = {
     active: false,
@@ -334,27 +423,26 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     mood: 50,
     moodTier: 'mid', // 'low' (0-30), 'mid' (30-80), 'high' (80-100)
     elapsed: 0,
-    duration: 8.2,
+    duration: 8.35,
     swapped: false,
     beatStep: 0,
     vortexIntensity: 0,
     tornadoStrength: 0,
-    maskMode: 'hidden', // 'hidden' | 'hand' | 'suction' | 'head'
+    maskMode: 'hidden', // 'hidden' | 'hand' | 'suction'
     suctionT: 0,
     maskAlpha: 1,
     maskScale: 1,
     eyeGlow: 0,
-    // Material & Cross-fade state pushed to bundle forms every frame
+    // Shader & Solid Wipe state pushed to bundle forms every frame
     wrapProgress: 0,
     woodToRubber: 0,
     eyeRedMix: 0,
     ponytailFade: 1,
     glassesAlpha: 1,
     eyelashAlpha: 1,
-    crossFadeActive: false,
-    normalFormAlpha: 1,
-    maskFormAlpha: 0,
-    maskHairAlpha: 0
+    wipeActive: false,
+    wipeY: 2.0,
+    wipeRingStrength: 0
   };
 
   // Live additive pose + expression overlay passed to rig.update() & expressions.update()
@@ -381,6 +469,8 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     headRollRad: 0,
     staggerLegL: null,
     staggerLegR: null,
+    rootOffsetX: 0,
+    rootOffsetZ: 0,
     bodyMorph: 0,
     spinYawRad: 0,
     expressionPreset: null,
@@ -414,6 +504,8 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     overlay.headRollRad = 0;
     overlay.staggerLegL = null;
     overlay.staggerLegR = null;
+    overlay.rootOffsetX = 0;
+    overlay.rootOffsetZ = 0;
     overlay.bodyMorph = 0;
     overlay.spinYawRad = 0;
     overlay.expressionPreset = null;
@@ -432,10 +524,9 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     tx.ponytailFade = 1;
     tx.glassesAlpha = 1;
     tx.eyelashAlpha = 1;
-    tx.crossFadeActive = false;
-    tx.normalFormAlpha = 1;
-    tx.maskFormAlpha = 0;
-    tx.maskHairAlpha = 0;
+    tx.wipeActive = false;
+    tx.wipeY = 2.0;
+    tx.wipeRingStrength = 0;
   }
 
   function start(dir, charConfig, mood = 50, mode = 'slow') {
@@ -447,7 +538,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     tx.moodTier = mood <= 30 ? 'low' : (mood >= 80 ? 'high' : 'mid');
     tx.elapsed = 0;
     tx.duration = tx.dir === 1
-      ? (tx.mode === 'tornado' ? 7.4 : 8.2)
+      ? (tx.mode === 'tornado' ? 7.4 : 8.35)
       : Math.max(3.8, charConfig?.rigTuning?.transformDurationSec || 4.6);
     tx.swapped = false;
     tx.beatStep = 0;
@@ -474,64 +565,72 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     const startPreset = tx.moodTier === 'low' ? 'tx_low_start' : (tx.moodTier === 'high' ? 'tx_high_start' : 'tx_mid_start');
     const midPreset = tx.moodTier === 'low' ? 'tx_low_mid' : (tx.moodTier === 'high' ? 'tx_high_mid' : 'tx_mid_mid');
 
-    // Phase 1 (0.00 - 1.45s): Hold wooden mask with both hands and bring it right up to face
+    // Phase 1 (0.00 - 1.45s): Hold wooden mask with both hands close to face
     // Phase 2 (1.45 - 1.85s): Suction snap flush onto face + hide glasses + zero-pop handoff to o_head shader
-    // Phase 3 (1.85 - 3.55s): Struggle & Stagger (3 distinct tugs pulling head/neck/torso/hips/legs)
+    // Phase 3 (1.85 - 3.55s): Struggle & Grounded 2-step backward stagger (-0.24m along -Z, feet glued to y = 0)
     // Phase 4 (3.55 - 4.90s): Single-piece wood wrap across forehead -> temples/ears -> back nape seam + hair recede
 
     const liftIn = smootherstep01(t / 1.15);
-    const approachClose = smootherstep01((t - 0.35) / 0.95);
+    const approachClose = smootherstep01((t - 0.35) / 0.90);
     const releaseHandsOut = 1.0 - smootherstep01((t - 3.45) / 0.75);
 
     overlay.weight = 1.0;
     overlay.armMode = 'mask';
     overlay.rightArmLift = liftIn * releaseHandsOut;
-    overlay.leftArmLift = liftIn * 0.94 * releaseHandsOut;
+    overlay.leftArmLift = liftIn * 0.96 * releaseHandsOut;
     overlay.armBringClose = approachClose * releaseHandsOut;
     overlay.rightArmPull = 0;
     overlay.leftArmPull = 0;
 
-    // Struggle & Stagger envelope (1.85s - 3.55s): 3 forceful tug beats
+    // Grounded 2-step backward stagger along -Z (~0.24m total):
+    // Step 1 (1.88s - 2.52s): -0.13m, Step 2 (2.62s - 3.32s): -0.24m, then begin gliding back in Phase 4
+    const step1 = smootherstep01((t - 1.88) / 0.64);
+    const step2 = smootherstep01((t - 2.62) / 0.70);
+    const returnPhase4 = smootherstep01((t - 3.85) / 1.05);
+    overlay.rootOffsetZ = -(step1 * 0.13 + step2 * 0.11) * (1.0 - returnPhase4 * 0.55);
+
+    // Struggle & Grounded Stagger envelope (1.85s - 3.55s): 3 forceful tug beats with hands locked on cheek/jaw edges
     const struggleEnv = smoothstep01((t - 1.82) / 0.16) * (1.0 - smoothstep01((t - 3.35) / 0.24));
     if (struggleEnv > 0.001) {
       const sTime = t - 1.85;
-      // 3 distinct yanks over 1.7s (~1.75 Hz)
       const tugWave = Math.sin(sTime * Math.PI * 3.4);
       const tugDir = Math.sin(sTime * Math.PI * 1.7);
       const tugPeak = Math.max(0, tugWave);
 
-      overlay.struggleTugR = struggleEnv * (0.65 * tugPeak + 0.35 * tugDir);
-      overlay.struggleTugL = struggleEnv * (0.65 * tugPeak - 0.35 * tugDir);
+      overlay.struggleTugR = struggleEnv * (0.55 * tugPeak + 0.35 * tugDir);
+      overlay.struggleTugL = struggleEnv * (0.55 * tugPeak - 0.35 * tugDir);
+      overlay.rootOffsetX = -0.022 * tugDir * struggleEnv;
 
       // Head & neck jerk toward the pulling hands then snap back
-      overlay.headPitchRad = THREE.MathUtils.degToRad(-9.0 * tugPeak + 5.5 * Math.min(0, tugWave)) * struggleEnv;
-      overlay.headYawRad = THREE.MathUtils.degToRad(14.5 * tugDir) * struggleEnv;
-      overlay.headRollRad = THREE.MathUtils.degToRad(11.0 * tugDir) * struggleEnv;
+      overlay.headPitchRad = THREE.MathUtils.degToRad(-9.5 * tugPeak + 6.0 * Math.min(0, tugWave)) * struggleEnv;
+      overlay.headYawRad = THREE.MathUtils.degToRad(15.0 * tugDir) * struggleEnv;
+      overlay.headRollRad = THREE.MathUtils.degToRad(11.5 * tugDir) * struggleEnv;
 
-      // Torso & hips rock and lean off-balance
-      overlay.spinePitchRad = THREE.MathUtils.degToRad(7.5 * tugPeak - 3.5) * struggleEnv;
+      // Torso & hips rock and lean off-balance as she staggers backward
+      overlay.spinePitchRad = THREE.MathUtils.degToRad(8.0 * tugPeak - 3.0) * struggleEnv;
       overlay.spineRollRad = THREE.MathUtils.degToRad(8.5 * tugDir) * struggleEnv;
-      overlay.spineYawRad = THREE.MathUtils.degToRad(10.0 * tugDir) * struggleEnv;
-      overlay.hipRollRad = THREE.MathUtils.degToRad(-6.5 * tugDir) * struggleEnv;
-      overlay.hipPitchRad = THREE.MathUtils.degToRad(4.5 * tugPeak) * struggleEnv;
-      overlay.hipYawRad = THREE.MathUtils.degToRad(-6.0 * tugDir) * struggleEnv;
+      overlay.spineYawRad = THREE.MathUtils.degToRad(9.5 * tugDir) * struggleEnv;
+      overlay.hipRollRad = THREE.MathUtils.degToRad(-6.0 * tugDir) * struggleEnv;
+      overlay.hipPitchRad = THREE.MathUtils.degToRad(5.0 * tugPeak) * struggleEnv;
+      overlay.hipYawRad = THREE.MathUtils.degToRad(-5.5 * tugDir) * struggleEnv;
 
-      // Legs stagger/bend slightly to catch balance
-      const stepL = Math.max(0, tugDir) * struggleEnv;
-      const stepR = Math.max(0, -tugDir) * struggleEnv;
+      // Alternating 2-step backward stagger legs (ground clamp in rig-adapter keeps weight-bearing sole strictly at y = 0!)
+      const stepSwing1 = Math.sin(clamp01((t - 1.88) / 0.64) * Math.PI);
+      const stepSwing2 = Math.sin(clamp01((t - 2.62) / 0.70) * Math.PI);
       overlay.staggerLegL = {
-        pitchDeg: -5.0 * struggleEnv + 8.5 * stepL,
-        kneeDeg: 10.0 * struggleEnv + 9.0 * stepL,
-        rollDeg: 4.5 * struggleEnv
+        pitchDeg: -4.0 * struggleEnv + 13.0 * stepSwing1 - 4.0 * stepSwing2,
+        kneeDeg: 9.0 * struggleEnv + 14.0 * stepSwing1 + 4.0 * stepSwing2,
+        rollDeg: 4.0 * struggleEnv
       };
       overlay.staggerLegR = {
-        pitchDeg: -5.0 * struggleEnv + 8.5 * stepR,
-        kneeDeg: 10.0 * struggleEnv + 9.0 * stepR,
-        rollDeg: 4.5 * struggleEnv
+        pitchDeg: -4.0 * struggleEnv - 4.0 * stepSwing1 + 13.0 * stepSwing2,
+        kneeDeg: 9.0 * struggleEnv + 4.0 * stepSwing1 + 14.0 * stepSwing2,
+        rollDeg: 4.0 * struggleEnv
       };
     } else {
       overlay.struggleTugL = 0;
       overlay.struggleTugR = 0;
+      overlay.rootOffsetX = 0;
       overlay.spinePitchRad = 0;
       overlay.spineRollRad = 0;
       overlay.spineYawRad = 0;
@@ -542,7 +641,6 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
       overlay.staggerLegL = null;
       overlay.staggerLegR = null;
 
-      // Pre-suction head nod / mood-tier slight shake
       if (t < 1.85) {
         const shakeEnv = Math.sin(clamp01(t / 1.45) * Math.PI);
         overlay.headPitchRad = THREE.MathUtils.degToRad(5.5 * liftIn);
@@ -578,7 +676,6 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
       overlay.expressionPreset = startPreset;
       overlay.expressionWeight = smoothstep01(t / 0.65);
     } else if (t < 1.85) {
-      // Suction snap directly onto face + smooth glasses hide + zero-pop handoff to o_head shader
       tx.maskMode = 'suction';
       tx.suctionT = smootherstep01((t - 1.45) / 0.22);
       const handoffT = smoothstep01((t - 1.66) / 0.19);
@@ -591,18 +688,15 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
       overlay.expressionPreset = midPreset;
       overlay.expressionWeight = 0.55 + 0.45 * tx.suctionT;
     } else {
-      // Single-piece wood growth living directly on o_head (zero-pop)
       tx.maskMode = 'hidden';
       tx.maskAlpha = 0;
       tx.eyeGlow = 0;
       tx.glassesAlpha = 0;
-      // Steady creep during struggle (0.23 -> 0.48), then rapid full wrap to nape seam (0.48 -> 1.0)
       if (t < 3.55) {
         tx.wrapProgress = 0.23 + 0.25 * smoothstep01((t - 1.85) / 1.70);
       } else {
         tx.wrapProgress = 0.48 + 0.52 * smootherstep01((t - 3.55) / 1.35);
       }
-      // Ponytail fades smoothly across the whole wrap period (never abrupt)
       tx.ponytailFade = 1.0 - smootherstep01((t - 2.05) / 2.75);
       overlay.expressionPreset = midPreset;
       overlay.expressionWeight = 1.0;
@@ -611,6 +705,8 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     tx.woodToRubber = 0;
     tx.eyeRedMix = 0;
     tx.eyelashAlpha = 1.0;
+    tx.wipeActive = false;
+    tx.wipeRingStrength = 0;
     tx.vortexIntensity = smoothstep01((t - 3.40) / 1.40) * 0.35;
     tx.tornadoStrength = 0;
     overlay.bodyMorph = 0;
@@ -645,11 +741,12 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
       if (t < 4.90) {
         stepPutOnSharedPhases(t, charConfig);
       } else if (tx.mode === 'slow') {
-        // === MODE A: SLOW MORPH (4.90s - 8.20s) ===
-        // 4.90 - 6.35s: Wood -> Matte Lime-Green Rubber + Vivid Red Eyes + Continuous Body Proportion Growth
-        // 6.30 - 7.55s: Soft green aura + Smooth Cross-Fade kead_before -> kead_after + New Hair Fade-In
-        // 7.55 - 8.20s: Settle cleanly into confident Mask Idle
-        const settleOut = 1.0 - smootherstep01((t - 7.45) / 0.75);
+        // === MODE A: SLOW MORPH — BONE EXPANSION + POSE SYNC + SOLID CLIPPING-PLANE WIPE (4.90s - 8.35s) ===
+        // 4.90 - 6.25s: Wood -> Matte Lime-Green Rubber + Red Eyes + Continuous Bone Expansion + return to stage center
+        // 6.25 - 7.70s: 100% OPAQUE Solid Clipping-Plane Wipe from crown/neck (1.96m) down past feet (-0.04m)
+        //               with bright green Energy Wipe Ring hiding the seam; both rigs share 100% synced pose/position!
+        // 7.70 - 8.35s: Hide kead_before, clear clippingPlanes, restore restScale -> confident Mask Idle
+        const settleOut = 1.0 - smootherstep01((t - 7.70) / 0.65);
         overlay.weight = settleOut;
         overlay.armMode = 'mask';
         overlay.rightArmLift = 0;
@@ -665,11 +762,15 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
         overlay.hipPitchRad = 0;
         overlay.hipYawRad = 0;
         overlay.spinYawRad = 0;
+        overlay.rootOffsetX = 0;
 
-        const morphCurve = smootherstep01((t - 4.90) / 1.45);
-        const bodyGrowthCurve = smootherstep01((t - 5.10) / 1.65);
-        const crossFadeT = smootherstep01((t - 6.30) / 1.20);
-        const newHairFadeT = smootherstep01((t - 6.65) / 1.15);
+        // Smoothly finish returning from staggered -0.108m back to exact stage center (0) before wipe starts
+        const returnCenterT = smootherstep01((t - 4.90) / 1.15);
+        overlay.rootOffsetZ = -0.108 * (1.0 - returnCenterT);
+
+        const morphCurve = smootherstep01((t - 4.90) / 1.35);
+        const bodyGrowthCurve = smootherstep01((t - 5.00) / 1.35);
+        const wipeU = smootherstep01((t - 6.25) / 1.45);
 
         tx.maskMode = 'hidden';
         tx.maskAlpha = 0;
@@ -678,23 +779,24 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
         tx.wrapProgress = 1.0;
         tx.woodToRubber = morphCurve;
         tx.eyeRedMix = morphCurve;
-        tx.eyelashAlpha = 1.0 - smoothstep01((t - 5.15) / 0.90);
+        tx.eyelashAlpha = 1.0 - smoothstep01((t - 5.10) / 0.85);
 
-        // Pose flows smoothly through body growth into confident mask reveal
-        overlay.armSpread = 0.58 * (1.0 - smoothstep01((t - 6.40) / 1.25));
-        overlay.spineArch = 0.65 * (1.0 - smoothstep01((t - 6.60) / 1.25)) + 0.18 * crossFadeT;
-        overlay.hipRollRad = THREE.MathUtils.degToRad(3.2 * crossFadeT);
-        overlay.headPitchRad = THREE.MathUtils.degToRad(-9.5 * (1.0 - crossFadeT) - 2.0 * crossFadeT);
+        // Identical synced pose shared by BOTH kead_before and kead_after during the solid wipe (zero jump!)
+        const poseBlend = smoothstep01((t - 6.10) / 1.35);
+        overlay.armSpread = 0.58 * (1.0 - poseBlend * 0.72);
+        overlay.spineArch = 0.65 * (1.0 - poseBlend) + 0.22 * poseBlend;
+        overlay.hipRollRad = THREE.MathUtils.degToRad(3.4 * poseBlend);
+        overlay.headPitchRad = THREE.MathUtils.degToRad(-9.5 * (1.0 - poseBlend) - 2.0 * poseBlend);
         overlay.headYawRad = 0;
-        overlay.headRollRad = THREE.MathUtils.degToRad(-4.0 * crossFadeT);
+        overlay.headRollRad = THREE.MathUtils.degToRad(-4.2 * poseBlend);
 
-        // Continuous chest/hips/height bone growth on kead_before (reset after swap!)
+        // Continuous chest/hips/height bone growth on kead_before (held at 1.0 during wipe, reset on swap!)
         overlay.bodyMorph = tx.swapped ? 0 : bodyGrowthCurve;
 
-        // Soft emerald glow aura (no harsh tornado)
-        const auraIn = smoothstep01((t - 4.90) / 0.90);
-        const auraOut = 1.0 - smoothstep01((t - 7.15) / 0.95);
-        tx.vortexIntensity = (0.35 + 0.30 * auraIn) * auraOut;
+        // Subtle emerald aura particles (non-tornado)
+        const auraIn = smoothstep01((t - 4.90) / 0.85);
+        const auraOut = 1.0 - smoothstep01((t - 7.45) / 0.85);
+        tx.vortexIntensity = (0.32 + 0.24 * auraIn) * auraOut;
         tx.tornadoStrength = 0;
 
         if (t >= 4.95 && tx.beatStep < 3) {
@@ -703,18 +805,17 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
           callbacks.onSfx?.(sfx.pain || 'ซู่ห์ห์~ ขยายร่าง 💚', 'sfx-mask');
         }
 
-        if (t >= 6.30 && t < 7.55) {
-          tx.crossFadeActive = true;
-          tx.normalFormAlpha = 1.0 - crossFadeT;
-          tx.maskFormAlpha = crossFadeT;
-          tx.maskHairAlpha = newHairFadeT;
+        if (t >= 6.25 && t < 7.70) {
+          tx.wipeActive = true;
+          // Sweep solid clipping plane cleanly from above head (1.96m) down past shoes (-0.04m)
+          tx.wipeY = THREE.MathUtils.lerp(1.96, -0.04, wipeU);
+          tx.wipeRingStrength = Math.sin(clamp01(wipeU) * Math.PI);
           overlay.expressionPreset = endPreset;
-          overlay.expressionWeight = 0.65 + 0.35 * crossFadeT;
-        } else if (t >= 7.55) {
-          tx.crossFadeActive = false;
-          tx.normalFormAlpha = 0;
-          tx.maskFormAlpha = 1.0;
-          tx.maskHairAlpha = newHairFadeT;
+          overlay.expressionWeight = 0.55 + 0.45 * wipeU;
+        } else if (t >= 7.70) {
+          tx.wipeActive = false;
+          tx.wipeY = -0.05;
+          tx.wipeRingStrength = 0;
           if (!tx.swapped) {
             tx.swapped = true;
             callbacks.onSwapForm?.('mask');
@@ -724,19 +825,14 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
           overlay.expressionPreset = endPreset;
           overlay.expressionWeight = settleOut;
         } else {
-          tx.crossFadeActive = false;
-          tx.normalFormAlpha = 1.0;
-          tx.maskFormAlpha = 0;
-          tx.maskHairAlpha = 0;
+          tx.wipeActive = false;
+          tx.wipeY = 2.0;
+          tx.wipeRingStrength = 0;
           overlay.expressionPreset = tx.moodTier === 'low' ? 'tx_low_mid' : (tx.moodTier === 'high' ? 'tx_high_mid' : 'tx_mid_mid');
           overlay.expressionWeight = 1.0;
         }
       } else {
         // === MODE B: MOVIE TORNADO (4.90s - 7.40s) ===
-        // 4.90 - 5.30s: Rapid wood -> lime-green rubber + red eyes as emerald vortex erupts
-        // 5.15 - 6.75s: Explosive Y-axis tornado spin (5 full rotations = 10*PI) + Movie Funnel
-        // 6.00s: Seamless mid-spin swap at peak velocity kead_before -> kead_after
-        // 6.75 - 7.40s: Confident finishing pose -> ease cleanly into Mask Idle
         const settleOut = 1.0 - smootherstep01((t - 6.75) / 0.65);
         overlay.weight = settleOut;
         overlay.armMode = 'mask';
@@ -753,6 +849,8 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
         overlay.hipPitchRad = 0;
         overlay.hipYawRad = 0;
         overlay.bodyMorph = 0;
+        overlay.rootOffsetX = 0;
+        overlay.rootOffsetZ = -0.108 * (1.0 - smootherstep01((t - 4.90) / 0.70));
 
         tx.maskMode = 'hidden';
         tx.maskAlpha = 0;
@@ -762,16 +860,12 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
         tx.woodToRubber = smootherstep01((t - 4.90) / 0.45);
         tx.eyeRedMix = tx.woodToRubber;
         tx.eyelashAlpha = 1.0 - smoothstep01((t - 4.95) / 0.35);
-        tx.crossFadeActive = false;
-        tx.normalFormAlpha = tx.swapped ? 0 : 1;
-        tx.maskFormAlpha = tx.swapped ? 1 : 0;
-        tx.maskHairAlpha = 1;
+        tx.wipeActive = false;
+        tx.wipeRingStrength = 0;
 
-        // Smooth S-curve spin progress from 0 -> 1 over 5.10s..6.75s => 5 full 360-deg turns (lands at 0 rad!)
         const spinU = smootherstep01((t - 5.10) / 1.65);
         overlay.spinYawRad = spinU * Math.PI * 10.0;
 
-        // Tornado intensity peaks right at mid-spin swap (t ~ 5.95s)
         const tornadoBell = Math.sin(spinU * Math.PI);
         tx.tornadoStrength = Math.pow(tornadoBell, 0.72);
         tx.vortexIntensity = Math.max(0.35 * (1.0 - spinU), tx.tornadoStrength);
@@ -786,7 +880,6 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
           overlay.expressionPreset = tx.moodTier === 'low' ? 'tx_low_mid' : (tx.moodTier === 'high' ? 'tx_high_mid' : 'tx_mid_mid');
           overlay.expressionWeight = 1.0;
         } else {
-          // Post-swap confident finishing pose as tornado slows to a stop
           const poseLand = smoothstep01((t - 6.00) / 0.55);
           overlay.armSpread = (1.0 - poseLand) * 0.85 + 0.16 * poseLand;
           overlay.spineArch = 0.28 * poseLand;
@@ -833,10 +926,13 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
       overlay.headRollRad = 0;
       overlay.bodyMorph = 0;
       overlay.spinYawRad = 0;
+      overlay.rootOffsetX = 0;
+      overlay.rootOffsetZ = 0;
       overlay.staggerLegL = null;
       overlay.staggerLegR = null;
 
-      tx.crossFadeActive = false;
+      tx.wipeActive = false;
+      tx.wipeRingStrength = 0;
       tx.tornadoStrength = 0;
 
       if (p < 0.28) {
@@ -889,37 +985,43 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     if (!tx.active) {
       woodenMask.group.visible = false;
       vortex.group.visible = false;
+      wipeRing.group.visible = false;
       if (magicLight) magicLight.intensity = 0;
       return;
     }
 
-    // Push live shader/cross-fade parameters to normal & mask forms
+    const rootX = activeFormObj?.root?.position?.x || 0;
+    const rootZ = activeFormObj?.root?.position?.z || 0;
+
+    // Push live shader & Solid Clipping-Plane Wipe parameters to normal & mask forms
     if (bundle?.forms) {
       const normalForm = bundle.forms.normal;
       const maskForm = bundle.forms.mask;
 
       if (tx.dir === 1) {
-        if (tx.crossFadeActive) {
-          if (normalForm?.root) normalForm.root.visible = tx.normalFormAlpha > 0.01;
-          if (maskForm?.root) maskForm.root.visible = tx.maskFormAlpha > 0.01;
-        }
-        if (normalForm?.materials?.setTransformState && (!tx.swapped || tx.crossFadeActive)) {
+        if (normalForm?.materials?.setTransformState && (!tx.swapped || tx.wipeActive)) {
           normalForm.materials.setTransformState({
             wrapProgress: tx.wrapProgress,
             woodToRubber: tx.woodToRubber,
             eyeRedMix: tx.eyeRedMix,
             ponytailFade: tx.ponytailFade,
             glassesAlpha: tx.glassesAlpha,
-            eyelashAlpha: tx.eyelashAlpha,
-            formAlpha: tx.crossFadeActive ? tx.normalFormAlpha : 1.0,
-            hairAlpha: 1.0
+            eyelashAlpha: tx.eyelashAlpha
           });
         }
-        if (maskForm?.materials?.setTransformState && (tx.crossFadeActive || (tx.mode === 'slow' && tx.swapped))) {
-          maskForm.materials.setTransformState({
-            formAlpha: tx.crossFadeActive ? tx.maskFormAlpha : 1.0,
-            hairAlpha: tx.maskHairAlpha
-          });
+
+        if (tx.wipeActive) {
+          // Both forms visible and 100% OPAQUE; local clipping planes slice cleanly at y = wipeY!
+          if (normalForm?.root) normalForm.root.visible = true;
+          if (maskForm?.root) maskForm.root.visible = true;
+          clipAfterPlane.constant = -tx.wipeY;
+          clipBeforePlane.constant = tx.wipeY;
+          maskForm?.materials?.setClippingPlanes?.(clipAfterList);
+          normalForm?.materials?.setClippingPlanes?.(clipBeforeList);
+        } else {
+          // Ensure clipping planes are cleared outside the wipe window
+          maskForm?.materials?.setClippingPlanes?.(null);
+          normalForm?.materials?.setClippingPlanes?.(null);
         }
       }
     }
@@ -932,11 +1034,10 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
         _headQuat.identity();
       }
     } else {
-      _headWorld.set(0, 1.48, 0);
+      _headWorld.set(rootX, 1.48, rootZ);
       _headQuat.identity();
     }
 
-    // Face-front flush target using real head forward vector
     _headForward.set(0, 0, 1).applyQuaternion(_headQuat).normalize();
     _faceFrontPos.copy(_headWorld).addScaledVector(_headForward, 0.044);
 
@@ -951,10 +1052,9 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
       if (tx.dir === 1 && activeFormObj?.rig?.getLeftHandWorldPosition) {
         activeFormObj.rig.getLeftHandWorldPosition(_handLWorld);
         _handsMidWorld.copy(_handRWorld).lerp(_handLWorld, 0.48);
-        // Smoothly pull the held wooden mask right up to ~3.2cm in front of her face as arms lift close
         const closeT = smootherstep01(overlay.armBringClose);
-        const nearFacePos = _faceFrontPos.clone().addScaledVector(_headForward, 0.032);
-        woodenMask.group.position.copy(_handsMidWorld).lerp(nearFacePos, closeT * 0.82);
+        const nearFacePos = _faceFrontPos.clone().addScaledVector(_headForward, 0.030);
+        woodenMask.group.position.copy(_handsMidWorld).lerp(nearFacePos, closeT * 0.85);
       } else {
         woodenMask.group.position.copy(_handRWorld);
       }
@@ -976,7 +1076,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
       woodenMask.eyeGlowMat.opacity = tx.eyeGlow * tx.maskAlpha;
     } else if (tx.maskMode === 'suction' && tx.maskAlpha > 0.01) {
       woodenMask.group.visible = true;
-      const nearFaceStart = _faceFrontPos.clone().addScaledVector(_headForward, 0.032);
+      const nearFaceStart = _faceFrontPos.clone().addScaledVector(_headForward, 0.030);
       woodenMask.group.position.lerpVectors(nearFaceStart, _faceFrontPos, tx.suctionT);
       woodenMask.group.quaternion.copy(_headQuat);
       woodenMask.group.scale.setScalar(tx.maskScale);
@@ -986,11 +1086,14 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
       woodenMask.group.visible = false;
     }
 
-    vortex.update(tx.elapsed, tx.vortexIntensity, tx.dir, tx.tornadoStrength);
+    wipeRing.update(tx.elapsed, tx.wipeActive, tx.wipeY, rootX, rootZ, tx.wipeRingStrength);
+    vortex.update(tx.elapsed, tx.vortexIntensity, tx.dir, tx.tornadoStrength, rootX, rootZ);
+
     if (magicLight) {
-      magicLight.position.set(_headWorld.x, _headWorld.y - 0.22, _headWorld.z + 0.65);
-      const lightAmp = tx.tornadoStrength > 0.05 ? 11.0 : (tx.dir === 1 ? 6.5 : 6.0);
-      magicLight.intensity = Math.max(tx.vortexIntensity, tx.tornadoStrength) * lightAmp;
+      const lightY = tx.wipeActive ? tx.wipeY : (_headWorld.y - 0.22);
+      magicLight.position.set(rootX, lightY, rootZ + 0.65);
+      const lightAmp = tx.tornadoStrength > 0.05 ? 11.0 : (tx.wipeActive ? 8.5 : (tx.dir === 1 ? 6.5 : 6.0));
+      magicLight.intensity = Math.max(tx.vortexIntensity, tx.tornadoStrength, tx.wipeRingStrength) * lightAmp;
     }
   }
 
@@ -1002,8 +1105,8 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     return tx.active;
   }
 
-  function isCrossFading() {
-    return tx.active && tx.crossFadeActive;
+  function isDualFormActive() {
+    return tx.active && tx.wipeActive;
   }
 
   function cancel() {
@@ -1011,6 +1114,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     resetOverlay();
     woodenMask.group.visible = false;
     vortex.group.visible = false;
+    wipeRing.group.visible = false;
     if (magicLight) magicLight.intensity = 0;
   }
 
@@ -1020,7 +1124,8 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     syncVisuals,
     getPoseOverlay,
     isTransforming,
-    isCrossFading,
+    isDualFormActive,
+    isCrossFading: isDualFormActive,
     cancel
   };
 }

@@ -70,6 +70,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.06;
+renderer.localClippingEnabled = true;
 container.appendChild(renderer.domElement);
 
 // Studio PMREM Environment Map (1024x512)
@@ -1224,10 +1225,12 @@ const transformCtrl = createTransformController(scene, magicLight, {
   onSwapForm: (nextForm) => {
     const prevKey = nextForm === 'mask' ? 'normal' : 'mask';
     const prevForm = state.bundle?.forms?.[prevKey];
+    const nextFormObj = state.bundle?.forms?.[nextForm];
     prevForm?.materials?.resetTransformState?.();
     prevForm?.rig?.resetToRestPose?.();
+    nextFormObj?.materials?.setClippingPlanes?.(null);
     if (nextForm === 'normal') {
-      state.bundle?.forms?.normal?.materials?.resetTransformState?.();
+      nextFormObj?.materials?.resetTransformState?.();
     }
     setActiveForm(nextForm);
   },
@@ -1925,15 +1928,19 @@ function animate() {
     };
 
     updateSingleForm(formObj);
-    if (transformCtrl.isCrossFading() && state.bundle?.forms) {
+    if (transformCtrl.isDualFormActive() && state.bundle?.forms) {
       const otherForm = state.form === 'normal' ? state.bundle.forms.mask : state.bundle.forms.normal;
       if (otherForm && otherForm !== formObj) {
         updateSingleForm(otherForm);
       }
     }
+    if (formObj.root) {
+      contactShadowMesh.position.x = formObj.root.position.x;
+      contactShadowMesh.position.z = formObj.root.position.z;
+    }
   }
 
-  // 3. Sync wooden mask prop, shader uniforms, cross-fade & green vortex/tornado AFTER rig update (zero lag)
+  // 3. Sync wooden mask prop, shader uniforms, solid clipping wipe ring & green vortex/tornado AFTER rig update (zero lag)
   transformCtrl.syncVisuals(formObj, state.bundle);
 
   if (auto360Recorder.isActive()) {

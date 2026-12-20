@@ -1266,8 +1266,27 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
   }
 
   /**
+   * Apply or clear Three.js local clipping planes on EVERY child mesh & material
+   * (including o_head, o_eyebase_L/R, o_tooth, o_tang, hair, clothing, shoes)
+   * so solid top-to-bottom transformation wipe never leaks eyes or parts.
+   */
+  function setClippingPlanes(planes) {
+    const activePlanes = (Array.isArray(planes) && planes.length > 0) ? planes : null;
+    const hasClip = !!activePlanes;
+    for (const m of allMeshes) {
+      const mats = Array.isArray(m.material) ? m.material : [m.material];
+      for (const mat of mats) {
+        if (!mat) continue;
+        mat.clippingPlanes = activePlanes;
+        mat.clipShadows = hasClip;
+      }
+    }
+    clayMaterial.clippingPlanes = activePlanes;
+  }
+
+  /**
    * Drive transformation visual effects (wood growth wrap, wood->rubber, red eyes,
-   * hair recede/ponytail fade, glasses hide, and Slow Morph cross-fade).
+   * hair recede/ponytail fade, glasses/eyelash hide). Whole-body meshes stay 100% opaque!
    */
   function setTransformState({
     wrapProgress = 0,
@@ -1275,9 +1294,7 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
     eyeRedMix = 0,
     ponytailFade = 1,
     glassesAlpha = 1,
-    eyelashAlpha = 1,
-    formAlpha = 1,
-    hairAlpha = 1
+    eyelashAlpha = 1
   } = {}) {
     if (normalHeadTxShader) {
       normalHeadTxShader.uWrapProgress.value = wrapProgress;
@@ -1315,43 +1332,19 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
         const visAllowed = gm.userData._txGlassesSavedVis !== false;
         if (!visAllowed) continue;
         gm.visible = glassesAlpha > 0.02;
-        applyMeshAlpha(gm, glassesAlpha * formAlpha);
+        applyMeshAlpha(gm, glassesAlpha);
       }
       for (const em of eyelashMeshes) {
         if (!inspectHideEyesFlag) {
           em.visible = eyelashAlpha > 0.02;
         }
-        applyMeshAlpha(em, eyelashAlpha * formAlpha);
-      }
-    }
-
-    // Whole-form opacity cross-fade (used in Slow Morph mode)
-    for (const m of allMeshes) {
-      if (formKey === 'mask' && isEyelashMesh(m.name || '', '')) continue;
-      if (formKey === 'normal' && (glassesMeshSet.has(m) || eyelashMeshSet.has(m))) continue;
-      if (hairMeshSet.has(m)) {
-        if (formKey === 'mask') {
-          const effHairA = formAlpha * hairAlpha;
-          if (!inspectHideHairFlag) {
-            m.visible = effHairA > 0.02;
-          }
-          applyMeshAlpha(m, effHairA);
-          const hmats = Array.isArray(m.material) ? m.material : [m.material];
-          for (const hm of hmats) {
-            const base = baseMatFlags.get(hm);
-            if (!base) continue;
-            hm.alphaTest = effHairA < 0.995 ? 0.02 : base.alphaTest;
-          }
-        } else {
-          applyMeshAlpha(m, formAlpha);
-        }
-      } else {
-        applyMeshAlpha(m, formAlpha);
+        applyMeshAlpha(em, eyelashAlpha);
       }
     }
   }
 
   function resetTransformState() {
+    setClippingPlanes(null);
     if (normalHeadTxShader) {
       normalHeadTxShader.uWrapProgress.value = 0;
       normalHeadTxShader.uWoodToRubber.value = 0;
@@ -1389,11 +1382,6 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
       }
       if (hairMeshSet.has(m)) {
         m.visible = !inspectHideHairFlag;
-        const hmats = Array.isArray(m.material) ? m.material : [m.material];
-        for (const hm of hmats) {
-          const base = baseMatFlags.get(hm);
-          if (base) hm.alphaTest = base.alphaTest;
-        }
       }
       applyMeshAlpha(m, 1);
     }
@@ -1425,6 +1413,7 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
     glassesMeshes,
     headBounds,
     updateFrame,
+    setClippingPlanes,
     setTransformState,
     resetTransformState,
     setHairHidden,
