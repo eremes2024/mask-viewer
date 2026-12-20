@@ -1345,6 +1345,8 @@ export function createRigAdapter(modelRoot, meta = {}) {
       ? (skinWAttr.array instanceof Uint16Array ? 65535 : (skinWAttr.array instanceof Uint8Array ? 255 : 1))
       : 1;
     const readW = (i, k) => (isNormW ? skinWAttr.array[i * 4 + k] / normDiv : skinWAttr.array[i * 4 + k]);
+    const useGetVert = typeof mesh.getVertexPosition === 'function';
+    mesh.skeleton?.update();
 
     let sx = 0, sy = 0, sz = 0, sw = 0;
     const count = posAttr.count;
@@ -1358,7 +1360,9 @@ export function createRigAdapter(modelRoot, meta = {}) {
       if (w3 > 1e-4) { if (maskA[i3]) wA += w3; if (maskB[i3]) wB += w3; }
       if (wA > 0.08 && wB > 0.08) {
         const pw = Math.min(wA, wB);
-        _tmpV.fromBufferAttribute(posAttr, i).applyMatrix4(mesh.matrixWorld);
+        if (useGetVert) mesh.getVertexPosition(i, _tmpV);
+        else _tmpV.fromBufferAttribute(posAttr, i);
+        _tmpV.applyMatrix4(mesh.matrixWorld);
         sx += _tmpV.x * pw;
         sy += _tmpV.y * pw;
         sz += _tmpV.z * pw;
@@ -1388,6 +1392,8 @@ export function createRigAdapter(modelRoot, meta = {}) {
       ? (skinWAttr.array instanceof Uint16Array ? 65535 : (skinWAttr.array instanceof Uint8Array ? 255 : 1))
       : 1;
     const readW = (i, k) => (isNormW ? skinWAttr.array[i * 4 + k] / normDiv : skinWAttr.array[i * 4 + k]);
+    const useGetVert = typeof mesh.getVertexPosition === 'function';
+    mesh.skeleton?.update();
 
     let sx = 0, sy = 0, sz = 0, sw = 0;
     const count = posAttr.count;
@@ -1398,7 +1404,9 @@ export function createRigAdapter(modelRoot, meta = {}) {
       if (skinIdxAttr.getZ(i) === targetIdx) w += readW(i, 2);
       if (skinIdxAttr.getW(i) === targetIdx) w += readW(i, 3);
       if (w > 0.05) {
-        _tmpV.fromBufferAttribute(posAttr, i).applyMatrix4(mesh.matrixWorld);
+        if (useGetVert) mesh.getVertexPosition(i, _tmpV);
+        else _tmpV.fromBufferAttribute(posAttr, i);
+        _tmpV.applyMatrix4(mesh.matrixWorld);
         sx += _tmpV.x * w;
         sy += _tmpV.y * w;
         sz += _tmpV.z * w;
@@ -1449,8 +1457,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
       const elbowBone = bones[`lowerArm${s}`];
       if (elbowBone) {
         const fb = getAlignedBoneWorldPos(elbowBone, new THREE.Vector3());
-        // Exclude olecranon tip bones (Elbo_dam / Elbo_low) which sit at the back outer elbow (-Z, distal)
-        // and pulled the hinge pivot backward, crushing the inner forearm into a thin pinch at 90 deg bend!
+        // Measure exact skinned upperArm <-> forearm seam ring (via getVertexPosition!) so hinge sits dead-center in the 3.2cm arm shaft
         const elbowShaft = measureSkinnedJointCenter(
           bodyMesh,
           new RegExp(`^(?:cf_J_)?ArmUp0[0-3](?:_dam|_s)?_${s}$`, 'i'),
@@ -1459,11 +1466,9 @@ export function createRigAdapter(modelRoot, meta = {}) {
           0.14
         );
         const armMidZ = restLandmarks.hasArmMeasurement ? restLandmarks.meshArmZ : fb.z;
-        const elbowCentered = new THREE.Vector3(
-          elbowShaft ? elbowShaft.x : fb.x,
-          restLandmarks.meshArmY,
-          armMidZ + 0.006
-        );
+        const elbowCentered = elbowShaft
+          ? new THREE.Vector3(elbowShaft.x, elbowShaft.y, elbowShaft.z)
+          : new THREE.Vector3(fb.x, restLandmarks.meshArmY, armMidZ);
         refineAnchor(`lowerArm${s}`, elbowBone, elbowCentered);
       }
     }
@@ -1678,23 +1683,22 @@ export function createRigAdapter(modelRoot, meta = {}) {
     const elboUraSPivot = resolveLeafPivot(elboUraSBone, elbowPivot);
     const low01SPivot = resolveLeafPivot(low01SBone, elbowPivot);
 
-    // Calibrated outward volume-preservation cushions (counteract 29% LBS 90-deg cross-section collapse):
-    // - outerElbowPush (-Z in elboDam 45-deg frame -> straight out outer elbow arc): 5mm * sin(theta/2) (~3.5mm at 90 deg)
-    // - innerCreasePush (+Z in ArmUp03 frame -> straight out of lower-bicep inner-crease dent): 11mm * sin(theta/2) (~7.8mm at 90 deg)
-    // - upperForearmPush (+Z in ArmLow01 90-deg frame -> straight out of pinched inner forearm): 9mm * sin(theta/2) (~6.4mm at 90 deg)
-    const outerElbowPush = worldElbowOutsideDir.clone().multiplyScalar(0.005);
-    const innerCreasePush = worldElbowInsideDir.clone().multiplyScalar(0.011);
-    const upperForearmPush = worldElbowInsideDir.clone().multiplyScalar(0.009);
+    // Calibrated elbow corrective cushions (matched to real 3.2cm arm diameter & actual per-bone weights):
+    // - elboLowS (outer elbow cap, wSum~27): subtle 4mm outer arc cushion (-Z)
+    // - elboUraS (inner crease, wSum~15, avg weight 0.09): 18mm (+Z) -> ~1.5-3mm smooth crease fill (no spike!)
+    // - low01S (entire upper forearm, wSum~101): ZERO position push (eliminates forearm bulge!)
+    const outerElbowPush = worldElbowOutsideDir.clone().multiplyScalar(0.004);
+    const innerCreasePush = worldElbowInsideDir.clone().multiplyScalar(0.018);
 
     return {
-      // Half-angle outer elbow bone around centered hinge + true leaf volume cushion
+      // Half-angle outer elbow bone around exact getVertexPosition-measured elbow hinge + subtle outer leaf cushion
       elboDam: calibrateCorrectiveNode(bones[`armElboDam${sideTag}`], upperLong, bendAxis, elbowPivot, null),
       elboLowS: calibrateCorrectiveNode(elboLowSBone, upperLong, bendAxis, elboLowSPivot, outerElbowPush),
-      // Proximal inner-crease leaf (NO distal swing, pushes outward into inner crease to fill LBS dent)
-      elboUraDam: calibrateCorrectiveNode(bones[`armElboUraDam${sideTag}`], upperLong, bendAxis, elboUraSPivot, null),
+      // Inner-crease half-angle bone (verts centered right at elbow cx=-0.390!) + leaf crease cushion
+      elboUraDam: calibrateCorrectiveNode(bones[`armElboUraDam${sideTag}`], upperLong, bendAxis, elbowPivot, null),
       elboUraS: calibrateCorrectiveNode(elboUraSBone, upperLong, bendAxis, elboUraSPivot, innerCreasePush),
-      // Upper forearm true leaf (NO counter-rotation, pushes outward + scales radially to restore forearm thickness)
-      low01S: calibrateCorrectiveNode(low01SBone, foreLong, bendAxis, low01SPivot, upperForearmPush)
+      // Upper forearm true leaf (ZERO position push -> no forearm bulge, subtle radial support only)
+      low01S: calibrateCorrectiveNode(low01SBone, foreLong, bendAxis, low01SPivot, null)
     };
   }
 
@@ -2095,15 +2099,16 @@ export function createRigAdapter(modelRoot, meta = {}) {
     if (theta < 1e-4) return;
     const sinHalf = Math.sin(theta * 0.5);
 
-    // Outer elbow (cf_J_ArmElbo_dam_01 -> leaf cf_J_ArmElbo_low_s): 50% half-angle + gentle outer cushion
+    // Outer elbow (cf_J_ArmElbo_dam_01 -> leaf cf_J_ArmElbo_low_s): 50% half-angle + subtle outer arc cushion
     driveCorrectiveBone(corr.elboDam, theta, 0.50, sinHalf, 0, 0, 0);
-    driveCorrectiveBone(corr.elboLowS, 0, 0, sinHalf, 0.08, 0.16, 1.0);
+    driveCorrectiveBone(corr.elboLowS, 0, 0, sinHalf, 0.06, 0.12, 1.0);
 
-    // Proximal inner elbow (leaf cf_J_ArmElboura_s): outward +Z cushion + radial fill to eliminate lower-bicep dent
-    driveCorrectiveBone(corr.elboUraS, 0, 0, sinHalf, 0.08, 0.22, 1.0);
+    // Inner elbow crease (cf_J_ArmElboura_dam -> leaf cf_J_ArmElboura_s): 35% half-angle around measured elbowPivot + crease fill
+    driveCorrectiveBone(corr.elboUraDam, theta, 0.35, sinHalf, 0, 0, 0);
+    driveCorrectiveBone(corr.elboUraS, 0, 0, sinHalf, 0.06, 0.16, 1.0);
 
-    // Upper forearm (leaf cf_J_ArmLow01_s under cf_J_ArmLow01): outward +Z cushion + radial fill to restore forearm thickness
-    driveCorrectiveBone(corr.low01S, 0, 0, sinHalf, 0.10, 0.24, 1.0);
+    // Upper forearm (leaf cf_J_ArmLow01_s under cf_J_ArmLow01): ZERO push (no forearm swell!), subtle <=1.06 radial support
+    driveCorrectiveBone(corr.low01S, 0, 0, sinHalf, 0.04, 0.08, 0);
   }
 
   /**
