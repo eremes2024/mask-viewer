@@ -170,6 +170,8 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
   const tx = {
     active: false,
     dir: 1,         // 1 = Put On (normal -> mask), -1 = Take Off (mask -> normal)
+    mood: 50,
+    moodTier: 'mid', // 'low' (0-30), 'mid' (30-80), 'high' (80-100)
     elapsed: 0,
     duration: 4.8,
     swapped: false,
@@ -191,6 +193,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     armSpread: 0,
     spineArch: 0,
     headPitchRad: 0,
+    headYawRad: 0,
     expressionPreset: null,
     expressionWeight: 0
   };
@@ -207,6 +210,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     overlay.armSpread = 0;
     overlay.spineArch = 0;
     overlay.headPitchRad = 0;
+    overlay.headYawRad = 0;
     overlay.expressionPreset = null;
     overlay.expressionWeight = 0;
     tx.vortexIntensity = 0;
@@ -221,6 +225,8 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     if (tx.active) return false;
     tx.active = true;
     tx.dir = dir >= 0 ? 1 : -1;
+    tx.mood = mood;
+    tx.moodTier = mood <= 30 ? 'low' : (mood >= 80 ? 'high' : 'mid');
     tx.elapsed = 0;
     tx.duration = Math.max(3.2, charConfig?.rigTuning?.transformDurationSec || 4.8);
     tx.swapped = false;
@@ -254,12 +260,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     const sfx = charConfig?.transformSfx || {};
 
     if (tx.dir === 1) {
-      // === PUT ON (~4.8s, 4 Clear Anatomical Phases + Magnetic Suction Snap) ===
-      // Phase 1a (0.00 - 0.27): Right palm lifts wooden mask cleanly up in front of face; surprised expression
-      // Phase 1b (0.27 - 0.36): Magnetic suction glide from right palm onto face + brief hold; wince expression
-      // Phase 2  (0.36 - 0.66): Mask locked on cf_J_Head, spine arches, head tilts up (-10 deg), arms open gracefully + emerald burst
-      // Phase 3  (0.66 - 0.80): Seamless swap to mask GLB mid-pose, sly awaken smirk, mask hides
-      // Phase 4  (0.80 - 1.00): Smooth ease-out back to 100% Mask Idle
+      // === PUT ON (~4.8s, 4 Clear Anatomical Phases + 3-Tier Mood Expressions & Head Shake) ===
       const p1In = smoothstep01(p / 0.26);
       const p1Out = 1.0 - smoothstep01((p - 0.36) / 0.14);
       const p2In = smoothstep01((p - 0.36) / 0.18);
@@ -273,14 +274,29 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
       overlay.spineArch = p2In;
       overlay.headPitchRad = THREE.MathUtils.degToRad(5.5 * (p1In * p1Out) - 10.5 * p2In);
 
+      // Head-shake resisting motion during start phase based on mood tier:
+      // low (0-30): strong rapid shake; mid (30-80): gentle surprised shake; high (80-100): calm/steady
+      const shakeEnv = p < 0.34 ? Math.sin(clamp01(p / 0.34) * Math.PI) : 0;
+      if (tx.moodTier === 'low') {
+        overlay.headYawRad = THREE.MathUtils.degToRad(15.5) * shakeEnv * Math.sin(tx.elapsed * 14.5);
+      } else if (tx.moodTier === 'mid') {
+        overlay.headYawRad = THREE.MathUtils.degToRad(6.5) * shakeEnv * Math.sin(tx.elapsed * 10.0);
+      } else {
+        overlay.headYawRad = 0;
+      }
+
+      const startPreset = tx.moodTier === 'low' ? 'tx_low_start' : (tx.moodTier === 'high' ? 'tx_high_start' : 'tx_mid_start');
+      const midPreset = tx.moodTier === 'low' ? 'tx_low_mid' : (tx.moodTier === 'high' ? 'tx_high_mid' : 'tx_mid_mid');
+      const endPreset = tx.moodTier === 'low' ? 'tx_low_end' : (tx.moodTier === 'high' ? 'tx_high_end' : 'tx_mid_end');
+
       if (p < 0.27) {
         tx.maskMode = 'hand';
         tx.suctionT = 0;
         tx.maskAlpha = smoothstep01(p / 0.06);
         tx.maskScale = 1.0;
         tx.eyeGlow = smoothstep01((p - 0.18) / 0.09) * 0.45;
-        overlay.expressionPreset = 'tx_surprised';
-        overlay.expressionWeight = smoothstep01(p / 0.16);
+        overlay.expressionPreset = startPreset;
+        overlay.expressionWeight = smoothstep01(p / 0.14);
       } else if (p < 0.36) {
         // Magnetic suction pull from right palm directly onto face
         tx.maskMode = 'suction';
@@ -288,7 +304,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
         tx.maskAlpha = 1.0;
         tx.maskScale = 1.0 + Math.sin(tx.suctionT * Math.PI) * 0.055;
         tx.eyeGlow = 0.45 + 0.35 * tx.suctionT;
-        overlay.expressionPreset = 'tx_suction';
+        overlay.expressionPreset = midPreset;
         overlay.expressionWeight = 0.45 + 0.55 * tx.suctionT;
       } else if (p < 0.66) {
         tx.maskMode = 'head';
@@ -296,14 +312,14 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
         tx.maskAlpha = 1.0;
         tx.maskScale = 1.0 + Math.sin(tx.elapsed * 18.0) * 0.015;
         tx.eyeGlow = 0.80 + 0.20 * smoothstep01((p - 0.36) / 0.16);
-        overlay.expressionPreset = 'tx_suction';
+        overlay.expressionPreset = midPreset;
         overlay.expressionWeight = 1.0;
       } else {
         tx.maskMode = 'hidden';
         tx.suctionT = 0;
         tx.maskAlpha = 0;
         tx.eyeGlow = 0;
-        overlay.expressionPreset = 'tx_mask_awaken';
+        overlay.expressionPreset = endPreset;
         overlay.expressionWeight = p4Out;
       }
 

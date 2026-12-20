@@ -42,6 +42,7 @@
           "neckSkinRoughness": 0.56,
           "jawCut": {
             "chinY": 0.03,
+            "submentalY": 0.005,
             "earUnderY": 0.14,
             "napeY": 0.22,
             "edgeSoftness": 0.014

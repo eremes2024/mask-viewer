@@ -1621,7 +1621,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     const reactHeadPitch = (reactionState.zone === 'touch_head' && wTx <= 0.05) ? reactPulse * THREE.MathUtils.degToRad(4.0) : 0;
     const headPitch = (wEff > 1e-4 ? wEff * (effectiveOverlay.headPitchRad || 0) : 0) + reactHeadPitch + (useUserPose ? THREE.MathUtils.degToRad(userPose.headPitch) : 0);
     const headRoll = (wTx <= 1e-4 ? THREE.MathUtils.degToRad(activePoseBlend.headRollDeg) : 0) + reactHeadRoll + (useUserPose ? THREE.MathUtils.degToRad(userPose.headRoll) : 0);
-    const headYaw = useUserPose ? THREE.MathUtils.degToRad(userPose.headYaw) : 0;
+    const headYaw = (wEff > 1e-4 ? wEff * (effectiveOverlay.headYawRad || 0) : 0) + (useUserPose ? THREE.MathUtils.degToRad(userPose.headYaw) : 0);
 
     if (Math.abs(headPitch) > 1e-4) {
       if (bones.neck && boneBasis.neck) applyAdditiveAxisAngle(bones.neck, boneBasis.neck.right, headPitch * 0.35);

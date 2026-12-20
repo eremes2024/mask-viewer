@@ -482,6 +482,12 @@ body {
   box-shadow: 0 0 16px rgba(99, 102, 241, 0.35);
 }
 
+.rail-btn-expression.open {
+  background: rgba(245, 158, 11, 0.32);
+  border-color: rgba(252, 211, 77, 0.78);
+  box-shadow: 0 0 16px rgba(245, 158, 11, 0.34);
+}
+
 .rail-btn-pose.open {
   background: rgba(236, 72, 153, 0.32);
   border-color: rgba(249, 168, 212, 0.72);
@@ -975,7 +981,93 @@ body {
   transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
+/* ======================================================
+   Floating 7 Facial Expressions Layer (No Leader Lines)
+   ====================================================== */
+.expression-float-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 16;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.22s ease, visibility 0.22s ease;
+}
+
+.expression-float-layer.open {
+  opacity: 1;
+  visibility: visible;
+}
+
+.expression-float-pins {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.expression-pill {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(15, 23, 42, 0.74);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #f8fafc;
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38);
+  transform: translate(0, -50%);
+  transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, transform 0.14s ease;
+}
+
+.expression-pill.side-left {
+  transform: translate(-100%, -50%);
+}
+
+.expression-pill:hover {
+  background: rgba(30, 41, 59, 0.92);
+  border-color: rgba(252, 211, 77, 0.65);
+}
+
+.expression-pill.active {
+  background: rgba(245, 158, 11, 0.34);
+  border-color: rgba(252, 211, 77, 0.92);
+  color: #ffffff;
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.38), 0 4px 14px rgba(0, 0, 0, 0.42);
+}
+
+.expression-pill-icon {
+  font-size: 0.92rem;
+  line-height: 1;
+}
+
+.expression-float-bar {
+  position: fixed;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(12, 16, 26, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  pointer-events: auto;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
 body.clothing-mode-active .speech-box-wrap,
+body.expression-mode-active .speech-box-wrap,
 body.bone-mode-active .speech-box-wrap,
 body.ai-skeleton-active .speech-box-wrap {
   opacity: 0;
@@ -1121,6 +1213,12 @@ body.ai-skeleton-active .speech-box-wrap {
   .callout-pin {
     font-size: 0.68rem;
     padding: 4px 8px;
+  }
+
+  .expression-pill {
+    font-size: 0.68rem;
+    padding: 5px 9px;
+    gap: 4px;
   }
 
   .speech-box {

@@ -105,13 +105,14 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds) {
     uSkinRough: { value: cfg.neckSkinRoughness ?? cfg.skinRoughness ?? 0.56 },
     uMaskClearcoat: { value: cfg.maskClearcoat ?? 0.85 },
     uChinY: { value: jawCut.chinY ?? 0.03 },
+    uSubmentalY: { value: jawCut.submentalY ?? 0.005 },
     uEarUnderY: { value: jawCut.earUnderY ?? 0.14 },
     uNapeY: { value: jawCut.napeY ?? 0.22 },
     uEdgeSoft: { value: jawCut.edgeSoftness ?? 0.014 }
   };
 
   physMat.userData.maskShaderUniforms = uniforms;
-  physMat.customProgramCacheKey = () => 'glb-green-rubber-mask-jawcut-v3';
+  physMat.customProgramCacheKey = () => 'glb-green-rubber-mask-jawcut-v4';
 
   physMat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -151,6 +152,7 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds) {
         uniform float uSkinRough;
         uniform float uMaskClearcoat;
         uniform float uChinY;
+        uniform float uSubmentalY;
         uniform float uEarUnderY;
         uniform float uNapeY;
         uniform float uEdgeSoft;
@@ -169,6 +171,13 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds) {
           float tBack = smoothstep(-0.08, -0.58, nz);
           float jawCutY = mix(uChinY, uEarUnderY, tSide);
           jawCutY = mix(jawCutY, uNapeY, tBack);
+
+          // Front submental (under-chin) coverage: extend green mask past chin tip halfway
+          // toward the front neck without changing side jawline, ears, or nape.
+          float submentalX = 1.0 - smoothstep(0.32, 0.66, nx);
+          float submentalZ = smoothstep(-0.02, 0.22, nz);
+          float submentalKeep = submentalX * submentalZ;
+          jawCutY = mix(jawCutY, min(jawCutY, uSubmentalY), submentalKeep);
 
           // Keep ears (high nx around mid-side) solidly inside green mask
           float earKeep = smoothstep(0.66, 0.88, nx) * smoothstep(-0.35, 0.28, nz) * (1.0 - smoothstep(0.45, 0.82, nz));

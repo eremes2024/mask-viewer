@@ -53,6 +53,15 @@
     </div>
   </div>
 
+  <!-- เลเยอร์ปุ่มลอย 7 สีหน้าข้างใบหน้า (ไม่มีเส้นชี้) -->
+  <div id="expression-float-layer" class="expression-float-layer" aria-hidden="true">
+    <div id="expression-float-pins" class="expression-float-pins" role="group" aria-label="เลือกสีหน้าตัวละคร"></div>
+    <div class="expression-float-bar">
+      <button id="btn-expression-reset" type="button" class="callout-quick-btn">🙂 ปกติ (ตามอารมณ์)</button>
+      <button id="btn-expression-close" type="button" class="callout-quick-btn is-close">✕ ปิด</button>
+    </div>
+  </div>
+
   <!-- เลเยอร์โหมดโครงกระดูก X-Ray + ดึงขยับข้อต่อ (รองรับทั้งร่างปกติและร่างหน้ากาก) -->
   <div id="bone-manipulator-layer" class="bone-manipulator-layer" aria-hidden="true">
     <svg id="bone-manipulator-svg" class="bone-manipulator-svg" aria-hidden="true"></svg>
@@ -210,11 +219,15 @@
     </button>
   </aside>
 
-  <!-- แถบปุ่มด้านขวา: เสื้อผ้า + ท่าทาง + ตรวจ/มุมกล้อง -->
+  <!-- แถบปุ่มด้านขวา: เสื้อผ้า + สีหน้า + ท่าทาง + ตรวจ/มุมกล้อง -->
   <aside id="right-action-hud" class="side-rail side-rail-right" aria-label="ควบคุมตัวละครและมุมกล้อง">
     <button id="btn-outfit" type="button" class="rail-btn rail-btn-outfit" aria-expanded="false" aria-controls="clothing-callout-layer" aria-label="เสื้อผ้าและเครื่องประดับ" title="เลือกเสื้อผ้าบนตัวละคร">
       <span class="rail-btn-icon">👗</span>
       <span class="rail-btn-label">เสื้อผ้า</span>
+    </button>
+    <button id="btn-expression" type="button" class="rail-btn rail-btn-expression" aria-expanded="false" aria-controls="expression-float-layer" aria-label="สีหน้าตัวละคร" title="เลือกสีหน้า 7 อารมณ์">
+      <span class="rail-btn-icon">😊</span>
+      <span class="rail-btn-label">สีหน้า</span>
     </button>
     <button id="btn-pose-drawer" type="button" class="rail-btn rail-btn-pose" aria-expanded="false" aria-controls="pose-drawer" aria-label="ท่าทางและโครงกระดูก" title="ท่าทางและโครงกระดูก">
       <span class="rail-btn-icon">💃</span>

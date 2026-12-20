@@ -15,6 +15,7 @@ import { createTransformController } from './src/transform-controller.js';
 import { createAuto360Recorder } from './src/video-recorder.js';
 import { createBoneManipulator } from './src/bone-manipulator.js';
 import { computeAccurateMeshWorldBox } from './src/rig-adapter.js';
+import { EXPRESSION_OPTIONS } from './src/expression-controller.js';
 
 // ======================================================
 // 1. Application State
@@ -23,6 +24,7 @@ const state = {
   activeCharId: 'student_01',
   form: 'normal',        // 'normal' | 'mask'
   poseMode: 'idle',      // 'idle' | 'rest'
+  expression: 'normal',  // 'normal' | 'smile' | 'laugh' | 'tongue_tease' | 'tongue_hungry' | 'angry' | 'pout'
   mood: 50,
   inspectHideHair: false,
   inspectHideEyes: false,
@@ -252,7 +254,7 @@ const CAPTURE_6_KEYS = ['front', 'angle', 'side', 'back', 'low', 'top'];
 
 const camPresetState = { angleKey: 'front', focusKey: 'full' };
 const inspectState = { drawerOpen: false, turntableActive: false, turntableSecPerRev: 12 };
-const drawerState = { outfitOpen: false, poseOpen: false };
+const drawerState = { outfitOpen: false, expressionOpen: false, poseOpen: false };
 const camPresetAnim = { active: false, targetPos: new THREE.Vector3(), targetLook: new THREE.Vector3() };
 
 controls.addEventListener('start', () => {
@@ -408,6 +410,11 @@ const ui = {
   btnOutfitAllOn: document.getElementById('btn-outfit-all-on'),
   btnOutfitAllOff: document.getElementById('btn-outfit-all-off'),
   btnOutfitClose: document.getElementById('btn-outfit-close'),
+  btnExpression: document.getElementById('btn-expression'),
+  expressionFloatLayer: document.getElementById('expression-float-layer'),
+  expressionFloatPins: document.getElementById('expression-float-pins'),
+  btnExpressionReset: document.getElementById('btn-expression-reset'),
+  btnExpressionClose: document.getElementById('btn-expression-close'),
   btnPoseDrawer: document.getElementById('btn-pose-drawer'),
   poseDrawer: document.getElementById('pose-drawer'),
   poseModeBtns: document.querySelectorAll('.pose-mode-btn'),
@@ -765,9 +772,128 @@ function updateClothingCallouts() {
   }
 }
 
+const expressionFloatEntries = [];
+const _exprHeadWorld = new THREE.Vector3();
+const _exprHeadEdge = new THREE.Vector3();
+const _exprProjCenter = new THREE.Vector3();
+const _exprProjEdge = new THREE.Vector3();
+
+function syncExpressionPillState() {
+  for (const entry of expressionFloatEntries) {
+    const active = state.expression === entry.id;
+    entry.btn.classList.toggle('active', active);
+    entry.btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  }
+}
+
+function setManualExpression(exprId = 'normal') {
+  state.expression = exprId || 'normal';
+  syncExpressionPillState();
+}
+
+function renderExpressionPills() {
+  if (!ui.expressionFloatPins) return;
+  if (expressionFloatEntries.length === EXPRESSION_OPTIONS.length) {
+    syncExpressionPillState();
+    return;
+  }
+  ui.expressionFloatPins.textContent = '';
+  expressionFloatEntries.length = 0;
+
+  for (const opt of EXPRESSION_OPTIONS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `expression-pill ${opt.side === 'left' ? 'side-left' : 'side-right'}`;
+    btn.dataset.expression = opt.id;
+    btn.innerHTML = `<span class="expression-pill-icon" aria-hidden="true">${opt.icon}</span><span>${opt.label}</span>`;
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setManualExpression(opt.id);
+    });
+    ui.expressionFloatPins.appendChild(btn);
+    expressionFloatEntries.push({ id: opt.id, side: opt.side, btn });
+  }
+  syncExpressionPillState();
+}
+
+function updateExpressionFloatingPositions() {
+  if (!drawerState.expressionOpen || expressionFloatEntries.length === 0) return;
+  const formObj = getActiveFormObj();
+  if (!formObj) return;
+
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const isCompact = vw <= 600;
+  const leftSafeEdge = isCompact ? 68 : 92;
+  const rightSafeEdge = vw - (isCompact ? 68 : 92);
+
+  if (formObj.rig?.getHeadWorldPosition) {
+    formObj.rig.getHeadWorldPosition(_exprHeadWorld);
+  } else {
+    _exprHeadWorld.set(0, 1.50, 0);
+  }
+
+  _exprProjCenter.copy(_exprHeadWorld).project(camera);
+  let headX = (_exprProjCenter.x * 0.5 + 0.5) * vw;
+  let headY = (-_exprProjCenter.y * 0.5 + 0.5) * vh;
+
+  // Estimate on-screen face half-width from camera-right offset (~0.10m from head center)
+  _exprHeadEdge.set(1, 0, 0).applyQuaternion(camera.quaternion).multiplyScalar(0.105).add(_exprHeadWorld);
+  _exprProjEdge.copy(_exprHeadEdge).project(camera);
+  const edgeX = (_exprProjEdge.x * 0.5 + 0.5) * vw;
+  const projectedFaceHalfW = Math.abs(edgeX - headX);
+
+  headX = clamp(headX, vw * 0.34, vw * 0.66);
+  headY = clamp(headY, Math.max(150, vh * 0.28), Math.min(vh - 150, vh * 0.62));
+
+  const faceClearance = clamp(projectedFaceHalfW + (isCompact ? 18 : 28), isCompact ? 64 : 92, isCompact ? 132 : 195);
+  const leftGroup = expressionFloatEntries.filter((e) => e.side === 'left');
+  const rightGroup = expressionFloatEntries.filter((e) => e.side === 'right');
+
+  const topLimit = 86;
+  const bottomLimit = vh - 86;
+  const gapY = clamp(Math.round(vh * 0.068), isCompact ? 38 : 44, 54);
+
+  const layoutColumn = (group, isLeft) => {
+    const n = group.length;
+    if (n === 0) return;
+    const totalH = (n - 1) * gapY;
+    let startY = headY - totalH * 0.5;
+    if (startY < topLimit) startY = topLimit;
+    if (startY + totalH > bottomLimit) startY = Math.max(topLimit, bottomLimit - totalH);
+
+    for (let i = 0; i < n; i++) {
+      const entry = group[i];
+      const pillW = entry.btn.offsetWidth || (isCompact ? 96 : 122);
+      const py = startY + i * gapY;
+      // Gentle outward arc near middle rows so pills frame the face cleanly
+      const midOffset = Math.abs(i - (n - 1) * 0.5);
+      const arcExtra = Math.max(0, 1.0 - midOffset * 0.65) * (isCompact ? 6 : 12);
+
+      if (isLeft) {
+        // .side-left uses translate(-100%, -50%), so style.left is the pill's RIGHT edge
+        const minRightEdge = leftSafeEdge + pillW;
+        const px = clamp(headX - faceClearance - arcExtra, minRightEdge, Math.max(minRightEdge, vw * 0.44));
+        entry.btn.style.left = `${Math.round(px)}px`;
+        entry.btn.style.top = `${Math.round(py)}px`;
+      } else {
+        // .side-right uses translate(0, -50%), so style.left is the pill's LEFT edge
+        const maxLeftEdge = rightSafeEdge - pillW;
+        const px = clamp(headX + faceClearance + arcExtra, Math.min(maxLeftEdge, vw * 0.56), maxLeftEdge);
+        entry.btn.style.left = `${Math.round(px)}px`;
+        entry.btn.style.top = `${Math.round(py)}px`;
+      }
+    }
+  };
+
+  layoutColumn(leftGroup, true);
+  layoutColumn(rightGroup, false);
+}
+
 function closeAllDrawers(except = null) {
   if (except !== 'inspect') setInspectDrawerOpen(false);
   if (except !== 'outfit') setOutfitDrawerOpen(false);
+  if (except !== 'expression') setExpressionDrawerOpen(false);
   if (except !== 'pose') setPoseDrawerOpen(false);
 }
 
@@ -796,6 +922,25 @@ function setOutfitDrawerOpen(open) {
   ui.btnOutfit?.setAttribute('aria-expanded', drawerState.outfitOpen ? 'true' : 'false');
   if (drawerState.outfitOpen) {
     updateClothingCallouts();
+  }
+}
+
+function setExpressionDrawerOpen(open) {
+  drawerState.expressionOpen = !!open;
+  if (drawerState.expressionOpen) {
+    if (state.inspectSkeleton) setSkeletonMode(false);
+    if (state.inspectAiSkeleton) setAiSkeletonMode(false);
+    closeAllDrawers('expression');
+    renderExpressionPills();
+    applyCameraPreset('face', camPresetState.angleKey);
+  }
+  document.body.classList.toggle('expression-mode-active', drawerState.expressionOpen);
+  ui.expressionFloatLayer?.classList.toggle('open', drawerState.expressionOpen);
+  ui.expressionFloatLayer?.setAttribute('aria-hidden', drawerState.expressionOpen ? 'false' : 'true');
+  ui.btnExpression?.classList.toggle('open', drawerState.expressionOpen);
+  ui.btnExpression?.setAttribute('aria-expanded', drawerState.expressionOpen ? 'true' : 'false');
+  if (drawerState.expressionOpen) {
+    updateExpressionFloatingPositions();
   }
 }
 
@@ -1123,12 +1268,16 @@ async function loadAndActivateCharacter(charId) {
 // ======================================================
 ui.btnMask?.addEventListener('click', () => {
   if (state.loading || transformCtrl.isTransforming()) return;
+  setManualExpression('normal');
   const dir = state.form === 'normal' ? 1 : -1;
   transformCtrl.start(dir, getActiveCharConfig(), state.mood);
 });
 
 ui.btnOutfit?.addEventListener('click', () => setOutfitDrawerOpen(!drawerState.outfitOpen));
 ui.btnOutfitClose?.addEventListener('click', () => setOutfitDrawerOpen(false));
+ui.btnExpression?.addEventListener('click', () => setExpressionDrawerOpen(!drawerState.expressionOpen));
+ui.btnExpressionReset?.addEventListener('click', () => setManualExpression('normal'));
+ui.btnExpressionClose?.addEventListener('click', () => setExpressionDrawerOpen(false));
 ui.btnPoseDrawer?.addEventListener('click', () => setPoseDrawerOpen(!drawerState.poseOpen));
 ui.btnInspectDrawer?.addEventListener('click', () => setInspectDrawerOpen(!inspectState.drawerOpen));
 
@@ -1293,6 +1442,7 @@ if (ui.moodTrack) {
     if (nextMood === state.mood) return;
     state.mood = nextMood;
     state.charMoods[state.activeCharId] = nextMood;
+    if (state.expression !== 'normal') setManualExpression('normal');
     updateHUD();
   };
 
@@ -1671,6 +1821,7 @@ function animate() {
       poseMode: state.poseMode,
       mood: state.mood,
       txOverlay,
+      manualExpression: state.expression
     });
     formObj.materials.updateFrame();
   }
@@ -1692,6 +1843,9 @@ function animate() {
 
   if (drawerState.outfitOpen) {
     updateClothingCallouts();
+  }
+  if (drawerState.expressionOpen) {
+    updateExpressionFloatingPositions();
   }
   if (state.inspectSkeleton) {
     boneManipulator.update();
