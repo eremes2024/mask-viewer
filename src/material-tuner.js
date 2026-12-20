@@ -65,6 +65,173 @@ function isBodySkinMesh(name, matName) {
   return s.includes('o_body') || s.includes('body_cf');
 }
 
+const DQS_PARS_GLSL = `
+#ifdef USE_SKINNING
+void dqsMat4ToDQ( const in mat4 m, out vec4 qr, out vec4 qd, out vec3 sc ) {
+  float sx = max( length( m[0].xyz ), 1e-6 );
+  float sy = max( length( m[1].xyz ), 1e-6 );
+  float sz = max( length( m[2].xyz ), 1e-6 );
+  vec3 r0 = m[0].xyz / sx;
+  vec3 r1 = m[1].xyz / sy;
+  vec3 r2 = m[2].xyz / sz;
+  if ( dot( cross( r0, r1 ), r2 ) < 0.0 ) {
+    r2 = -r2;
+    sz = -sz;
+  }
+  // Ensure exact orthonormal SO(3) rotation basis even under tiny numerical drift
+  r1 = normalize( r1 - dot( r0, r1 ) * r0 );
+  r2 = cross( r0, r1 );
+  sc = vec3( sx, sy, sz );
+
+  float m00 = r0.x, m10 = r0.y, m20 = r0.z;
+  float m01 = r1.x, m11 = r1.y, m21 = r1.z;
+  float m02 = r2.x, m12 = r2.y, m22 = r2.z;
+  float tr = m00 + m11 + m22;
+  if ( tr > 0.0 ) {
+    float s = 2.0 * sqrt( max( tr + 1.0, 1e-8 ) );
+    qr = vec4( ( m21 - m12 ) / s, ( m02 - m20 ) / s, ( m10 - m01 ) / s, 0.25 * s );
+  } else if ( m00 > m11 && m00 > m22 ) {
+    float s = 2.0 * sqrt( max( 1.0 + m00 - m11 - m22, 1e-8 ) );
+    qr = vec4( 0.25 * s, ( m01 + m10 ) / s, ( m02 + m20 ) / s, ( m21 - m12 ) / s );
+  } else if ( m11 > m22 ) {
+    float s = 2.0 * sqrt( max( 1.0 + m11 - m00 - m22, 1e-8 ) );
+    qr = vec4( ( m01 + m10 ) / s, 0.25 * s, ( m12 + m21 ) / s, ( m02 - m20 ) / s );
+  } else {
+    float s = 2.0 * sqrt( max( 1.0 + m22 - m00 - m11, 1e-8 ) );
+    qr = vec4( ( m02 + m20 ) / s, ( m12 + m21 ) / s, 0.25 * s, ( m10 - m01 ) / s );
+  }
+  qr = normalize( qr );
+
+  vec3 t = m[3].xyz;
+  qd = vec4(
+    0.5 * ( qr.w * t + cross( t, qr.xyz ) ),
+    -0.5 * dot( t, qr.xyz )
+  );
+}
+
+vec3 dqsRotate( const in vec4 q, const in vec3 v ) {
+  return v + 2.0 * cross( q.xyz, cross( q.xyz, v ) + q.w * v );
+}
+#endif
+`;
+
+const DQS_BASE_GLSL = `
+#ifdef USE_SKINNING
+  mat4 boneMatX = getBoneMatrix( skinIndex.x );
+  mat4 boneMatY = getBoneMatrix( skinIndex.y );
+  mat4 boneMatZ = getBoneMatrix( skinIndex.z );
+  mat4 boneMatW = getBoneMatrix( skinIndex.w );
+
+  vec4 dqsBr = vec4( 0.0 );
+  vec4 dqsBd = vec4( 0.0 );
+  vec3 dqsScale = vec3( 0.0 );
+  vec4 dqsRef = vec4( 0.0 );
+  float dqsWSum = 0.0;
+  bool dqsHasRef = false;
+
+  if ( skinWeight.x > 1e-5 ) {
+    vec4 qr0, qd0; vec3 sc0;
+    dqsMat4ToDQ( bindMatrixInverse * boneMatX * bindMatrix, qr0, qd0, sc0 );
+    dqsRef = qr0;
+    dqsHasRef = true;
+    dqsBr += skinWeight.x * qr0;
+    dqsBd += skinWeight.x * qd0;
+    dqsScale += skinWeight.x * sc0;
+    dqsWSum += skinWeight.x;
+  }
+  if ( skinWeight.y > 1e-5 ) {
+    vec4 qr1, qd1; vec3 sc1;
+    dqsMat4ToDQ( bindMatrixInverse * boneMatY * bindMatrix, qr1, qd1, sc1 );
+    float sg1 = ( dqsHasRef && dot( qr1, dqsRef ) < 0.0 ) ? -1.0 : 1.0;
+    if ( !dqsHasRef ) { dqsRef = qr1; dqsHasRef = true; }
+    dqsBr += ( skinWeight.y * sg1 ) * qr1;
+    dqsBd += ( skinWeight.y * sg1 ) * qd1;
+    dqsScale += skinWeight.y * sc1;
+    dqsWSum += skinWeight.y;
+  }
+  if ( skinWeight.z > 1e-5 ) {
+    vec4 qr2, qd2; vec3 sc2;
+    dqsMat4ToDQ( bindMatrixInverse * boneMatZ * bindMatrix, qr2, qd2, sc2 );
+    float sg2 = ( dqsHasRef && dot( qr2, dqsRef ) < 0.0 ) ? -1.0 : 1.0;
+    if ( !dqsHasRef ) { dqsRef = qr2; dqsHasRef = true; }
+    dqsBr += ( skinWeight.z * sg2 ) * qr2;
+    dqsBd += ( skinWeight.z * sg2 ) * qd2;
+    dqsScale += skinWeight.z * sc2;
+    dqsWSum += skinWeight.z;
+  }
+  if ( skinWeight.w > 1e-5 ) {
+    vec4 qr3, qd3; vec3 sc3;
+    dqsMat4ToDQ( bindMatrixInverse * boneMatW * bindMatrix, qr3, qd3, sc3 );
+    float sg3 = ( dqsHasRef && dot( qr3, dqsRef ) < 0.0 ) ? -1.0 : 1.0;
+    if ( !dqsHasRef ) { dqsRef = qr3; dqsHasRef = true; }
+    dqsBr += ( skinWeight.w * sg3 ) * qr3;
+    dqsBd += ( skinWeight.w * sg3 ) * qd3;
+    dqsScale += skinWeight.w * sc3;
+    dqsWSum += skinWeight.w;
+  }
+
+  float dqsLen = length( dqsBr );
+  vec4 dqsQr = vec4( 0.0, 0.0, 0.0, 1.0 );
+  vec3 dqsTrans = vec3( 0.0 );
+  if ( dqsLen > 1e-5 ) {
+    dqsQr = dqsBr / dqsLen;
+    vec4 dqsQd = dqsBd / dqsLen;
+    // Exact Plucker renormalization (dot(qr, qd) == 0)
+    dqsQd -= dot( dqsQr, dqsQd ) * dqsQr;
+    dqsTrans = 2.0 * ( dqsQr.w * dqsQd.xyz - dqsQd.w * dqsQr.xyz + cross( dqsQr.xyz, dqsQd.xyz ) );
+    dqsScale = ( dqsWSum > 1e-5 ) ? ( dqsScale / dqsWSum ) : vec3( 1.0 );
+  } else {
+    dqsScale = vec3( 1.0 );
+  }
+#endif
+`;
+
+const DQS_NORMAL_GLSL = `
+#ifdef USE_SKINNING
+  objectNormal = dqsRotate( dqsQr, objectNormal );
+  #ifdef USE_TANGENT
+    objectTangent = dqsRotate( dqsQr, objectTangent );
+  #endif
+#endif
+`;
+
+const DQS_VERTEX_GLSL = `
+#ifdef USE_SKINNING
+  transformed = dqsRotate( dqsQr, transformed * dqsScale ) + dqsTrans;
+#endif
+`;
+
+/**
+ * Patch a Three.js SkinnedMesh material to use Dual-Quaternion Skinning (DQS, Blender "Preserve Volume")
+ * instead of Linear Blend Skinning (LBS), eliminating 90-deg elbow/knee/shoulder volume collapse & twist pinch
+ * while preserving Barefoot_Flat morph targets, PBR lighting, and Slow Morph clipping planes.
+ */
+function applyDualQuaternionSkinning(mat) {
+  if (!mat || mat.userData?.__dqsApplied) return mat;
+  mat.userData = mat.userData || {};
+  mat.userData.__dqsApplied = true;
+
+  const prevCacheKey = typeof mat.customProgramCacheKey === 'function' ? mat.customProgramCacheKey.bind(mat) : null;
+  mat.customProgramCacheKey = () => `${prevCacheKey ? prevCacheKey() + '|' : ''}dqs-preserve-volume-v1`;
+
+  const prevCompile = typeof mat.onBeforeCompile === 'function' ? mat.onBeforeCompile.bind(mat) : null;
+  mat.onBeforeCompile = (shader, renderer) => {
+    if (prevCompile) prevCompile(shader, renderer);
+    if (
+      shader.vertexShader.includes('#include <skinning_pars_vertex>') &&
+      shader.vertexShader.includes('#include <skinbase_vertex>') &&
+      shader.vertexShader.includes('#include <skinning_vertex>')
+    ) {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\n${DQS_PARS_GLSL}`)
+        .replace('#include <skinbase_vertex>', DQS_BASE_GLSL)
+        .replace('#include <skinnormal_vertex>', DQS_NORMAL_GLSL)
+        .replace('#include <skinning_vertex>', DQS_VERTEX_GLSL);
+    }
+  };
+  return mat;
+}
+
 const _weldPosA = new THREE.Vector3();
 const _weldPosB = new THREE.Vector3();
 const _weldNormA = new THREE.Vector3();
@@ -1161,7 +1328,7 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
         return cloned;
       }
 
-      // 5. Stockings / Pantyhose (prevent black edge artifacts & z-fighting)
+      // 5. Stockings / Pantyhose (prevent black edge artifacts & z-fighting; DQS matches body skin 1:1)
       if (isStockingMesh(meshName, matName)) {
         cloned.transparent = true;
         cloned.depthWrite = false;
@@ -1171,6 +1338,7 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
         cloned.polygonOffsetUnits = -1;
         if (cloned.roughness !== undefined) cloned.roughness = 0.38;
         obj.renderOrder = 2;
+        if (obj.isSkinnedMesh) applyDualQuaternionSkinning(cloned);
         cloned.needsUpdate = true;
         return cloned;
       }
@@ -1188,15 +1356,17 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
         }
       }
 
-      // 7. Body skin
+      // 7. Body skin (Dual-Quaternion Skinning preserves elbow/shoulder/knee/wrist volume natively!)
       if (isBodySkinMesh(meshName, matName)) {
         if (cloned.roughness !== undefined) cloned.roughness = matCfg.skinRoughness ?? 0.56;
         if (cloned.metalness !== undefined) cloned.metalness = 0.02;
+        if (obj.isSkinnedMesh) applyDualQuaternionSkinning(cloned);
         cloned.needsUpdate = true;
         return cloned;
       }
 
-      // Default PBR polish
+      // Default PBR polish (apply DQS to skinned clothing sleeves/gloves/shorts so garments follow skin 1:1)
+      if (obj.isSkinnedMesh) applyDualQuaternionSkinning(cloned);
       cloned.needsUpdate = true;
       return cloned;
     });
@@ -1216,12 +1386,13 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
     }
   });
 
-  // Shared clay material for Inspect Clay Mode
+  // Shared clay material for Inspect Clay Mode (with DQS so Clay inspection matches live skinning)
   const clayMaterial = new THREE.MeshStandardMaterial({
     color: 0xb8bdc6,
     roughness: 0.82,
     metalness: 0.02
   });
+  applyDualQuaternionSkinning(clayMaterial);
 
   const hairMeshSet = new Set(hairMeshes);
   const glassesMeshSet = new Set(glassesMeshes);

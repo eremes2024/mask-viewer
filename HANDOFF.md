@@ -30,10 +30,11 @@ Last Push By: Account 1
   - Mood base: `neutral`, `normal_low`, `normal_mid`, `normal_high`, `mask_low`, `mask_mid`, `mask_high`
   - Reactions: `react_head_shy`, `react_head_surprised`, `react_body_fluster`, `react_mask_tease`
   - Transform/Takeoff: `tx_low_start`, `tx_low_mid`, `tx_low_end`, `tx_mid_start`, `tx_mid_mid`, `tx_mid_end`, `tx_high_start`, `tx_high_mid`, `tx_high_end`, `tx_surprised`, `tx_suction`, `tx_mask_awaken`, `tx_takeoff_pull`, `tx_relief`
-- **Rig / Pose-Drag / Self-Collision Spec (`src/rig-adapter.js`, `src/self-collision.js`, `src/glb-loader.js`):**
+- **Dual-Quaternion Skinning, Rig & Self-Collision Spec (`src/material-tuner.js`, `src/rig-adapter.js`, `src/self-collision.js`, `src/glb-loader.js`):**
+  - **Dual-Quaternion Skinning (DQS — Blender Preserve Volume)** via `applyDualQuaternionSkinning()` (`dqs-preserve-volume-v1`) on body skin (`o_body_cf.001`), stockings (`o_panst_a`), skinned clothing garments, and Inspect `clayMaterial` (leaves locked head/mask shader `glb-green-rubber-mask-jawcut-v12`, hair, eyes, and glasses 100% untouched). Uses `bindMatrixInverse * boneMat * bindMatrix` column-normalized Shepperd quaternion conversion, shortest-path hemisphere alignment, Plücker renormalization, and pivot-safe scale preservation.
   - Cross-leg skin weight sanitization (`sanitizeCrossLegSkinWeights`) on both forms.
   - Skinned-mesh `getVertexPosition()` joint centroids for hips, knees, elbows, and corrective leaf bones; shoulder/clavicle pivots aligned to `armCenterZ` with `MAX_SHOULDER_LIFT_RAD = 10.5°`.
-  - Elbow 1-axis hinge capped at `90°` user drag (`elbowL/R: [-10, 74]`) with symmetric half-angle `elboDam` (50%) + `elboUraDam` (48%), `elboUraS` (`+26 mm` inner-crease fill), and `low01S` (`push = 0`, radial `0.06/0.14`).
+  - DQS-calibrated elbow (`50%` symmetric `elboDam`/`elboUraDam` + subtle 2–4 mm cushions, pure rigid forearm `low01S`, user bend capped at `90°`) and knee (`46%` `kneeDam`, `38%` `kneeBack`, subtle cushions) drivers.
   - Self-collision probes cover upper-arm shaft (`t = 0.46, 0.72`), elbow, forearm midpoint, palm, knees, and feet (including `sampleHandlePenetration`).
 - **Protected `index.html` IDs (do NOT delete or rename):**
   - Mask / Speech: `#btn-mask`, `#btn-mask-confirm`, `#btn-mask-cancel`, `#btn-speech-hide`, `#btn-speech-show`
@@ -49,7 +50,7 @@ Last Push By: Account 1
 - UI/Story (Acc 2): `index.html`, `style.css`, `responses.json`
 
 ## 4. Current Open Tasks
-- **Account 1 Tasks (3D / Proportions / Fixes):** Pending user visual verification of shoulder lift pivot, 90° elbow inner-crease fill, and upper-arm torso self-collision on Cloudflare Pages.
+- **Account 1 Tasks (3D / Proportions / Fixes):** Pending user visual verification of Dual-Quaternion Skinning (Preserve Volume) on elbows, shoulders, knees, and wrists on Cloudflare Pages.
 - **Pose Requests (Account 2 → Account 1):** None
 - **UI Hook Requests (Account 2 → Account 1):** None
 - **Account 2 Tasks (UI / Story):** None
