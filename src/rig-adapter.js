@@ -1449,14 +1449,22 @@ export function createRigAdapter(modelRoot, meta = {}) {
       const elbowBone = bones[`lowerArm${s}`];
       if (elbowBone) {
         const fb = getAlignedBoneWorldPos(elbowBone, new THREE.Vector3());
-        const elbowC = measureSkinnedJointCenter(
+        // Exclude olecranon tip bones (Elbo_dam / Elbo_low) which sit at the back outer elbow (-Z, distal)
+        // and pulled the hinge pivot backward, crushing the inner forearm into a thin pinch at 90 deg bend!
+        const elbowShaft = measureSkinnedJointCenter(
           bodyMesh,
-          new RegExp(`^(?:cf_J_)?Arm(?:Up0[23]|Elbo_dam|Elbo_low|Elboura).*_${s}$`, 'i'),
-          new RegExp(`^(?:cf_J_)?ArmLow0[12].*_${s}$`, 'i'),
+          new RegExp(`^(?:cf_J_)?ArmUp0[0-3](?:_dam|_s)?_${s}$`, 'i'),
+          new RegExp(`^(?:cf_J_)?ArmLow0[12](?:_dam|_s)?_${s}$`, 'i'),
           fb,
           0.14
         );
-        refineAnchor(`lowerArm${s}`, elbowBone, elbowC);
+        const armMidZ = restLandmarks.hasArmMeasurement ? restLandmarks.meshArmZ : fb.z;
+        const elbowCentered = new THREE.Vector3(
+          elbowShaft ? elbowShaft.x : fb.x,
+          restLandmarks.meshArmY,
+          armMidZ + 0.006
+        );
+        refineAnchor(`lowerArm${s}`, elbowBone, elbowCentered);
       }
     }
   }
@@ -2073,15 +2081,15 @@ export function createRigAdapter(modelRoot, meta = {}) {
     if (theta < 1e-4) return;
     const sinHalf = Math.sin(theta * 0.5);
 
-    // Outer elbow (cf_J_ArmElbo_dam_01 -> leaf cf_J_ArmElbo_low_s): 50% half-angle + smooth radial volume support
+    // Outer elbow (cf_J_ArmElbo_dam_01 -> leaf cf_J_ArmElbo_low_s): 50% half-angle around centered hinge + neat outer curve
     driveCorrectiveBone(corr.elboDam, theta, 0.50, sinHalf, 0, 0, 0);
-    driveCorrectiveBone(corr.elboLowS, 0, 0, sinHalf, 0.08, 0.14, 0);
+    driveCorrectiveBone(corr.elboLowS, 0, 0, sinHalf, 0.05, 0.09, 0);
 
-    // Proximal inner elbow (leaf cf_J_ArmElboura_s): centered on its own skin patch, gentle perpendicular cushion
-    driveCorrectiveBone(corr.elboUraS, 0, 0, sinHalf, 0.06, 0.10, 0);
+    // Proximal inner elbow (leaf cf_J_ArmElboura_s): centered on its own skin patch, perpendicular crease cushion
+    driveCorrectiveBone(corr.elboUraS, 0, 0, sinHalf, 0.06, 0.14, 0);
 
-    // Upper forearm collar (leaf cf_J_ArmLow01_s under cf_J_ArmLow01): gentle -12% collar blend + radial cushion
-    driveCorrectiveBone(corr.low01S, theta, -0.12, sinHalf, 0.06, 0.11, 0);
+    // Upper forearm (leaf cf_J_ArmLow01_s under cf_J_ArmLow01): ZERO counter-rotation (no forearm kink!) + radial thickness support
+    driveCorrectiveBone(corr.low01S, 0, 0, sinHalf, 0.07, 0.14, 0);
   }
 
   /**
@@ -2264,7 +2272,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
     // Progressive forearm + wrist supination/pronation around dynamic worldForearmDir (ZERO twist on cf_J_ArmLow01 elbow hinge!):
     // 0% at elbow (ArmLow01) -> +45% mid-forearm (ArmLow02_dam, capped ±32°) -> +75% wrist cuff (capped ±48°) -> +100% hand
-    const userForearmRollRad = supinSign * clamp(uElbowRad * 0.18, 0, THREE.MathUtils.degToRad(14.0));
+    const userForearmRollRad = supinSign * clamp(uElbowRad * 0.08, 0, THREE.MathUtils.degToRad(6.0));
     const maxForearmMin = wTx > 1e-4
       ? THREE.MathUtils.degToRad(-72.0)
       : THREE.MathUtils.degToRad(side === 'R' ? -58.0 : -62.0);
