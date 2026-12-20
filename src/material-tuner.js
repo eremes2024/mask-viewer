@@ -113,7 +113,7 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds) {
   };
 
   physMat.userData.maskShaderUniforms = uniforms;
-  physMat.customProgramCacheKey = () => 'glb-green-rubber-mask-jawcut-v7';
+  physMat.customProgramCacheKey = () => 'glb-green-rubber-mask-jawcut-v8';
 
   physMat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -170,22 +170,58 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds) {
           float curve = 1.0 - pow(1.0 - s, 1.55);
           float jawCutY = mix(uChinY, uNapeY, curve);
 
+          // Pull back ONLY the front submental center (~5-8%) away from the neck fold
+          // without altering chin tip, side jawline, ears, or nape.
+          float subCenterX = 1.0 - smoothstep(0.0, 0.42, nx);
+          float subCenterZ = smoothstep(0.06, 0.28, nz) * (1.0 - smoothstep(0.46, 0.66, nz));
+          jawCutY += subCenterX * subCenterZ * 0.022;
+
+          // Tiny soft upward notch at bottom center of back nape where the sealed seam meets
+          float napeNotchX = exp(-pow(nx / 0.095, 2.0));
+          float napeNotchZ = smoothstep(-0.20, -0.52, nz);
+          jawCutY += napeNotchX * napeNotchZ * 0.026;
+
           // Keep protruding ear geometry solidly green without denting the neck line below it
           float earKeep = smoothstep(0.78, 0.93, nx) * smoothstep(-0.24, 0.14, nz) * (1.0 - smoothstep(0.28, 0.62, nz));
           jawCutY -= earKeep * 0.085;
 
           // Balanced natural feather: smooth latex edge without hard step or wide pink smudge
           return smoothstep(jawCutY - uEdgeSoft, jawCutY + uEdgeSoft, ny);
+        }
+
+        // Sealed back-of-head vertical seam (The Mask 1994):
+        // returns vec2(seamDepth, seamSlope) for darker-green crease + subtle normal micro-bump
+        vec2 evalBackSeam(vec3 p) {
+          float ny = (p.y - uHeadMinY) / uHeadHeight;
+          float dx = (p.x - uHeadCenterX) / uHeadHalfW;
+          float nz = (p.z - uHeadCenterZ) / uHeadHalfD;
+
+          float backZone = smoothstep(-0.18, -0.45, nz);
+          // Starts at nape center and rises ~45-50% up the back of the head, fading out smoothly below crown
+          float heightEnv = smoothstep(uNapeY - 0.01, uNapeY + 0.04, ny) * (1.0 - smoothstep(0.46, 0.66, ny));
+          float env = backZone * heightEnv;
+
+          float groove = exp(-pow(dx / 0.018, 2.0));
+          float softShadow = exp(-pow(dx / 0.055, 2.0));
+          float seamDepth = env * (groove * 0.72 + softShadow * 0.28);
+
+          // Signed derivative of recessed groove for subtle left/right lip normal shading
+          float slopeNorm = dx / 0.028;
+          float seamSlope = -slopeNorm * exp(-slopeNorm * slopeNorm) * env;
+          return vec2(seamDepth, seamSlope);
         }`
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
         float maskF = evalGreenMaskFactor(vMaskWorldRestPos);
+        vec2 backSeamCol = evalBackSeam(vMaskWorldRestPos);
         // Preserve original GLB head skin texture below jawline so neck/chin matches body seamlessly
         float luma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
         float detail = mix(0.84, 1.12, clamp(luma, 0.0, 1.0));
         vec3 greenRubberRgb = uMaskGreen * detail;
+        // Tightly sealed darker-green vertical crease on back of head (never exposes skin)
+        greenRubberRgb *= (1.0 - backSeamCol.x * 0.30);
         vec3 fallbackNeckRgb = uNeckSkin * mix(0.88, 1.08, clamp(luma, 0.0, 1.0));
         vec3 neckSkinRgb = mix(fallbackNeckRgb, diffuseColor.rgb, uHasHeadMap);
         diffuseColor.rgb = mix(neckSkinRgb, greenRubberRgb, maskF);`
@@ -194,7 +230,19 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds) {
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
         float maskFRough = evalGreenMaskFactor(vMaskWorldRestPos);
-        roughnessFactor = mix(uSkinRough, uMaskRough, maskFRough);`
+        vec2 backSeamRough = evalBackSeam(vMaskWorldRestPos);
+        roughnessFactor = mix(uSkinRough, uMaskRough, maskFRough);
+        roughnessFactor = mix(roughnessFactor, 0.88, backSeamRough.x * maskFRough);`
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        float maskFNorm = evalGreenMaskFactor(vMaskWorldRestPos);
+        vec2 backSeamNorm = evalBackSeam(vMaskWorldRestPos);
+        if (abs(backSeamNorm.y) > 0.001 && maskFNorm > 0.05) {
+          vec3 seamRightView = normalize((viewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
+          normal = normalize(normal + seamRightView * (backSeamNorm.y * maskFNorm * 0.28));
+        }`
       )
       .replace(
         '#include <clearcoat_roughness_fragment>',
