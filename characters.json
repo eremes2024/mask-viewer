@@ -43,8 +43,8 @@
           "jawCut": {
             "chinY": -0.015,
             "earUnderY": 0.175,
-            "napeY": 0.22,
-            "edgeSoftness": 0.0045
+            "napeY": 0.245,
+            "edgeSoftness": 0.0075
           }
         }
       },
