@@ -23,10 +23,13 @@ const _vTarget = new THREE.Vector3();
 const _vDir0 = new THREE.Vector3();
 const _vDir1 = new THREE.Vector3();
 const _vFallback = new THREE.Vector3();
+const _vWorldAxis = new THREE.Vector3();
+const _vTangent = new THREE.Vector3();
 const _qWorldDelta = new THREE.Quaternion();
 const _qBoneWorld = new THREE.Quaternion();
 const _qBoneWorldInv = new THREE.Quaternion();
 const _qLocalDelta = new THREE.Quaternion();
+const _qHinge = new THREE.Quaternion();
 const _qIdentity = new THREE.Quaternion();
 
 function clamp(v, min, max) {
@@ -292,6 +295,52 @@ export function createSelfCollisionSystem({
     return true;
   }
 
+  /**
+   * Strict 1-axis anatomical hinge push-out for elbows (cf_J_ArmLow01_L/R):
+   * projects pushVec onto the hinge tangent only so the elbow NEVER twists or tilts sideways,
+   * and clamps the total bend angle inside [minAngleRad, maxAngleRad].
+   */
+  function applyHingePushOut(
+    bone,
+    restQ,
+    localHingeAxis,
+    curAngleRad,
+    pivotWorld,
+    probeWorld,
+    pushVec,
+    pivotOffsetLocal,
+    applyBonePivotCompensation,
+    weight = 0.65,
+    maxStepRad = 0.35,
+    minAngleRad = THREE.MathUtils.degToRad(3.0),
+    maxAngleRad = THREE.MathUtils.degToRad(102.0)
+  ) {
+    if (!bone || !restQ || !localHingeAxis) return { moved: false, angleRad: curAngleRad };
+    _vDir0.subVectors(probeWorld, pivotWorld);
+    if (_vDir0.lengthSq() < 0.0009) return { moved: false, angleRad: curAngleRad };
+
+    bone.getWorldQuaternion(_qBoneWorld);
+    _vWorldAxis.copy(localHingeAxis).applyQuaternion(_qBoneWorld).normalize();
+    _vTangent.crossVectors(_vWorldAxis, _vDir0);
+    const denom = _vTangent.lengthSq();
+    if (denom < 1e-6) return { moved: false, angleRad: curAngleRad };
+
+    const rawDelta = (_vTangent.dot(pushVec) * weight) / denom;
+    const dTheta = clamp(rawDelta, -maxStepRad, maxStepRad);
+    const nextAngle = clamp(curAngleRad + dTheta, minAngleRad, maxAngleRad);
+    if (Math.abs(nextAngle - curAngleRad) < 1e-4) {
+      return { moved: false, angleRad: curAngleRad };
+    }
+
+    _qHinge.setFromAxisAngle(localHingeAxis, nextAngle);
+    bone.quaternion.copy(restQ).multiply(_qHinge);
+    if (pivotOffsetLocal) {
+      applyBonePivotCompensation(bone, pivotOffsetLocal);
+    }
+    bone.updateMatrixWorld(true);
+    return { moved: true, angleRad: nextAngle };
+  }
+
   const ARM_COLLIDER_TAGS = new Set(['head', 'neck', 'chest', 'torso', 'pelvis', 'legL', 'legR']);
   const LEFT_LEG_TAGS = new Set(['legR']);
   const RIGHT_LEG_TAGS = new Set(['legL']);
@@ -304,16 +353,22 @@ export function createSelfCollisionSystem({
 
   /**
    * Resolve all active limb-vs-body / leg-vs-leg penetrations smoothly in-place.
-   * Called at the end of rig.update() ONLY when custom user pose is active.
+   * Called ONLY when custom user pose is active. Preserves strict 1-axis elbow/knee hinges.
    */
   function resolveLimbCollisions({
     modelRoot,
     armCalibL,
     armCalibR,
+    restQuaternions,
+    elbowAngles,
     bonePivots,
     applyBonePivotCompensation
   }) {
-    if (colliders.length === 0) return { resolvedCount: 0, maxPenMm: 0 };
+    const outElbowAngles = {
+      L: elbowAngles?.L ?? 0,
+      R: elbowAngles?.R ?? 0
+    };
+    if (colliders.length === 0) return { resolvedCount: 0, maxPenMm: 0, elbowAngles: outElbowAngles };
 
     modelRoot.updateMatrixWorld(true);
     updateWorldColliders();
@@ -324,6 +379,7 @@ export function createSelfCollisionSystem({
     // 1. Resolve Left & Right Arms (elbow -> forearmMid -> hand) over 3 quick relaxation passes
     const armConfigs = [
       {
+        key: 'L',
         sideSign: 1,
         upper: bones.upperArmL,
         lower: bones.lowerArmL,
@@ -331,6 +387,7 @@ export function createSelfCollisionSystem({
         calib: armCalibL
       },
       {
+        key: 'R',
         sideSign: -1,
         upper: bones.upperArmR,
         lower: bones.lowerArmR,
@@ -345,8 +402,9 @@ export function createSelfCollisionSystem({
       for (const arm of armConfigs) {
         if (!arm.upper || !arm.lower) continue;
         _vFallback.set(arm.sideSign * 0.7, 0.1, 0.7).normalize();
+        const restLowQ = restQuaternions?.get(arm.lower) || null;
 
-        // A. Elbow probe (pushed out by upperArm around shoulder socket)
+        // A. Elbow probe (pushed out by 3-DOF upperArm ball joint around shoulder socket)
         getAlignedBoneWorldPos(arm.upper, _vPivot);
         getAlignedBoneWorldPos(arm.lower, _vProbe);
         const penElbow = computeProbePushOut(_vProbe, armProbeElbowR, ARM_COLLIDER_TAGS, _vFallback, _vTotalPush);
@@ -367,7 +425,7 @@ export function createSelfCollisionSystem({
           }
         }
 
-        // B. Forearm midpoint probe (prevents forearm slicing through bust/waist)
+        // B. Forearm midpoint probe (3-DOF shoulder push-out + strict 1-axis elbow hinge adjustment)
         if (arm.hand) {
           getAlignedBoneWorldPos(arm.lower, _vProbe);
           getAlignedBoneWorldPos(arm.hand, _vProbe2);
@@ -375,7 +433,6 @@ export function createSelfCollisionSystem({
           const penMid = computeProbePushOut(_vProbe, armProbeMidR, ARM_COLLIDER_TAGS, _vFallback, _vTotalPush);
           if (penMid > 0.0008) {
             if (penMid * 1000 > maxPenMm) maxPenMm = penMid * 1000;
-            // Share push-out 60% upperArm + 40% lowerArm so forearm glides smoothly over chest/waist
             getAlignedBoneWorldPos(arm.upper, _vPivot);
             if (applySwingPushOut(
               arm.upper,
@@ -384,8 +441,8 @@ export function createSelfCollisionSystem({
               _vTotalPush,
               arm.calib?.hasPivotOffset ? arm.calib.pivotOffsetLocal : null,
               applyBonePivotCompensation,
-              0.62,
-              0.40
+              0.78,
+              0.42
             )) {
               anyMoved = true;
               resolvedCount++;
@@ -395,23 +452,28 @@ export function createSelfCollisionSystem({
             _vProbe.copy(_vPivot).lerp(_vProbe2, 0.52);
             const penMid2 = computeProbePushOut(_vProbe, armProbeMidR, ARM_COLLIDER_TAGS, _vFallback, _vTotalPush);
             if (penMid2 > 0.0008) {
-              if (applySwingPushOut(
+              const hingeRes = applyHingePushOut(
                 arm.lower,
+                restLowQ,
+                arm.calib?.localElbowBendAxis,
+                outElbowAngles[arm.key],
                 _vPivot,
                 _vProbe,
                 _vTotalPush,
                 arm.calib?.hasElbowPivotOffset ? arm.calib.elbowPivotOffsetLocal : null,
                 applyBonePivotCompensation,
-                1.0,
-                0.38
-              )) {
+                0.85,
+                0.32
+              );
+              outElbowAngles[arm.key] = hingeRes.angleRad;
+              if (hingeRes.moved) {
                 anyMoved = true;
                 resolvedCount++;
               }
             }
           }
 
-          // C. Hand/Palm probe (pushed out 55% lowerArm + 45% upperArm so palm rests flush on skin)
+          // C. Hand/Palm probe (strict 1-axis elbow hinge + 3-DOF shoulder ball joint so palm rests flush on skin)
           if (arm.calib?.palmLocalAnchor) {
             _vProbe.copy(arm.calib.palmLocalAnchor).applyMatrix4(arm.hand.matrixWorld);
           } else {
@@ -421,20 +483,25 @@ export function createSelfCollisionSystem({
           if (penHand > 0.0008) {
             if (penHand * 1000 > maxPenMm) maxPenMm = penHand * 1000;
             getAlignedBoneWorldPos(arm.lower, _vPivot);
-            if (applySwingPushOut(
+            const hingeRes = applyHingePushOut(
               arm.lower,
+              restLowQ,
+              arm.calib?.localElbowBendAxis,
+              outElbowAngles[arm.key],
               _vPivot,
               _vProbe,
               _vTotalPush,
               arm.calib?.hasElbowPivotOffset ? arm.calib.elbowPivotOffsetLocal : null,
               applyBonePivotCompensation,
-              0.58,
-              0.42
-            )) {
+              0.68,
+              0.38
+            );
+            outElbowAngles[arm.key] = hingeRes.angleRad;
+            if (hingeRes.moved) {
               anyMoved = true;
               resolvedCount++;
             }
-            // Re-check hand probe and finish any remaining penetration via upperArm
+            // Re-check hand probe and finish any remaining penetration via 3-DOF upperArm
             if (arm.calib?.palmLocalAnchor) {
               _vProbe.copy(arm.calib.palmLocalAnchor).applyMatrix4(arm.hand.matrixWorld);
             } else {
@@ -450,8 +517,8 @@ export function createSelfCollisionSystem({
                 _vTotalPush,
                 arm.calib?.hasPivotOffset ? arm.calib.pivotOffsetLocal : null,
                 applyBonePivotCompensation,
-                1.02,
-                0.42
+                1.04,
+                0.44
               )) {
                 anyMoved = true;
                 resolvedCount++;
@@ -542,7 +609,7 @@ export function createSelfCollisionSystem({
       if (!anyLegMoved) break;
     }
 
-    return { resolvedCount, maxPenMm };
+    return { resolvedCount, maxPenMm, elbowAngles: outElbowAngles };
   }
 
   /**
