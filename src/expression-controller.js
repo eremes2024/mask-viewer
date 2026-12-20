@@ -275,17 +275,17 @@ export function createExpressionController(modelRoot, formKey = 'normal') {
     const baseWeight = 1.0 - wTx * 0.88;
     if (baseWeight > 0.02) {
       if (isLaughing) {
-        // Animated natural laugh: happy squinting eyes + rhythmic ~6.4Hz laugh cadence on mouth/jaw
-        const breathEnv = 0.68 + 0.32 * Math.sin(laughTime * 2.1);
-        const chuckle = 0.5 + 0.5 * Math.sin(laughTime * 6.4 * Math.PI * 2);
+        // Gentle natural laugh: happy squinting eyes + softer ~4.5Hz cadence on mouth/jaw
+        const breathEnv = 0.60 + 0.40 * Math.sin(laughTime * 1.75);
+        const chuckle = 0.5 + 0.5 * Math.sin(laughTime * 4.5 * Math.PI * 2);
         const burst = chuckle * breathEnv;
-        targetWeights.set('e04_warai', clamp01(0.92 * baseWeight));
-        targetWeights.set('e04_warai_cl', clamp01(0.24 * baseWeight));
-        targetWeights.set('g02_warai2', clamp01(0.78 * baseWeight));
-        targetWeights.set('g01_warai1', clamp01(0.32 * baseWeight));
-        targetWeights.set('k01_warai1', clamp01(0.34 * baseWeight));
-        targetWeights.set('k02_warai2_op', clamp01((0.68 + 0.30 * burst) * baseWeight));
-        targetWeights.set('k09_open1', clamp01((0.12 + 0.32 * burst) * baseWeight));
+        targetWeights.set('e04_warai', clamp01(0.88 * baseWeight));
+        targetWeights.set('e04_warai_cl', clamp01(0.22 * baseWeight));
+        targetWeights.set('g02_warai2', clamp01(0.72 * baseWeight));
+        targetWeights.set('g01_warai1', clamp01(0.30 * baseWeight));
+        targetWeights.set('k01_warai1', clamp01(0.36 * baseWeight));
+        targetWeights.set('k02_warai2_op', clamp01((0.62 + 0.16 * burst) * baseWeight));
+        targetWeights.set('k09_open1', clamp01((0.08 + 0.15 * burst) * baseWeight));
       } else {
         const manualPresetName = manualExpression && manualExpression !== 'normal'
           ? `expr_${manualExpression}`
@@ -341,10 +341,10 @@ export function createExpressionController(modelRoot, formKey = 'normal') {
       }
     }
 
-    // Smooth exponential interpolation for all active targets (fast for blink & laugh mouth bounce)
+    // Smooth exponential interpolation for all active targets (fast for blink & gentle laugh mouth bounce)
     const keysToUpdate = new Set([...currentWeights.keys(), ...targetWeights.keys()]);
     const smoothK = 1 - Math.exp(-9.5 * dt);
-    const laughMouthK = 1 - Math.exp(-22.0 * dt);
+    const laughMouthK = 1 - Math.exp(-15.0 * dt);
     const blinkK = 1 - Math.exp(-32.0 * dt);
 
     for (const key of keysToUpdate) {

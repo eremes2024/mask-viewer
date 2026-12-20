@@ -1581,9 +1581,9 @@ export function createRigAdapter(modelRoot, meta = {}) {
     }
 
     const reactFlinch = (reactionState.zone === 'touch_body' && wTx <= 0.05) ? reactPulse : 0;
-    const laughBreath = laughBlend > 1e-4 ? (0.68 + 0.32 * Math.sin(elapsed * 2.1)) : 0;
-    const laughOsc = laughBlend > 1e-4 ? Math.sin(elapsed * 6.4 * Math.PI * 2) : 0;
-    const laughChestPitchRad = laughBlend * THREE.MathUtils.degToRad(-0.9 * laughBreath + 1.5 * laughOsc * laughBreath);
+    const laughBreath = laughBlend > 1e-4 ? (0.60 + 0.40 * Math.sin(elapsed * 1.75)) : 0;
+    const laughOsc = laughBlend > 1e-4 ? Math.sin(elapsed * 4.5 * Math.PI * 2) : 0;
+    const laughChestPitchRad = laughBlend * THREE.MathUtils.degToRad(-0.45 * laughBreath + 0.78 * laughOsc * laughBreath);
     const arch = (wEff > 1e-4 ? wEff * clamp(effectiveOverlay.spineArch || 0, -0.5, 1.2) : 0) + reactFlinch * 0.35;
     if (Math.abs(arch) > 1e-4) {
       if (bones.spine01 && boneBasis.spine01) applyAdditiveAxisAngle(bones.spine01, boneBasis.spine01.right, -arch * THREE.MathUtils.degToRad(3.0));
@@ -1634,8 +1634,8 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
     const reactHeadRoll = (reactionState.zone === 'touch_head' && wTx <= 0.05) ? reactPulse * THREE.MathUtils.degToRad(7.5) : 0;
     const reactHeadPitch = (reactionState.zone === 'touch_head' && wTx <= 0.05) ? reactPulse * THREE.MathUtils.degToRad(4.0) : 0;
-    const laughHeadPitchRad = laughBlend * THREE.MathUtils.degToRad(-2.8 * laughBreath + 2.3 * laughOsc * laughBreath);
-    const laughHeadRollRad = laughBlend * THREE.MathUtils.degToRad(1.6 * Math.sin(elapsed * 1.9));
+    const laughHeadPitchRad = laughBlend * THREE.MathUtils.degToRad(-1.4 * laughBreath + 1.15 * laughOsc * laughBreath);
+    const laughHeadRollRad = laughBlend * THREE.MathUtils.degToRad(0.85 * Math.sin(elapsed * 1.6));
     const headPitch = (wEff > 1e-4 ? wEff * (effectiveOverlay.headPitchRad || 0) : 0) + reactHeadPitch + laughHeadPitchRad + (useUserPose ? THREE.MathUtils.degToRad(userPose.headPitch) : 0);
     const headRoll = (wTx <= 1e-4 ? THREE.MathUtils.degToRad(activePoseBlend.headRollDeg) : 0) + reactHeadRoll + laughHeadRollRad + (useUserPose ? THREE.MathUtils.degToRad(userPose.headRoll) : 0);
     const headYaw = (wEff > 1e-4 ? wEff * (effectiveOverlay.headYawRad || 0) : 0) + (useUserPose ? THREE.MathUtils.degToRad(userPose.headYaw) : 0);
