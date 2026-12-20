@@ -561,7 +561,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     tx.beatStep = 0;
     resetOverlay();
 
-    const beats = charConfig?.transformBeats || {};
+    const beats = { ...(charConfig?.transformBeats || {}), ...(callbacks.getBeats?.() || {}) };
     const sfx = charConfig?.transformSfx || {};
     const willing = mood >= 55;
 
@@ -585,7 +585,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     tx.elapsed += dt;
     const t = tx.elapsed;
     const p = clamp01(t / tx.duration);
-    const beats = charConfig?.transformBeats || {};
+    const beats = { ...(charConfig?.transformBeats || {}), ...(callbacks.getBeats?.() || {}) };
     const sfx = charConfig?.transformSfx || {};
     const startPreset = tx.moodTier === 'low' ? 'tx_low_start' : (tx.moodTier === 'high' ? 'tx_high_start' : 'tx_mid_start');
     const midPreset = tx.moodTier === 'low' ? 'tx_low_mid' : (tx.moodTier === 'high' ? 'tx_high_mid' : 'tx_mid_mid');
@@ -881,7 +881,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
 
         if (t >= 7.60 && tx.beatStep < 4) {
           tx.beatStep = 4;
-          callbacks.onSpeech?.('', 'ว้ายยย!! พายุหมุนฟ้าแลบสีเขียวมาแล้ว!!', 'mask');
+          callbacks.onSpeech?.('', beats.storm || 'ว้ายยย!! พายุหมุนฟ้าแลบสีเขียวมาแล้ว!!', 'mask');
           callbacks.onSfx?.('เปรี้ยง!! ฟิ้วววว~ ⚡🌪️💚', 'sfx-mask');
         }
 

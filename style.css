@@ -197,6 +197,38 @@ body {
   color: #ffffff;
 }
 
+.companion-switcher {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(12, 16, 26, 0.58);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  pointer-events: auto;
+  max-width: 100%;
+}
+
+.companion-btn {
+  border: 0;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  color: #cbd5e1;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.companion-btn.active {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+}
+
 .top-mood-hud {
   display: flex;
   align-items: center;
@@ -357,7 +389,7 @@ body {
    ====================================================== */
 .hud-status-toast {
   position: fixed;
-  top: calc(max(10px, env(safe-area-inset-top)) + 68px);
+  top: calc(max(10px, env(safe-area-inset-top)) + 106px);
   left: 50%;
   transform: translateX(-50%) translateY(-8px);
   z-index: 28;
@@ -1160,6 +1192,41 @@ body.ai-skeleton-active .speech-box-wrap {
   transition: opacity 0.18s ease;
 }
 
+.speech-box.is-thought {
+  border-style: dashed;
+  border-color: rgba(196, 181, 253, 0.45);
+  background: rgba(30, 27, 55, 0.5);
+  border-radius: 22px 22px 22px 8px;
+}
+
+.speech-box.is-thought.is-mask {
+  border-color: rgba(167, 243, 208, 0.5);
+  background: rgba(10, 38, 32, 0.5);
+}
+
+.speech-text.is-thought {
+  font-style: italic;
+  font-weight: 400;
+  color: rgba(226, 232, 240, 0.86);
+}
+
+.speech-text.is-thought::before {
+  content: '💭 ความคิด';
+  display: inline-block;
+  margin-right: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  vertical-align: 1px;
+  color: #ddd6fe;
+  background: rgba(139, 92, 246, 0.24);
+  border: 1px solid rgba(196, 181, 253, 0.34);
+  text-shadow: none;
+}
+
 .speech-text.is-placeholder {
   color: rgba(203, 213, 225, 0.68);
   font-size: 0.82rem;
@@ -1304,6 +1371,11 @@ body.ai-skeleton-active .speech-box-wrap {
 @media (max-width: 520px) {
   .top-hud {
     width: calc(100vw - 20px);
+  }
+
+  .companion-btn {
+    padding: 4px 8px;
+    font-size: 0.64rem;
   }
 
   .mood-bar-horizontal-track {

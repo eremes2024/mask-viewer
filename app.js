@@ -20,7 +20,20 @@ import { EXPRESSION_OPTIONS } from './src/expression-controller.js';
 // ======================================================
 // 1. Application State
 // ======================================================
+const COMPANION_KEYS = ['alone', 'husband', 'bestfriend'];
+const COMPANION_DEFAULT = 'husband';
+const COMPANION_STORAGE_KEY = 'maskViewer.companion';
+
+function loadStoredCompanion() {
+  try {
+    const v = window.localStorage?.getItem(COMPANION_STORAGE_KEY);
+    if (COMPANION_KEYS.includes(v)) return v;
+  } catch (_) { /* localStorage unavailable */ }
+  return COMPANION_DEFAULT;
+}
+
 const state = {
+  companion: loadStoredCompanion(), // 'alone' | 'husband' | 'bestfriend'
   activeCharId: 'student_01',
   form: 'normal',        // 'normal' | 'mask'
   poseMode: 'idle',      // 'idle' | 'rest'
@@ -397,6 +410,7 @@ const ui = {
   speechBox: document.getElementById('speech-box'),
   speechText: document.getElementById('speech-text'),
   speechChoices: document.getElementById('speech-choices'),
+  companionBtns: Array.from(document.querySelectorAll('.companion-btn')),
   btnMaskConfirm: document.getElementById('btn-mask-confirm'),
   btnMaskCancel: document.getElementById('btn-mask-cancel'),
   btnSpeechHide: document.getElementById('btn-speech-hide'),
@@ -498,11 +512,13 @@ function showMaskConfirmChoices() {
   if (state.inspectAiSkeleton) setAiSkeletonMode(false);
   ui.speechBoxWrap?.classList.remove('is-collapsed');
 
-  const promptText = state.mood >= 70
-    ? 'จะให้เกดสวมหน้ากากจริง ๆ ใช่ไหมคะ~?'
-    : (state.mood <= 30
-      ? 'ดะ...เดี๋ยวก่อนค่ะ! จะให้เกดสวมหน้ากากนี้จริง ๆ เหรอคะ?'
-      : 'จะให้เกดสวมหน้ากากนี้จริง ๆ ใช่ไหมคะ?');
+  const companionPrompt = resolveInteractionPick('mask_prompt', 'normal', { companionOnly: true });
+  const promptText = companionPrompt?.picked
+    || (state.mood >= 70
+      ? 'จะให้เกดสวมหน้ากากจริง ๆ ใช่ไหมคะ~?'
+      : (state.mood <= 30
+        ? 'ดะ...เดี๋ยวก่อนค่ะ! จะให้เกดสวมหน้ากากนี้จริง ๆ เหรอคะ?'
+        : 'จะให้เกดสวมหน้ากากนี้จริง ๆ ใช่ไหมคะ?'));
 
   showFloatingSpeech('', promptText, 'normal', true);
   maskConfirmOpen = true;
@@ -511,18 +527,34 @@ function showMaskConfirmChoices() {
   }
 }
 
+// รองรับทั้งข้อความ string และ object { text, type: 'speech' | 'thought' }
+function normalizeLine(raw) {
+  if (typeof raw === 'string') {
+    const t = raw.trim();
+    return t ? { text: t, type: 'speech' } : null;
+  }
+  if (raw && typeof raw === 'object' && typeof raw.text === 'string' && raw.text.trim()) {
+    return { text: raw.text.trim(), type: raw.type === 'thought' ? 'thought' : 'speech' };
+  }
+  return null;
+}
+
 function showFloatingSpeech(_speaker, text, formOverride = null, keepChoices = false) {
-  if (!text || !ui.speechText) return;
+  const line = normalizeLine(text);
+  if (!line || !ui.speechText) return;
   if (!keepChoices && maskConfirmOpen) {
     hideMaskConfirmChoices();
   }
   const isMaskStyle = formOverride ? formOverride === 'mask' : state.form === 'mask';
+  const isThought = line.type === 'thought';
   state.lastSpeechAt = performance.now();
 
   ui.speechBox?.classList.toggle('is-mask', isMaskStyle);
+  ui.speechBox?.classList.toggle('is-thought', isThought);
   ui.speechText.classList.remove('is-placeholder');
+  ui.speechText.classList.toggle('is-thought', isThought);
   ui.speechText.classList.add('is-updating');
-  ui.speechText.textContent = text;
+  ui.speechText.textContent = line.text;
 
   requestAnimationFrame(() => {
     ui.speechText?.classList.remove('is-updating');
@@ -559,50 +591,145 @@ function getResponsesBucketOwner() {
   return state.responses?.[key] || state.responses?.nerd || null;
 }
 
-function triggerInteraction(actionKey, forceForm = null) {
-  const charData = getResponsesBucketOwner();
-  if (!charData) return;
-  const formKey = forceForm || state.form;
-  const formData = charData[formKey];
-  const buckets = formData?.[actionKey];
-  if (!buckets || buckets.length === 0) return;
+// ลำดับ fallback ของคีย์ย่อย (โซนสัมผัสละเอียด -> โซนเดิม)
+const INTERACTION_FALLBACKS = {
+  touch_face: ['touch_face', 'touch_head'],
+  touch_chest: ['touch_chest', 'touch_body'],
+  touch_hips: ['touch_hips', 'touch_body']
+};
 
+function pickFromBuckets(buckets, cacheKeyPrefix) {
+  if (!Array.isArray(buckets) || buckets.length === 0) return null;
   const matched = buckets.find((b) => state.mood >= b.moodMin && state.mood <= b.moodMax) || buckets[0];
-  const options = matched.options;
-  if (!options || options.length === 0) return;
+  const options = (matched?.options || []).filter((o) => normalizeLine(o));
+  if (options.length === 0) return null;
 
-  const cacheKey = `${state.activeCharId}_${formKey}_${actionKey}_${matched.moodMin}`;
+  const cacheKey = `${cacheKeyPrefix}_${matched.moodMin}`;
   let idx = Math.floor(Math.random() * options.length);
   if (options.length > 1 && state.lastPicked[cacheKey] === idx) {
     idx = (idx + 1) % options.length;
   }
   state.lastPicked[cacheKey] = idx;
-  const picked = options[idx];
+  return options[idx];
+}
 
-  const delta = picked.moodChange || 0;
+function getCompanionData() {
+  return getResponsesBucketOwner()?.companions?.[state.companion] || null;
+}
+
+// เลือกบทพูดตาม Companion ปัจจุบัน -> fallback ข้อความเดิม (ไม่คืนค่าว่าง)
+function resolveInteractionPick(actionKey, formKey, { companionOnly = false } = {}) {
+  const charData = getResponsesBucketOwner();
+  if (!charData) return null;
+  const chain = INTERACTION_FALLBACKS[actionKey] || [actionKey];
+  const compForm = getCompanionData()?.[formKey];
+  const legacyForm = charData[formKey];
+  const prefix = `${state.activeCharId}_${state.companion}_${formKey}`;
+
+  for (const key of chain) {
+    const option = pickFromBuckets(compForm?.[key], `${prefix}_${key}`);
+    if (option) return { option, picked: normalizeLine(option), formData: legacyForm };
+  }
+  if (companionOnly) return null;
+  for (const key of chain) {
+    const option = pickFromBuckets(legacyForm?.[key], `${state.activeCharId}_${formKey}_${key}`);
+    if (option) return { option, picked: normalizeLine(option), formData: legacyForm };
+  }
+  return null;
+}
+
+function triggerInteraction(actionKey, forceForm = null) {
+  const formKey = forceForm || state.form;
+  const result = resolveInteractionPick(actionKey, formKey);
+  if (!result) return;
+  const { option, picked, formData } = result;
+
+  const delta = Number(option.moodChange) || 0;
   state.mood = clamp(state.mood + delta, 1, 100);
   state.charMoods[state.activeCharId] = state.mood;
 
-  showFloatingSpeech(formData.name || '', picked.text, formKey);
-  if (picked.sfx) {
-    spawnFloatingSFX(picked.sfx, formKey === 'mask' ? 'sfx-mask' : '');
+  showFloatingSpeech(formData?.name || '', picked, formKey);
+  if (option.sfx) {
+    spawnFloatingSFX(option.sfx, formKey === 'mask' ? 'sfx-mask' : '');
   }
   updateHUD();
+}
+
+// ตัดสินโซนสัมผัสละเอียดจากความสูงของจุดที่แตะ (ใช้เฉพาะเลือกบทพูด ไม่แตะแอนิเมชัน)
+const _zoneBox = new THREE.Box3();
+function resolveTouchInteractionKey(baseZone, hitPoint, formObj) {
+  try {
+    if (!hitPoint || !formObj?.root) return baseZone;
+    _zoneBox.setFromObject(formObj.root);
+    const fallbackTop = state.form === 'mask' ? 1.8 : 1.65;
+    let top = _zoneBox.max.y;
+    if (!Number.isFinite(top) || top < 1.2 || top > 2.4) top = fallbackTop;
+    const rel = hitPoint.y / top;
+    if (baseZone === 'touch_head') return rel >= 0.94 ? 'touch_head' : 'touch_face';
+    return rel >= 0.53 ? 'touch_chest' : 'touch_hips';
+  } catch (_) {
+    return baseZone;
+  }
+}
+
+function getCompanionBeats() {
+  const beats = getCompanionData()?.beats;
+  if (!beats || typeof beats !== 'object') return null;
+  const out = {};
+  for (const [k, v] of Object.entries(beats)) {
+    const line = normalizeLine(v);
+    if (line) out[k] = line;
+  }
+  return out;
+}
+
+function updateCompanionUI() {
+  for (const btn of ui.companionBtns || []) {
+    const active = btn.dataset.companion === state.companion;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-checked', active ? 'true' : 'false');
+  }
+}
+
+function setCompanion(key, { announce = true } = {}) {
+  if (!COMPANION_KEYS.includes(key)) return;
+  const changed = key !== state.companion;
+  state.companion = key;
+  try { window.localStorage?.setItem(COMPANION_STORAGE_KEY, key); } catch (_) { /* ignore */ }
+  updateCompanionUI();
+  if (!announce || !changed || state.loading || transformCtrl.isTransforming()) return;
+
+  ui.speechBoxWrap?.classList.remove('is-collapsed');
+  if (maskConfirmOpen && state.form === 'normal') {
+    showMaskConfirmChoices();
+  } else {
+    triggerInteraction('opening');
+  }
+}
+
+function pickAmbientLine() {
+  const formKey = state.form;
+  const compPool = getCompanionData()?.[formKey]?.random_pool;
+  const legacyPool = getResponsesBucketOwner()?.[formKey]?.random_pool;
+  for (const [pool, tag] of [[compPool, state.companion], [legacyPool, 'legacy']]) {
+    const valid = Array.isArray(pool) ? pool.filter((l) => normalizeLine(l)) : [];
+    if (valid.length === 0) continue;
+    const key = `${state.activeCharId}_${formKey}_${tag}_pool`;
+    let idx = Math.floor(Math.random() * valid.length);
+    if (valid.length > 1 && state.lastPicked[key] === idx) idx = (idx + 1) % valid.length;
+    state.lastPicked[key] = idx;
+    return valid[idx];
+  }
+  return null;
 }
 
 function scheduleAmbientSpeech() {
   const wait = 20000 + Math.random() * 16000;
   setTimeout(() => {
     const quiet = performance.now() - (state.lastSpeechAt || 0) > 12000;
-    if (quiet && !transformCtrl.isTransforming() && !state.loading && !document.hidden) {
-      const pool = getResponsesBucketOwner()?.[state.form]?.random_pool;
-      if (Array.isArray(pool) && pool.length > 0) {
-        const key = `${state.activeCharId}_${state.form}_pool`;
-        let idx = Math.floor(Math.random() * pool.length);
-        if (pool.length > 1 && state.lastPicked[key] === idx) idx = (idx + 1) % pool.length;
-        state.lastPicked[key] = idx;
-        showFloatingSpeech('', pool[idx], state.form);
-      }
+    if (quiet && !transformCtrl.isTransforming() && !state.loading && !document.hidden && !maskConfirmOpen) {
+      const line = pickAmbientLine();
+      if (line) showFloatingSpeech('', line, state.form);
     }
     scheduleAmbientSpeech();
   }, wait);
@@ -832,6 +959,11 @@ function setManualExpression(exprId = 'normal') {
   syncExpressionPillState();
 }
 
+function reactToExpressionPick(exprId) {
+  if (state.loading || transformCtrl.isTransforming()) return;
+  triggerInteraction(`expr_${exprId}`);
+}
+
 function renderExpressionPills() {
   if (!ui.expressionFloatPins) return;
   if (expressionFloatEntries.length === EXPRESSION_OPTIONS.length) {
@@ -850,6 +982,7 @@ function renderExpressionPills() {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       setManualExpression(opt.id);
+      reactToExpressionPick(opt.id);
     });
     ui.expressionFloatPins.appendChild(btn);
     expressionFloatEntries.push({ id: opt.id, side: opt.side, btn });
@@ -1237,6 +1370,7 @@ function resetAllTransformVisuals() {
 
 const transformCtrl = createTransformController(scene, magicLight, {
   onSpeech: (speaker, text, formKey) => showFloatingSpeech(speaker, text, formKey),
+  getBeats: () => getCompanionBeats(),
   onSfx: (sfxText, variant) => spawnFloatingSFX(sfxText, variant),
   onSwapForm: (nextForm) => {
     const prevKey = nextForm === 'mask' ? 'normal' : 'mask';
@@ -1381,13 +1515,17 @@ ui.btnMaskConfirm?.addEventListener('click', (e) => {
 ui.btnMaskCancel?.addEventListener('click', (e) => {
   e.stopPropagation();
   hideMaskConfirmChoices();
-  showFloatingSpeech('', 'โอเคค่ะ งั้นยังไม่สวมนะคะ~', 'normal');
+  const declined = resolveInteractionPick('mask_decline', 'normal', { companionOnly: true });
+  showFloatingSpeech('', declined?.picked || 'โอเคค่ะ งั้นยังไม่สวมนะคะ~', 'normal');
 });
 
 ui.btnOutfit?.addEventListener('click', () => setOutfitDrawerOpen(!drawerState.outfitOpen));
 ui.btnOutfitClose?.addEventListener('click', () => setOutfitDrawerOpen(false));
 ui.btnExpression?.addEventListener('click', () => setExpressionDrawerOpen(!drawerState.expressionOpen));
-ui.btnExpressionReset?.addEventListener('click', () => setManualExpression('normal'));
+ui.btnExpressionReset?.addEventListener('click', () => {
+  setManualExpression('normal');
+  reactToExpressionPick('normal');
+});
 ui.btnExpressionClose?.addEventListener('click', () => setExpressionDrawerOpen(false));
 ui.btnPoseDrawer?.addEventListener('click', () => setPoseDrawerOpen(!drawerState.poseOpen));
 ui.btnInspectDrawer?.addEventListener('click', () => setInspectDrawerOpen(!inspectState.drawerOpen));
@@ -1646,7 +1784,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
     const zone = hits[0].object.userData.hitZone || 'touch_body';
     formObj.rig?.triggerReaction?.(zone);
     formObj.expressions?.triggerReaction?.(zone, state.mood);
-    triggerInteraction(zone);
+    triggerInteraction(resolveTouchInteractionKey(zone, hits[0].point, formObj));
   } else {
     closeAllDrawers();
   }
@@ -2013,6 +2151,13 @@ function animate() {
 }
 
 async function init() {
+  updateCompanionUI();
+  for (const btn of ui.companionBtns) {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setCompanion(btn.dataset.companion);
+    });
+  }
   const cfg = await loadCharactersConfig('./characters.json');
   await loadAndActivateCharacter(cfg.defaultCharacter || 'student_01');
   scheduleAmbientSpeech();
