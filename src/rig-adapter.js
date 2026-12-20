@@ -590,6 +590,20 @@ function computeArmLocalCalibration(
     : new THREE.Vector3(0, 0, 0);
   const elbowPivotOffsetLocal = computeBone3DPivotLocal(lowerArmBone, elbowTargetWorldPos);
 
+  // Analytical 2-Bone Arm IK rest calibration (strictly per-GLB isolated)
+  const upperArmRestWorldQuat = upperArmBone.getWorldQuaternion(new THREE.Quaternion());
+  const handRestWorldQuat = handBone ? handBone.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion();
+  const shoulderSocketInParent = (upperArmBone.parent && resolvedSocketPos)
+    ? upperArmBone.parent.worldToLocal(resolvedSocketPos.clone())
+    : upperArmBone.position.clone();
+  const fallbackElbowPos = lowerArmBone.getWorldPosition(new THREE.Vector3());
+  const fallbackHandPos = handBone ? handBone.getWorldPosition(new THREE.Vector3()) : fallbackElbowPos.clone().addScaledVector(worldForearmDir, 0.22);
+  const ikSocketPos = resolvedSocketPos || upperArmBone.getWorldPosition(new THREE.Vector3());
+  const ikElbowPos = elbowTargetWorldPos || fallbackElbowPos;
+  const ikHandPos = handTargetWorldPos || fallbackHandPos;
+  const ikUpperArmLen = clamp(ikSocketPos.distanceTo(ikElbowPos), 0.14, 0.38);
+  const ikForearmLen = clamp(ikElbowPos.distanceTo(ikHandPos), 0.12, 0.36);
+
   return {
     neededDropRad: upperArmDropRad,
     shoulderShareRad,
@@ -601,6 +615,11 @@ function computeArmLocalCalibration(
     worldForearmDir,
     worldElbowBendAxis: worldForwardAxis.clone(),
     elbowTargetWorldPos: elbowTargetWorldPos ? elbowTargetWorldPos.clone() : null,
+    upperArmRestWorldQuat,
+    handRestWorldQuat,
+    shoulderSocketInParent,
+    ikUpperArmLen,
+    ikForearmLen,
     localDropAxis,
     localArmAxis,
     localShoulderDropAxis,
@@ -2464,7 +2483,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
       for (let k = 0; k < maxN; k++) out.push(arr[Math.floor(k * step)]);
       return out;
     };
-    const indices = [...pickEvenly(leftIdx, 18), ...pickEvenly(rightIdx, 18)];
+    const indices = [...pickEvenly(leftIdx, 32), ...pickEvenly(rightIdx, 32)];
     return indices.length > 0 ? { mesh, indices } : null;
   }
 
@@ -2509,14 +2528,589 @@ export function createRigAdapter(modelRoot, meta = {}) {
     return Number.isFinite(minBoneY) ? Math.max(0, minBoneY - 0.03) : 0;
   }
 
-  const morphScaleGroups = {
-    bustPrimary: ['cf_J_Mune00_L_00', 'cf_J_Mune00_R_00'].map((n) => rawBoneMap.get(n)).filter(Boolean),
-    bustSecondary: ['cf_J_Mune01_L_00', 'cf_J_Mune01_R_00'].map((n) => rawBoneMap.get(n)).filter(Boolean),
-    bustTip: ['cf_J_Mune02_L_00', 'cf_J_Mune02_R_00'].map((n) => rawBoneMap.get(n)).filter(Boolean),
-    hipsThighs: ['cf_J_Kosi01_s', 'cf_J_Kosi02_s', 'cf_J_Siri_s_L', 'cf_J_Siri_s_R', 'cf_J_LegUp01_s_L', 'cf_J_LegUp01_s_R']
-      .map((n) => rawBoneMap.get(n))
-      .filter(Boolean)
+  // Exact rest leg segment lengths (measured from aligned mesh-synced sockets) for Zero-Float Grounded Step IK
+  function measureRestLegLengths(sideTag) {
+    const up = bones[`upperLeg${sideTag}`];
+    const low = bones[`lowerLeg${sideTag}`];
+    const ft = bones[`foot${sideTag}`];
+    if (!up || !low || !ft) return { L1: totalHeight * 0.242, L2: totalHeight * 0.258 };
+    const pHip = getAlignedBoneWorldPos(up, new THREE.Vector3());
+    const pKnee = getAlignedBoneWorldPos(low, new THREE.Vector3());
+    const pFoot = getAlignedBoneWorldPos(ft, new THREE.Vector3());
+    return {
+      L1: clamp(pHip.distanceTo(pKnee), 0.24, 0.56),
+      L2: clamp(pKnee.distanceTo(pFoot), 0.24, 0.58)
+    };
+  }
+  const restLegLenL = measureRestLegLengths('L');
+  const restLegLenR = measureRestLegLengths('R');
+
+  // Scan real HS2 scale bones isolated to this GLB for progressive body growth on kead_before:
+  // - Nested breast chain (Mune00_s -> Mune01_s -> Mune02_s) calibrated so cumulative scale = ~1.48x (no overshoot)
+  // - Leaf hip/glute/thigh scale bones (Siri_s, Kosi02_s, LegUpDam_s, LegUp01_s, LegUp02_s) scaled on X/Z only (waist stays slim!)
+  const pickExistingBones = (primaryNames, fallbackNames = []) => {
+    const prim = primaryNames.map((n) => rawBoneMap.get(n)).filter(Boolean);
+    if (prim.length > 0) return prim;
+    return fallbackNames.map((n) => rawBoneMap.get(n)).filter(Boolean);
   };
+  const morphScaleGroups = {
+    bust00: pickExistingBones(['cf_J_Mune00_s_L', 'cf_J_Mune00_s_R'], ['cf_J_Mune00_L_00', 'cf_J_Mune00_R_00']),
+    bust01: pickExistingBones(['cf_J_Mune01_s_L', 'cf_J_Mune01_s_R'], ['cf_J_Mune01_L_00', 'cf_J_Mune01_R_00']),
+    bust02: pickExistingBones(['cf_J_Mune02_s_L', 'cf_J_Mune02_s_R'], ['cf_J_Mune02_L_00', 'cf_J_Mune02_R_00']),
+    glutes: pickExistingBones(['cf_J_Siri_s_L', 'cf_J_Siri_s_R']),
+    hips: pickExistingBones(['cf_J_Kosi02_s']),
+    hipBridge: pickExistingBones(['cf_J_LegUpDam_s_L', 'cf_J_LegUpDam_s_R']),
+    thighUpper: pickExistingBones(['cf_J_LegUp01_s_L', 'cf_J_LegUp01_s_R']),
+    thighMid: pickExistingBones(['cf_J_LegUp02_s_L', 'cf_J_LegUp02_s_R'])
+  };
+
+  // Scratch math objects for zero-GC per-frame 2-Bone Arm IK & live mask pose synchronization
+  const _ikShoulderW = new THREE.Vector3();
+  const _ikWristTgt = new THREE.Vector3();
+  const _ikDir = new THREE.Vector3();
+  const _ikPoleRel = new THREE.Vector3();
+  const _ikBendDir = new THREE.Vector3();
+  const _ikElbowW = new THREE.Vector3();
+  const _ikU1 = new THREE.Vector3();
+  const _ikV1 = new THREE.Vector3();
+  const _ikB1 = new THREE.Vector3();
+  const _ikC1 = new THREE.Vector3();
+  const _ikU0 = new THREE.Vector3();
+  const _ikB0 = new THREE.Vector3();
+  const _ikC0 = new THREE.Vector3();
+  const _ikM0 = new THREE.Matrix4();
+  const _ikM1 = new THREE.Matrix4();
+  const _ikMDelta = new THREE.Matrix4();
+  const _ikQDelta = new THREE.Quaternion();
+  const _ikQParent = new THREE.Quaternion();
+  const _ikQTarget = new THREE.Quaternion();
+  const _ikQFkUp = new THREE.Quaternion();
+  const _ikQFkLow = new THREE.Quaternion();
+  const _ikQFkLow02 = new THREE.Quaternion();
+  const _ikQFkWst = new THREE.Quaternion();
+  const _ikQFkHand = new THREE.Quaternion();
+  const _ikQHandRel = new THREE.Quaternion();
+  const _ikQTwist = new THREE.Quaternion();
+  const _ikQSwing = new THREE.Quaternion();
+  const _ikHandF = new THREE.Vector3();
+  const _ikHandN = new THREE.Vector3();
+  const _ikHandT = new THREE.Vector3();
+  const _ikHandF0 = new THREE.Vector3();
+  const _ikHandN0 = new THREE.Vector3();
+  const _ikHandT0 = new THREE.Vector3();
+
+  // Live mask prop pose solved in the SAME pass as 2-Bone Arm IK (0.000mm lag between palms & mask!)
+  const lastSolvedMaskPose = {
+    valid: false,
+    position: new THREE.Vector3(),
+    quaternion: new THREE.Quaternion()
+  };
+  const _ikHeadPos = new THREE.Vector3();
+  const _ikHeadQuat = new THREE.Quaternion();
+  const _ikHeadLeft = new THREE.Vector3();
+  const _ikHeadUp = new THREE.Vector3();
+  const _ikHeadFwd = new THREE.Vector3();
+  const _ikCharLeft = new THREE.Vector3();
+  const _ikCharUp = new THREE.Vector3();
+  const _ikCharFwd = new THREE.Vector3();
+  const _ikCharQuat = new THREE.Quaternion();
+  const _ikMaskPos = new THREE.Vector3();
+  const _ikMaskQuat = new THREE.Quaternion();
+  const _ikMaskLeft = new THREE.Vector3();
+  const _ikMaskUp = new THREE.Vector3();
+  const _ikMaskFwd = new THREE.Vector3();
+  const _ikTiltEuler = new THREE.Euler(0, 0, 0, 'XYZ');
+  const _ikTiltQuat = new THREE.Quaternion();
+  const _ikPalmL = new THREE.Vector3();
+  const _ikPalmR = new THREE.Vector3();
+  const _ikNormL = new THREE.Vector3();
+  const _ikNormR = new THREE.Vector3();
+  const _ikFingL = new THREE.Vector3();
+  const _ikFingR = new THREE.Vector3();
+  const _ikPoleL = new THREE.Vector3();
+  const _ikPoleR = new THREE.Vector3();
+
+  /**
+   * Analytical 2-Bone Arm IK (cf_J_ArmUp00 -> cf_J_ArmLow01 -> cf_J_Hand) with outward-downward
+   * elbow pole vectors, palm-to-wrist contact offset, progressive forearm twist distribution,
+   * narrow-clamped clavicle protection, and 100% finger lock.
+   */
+  function solveTwoBoneArmIK(
+    side,
+    shoulderBone,
+    upperArmBone,
+    armUpRoll1Bone,
+    armUpRoll2Bone,
+    lowerArmBone,
+    armLow02Bone,
+    wristRollBone,
+    handBone,
+    calib,
+    palmTargetWorld,
+    palmInwardWorld,
+    fingerDirWorld,
+    poleHintWorld,
+    ikWeight,
+    fkElbowRad
+  ) {
+    if (!upperArmBone || !lowerArmBone || !calib || ikWeight <= 1e-4) return fkElbowRad;
+    const w = clamp(ikWeight, 0, 1);
+    const restLowQ = restQuaternions.get(lowerArmBone);
+    if (!restLowQ) return fkElbowRad;
+
+    // Save FK pose so smooth blending (0 -> 1 -> 0) never snaps
+    _ikQFkUp.copy(upperArmBone.quaternion);
+    _ikQFkLow.copy(lowerArmBone.quaternion);
+    if (armLow02Bone) _ikQFkLow02.copy(armLow02Bone.quaternion);
+    if (wristRollBone) _ikQFkWst.copy(wristRollBone.quaternion);
+    if (handBone) _ikQFkHand.copy(handBone.quaternion);
+
+    // 1. Safe narrow-clamped clavicle support (NEVER caves into chest!)
+    if (shoulderBone && calib.localShoulderDropAxis) {
+      const restShQ = restQuaternions.get(shoulderBone);
+      if (restShQ) {
+        const baseShare = calib.shoulderShareRad || 0;
+        const shLiftRad = THREE.MathUtils.degToRad(9.0) * w;
+        const netShDrop = clamp(baseShare - shLiftRad, THREE.MathUtils.degToRad(-3.0), THREE.MathUtils.degToRad(13.0));
+        const netShFwd = clamp(THREE.MathUtils.degToRad(4.0) * w, THREE.MathUtils.degToRad(-4.0), THREE.MathUtils.degToRad(5.5));
+        _tmpQuat.setFromAxisAngle(calib.localShoulderDropAxis, netShDrop);
+        if (calib.localShoulderFwdAxis && Math.abs(netShFwd) > 1e-5) {
+          _tmpQuatB.setFromAxisAngle(calib.localShoulderFwdAxis, netShFwd);
+          _tmpQuat.premultiply(_tmpQuatB);
+        }
+        _ikQTarget.copy(restShQ).multiply(_tmpQuat);
+        shoulderBone.quaternion.slerp(_ikQTarget, w);
+        if (calib.hasShoulderPivotOffset) {
+          applyBonePivotCompensation(shoulderBone, calib.shoulderPivotOffsetLocal);
+        }
+      }
+    }
+
+    if (upperArmBone.parent) {
+      upperArmBone.parent.updateWorldMatrix(true, false);
+      _ikShoulderW.copy(calib.shoulderSocketInParent).applyMatrix4(upperArmBone.parent.matrixWorld);
+      upperArmBone.parent.getWorldQuaternion(_ikQParent);
+    } else {
+      upperArmBone.getWorldPosition(_ikShoulderW);
+      _ikQParent.identity();
+    }
+
+    const armScale = baseRootScale.x > 1e-5 ? (modelRoot.scale.x / baseRootScale.x) : 1.0;
+    const L1 = calib.ikUpperArmLen * armScale;
+    const L2 = calib.ikForearmLen * armScale;
+
+    // 2. Offset from inner palm contact target back to wrist pivot (zero gap, zero cheek clip)
+    _ikHandF.copy(fingerDirWorld).normalize();
+    _ikHandN.copy(palmInwardWorld).addScaledVector(_ikHandF, -palmInwardWorld.dot(_ikHandF));
+    if (_ikHandN.lengthSq() < 1e-6) _ikHandN.set(side === 'L' ? -1 : 1, 0, 0);
+    _ikHandN.normalize();
+
+    _ikWristTgt.copy(palmTargetWorld)
+      .addScaledVector(_ikHandF, -0.056 * armScale)
+      .addScaledVector(_ikHandN, -0.020 * armScale);
+
+    // 3. Analytical Law-of-Cosines 2-Bone IK with strict outward-downward elbow pole
+    _ikDir.subVectors(_ikWristTgt, _ikShoulderW);
+    const rawDist = _ikDir.length();
+    const minDist = Math.abs(L1 - L2) + 0.024 * armScale;
+    const maxDist = (L1 + L2) * 0.988;
+    const d = clamp(rawDist, minDist, maxDist);
+    if (rawDist > 1e-5) _ikDir.divideScalar(rawDist);
+    else _ikDir.set(0, 0, 1);
+
+    _ikPoleRel.subVectors(poleHintWorld, _ikShoulderW);
+    _ikBendDir.copy(_ikPoleRel).addScaledVector(_ikDir, -_ikPoleRel.dot(_ikDir));
+    if (_ikBendDir.lengthSq() < 1e-6) {
+      _ikBendDir.set(side === 'L' ? 0.7 : -0.7, -0.7, 0).addScaledVector(_ikDir, 0);
+      _ikBendDir.addScaledVector(_ikDir, -_ikBendDir.dot(_ikDir));
+    }
+    _ikBendDir.normalize();
+
+    const cosA = clamp((L1 * L1 + d * d - L2 * L2) / Math.max(1e-6, 2 * L1 * d), -1, 1);
+    const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+    _ikElbowW.copy(_ikShoulderW)
+      .addScaledVector(_ikDir, L1 * cosA)
+      .addScaledVector(_ikBendDir, L1 * sinA);
+
+    const cosC = clamp((L1 * L1 + L2 * L2 - d * d) / Math.max(1e-6, 2 * L1 * L2), -1, 1);
+    const ikElbowRad = clamp(Math.PI - Math.acos(cosC), THREE.MathUtils.degToRad(5.0), THREE.MathUtils.degToRad(116.0));
+
+    // 4. Solve exact upper-arm quaternion aligning upper-arm axis + strict 1-axis elbow hinge plane
+    _ikU1.subVectors(_ikElbowW, _ikShoulderW).normalize();
+    _ikV1.copy(_ikShoulderW).addScaledVector(_ikDir, d).sub(_ikElbowW).normalize();
+    _ikB1.crossVectors(_ikU1, _ikV1);
+    if (_ikB1.lengthSq() < 1e-6) _ikB1.crossVectors(_ikBendDir, _ikU1);
+    _ikB1.normalize();
+    _ikC1.crossVectors(_ikU1, _ikB1).normalize();
+
+    _ikU0.copy(calib.worldUpperArmDir).normalize();
+    _ikB0.copy(calib.worldElbowBendAxis).normalize();
+    _ikC0.crossVectors(_ikU0, _ikB0).normalize();
+    _ikB0.crossVectors(_ikC0, _ikU0).normalize();
+
+    _ikM0.makeBasis(_ikU0, _ikB0, _ikC0);
+    _ikM1.makeBasis(_ikU1, _ikB1, _ikC1);
+    _ikM0.transpose();
+    _ikMDelta.multiplyMatrices(_ikM1, _ikM0);
+    _ikQDelta.setFromRotationMatrix(_ikMDelta);
+
+    // Local upper-arm target quaternion: inv(Q_parent_world) * Q_delta * Q_rest_world
+    _ikQTarget.copy(_ikQParent).invert().multiply(_ikQDelta).multiply(calib.upperArmRestWorldQuat);
+    upperArmBone.quaternion.copy(_ikQFkUp).slerp(_ikQTarget, w);
+    if (calib.hasPivotOffset) {
+      applyBonePivotCompensation(upperArmBone, calib.pivotOffsetLocal);
+    }
+
+    // Neutralize upper-arm roll helpers cleanly during IK so deltoid never kinks
+    if (armUpRoll1Bone && restQuaternions.has(armUpRoll1Bone)) {
+      armUpRoll1Bone.quaternion.slerp(restQuaternions.get(armUpRoll1Bone), w);
+      if (calib.hasArmUpRoll1PivotOffset) applyBonePivotCompensation(armUpRoll1Bone, calib.armUpRoll1PivotOffsetLocal);
+    }
+    if (armUpRoll2Bone && restQuaternions.has(armUpRoll2Bone)) {
+      armUpRoll2Bone.quaternion.slerp(restQuaternions.get(armUpRoll2Bone), w);
+      if (calib.hasArmUpRoll2PivotOffset) applyBonePivotCompensation(armUpRoll2Bone, calib.armUpRoll2PivotOffsetLocal);
+    }
+
+    // 5. Strict 1-Axis Anatomical Elbow Hinge (cf_J_ArmLow01)
+    _tmpQuat.setFromAxisAngle(calib.localElbowBendAxis, ikElbowRad);
+    _ikQTarget.copy(restLowQ).multiply(_tmpQuat);
+    lowerArmBone.quaternion.copy(_ikQFkLow).slerp(_ikQTarget, w);
+    if (calib.hasElbowPivotOffset) {
+      applyBonePivotCompensation(lowerArmBone, calib.elbowPivotOffsetLocal);
+    }
+
+    // 6. Natural palm-to-mask orientation + progressive forearm/wrist twist distribution (fingers stay 100% locked!)
+    upperArmBone.updateWorldMatrix(true, false);
+    lowerArmBone.updateWorldMatrix(true, false);
+
+    if (handBone && restQuaternions.has(handBone) && handBone.parent) {
+      const restHandQ = restQuaternions.get(handBone);
+      _ikHandT.crossVectors(_ikHandF, _ikHandN).normalize();
+      _ikHandN.crossVectors(_ikHandT, _ikHandF).normalize();
+
+      _ikHandF0.copy(calib.worldForearmDir).normalize();
+      _ikHandN0.set(0, -1, 0).addScaledVector(_ikHandF0, _ikHandF0.y).normalize();
+      _ikHandT0.crossVectors(_ikHandF0, _ikHandN0).normalize();
+
+      _ikM0.makeBasis(_ikHandF0, _ikHandN0, _ikHandT0);
+      _ikM1.makeBasis(_ikHandF, _ikHandN, _ikHandT);
+      _ikM0.transpose();
+      _ikMDelta.multiplyMatrices(_ikM1, _ikM0);
+      _ikQDelta.setFromRotationMatrix(_ikMDelta);
+
+      // Compute desired twist relative to neutral rest hand under lowerArmBone
+      lowerArmBone.getWorldQuaternion(_ikQParent);
+      _ikQTarget.copy(_ikQParent).invert().multiply(_ikQDelta).multiply(calib.handRestWorldQuat);
+      // Relative delta from restHandQ
+      _ikQHandRel.copy(restHandQ).invert().multiply(_ikQTarget);
+
+      // Decompose axial forearm pronation/supination twist around localHandRollAxis
+      let twistRad = 0;
+      if (calib.localHandRollAxis) {
+        const ax = calib.localHandRollAxis;
+        const proj = _ikQHandRel.x * ax.x + _ikQHandRel.y * ax.y + _ikQHandRel.z * ax.z;
+        _ikQTwist.set(ax.x * proj, ax.y * proj, ax.z * proj, _ikQHandRel.w);
+        if (_ikQTwist.lengthSq() > 1e-8) {
+          _ikQTwist.normalize();
+          const sinHalf = _ikQTwist.x * ax.x + _ikQTwist.y * ax.y + _ikQTwist.z * ax.z;
+          twistRad = clamp(2 * Math.atan2(sinHalf, _ikQTwist.w), THREE.MathUtils.degToRad(-76.0), THREE.MathUtils.degToRad(76.0));
+        }
+      }
+
+      const hasSplit = !!(armLow02Bone && calib.localArmLow02RollAxis && restQuaternions.has(armLow02Bone));
+      const hasWst = !!(wristRollBone && calib.localWristRollAxis && restQuaternions.has(wristRollBone));
+      const midRoll = hasSplit ? clamp(twistRad * 0.45, THREE.MathUtils.degToRad(-34.0), THREE.MathUtils.degToRad(34.0)) : 0;
+      const wstRoll = (hasWst && !calib.isWristRollAncestorOfHand)
+        ? clamp(twistRad * 0.75, THREE.MathUtils.degToRad(-50.0), THREE.MathUtils.degToRad(50.0))
+        : 0;
+
+      if (hasSplit) {
+        _tmpQuat.setFromAxisAngle(calib.localArmLow02RollAxis, midRoll);
+        _ikQTarget.copy(restQuaternions.get(armLow02Bone)).multiply(_tmpQuat);
+        armLow02Bone.quaternion.copy(_ikQFkLow02).slerp(_ikQTarget, w);
+        if (calib.hasArmLow02PivotOffset) applyBonePivotCompensation(armLow02Bone, calib.armLow02PivotOffsetLocal);
+      }
+      if (hasWst && !calib.isWristRollAncestorOfHand) {
+        _tmpQuat.setFromAxisAngle(calib.localWristRollAxis, wstRoll);
+        _ikQTarget.copy(restQuaternions.get(wristRollBone)).multiply(_tmpQuat);
+        wristRollBone.quaternion.copy(_ikQFkWst).slerp(_ikQTarget, w);
+        if (calib.hasWristRollPivotOffset) applyBonePivotCompensation(wristRollBone, calib.wristRollPivotOffsetLocal);
+      }
+
+      // Compute clean anatomically clamped swing + remainder twist on cf_J_Hand
+      if (calib.localHandRollAxis) {
+        _ikQTwist.setFromAxisAngle(calib.localHandRollAxis, twistRad);
+        _ikQSwing.copy(_ikQHandRel).multiply(_ikQTwist.clone().invert());
+        const swingAngle = 2 * Math.acos(clamp(Math.abs(_ikQSwing.w), 0, 1));
+        const maxSwing = THREE.MathUtils.degToRad(34.0);
+        if (swingAngle > maxSwing) {
+          _ikQSwing.slerp(_tmpQuat.identity(), 1.0 - maxSwing / swingAngle);
+        }
+        const remTwist = (hasSplit && calib.isArmLow02AncestorOfHand) ? (twistRad - midRoll) : twistRad;
+        _tmpQuat.setFromAxisAngle(calib.localHandRollAxis, remTwist);
+        _ikQTarget.copy(restHandQ).multiply(_ikQSwing).multiply(_tmpQuat);
+      } else {
+        _ikQTarget.copy(restHandQ);
+      }
+
+      handBone.quaternion.copy(_ikQFkHand).slerp(_ikQTarget, w);
+      if (calib.hasHandPivotOffset) {
+        applyBonePivotCompensation(handBone, calib.handPivotOffsetLocal);
+      }
+    }
+
+    return THREE.MathUtils.lerp(fkElbowRad, ikElbowRad, w);
+  }
+
+  /**
+   * Solve synchronized live wooden mask world pose & Left/Right 2-Bone Arm IK targets
+   * in the exact same frame as the grounded head/torso pose (zero lag, zero X-crossing arms).
+   */
+  function applyTransformArmIK(armIK, wTx, elbowAngleL, elbowAngleR) {
+    lastSolvedMaskPose.valid = false;
+    if (!armIK || wTx <= 1e-4) return { elbowAngleL, elbowAngleR };
+
+    const weightL = clamp((armIK.weightL || 0) * wTx, 0, 1);
+    const weightR = clamp((armIK.weightR || 0) * wTx, 0, 1);
+    if (weightL <= 1e-4 && weightR <= 1e-4) return { elbowAngleL, elbowAngleR };
+
+    modelRoot.updateMatrixWorld(true);
+
+    // Live head frame (after ground-lock and body growth!)
+    if (bones.head && headFaceLocalAnchor) {
+      _ikHeadPos.copy(headFaceLocalAnchor).applyMatrix4(bones.head.matrixWorld);
+      bones.head.getWorldQuaternion(_ikHeadQuat);
+    } else {
+      getHeadWorldPosition(_ikHeadPos);
+      _ikHeadQuat.copy(modelRoot.quaternion);
+    }
+    _ikHeadLeft.set(1, 0, 0).applyQuaternion(_ikHeadQuat).normalize();
+    _ikHeadUp.set(0, 1, 0).applyQuaternion(_ikHeadQuat).normalize();
+    _ikHeadFwd.set(0, 0, 1).applyQuaternion(_ikHeadQuat).normalize();
+
+    // Live torso orientation for outward-downward elbow pole vectors (NEVER cross arms in X!)
+    if (bones.spine03) {
+      bones.spine03.getWorldQuaternion(_ikCharQuat);
+    } else {
+      _ikCharQuat.copy(modelRoot.quaternion);
+    }
+    _ikCharLeft.set(1, 0, 0).applyQuaternion(_ikCharQuat).normalize();
+    _ikCharUp.set(0, 1, 0).applyQuaternion(_ikCharQuat).normalize();
+    _ikCharFwd.set(0, 0, 1).applyQuaternion(_ikCharQuat).normalize();
+
+    const headScaleX = baseRootScale.x > 1e-5 ? (modelRoot.scale.x / baseRootScale.x) : 1.0;
+    const headScaleY = baseRootScale.y > 1e-5 ? (modelRoot.scale.y / baseRootScale.y) : 1.0;
+    const headHalfW = (restLandmarks.headRadiusX || 0.075) * headScaleX;
+    const maskHalfW = Math.max(0.068, headHalfW * 0.94);
+    const mode = armIK.mode || 'hold';
+
+    if (mode === 'hold' || mode === 'suction') {
+      const liftT = clamp(armIK.liftT ?? 0, 0, 1);
+      const suctionT = clamp(armIK.suctionT ?? 0, 0, 1);
+
+      // Start held at chest level in front of her -> smoothly raise to right before her face -> snap flush onto face
+      const startDistFwd = 0.255 * headScaleX;
+      const startDropY = 0.235 * headScaleY;
+      const nearDistFwd = 0.090 * headScaleX;
+      const nearDropY = 0.006 * headScaleY;
+      const flushDistFwd = 0.044 * headScaleX;
+      const flushDropY = 0.008 * headScaleY;
+
+      const curFwd = mode === 'suction'
+        ? THREE.MathUtils.lerp(nearDistFwd, flushDistFwd, suctionT)
+        : THREE.MathUtils.lerp(startDistFwd, nearDistFwd, liftT);
+      const curDrop = mode === 'suction'
+        ? THREE.MathUtils.lerp(nearDropY, flushDropY, suctionT)
+        : THREE.MathUtils.lerp(startDropY, nearDropY, liftT);
+
+      _ikMaskPos.copy(_ikHeadPos)
+        .addScaledVector(_ikHeadFwd, curFwd)
+        .addScaledVector(_ikHeadUp, -curDrop);
+
+      const tiltFactor = mode === 'suction' ? 0 : (1.0 - smoothstep(0.15, 0.95, liftT));
+      _ikTiltEuler.set(
+        THREE.MathUtils.degToRad(-18.0 * tiltFactor),
+        THREE.MathUtils.degToRad(4.0 * tiltFactor),
+        0
+      );
+      _ikTiltQuat.setFromEuler(_ikTiltEuler);
+      _ikMaskQuat.copy(_ikHeadQuat).multiply(_ikTiltQuat);
+
+      lastSolvedMaskPose.position.copy(_ikMaskPos);
+      lastSolvedMaskPose.quaternion.copy(_ikMaskQuat);
+      lastSolvedMaskPose.valid = true;
+
+      _ikMaskLeft.set(1, 0, 0).applyQuaternion(_ikMaskQuat).normalize();
+      _ikMaskUp.set(0, 1, 0).applyQuaternion(_ikMaskQuat).normalize();
+      _ikMaskFwd.set(0, 0, 1).applyQuaternion(_ikMaskQuat).normalize();
+
+      // Exact left & right wooden mask rim sockets so inner palms touch wood edges 100% of the time
+      const rimZ = -0.006 * headScaleX;
+      const rimY = -0.006 * headScaleY;
+      _ikPalmL.copy(_ikMaskPos).addScaledVector(_ikMaskLeft, maskHalfW).addScaledVector(_ikMaskUp, rimY).addScaledVector(_ikMaskFwd, rimZ);
+      _ikPalmR.copy(_ikMaskPos).addScaledVector(_ikMaskLeft, -maskHalfW).addScaledVector(_ikMaskUp, rimY).addScaledVector(_ikMaskFwd, rimZ);
+
+      // Palms face inward toward the wooden mask rim, fingers point upward along rim
+      _ikNormL.copy(_ikMaskLeft).multiplyScalar(-0.92).addScaledVector(_ikMaskFwd, -0.38).normalize();
+      _ikNormR.copy(_ikMaskLeft).multiplyScalar(0.92).addScaledVector(_ikMaskFwd, -0.38).normalize();
+      _ikFingL.copy(_ikMaskUp).addScaledVector(_ikMaskFwd, -0.22).normalize();
+      _ikFingR.copy(_ikMaskUp).addScaledVector(_ikMaskFwd, -0.22).normalize();
+    } else if (mode === 'creep') {
+      // Head-local rim-climbing target sockets driven directly by uWrapProgress (tracks every head jerk 100%)
+      const wp = clamp(armIK.wrapProgress ?? 0.24, 0, 1);
+      const tugL = clamp(armIK.tugL ?? 0, -1, 1);
+      const tugR = clamp(armIK.tugR ?? 0, -1, 1);
+
+      // Band 1 (0.00-0.35): cheek/jaw rim | Band 2 (0.35-0.70): temples/lateral brow | Band 3 (0.70-1.00): ears/lateral crown
+      const tMid = smootherstep(0.30, 0.70, wp);
+      const tHigh = smootherstep(0.68, 0.98, wp);
+
+      const baseX = headHalfW * (0.98 + 0.06 * tMid + 0.04 * tHigh);
+      const baseY = ((-0.022) * (1 - tMid) + 0.032 * tMid) * (1 - tHigh) + 0.062 * tHigh;
+      const baseZ = ((0.048) * (1 - tMid) + 0.014 * tMid) * (1 - tHigh) + (-0.024) * tHigh;
+
+      const pullOutL = 0.015 * tugL;
+      const pullFwdL = 0.013 * Math.max(0, tugL) * (1 - tHigh * 0.6);
+      const pullOutR = 0.015 * tugR;
+      const pullFwdR = 0.013 * Math.max(0, tugR) * (1 - tHigh * 0.6);
+
+      _ikPalmL.copy(_ikHeadPos)
+        .addScaledVector(_ikHeadLeft, baseX + pullOutL)
+        .addScaledVector(_ikHeadUp, baseY * headScaleY)
+        .addScaledVector(_ikHeadFwd, (baseZ + pullFwdL) * headScaleX);
+      _ikPalmR.copy(_ikHeadPos)
+        .addScaledVector(_ikHeadLeft, -(baseX + pullOutR))
+        .addScaledVector(_ikHeadUp, baseY * headScaleY)
+        .addScaledVector(_ikHeadFwd, (baseZ + pullFwdR) * headScaleX);
+
+      // Palms stay flush against cheeks -> temples -> lateral crown as they try to pry wood off
+      const normBack = -0.44 * (1 - tMid) - 0.24 * tMid;
+      const normDown = -0.18 * tHigh;
+      _ikNormL.copy(_ikHeadLeft).multiplyScalar(-0.90).addScaledVector(_ikHeadFwd, normBack).addScaledVector(_ikHeadUp, normDown).normalize();
+      _ikNormR.copy(_ikHeadLeft).multiplyScalar(0.90).addScaledVector(_ikHeadFwd, normBack).addScaledVector(_ikHeadUp, normDown).normalize();
+
+      const fingTiltIn = -0.22 * tHigh;
+      _ikFingL.copy(_ikHeadUp).multiplyScalar(0.90).addScaledVector(_ikHeadFwd, -0.38).addScaledVector(_ikHeadLeft, fingTiltIn).normalize();
+      _ikFingR.copy(_ikHeadUp).multiplyScalar(0.90).addScaledVector(_ikHeadFwd, -0.38).addScaledVector(_ikHeadLeft, -fingTiltIn).normalize();
+    } else if (mode === 'peel') {
+      // Take-Off: Right hand grabs right cheek edge and peels wooden mask outward-forward cleanly
+      const peelT = clamp(armIK.peelT ?? 0, 0, 1);
+      const peelOut = (headHalfW * 0.96 + 0.165 * peelT);
+      const peelFwd = (0.048 + 0.220 * peelT) * headScaleX;
+      const peelDown = (0.014 + 0.095 * peelT) * headScaleY;
+
+      _ikPalmR.copy(_ikHeadPos)
+        .addScaledVector(_ikHeadLeft, -peelOut)
+        .addScaledVector(_ikHeadUp, -peelDown)
+        .addScaledVector(_ikHeadFwd, peelFwd);
+
+      _ikNormR.copy(_ikHeadLeft).multiplyScalar(0.88).addScaledVector(_ikHeadFwd, -0.44).normalize();
+      _ikFingR.copy(_ikHeadUp).multiplyScalar(0.94).addScaledVector(_ikHeadFwd, -0.28).normalize();
+
+      // Place wooden mask glued right inside the peeling right palm
+      _ikTiltEuler.set(THREE.MathUtils.degToRad(-12 * peelT), THREE.MathUtils.degToRad(28 * peelT), THREE.MathUtils.degToRad(-8 * peelT));
+      _ikTiltQuat.setFromEuler(_ikTiltEuler);
+      _ikMaskQuat.copy(_ikHeadQuat).multiply(_ikTiltQuat);
+      _ikMaskLeft.set(1, 0, 0).applyQuaternion(_ikMaskQuat).normalize();
+      _ikMaskPos.copy(_ikPalmR).addScaledVector(_ikMaskLeft, maskHalfW * 0.96);
+
+      lastSolvedMaskPose.position.copy(_ikMaskPos);
+      lastSolvedMaskPose.quaternion.copy(_ikMaskQuat);
+      lastSolvedMaskPose.valid = true;
+    }
+
+    // Outward-downward elbow pole vectors (physically prevents X-crossed arms in every phase!)
+    if (weightL > 1e-4 && bones.upperArmL && armCalibL) {
+      if (bones.upperArmL.parent) {
+        bones.upperArmL.parent.updateWorldMatrix(true, false);
+        _ikPoleL.copy(armCalibL.shoulderSocketInParent).applyMatrix4(bones.upperArmL.parent.matrixWorld);
+      } else {
+        bones.upperArmL.getWorldPosition(_ikPoleL);
+      }
+      _ikPoleL.addScaledVector(_ikCharLeft, 0.50).addScaledVector(_ikCharUp, -0.46).addScaledVector(_ikCharFwd, 0.06);
+      elbowAngleL = solveTwoBoneArmIK(
+        'L', bones.shoulderL, bones.upperArmL, bones.armUpRoll1L, bones.armUpRoll2L,
+        bones.lowerArmL, bones.armLow02L, bones.wristRollL, bones.handL, armCalibL,
+        _ikPalmL, _ikNormL, _ikFingL, _ikPoleL, weightL, elbowAngleL
+      );
+    }
+
+    if (weightR > 1e-4 && bones.upperArmR && armCalibR) {
+      if (bones.upperArmR.parent) {
+        bones.upperArmR.parent.updateWorldMatrix(true, false);
+        _ikPoleR.copy(armCalibR.shoulderSocketInParent).applyMatrix4(bones.upperArmR.parent.matrixWorld);
+      } else {
+        bones.upperArmR.getWorldPosition(_ikPoleR);
+      }
+      _ikPoleR.addScaledVector(_ikCharLeft, -0.50).addScaledVector(_ikCharUp, -0.46).addScaledVector(_ikCharFwd, 0.06);
+      elbowAngleR = solveTwoBoneArmIK(
+        'R', bones.shoulderR, bones.upperArmR, bones.armUpRoll1R, bones.armUpRoll2R,
+        bones.lowerArmR, bones.armLow02R, bones.wristRollR, bones.handR, armCalibR,
+        _ikPalmR, _ikNormR, _ikFingR, _ikPoleR, weightR, elbowAngleR
+      );
+    }
+
+    return { elbowAngleL, elbowAngleR };
+  }
+
+  /**
+   * Solve exact sagittal-plane 2-Bone Leg IK for Zero-Float Grounded Backward Steps:
+   * - Planted foot stays flat on y = 0.000 at its fixed world Z (zero sliding, zero floating)
+   * - Swing foot grazes floor (max 0.025-0.035m lift) and alternates cleanly
+   * - Returns exact hip vertical drop + per-leg { pitchDeg, kneeDeg, footPitchDeg, rollDeg }
+   */
+  function solveGroundedStepKinematics(gs) {
+    const legScaleY = baseRootScale.y > 1e-5 ? (modelRoot.scale.y / baseRootScale.y) : 1.0;
+    const L1L = restLegLenL.L1 * legScaleY;
+    const L2L = restLegLenL.L2 * legScaleY;
+    const L1R = restLegLenR.L1 * legScaleY;
+    const L2R = restLegLenR.L2 * legScaleY;
+    const maxLen = Math.min(L1L + L2L, L1R + L2R);
+
+    const env = clamp(gs.activeEnv ?? 1, 0, 1);
+    const relZL = (gs.relZL || 0) * env;
+    const relZR = (gs.relZR || 0) * env;
+    const liftYL = clamp(gs.liftYL || 0, 0, 0.035) * env;
+    const liftYR = clamp(gs.liftYR || 0, 0, 0.035) * env;
+
+    // Drop hips just enough so the further-extended planted foot reaches the floor with a natural slight knee bend
+    const maxAbsZ = Math.max(Math.abs(relZL), Math.abs(relZR));
+    const comfortableReach = maxLen * 0.990;
+    const reachY = Math.sqrt(Math.max(0.09, comfortableReach * comfortableReach - maxAbsZ * maxAbsZ));
+    const hipDropY = clamp(Math.max(0.012 * env, maxLen - reachY + 0.006 * env), 0, 0.14);
+
+    const solveOneLeg = (L1, L2, dz, liftY) => {
+      const restH = L1 + L2;
+      const dy = clamp(restH - hipDropY - liftY, 0.25, restH * 0.995);
+      const d = clamp(Math.hypot(dz, dy), Math.abs(L1 - L2) + 0.02, restH * 0.995);
+      const cosKnee = clamp((L1 * L1 + L2 * L2 - d * d) / Math.max(1e-6, 2 * L1 * L2), -1, 1);
+      const kneeRad = clamp(Math.PI - Math.acos(cosKnee), 0, THREE.MathUtils.degToRad(46.0));
+      const alpha = Math.atan2(dz, dy);
+      const cosBeta = clamp((L1 * L1 + d * d - L2 * L2) / Math.max(1e-6, 2 * L1 * d), -1, 1);
+      const beta = Math.acos(cosBeta);
+      const thighPitchRad = clamp(alpha + beta, THREE.MathUtils.degToRad(-24.0), THREE.MathUtils.degToRad(30.0));
+      // Exact flat-sole ankle compensation in applyLegPose (which already applies pRad - kRad * 0.85):
+      // passing -kRad * 0.15 makes planted sole 100% parallel to y = 0.000!
+      const swingToeRelaxDeg = (liftY > 0.002) ? (liftY / 0.030) * 3.5 : 0;
+      const footPitchDeg = -THREE.MathUtils.radToDeg(kneeRad) * 0.15 + swingToeRelaxDeg;
+      return {
+        pitchDeg: THREE.MathUtils.radToDeg(thighPitchRad),
+        kneeDeg: THREE.MathUtils.radToDeg(kneeRad),
+        footPitchDeg,
+        rollDeg: (gs.stanceRollDeg ?? 2.0) * env
+      };
+    };
+
+    return {
+      hipDropY,
+      legL: solveOneLeg(L1L, L2L, relZL, liftYL),
+      legR: solveOneLeg(L1R, L2R, relZR, liftYR)
+    };
+  }
+
+  function getSolvedMaskPose() {
+    return lastSolvedMaskPose.valid ? lastSolvedMaskPose : null;
+  }
 
   function resetToRestPose() {
     for (const [bone, q] of restQuaternions.entries()) {
@@ -2534,6 +3128,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     modelRoot.rotation.set(0, 0, 0);
     modelRoot.scale.copy(baseRootScale);
     modelRoot.position.copy(baseRootPosition);
+    lastSolvedMaskPose.valid = false;
   }
 
   function lockProtectedBones(allowTransformShoulderLift = false) {
@@ -2923,7 +3518,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
       if (bones[ftKey] && boneBasis[ftKey]) {
         const levelComp = pRad - kRad * 0.85 + fPitchRad;
         if (Math.abs(levelComp) > 1e-4) {
-          applyAdditiveAxisAngle(bones[ftKey], boneBasis[ftKey].right, clamp(levelComp, -0.38, 0.35));
+          applyAdditiveAxisAngle(bones[ftKey], boneBasis[ftKey].right, clamp(levelComp, -0.48, 0.45));
         }
         if (Math.abs(footYawRemRad) > 1e-4) {
           applyAdditiveAxisAngle(bones[ftKey], boneBasis[ftKey].up, clamp(footYawRemRad, -0.46, 0.46));
@@ -2937,40 +3532,66 @@ export function createRigAdapter(modelRoot, meta = {}) {
       return kRad;
     };
 
+    // 3.55 Progressive body proportion growth on kead_before ONLY (resetToRestPose restores 100% restScales & baseRootScale):
+    // - Bust (~1.48x cumulative across nested Mune00_s -> Mune01_s -> Mune02_s)
+    // - Hips & glutes (~1.36x on X/Z, waist stays slim!) + upper thighs (~1.22x on X/Z, child shins untouched!)
+    // - Height (~1.06x moderate vertical growth, locked to y = 0.000 every frame)
+    const bm = (wTx > 1e-4 && formKey === 'normal') ? clamp(transformOverlay.bodyMorph || 0, 0, 1) : 0;
+    if (bm > 1e-4) {
+      for (const b of morphScaleGroups.bust00) {
+        const rs = restScales.get(b);
+        if (rs) b.scale.set(rs.x * (1 + 0.24 * bm), rs.y * (1 + 0.24 * bm), rs.z * (1 + 0.26 * bm));
+      }
+      for (const b of morphScaleGroups.bust01) {
+        const rs = restScales.get(b);
+        if (rs) b.scale.set(rs.x * (1 + 0.14 * bm), rs.y * (1 + 0.14 * bm), rs.z * (1 + 0.15 * bm));
+      }
+      for (const b of morphScaleGroups.bust02) {
+        const rs = restScales.get(b);
+        if (rs) b.scale.set(rs.x * (1 + 0.05 * bm), rs.y * (1 + 0.05 * bm), rs.z * (1 + 0.05 * bm));
+      }
+      for (const b of morphScaleGroups.glutes) {
+        const rs = restScales.get(b);
+        if (rs) b.scale.set(rs.x * (1 + 0.36 * bm), rs.y * (1 + 0.05 * bm), rs.z * (1 + 0.38 * bm));
+      }
+      for (const b of morphScaleGroups.hips) {
+        const rs = restScales.get(b);
+        if (rs) b.scale.set(rs.x * (1 + 0.34 * bm), rs.y, rs.z * (1 + 0.30 * bm));
+      }
+      for (const b of morphScaleGroups.hipBridge) {
+        const rs = restScales.get(b);
+        if (rs) b.scale.set(rs.x * (1 + 0.22 * bm), rs.y, rs.z * (1 + 0.18 * bm));
+      }
+      for (const b of morphScaleGroups.thighUpper) {
+        const rs = restScales.get(b);
+        if (rs) b.scale.set(rs.x * (1 + 0.23 * bm), rs.y, rs.z * (1 + 0.22 * bm));
+      }
+      for (const b of morphScaleGroups.thighMid) {
+        const rs = restScales.get(b);
+        if (rs) b.scale.set(rs.x * (1 + 0.18 * bm), rs.y, rs.z * (1 + 0.18 * bm));
+      }
+      modelRoot.scale.set(
+        baseRootScale.x * (1 + 0.015 * bm),
+        baseRootScale.y * (1 + 0.060 * bm),
+        baseRootScale.z * (1 + 0.015 * bm)
+      );
+    }
+
+    // 3.6 Legs: Interactive Pose Drag OR Zero-Float Grounded Backward-Step IK (mutually exclusive stance/swing feet!)
+    let solvedGroundedHipDrop = 0;
     if (useUserPose) {
       kneeAngleL = applyLegPose('L', userPose.legPitchL, userPose.legRollL, userPose.legYawL, userPose.kneeL, userPose.footPitchL, userPose.footYawL, userPose.footRollL);
       kneeAngleR = applyLegPose('R', userPose.legPitchR, userPose.legRollR, userPose.legYawR, userPose.kneeR, userPose.footPitchR, userPose.footYawR, userPose.footRollR);
+    } else if (wTx > 1e-4 && transformOverlay.groundedSteps) {
+      const solved = solveGroundedStepKinematics(transformOverlay.groundedSteps);
+      solvedGroundedHipDrop = solved.hipDropY;
+      kneeAngleL = applyLegPose('L', solved.legL.pitchDeg * wTx, solved.legL.rollDeg * wTx, 0, solved.legL.kneeDeg * wTx, solved.legL.footPitchDeg * wTx, 0, 0);
+      kneeAngleR = applyLegPose('R', solved.legR.pitchDeg * wTx, solved.legR.rollDeg * wTx, 0, solved.legR.kneeDeg * wTx, solved.legR.footPitchDeg * wTx, 0, 0);
     } else if (wTx > 1e-4 && (transformOverlay.staggerLegL || transformOverlay.staggerLegR)) {
       const sL = transformOverlay.staggerLegL;
       const sR = transformOverlay.staggerLegR;
-      if (sL) kneeAngleL = applyLegPose('L', (sL.pitchDeg || 0) * wTx, (sL.rollDeg || 0) * wTx, 0, (sL.kneeDeg || 0) * wTx, 0, 0, 0);
-      if (sR) kneeAngleR = applyLegPose('R', (sR.pitchDeg || 0) * wTx, (sR.rollDeg || 0) * wTx, 0, (sR.kneeDeg || 0) * wTx, 0, 0, 0);
-    }
-
-    // 3.6 Slow Morph continuous body proportion growth (kead_before only; resetToRestPose restores restScales cleanly)
-    const bm = (wTx > 1e-4 && formKey === 'normal') ? clamp(transformOverlay.bodyMorph || 0, 0, 1) : 0;
-    if (bm > 1e-4) {
-      for (const b of morphScaleGroups.bustPrimary) {
-        const rs = restScales.get(b);
-        if (rs) b.scale.set(rs.x * (1 + 0.22 * bm), rs.y * (1 + 0.22 * bm), rs.z * (1 + 0.26 * bm));
-      }
-      for (const b of morphScaleGroups.bustSecondary) {
-        const rs = restScales.get(b);
-        if (rs) b.scale.set(rs.x * (1 + 0.15 * bm), rs.y * (1 + 0.15 * bm), rs.z * (1 + 0.19 * bm));
-      }
-      for (const b of morphScaleGroups.bustTip) {
-        const rs = restScales.get(b);
-        if (rs) b.scale.set(rs.x * (1 + 0.09 * bm), rs.y * (1 + 0.09 * bm), rs.z * (1 + 0.12 * bm));
-      }
-      for (const b of morphScaleGroups.hipsThighs) {
-        const rs = restScales.get(b);
-        if (rs) b.scale.set(rs.x * (1 + 0.10 * bm), rs.y * (1 + 0.03 * bm), rs.z * (1 + 0.10 * bm));
-      }
-      modelRoot.scale.set(
-        baseRootScale.x * (1 + 0.022 * bm),
-        baseRootScale.y * (1 + 0.082 * bm),
-        baseRootScale.z * (1 + 0.022 * bm)
-      );
+      if (sL) kneeAngleL = applyLegPose('L', (sL.pitchDeg || 0) * wTx, (sL.rollDeg || 0) * wTx, 0, (sL.kneeDeg || 0) * wTx, (sL.footPitchDeg || 0) * wTx, 0, 0);
+      if (sR) kneeAngleR = applyLegPose('R', (sR.pitchDeg || 0) * wTx, (sR.rollDeg || 0) * wTx, 0, (sR.kneeDeg || 0) * wTx, (sR.footPitchDeg || 0) * wTx, 0, 0);
     }
 
     // 3.7 Transform root displacement (grounded backward stagger / roaming tornado) & Y-axis spin
@@ -2982,15 +3603,35 @@ export function createRigAdapter(modelRoot, meta = {}) {
         modelRoot.rotation.y = transformOverlay.spinYawRad;
       }
 
-      // Lower cf_J_Hips proportionally to stance knee bend during backward stagger
+      // Lower cf_J_Hips according to true knee flexion / grounded stance-leg IK so feet stay planted
       const stanceKnee = Math.max(kneeAngleL, kneeAngleR);
       const explicitDrop = (transformOverlay.hipDropY || 0) * wTx;
-      const kneeDrop = stanceKnee > 1e-3 ? (0.34 * (1.0 - Math.cos(stanceKnee * 0.65))) : 0;
-      const totalHipDrop = clamp(kneeDrop + explicitDrop, 0, 0.14);
+      const kneeDrop = solvedGroundedHipDrop > 1e-4
+        ? solvedGroundedHipDrop
+        : (stanceKnee > 1e-3 ? (0.34 * (1.0 - Math.cos(stanceKnee * 0.65))) : 0);
+      const totalHipDrop = clamp(kneeDrop + explicitDrop, 0, 0.16);
       if (totalHipDrop > 1e-4 && bones.hips && bones.hips.parent) {
         const dropLocal = worldMeterVecToParentLocal(bones.hips, _tmpVecC.set(0, -totalHipDrop, 0));
         bones.hips.position.add(dropLocal);
       }
+    }
+
+    // 3.74 Apply knee correctives BEFORE pre-IK ground-lock so shoe sole Y & cf_J_Head world pos are 100% final
+    applyKneeCorrectives('L', kneeAngleL);
+    applyKneeCorrectives('R', kneeAngleR);
+
+    // 3.75 Pre-IK Ground-Lock so cf_J_Head world coordinates are 100% grounded before 2-Bone Arm IK solves!
+    if (wTx > 1e-4 && !useUserPose) {
+      groundModelToFloor();
+    }
+
+    // 3.78 True 2-Bone Arm IK (Hand-to-Mask Contact across Hold, Suction, Wood Creep & Take-Off Peel)
+    if (wTx > 1e-4 && transformOverlay.armIK) {
+      const ikRes = applyTransformArmIK(transformOverlay.armIK, wTx, elbowAngleL, elbowAngleR);
+      elbowAngleL = ikRes.elbowAngleL;
+      elbowAngleR = ikRes.elbowAngleR;
+    } else {
+      lastSolvedMaskPose.valid = false;
     }
 
     // 3.8 Invisible Capsule/Sphere Self-Collision Push-Out (only during interactive Pose Dragging — preserves strict 1-axis elbow/knee hinges!)
@@ -3012,19 +3653,16 @@ export function createRigAdapter(modelRoot, meta = {}) {
       lastCollisionStats = { resolvedCount: 0, maxPenMm: 0 };
     }
 
-    // 3.9 HS2 Corrective Joint Volume Preservation (Half-Angle Follow + True-Leaf Volume Compensation)
-    // Driven by exact post-collision elbow & knee angles so elbows & behind-knee creases stay smoothly rounded!
+    // 3.9 HS2 Elbow Corrective Joint Volume Preservation (driven by exact post-IK / post-collision elbow angles)
     applyElbowCorrectives('L', elbowAngleL);
     applyElbowCorrectives('R', elbowAngleR);
-    applyKneeCorrectives('L', kneeAngleL);
-    applyKneeCorrectives('R', kneeAngleR);
 
     // 4. Enforce lock on all fingers, all *_s_* deltoid/shoulder scale helpers
     lockProtectedBones(wEff > 1e-4 || useUserPose);
 
-    // 4.5 Universal Skinned Sole Ground-Lock (Idle, Pose Presets, Transform, Finish Pose, Barefoot_Flat):
-    // Measures exact lowest skinned shoe/foot vertex in world space and locks it strictly to y = 0.000!
-    if (poseMode !== 'rest' && !useUserPose) {
+    // 4.5 Mandatory Per-Frame World-Space Skinned Sole Ground-Lock:
+    // Calls updateMatrixWorld(true), measures real lowest shoe sole vertex across BOTH feet, and pins minShoeWorldY == 0.000!
+    if ((poseMode !== 'rest' || wTx > 1e-4) && !useUserPose) {
       groundModelToFloor();
     }
   }
@@ -3331,6 +3969,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     getHeadWorldPosition,
     getRightHandWorldPosition,
     getLeftHandWorldPosition,
+    getSolvedMaskPose,
     getHipsWorldPosition,
     getSkeletonJoints,
     createSyncedSkeletonHelper,

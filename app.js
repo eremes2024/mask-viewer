@@ -1488,6 +1488,11 @@ async function loadAndActivateCharacter(charId) {
 function startUnifiedMaskTransform() {
   if (state.loading || transformCtrl.isTransforming() || state.form !== 'normal') return;
   hideMaskConfirmChoices();
+  if (state.poseMode === 'rest') {
+    state.poseMode = 'idle';
+    updatePoseUI();
+  }
+  getActiveFormObj()?.rig?.resetUserPose?.();
   setManualExpression('normal');
   transformCtrl.start(1, getActiveCharConfig(), state.mood);
 }
@@ -1503,6 +1508,11 @@ ui.btnMask?.addEventListener('click', () => {
     return;
   }
   hideMaskConfirmChoices();
+  if (state.poseMode === 'rest') {
+    state.poseMode = 'idle';
+    updatePoseUI();
+  }
+  getActiveFormObj()?.rig?.resetUserPose?.();
   setManualExpression('normal');
   transformCtrl.start(-1, getActiveCharConfig(), state.mood);
 });
