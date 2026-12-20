@@ -404,6 +404,30 @@ export function createSelfCollisionSystem({
         _vFallback.set(arm.sideSign * 0.7, 0.1, 0.7).normalize();
         const restLowQ = restQuaternions?.get(arm.lower) || null;
 
+        // A0. Upper-arm shaft probes (mid-bicep & lower-bicep -> prevents upper arm from clipping through bust/chest!)
+        for (const tShaft of [0.46, 0.72]) {
+          getAlignedBoneWorldPos(arm.upper, _vPivot);
+          getAlignedBoneWorldPos(arm.lower, _vProbe2);
+          _vProbe.copy(_vPivot).lerp(_vProbe2, tShaft);
+          const penShaft = computeProbePushOut(_vProbe, armProbeElbowR * 1.08, ARM_COLLIDER_TAGS, _vFallback, _vTotalPush);
+          if (penShaft > 0.0008) {
+            if (penShaft * 1000 > maxPenMm) maxPenMm = penShaft * 1000;
+            if (applySwingPushOut(
+              arm.upper,
+              _vPivot,
+              _vProbe,
+              _vTotalPush,
+              arm.calib?.hasPivotOffset ? arm.calib.pivotOffsetLocal : null,
+              applyBonePivotCompensation,
+              1.06,
+              0.46
+            )) {
+              anyMoved = true;
+              resolvedCount++;
+            }
+          }
+        }
+
         // A. Elbow probe (pushed out by 3-DOF upperArm ball joint around shoulder socket)
         getAlignedBoneWorldPos(arm.upper, _vPivot);
         getAlignedBoneWorldPos(arm.lower, _vProbe);
@@ -622,21 +646,47 @@ export function createSelfCollisionSystem({
 
     if (handleId === 'elbowL' && bones.lowerArmL) {
       getAlignedBoneWorldPos(bones.lowerArmL, _vProbe);
-      return computeProbePushOut(_vProbe, armProbeElbowR, ARM_COLLIDER_TAGS, null, _vTotalPush);
+      let maxP = computeProbePushOut(_vProbe, armProbeElbowR, ARM_COLLIDER_TAGS, null, _vTotalPush);
+      if (bones.upperArmL) {
+        getAlignedBoneWorldPos(bones.upperArmL, _vPivot);
+        _vProbe2.copy(_vPivot).lerp(_vProbe, 0.55);
+        maxP = Math.max(maxP, computeProbePushOut(_vProbe2, armProbeElbowR * 1.08, ARM_COLLIDER_TAGS, null, _vTotalPush));
+      }
+      return maxP;
     }
     if (handleId === 'elbowR' && bones.lowerArmR) {
       getAlignedBoneWorldPos(bones.lowerArmR, _vProbe);
-      return computeProbePushOut(_vProbe, armProbeElbowR, ARM_COLLIDER_TAGS, null, _vTotalPush);
+      let maxP = computeProbePushOut(_vProbe, armProbeElbowR, ARM_COLLIDER_TAGS, null, _vTotalPush);
+      if (bones.upperArmR) {
+        getAlignedBoneWorldPos(bones.upperArmR, _vPivot);
+        _vProbe2.copy(_vPivot).lerp(_vProbe, 0.55);
+        maxP = Math.max(maxP, computeProbePushOut(_vProbe2, armProbeElbowR * 1.08, ARM_COLLIDER_TAGS, null, _vTotalPush));
+      }
+      return maxP;
     }
     if (handleId === 'handL' && bones.handL) {
       if (armCalibL?.palmLocalAnchor) _vProbe.copy(armCalibL.palmLocalAnchor).applyMatrix4(bones.handL.matrixWorld);
       else getAlignedBoneWorldPos(bones.handL, _vProbe);
-      return computeProbePushOut(_vProbe, armProbeHandR, ARM_COLLIDER_TAGS, null, _vTotalPush);
+      let maxP = computeProbePushOut(_vProbe, armProbeHandR, ARM_COLLIDER_TAGS, null, _vTotalPush);
+      if (bones.upperArmL && bones.lowerArmL) {
+        getAlignedBoneWorldPos(bones.upperArmL, _vPivot);
+        getAlignedBoneWorldPos(bones.lowerArmL, _vProbe2);
+        _vProbe2.lerp(_vPivot, 0.45);
+        maxP = Math.max(maxP, computeProbePushOut(_vProbe2, armProbeElbowR * 1.08, ARM_COLLIDER_TAGS, null, _vTotalPush));
+      }
+      return maxP;
     }
     if (handleId === 'handR' && bones.handR) {
       if (armCalibR?.palmLocalAnchor) _vProbe.copy(armCalibR.palmLocalAnchor).applyMatrix4(bones.handR.matrixWorld);
       else getAlignedBoneWorldPos(bones.handR, _vProbe);
-      return computeProbePushOut(_vProbe, armProbeHandR, ARM_COLLIDER_TAGS, null, _vTotalPush);
+      let maxP = computeProbePushOut(_vProbe, armProbeHandR, ARM_COLLIDER_TAGS, null, _vTotalPush);
+      if (bones.upperArmR && bones.lowerArmR) {
+        getAlignedBoneWorldPos(bones.upperArmR, _vPivot);
+        getAlignedBoneWorldPos(bones.lowerArmR, _vProbe2);
+        _vProbe2.lerp(_vPivot, 0.45);
+        maxP = Math.max(maxP, computeProbePushOut(_vProbe2, armProbeElbowR * 1.08, ARM_COLLIDER_TAGS, null, _vTotalPush));
+      }
+      return maxP;
     }
     if (handleId === 'kneeL' && bones.lowerLegL) {
       getAlignedBoneWorldPos(bones.lowerLegL, _vProbe);

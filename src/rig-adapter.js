@@ -1507,12 +1507,12 @@ export function createRigAdapter(modelRoot, meta = {}) {
     const socketTarget = new THREE.Vector3(
       sideSign * socketAbsX,
       restLandmarks.shoulderSocketY,
-      rawUpPos.z
+      armCenterZ
     );
     const clavicleTarget = new THREE.Vector3(
       sideSign * totalHeight * 0.024,
       restLandmarks.shoulderSocketY + 0.014,
-      rawUpPos.z
+      armCenterZ
     );
     // Anchor elbow pivot to exact skinned-mesh upperArm<->forearm seam center when available
     const measuredElbow = measuredJointCenters[`lowerArm${sideTag}`];
@@ -1685,10 +1685,10 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
     // Calibrated elbow corrective cushions (matched to real 3.2cm arm diameter & actual per-bone weights):
     // - elboLowS (outer elbow cap, wSum~27): subtle 4mm outer arc cushion (-Z)
-    // - elboUraS (inner crease, wSum~15, avg weight 0.09): 18mm (+Z) -> ~1.5-3mm smooth crease fill (no spike!)
+    // - elboUraS (inner crease, wSum~15, avg weight 0.09): 26mm (+Z) -> ~2.3-4.5mm smooth crease fill (no spike!)
     // - low01S (entire upper forearm, wSum~101): ZERO position push (eliminates forearm bulge!)
     const outerElbowPush = worldElbowOutsideDir.clone().multiplyScalar(0.004);
-    const innerCreasePush = worldElbowInsideDir.clone().multiplyScalar(0.018);
+    const innerCreasePush = worldElbowInsideDir.clone().multiplyScalar(0.026);
 
     return {
       // Half-angle outer elbow bone around exact getVertexPosition-measured elbow hinge + subtle outer leaf cushion
@@ -1795,9 +1795,9 @@ export function createRigAdapter(modelRoot, meta = {}) {
     hipYaw: [-18, 18], hipPitch: [-9, 10], hipRoll: [-9, 9],
     shoulderShrugL: [-7, 9], shoulderFwdL: [-7, 8],
     shoulderShrugR: [-7, 9], shoulderFwdR: [-7, 8],
-    armDropL: [-52, 10], armFwdL: [-18, 62], armRollL: [-45, 35], elbowL: [-10, 82],
+    armDropL: [-52, 10], armFwdL: [-18, 62], armRollL: [-45, 35], elbowL: [-10, 74],
     wristRollL: [-65, 60], wristFlexL: [-36, 36], wristUlnarL: [-16, 18],
-    armDropR: [-52, 10], armFwdR: [-18, 62], armRollR: [-35, 45], elbowR: [-10, 82],
+    armDropR: [-52, 10], armFwdR: [-18, 62], armRollR: [-35, 45], elbowR: [-10, 74],
     wristRollR: [-60, 65], wristFlexR: [-36, 36], wristUlnarR: [-16, 18],
     legPitchL: [-14, 24], legRollL: [-6, 16], legYawL: [-14, 14], kneeL: [0, 48],
     footPitchL: [-20, 18], footYawL: [-26, 26], footRollL: [-14, 14],
@@ -1958,8 +1958,8 @@ export function createRigAdapter(modelRoot, meta = {}) {
     }
   }
 
-  // Max allowed natural upward shoulder shrug during high arm lift/spread
-  const MAX_SHOULDER_LIFT_RAD = THREE.MathUtils.degToRad(5.5);
+  // Max allowed natural upward clavicle elevation during high arm lift/spread (smoothly returns clavicle toward neutral 0 deg)
+  const MAX_SHOULDER_LIFT_RAD = THREE.MathUtils.degToRad(10.5);
 
   // Smooth state for 3 safe standing poses ('pose_hip' | 'pose_wave' | 'pose_sway') & touch reactions
   const SAFE_POSE_PRESETS = {
@@ -2103,12 +2103,12 @@ export function createRigAdapter(modelRoot, meta = {}) {
     driveCorrectiveBone(corr.elboDam, theta, 0.50, sinHalf, 0, 0, 0);
     driveCorrectiveBone(corr.elboLowS, 0, 0, sinHalf, 0.06, 0.12, 1.0);
 
-    // Inner elbow crease (cf_J_ArmElboura_dam -> leaf cf_J_ArmElboura_s): 35% half-angle around measured elbowPivot + crease fill
-    driveCorrectiveBone(corr.elboUraDam, theta, 0.35, sinHalf, 0, 0, 0);
-    driveCorrectiveBone(corr.elboUraS, 0, 0, sinHalf, 0.06, 0.16, 1.0);
+    // Inner elbow crease (cf_J_ArmElboura_dam -> leaf cf_J_ArmElboura_s): 48% symmetric bisector + crease fill
+    driveCorrectiveBone(corr.elboUraDam, theta, 0.48, sinHalf, 0, 0, 0);
+    driveCorrectiveBone(corr.elboUraS, 0, 0, sinHalf, 0.08, 0.26, 1.0);
 
-    // Upper forearm (leaf cf_J_ArmLow01_s under cf_J_ArmLow01): ZERO push (no forearm swell!), subtle <=1.06 radial support
-    driveCorrectiveBone(corr.low01S, 0, 0, sinHalf, 0.04, 0.08, 0);
+    // Upper forearm (leaf cf_J_ArmLow01_s under cf_J_ArmLow01): ZERO push (no forearm swell!), gentle radial collar support
+    driveCorrectiveBone(corr.low01S, 0, 0, sinHalf, 0.06, 0.14, 0);
   }
 
   /**
