@@ -1012,7 +1012,8 @@ export function getSharedWoodenMaskTextures() {
 }
 
 const UNIFIED_WRAP_COORD_GLSL = `
-        float evalUnifiedWrapCoord(vec3 p) {
+        // Unified head-local mask wrap field shared 1:1 by o_head AND all o_hair* meshes in cf_J_Head space
+        float computeMaskWrapField(vec3 p) {
           vec3 headCenter = vec3(uHeadCenterX, uHeadMinY + uHeadHeight * 0.52, uHeadCenterZ);
           vec3 rel = p - headCenter;
           vec3 relN = vec3(rel.x / uHeadHalfW, rel.y / (uHeadHeight * 0.50), rel.z / uHeadHalfD);
@@ -1026,35 +1027,34 @@ const UNIFIED_WRAP_COORD_GLSL = `
           float backCenter = smoothstep(-0.35, -0.88, dir.z) * (1.0 - smoothstep(0.0, 0.45, abs(dir.x))) * 0.10;
           float curvedCoord = clamp(frontToBack * 0.78 + topBias + sideBias + backCenter - chinKeep, 0.0, 1.0);
 
-          // 2. Square-top carved wooden mask contour (superellipse flat/slightly-flared brow + straight temple sides + rounded chin)
-          // Matches the sculpted handheld wooden mask prop 1:1 at suction handoff (uWrapProgress ~ 0.20)
+          // 2. Fitted square-top carved wooden mask contour (matches the 0.069x0.090m face-fitted prop 1:1 at uWrapProgress = 0.20)
           float ax = abs(relN.x);
-          float yMask = relN.y + 0.06;
-          float topLim = 0.72 + 0.055 * clamp(ax * ax, 0.0, 1.0);
+          float yMask = relN.y + 0.065;
+          float topLim = 0.67 + 0.048 * clamp(ax * ax, 0.0, 1.0);
           float dTop = clamp(yMask / topLim, 0.0, 2.0);
-          float dBot = clamp(-yMask / 0.98, 0.0, 2.0);
+          float dBot = clamp(-yMask / 0.94, 0.0, 2.0);
           float dY = max(dTop, dBot);
-          float lowT = clamp((0.02 - yMask) / 0.95, 0.0, 1.0);
-          float upperSideLim = 0.86 + 0.03 * clamp(yMask, 0.0, 1.0);
-          float lowerSideLim = 0.86 * pow(max(0.0, 1.0 - pow(lowT, 2.05)), 0.56);
+          float lowT = clamp((0.02 - yMask) / 0.92, 0.0, 1.0);
+          float upperSideLim = 0.76 + 0.03 * clamp(yMask, 0.0, 1.0);
+          float lowerSideLim = 0.76 * pow(max(0.0, 1.0 - pow(lowT, 2.05)), 0.56);
           float sideLim = mix(lowerSideLim, upperSideLim, smoothstep(-0.04, 0.08, yMask));
-          float dSide = ax / max(0.18, sideLim);
+          float dSide = ax / max(0.16, sideLim);
           // L8 rounded-square norm on upper brow/temples transitioning to smooth L2.6 chin curve
           float pExp = mix(2.6, 8.0, smoothstep(-0.08, 0.22, yMask));
           float boxDist = pow(pow(max(dSide, 0.0), pExp) + pow(max(dY, 0.0), pExp), 1.0 / pExp);
           float backPenalty = smoothstep(0.45, -0.35, dir.z) * 0.65;
-          float squareCoord = clamp(boxDist * 0.195 + backPenalty, 0.0, 1.0);
+          float squareCoord = clamp(boxDist * 0.194 + backPenalty, 0.0, 1.0);
 
-          // Hold square-top silhouette during Suction Shock Hold (uWrapProgress ~ 0.20), then smoothly bend corners into curved skull wrap
-          float curveMorph = smoothstep(0.21, 0.52, uWrapProgress);
+          // Hold 1:1 square-top footprint through prop Z-flatten handoff (<=0.22), then smoothly curve & expand across skull
+          float curveMorph = smoothstep(0.22, 0.54, uWrapProgress);
           return mix(squareCoord, curvedCoord, curveMorph);
         }
 `;
 
 /**
  * Inject seamless single-piece wood-growth + organic wood-to-matte-lime-rubber shader onto normal form's o_head.
- * Uses the EXACT SAME shared procedural wooden mask Diffuse + Bump texture as the handheld prop
- * for 100% single-piece visual continuity from square-top suction handoff through full-head wrap.
+ * Uses the EXACT SAME shared procedural wooden mask Diffuse + Bump texture, brightness, and roughness (0.85)
+ * as the handheld prop for 100% zero-pop single-piece continuity from suction handoff through full-head wrap.
  * When uWrapProgress == 0, renders 100% identical to original normal skin.
  * NEVER touches kead_after's locked buildMaskHeadMaterial.
  */
@@ -1091,7 +1091,7 @@ function buildNormalHeadTransformMaterial(origMat, cfg, maskMatCfg, headBounds) 
   };
 
   origMat.userData.normalHeadTxUniforms = uniforms;
-  origMat.customProgramCacheKey = () => 'glb-normal-head-woodwrap-v5';
+  origMat.customProgramCacheKey = () => 'glb-normal-head-woodwrap-v6';
 
   origMat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -1226,15 +1226,15 @@ function buildNormalHeadTransformMaterial(origMat, cfg, maskMatCfg, headBounds) 
         vec3 evalTxWrap(vec3 p) {
           if (uWrapProgress <= 0.001) return vec3(0.0);
           float jawF = evalTxJawFactor(p);
-          float wrapCoord = evalUnifiedWrapCoord(p);
+          float wrapCoord = computeMaskWrapField(p);
           float edge = uWrapProgress * 0.96 - 0.01;
-          // Crisp raised carved wooden shell edge that cleanly tucks hair roots underneath with zero bald gap
-          float cov = smoothstep(edge + 0.016, edge - 0.014, wrapCoord) * jawF;
+          // Crisp raised carved wooden shell edge (100% solid opaque wood for wrapCoord <= edge - 0.012)
+          float cov = smoothstep(edge + 0.014, edge - 0.012, wrapCoord) * jawF;
           float rimDist = wrapCoord - edge;
-          float rim = smoothstep(0.044, 0.0, abs(rimDist)) * jawF
-            * smoothstep(0.02, 0.14, uWrapProgress)
+          float rim = smoothstep(0.040, 0.0, abs(rimDist)) * jawF
+            * smoothstep(0.22, 0.30, uWrapProgress)
             * (1.0 - smoothstep(0.93, 1.0, uWrapProgress));
-          float rimSlope = clamp(-rimDist / 0.028, -1.0, 1.0) * rim;
+          float rimSlope = clamp(-rimDist / 0.026, -1.0, 1.0) * rim;
           return vec3(cov, rim, rimSlope);
         }
 
@@ -1270,18 +1270,17 @@ function buildNormalHeadTransformMaterial(origMat, cfg, maskMatCfg, headBounds) 
           vec3 woodTexRgb = uHasWoodMap > 0.5
             ? texture2D(uWoodMap, woodUV).rgb
             : vec3(0.24, 0.26, 0.20);
-          float woodH = uHasWoodMap > 0.5 ? texture2D(uWoodBumpMap, woodUV).r : 0.5;
-          // Preserve shared muted grey-brown & dusty-moss patina 1:1 with handheld prop
-          vec3 woodRgb = woodTexRgb * mix(0.92, 1.06, clamp(luma, 0.0, 1.0));
-          woodRgb *= (1.0 - seamD * 0.40) * mix(0.90, 1.05, woodH);
-          // Natural carved dark-wood bevel along leading rim (ZERO green/emissive glow!)
-          float lipBevel = smoothstep(0.032, 0.0, abs(evalUnifiedWrapCoord(vTxHeadRestPos) - (uWrapProgress * 0.96 - 0.015)));
-          woodRgb *= (1.0 - lipBevel * 0.20);
+          // Match handheld wooden mask prop diffuse brightness & muted patina 100% identically (zero pop on handoff!)
+          vec3 woodRgb = woodTexRgb * mix(0.98, 1.02, clamp(luma, 0.0, 1.0)) * (1.0 - seamD * 0.36);
+          // Subtle carved edge shadow ONLY after square-to-curve expansion starts (zero green/emissive glow!)
+          float expandOn = smoothstep(0.22, 0.30, uWrapProgress);
+          float lipBevel = smoothstep(0.028, 0.0, abs(computeMaskWrapField(vTxHeadRestPos) - (uWrapProgress * 0.96 - 0.014))) * expandOn;
+          woodRgb *= (1.0 - lipBevel * 0.12);
           vec3 rubberRgb = uMaskGreen * detail * (1.0 - seamD * 0.30);
           float toRub = evalOrganicRubberFactor(vTxHeadRestPos);
           vec3 activeMaskRgb = mix(woodRgb, rubberRgb, toRub);
-          float preLipShadow = smoothstep(0.042, 0.0, abs(evalUnifiedWrapCoord(vTxHeadRestPos) - (uWrapProgress * 0.96 + 0.004)))
-            * (1.0 - txW.x) * evalTxJawFactor(vTxHeadRestPos) * (1.0 - toRub) * 0.30;
+          float preLipShadow = smoothstep(0.036, 0.0, abs(computeMaskWrapField(vTxHeadRestPos) - (uWrapProgress * 0.96 + 0.004)))
+            * (1.0 - txW.x) * evalTxJawFactor(vTxHeadRestPos) * (1.0 - toRub) * expandOn * 0.24;
           diffuseColor.rgb *= (1.0 - preLipShadow);
           diffuseColor.rgb = mix(diffuseColor.rgb, activeMaskRgb, txW.x);
         }`
@@ -1369,7 +1368,7 @@ function applyNormalHairTransformShader(mat, headBounds, isPonytail) {
   };
 
   mat.userData.normalHairTxUniforms = uniforms;
-  mat.customProgramCacheKey = () => (isPonytail ? 'glb-normal-hair-ponytail-tx-v5' : 'glb-normal-hair-scalp-tx-v5');
+  mat.customProgramCacheKey = () => (isPonytail ? 'glb-normal-hair-ponytail-tx-v6' : 'glb-normal-hair-scalp-tx-v6');
 
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -1409,10 +1408,11 @@ function applyNormalHairTransformShader(mat, headBounds, isPonytail) {
         hTxWp = modelMatrix * hTxWp;
         vHairTxRestPos = (uHeadDeltaInv * hTxWp).xyz;
         if (uWrapProgress > 0.005) {
-          float vCoord = evalUnifiedWrapCoord(vHairTxRestPos);
+          float vCoord = computeMaskWrapField(vHairTxRestPos);
           float vEdge = uWrapProgress * 0.96 - 0.01;
-          // Vertex tuck-in band: smoothly pulls hair roots/strands inward toward skull center as wood glides over
-          float vTuck = smoothstep(vEdge + 0.036, vEdge - 0.014, vCoord);
+          // NEVER tuck ahead of vEdge (prevents exposing bald scalp skin!).
+          // Tuck hair vertices inward ONLY as vEdge arrives & passes over (vEdge -> vEdge - 0.032).
+          float vTuck = smoothstep(vEdge + 0.001, vEdge - 0.032, vCoord);
           if (uIsPonytail > 0.5) {
             vec3 pCen = vec3(uHeadCenterX, uHeadMinY + uHeadHeight * 0.52, uHeadCenterZ);
             vec3 pRel = vHairTxRestPos - pCen;
@@ -1423,7 +1423,7 @@ function applyNormalHairTransformShader(mat, headBounds, isPonytail) {
             vec3 toSkull = uLiveHeadCenterW - hTxWp.xyz;
             float distToSkull = length(toSkull);
             if (distToSkull > 0.025) {
-              float maxPull = min(0.026, max(0.0, distToSkull - 0.045));
+              float maxPull = min(0.024, max(0.0, distToSkull - 0.045));
               hTxWp.xyz += (toSkull / distToSkull) * (vTuck * maxPull);
             }
           }
@@ -1451,27 +1451,27 @@ function applyNormalHairTransformShader(mat, headBounds, isPonytail) {
       .replace(
         '#include <alphatest_fragment>',
         `if (uWrapProgress > 0.005) {
-          float hCoord = evalUnifiedWrapCoord(vHairTxRestPos);
-          // Exact same woodCoverage formula as o_head (0 = exposed skin, 1 = inside wooden mask)
+          float hCoord = computeMaskWrapField(vHairTxRestPos);
+          // Exact same woodEdge as o_head (o_head is 100% opaque solid wood for hCoord <= woodEdge - 0.012).
+          // Discard hair ONLY deep inside solid wood (insideWoodMargin = woodEdge - 0.024) -> 0% bald scalp gap!
           float woodEdge = uWrapProgress * 0.96 - 0.01;
-          float woodCov = smoothstep(woodEdge + 0.016, woodEdge - 0.014, hCoord);
+          float insideWoodMargin = woodEdge - 0.024;
+          float fadeStartMargin = woodEdge - 0.012;
 
           if (uIsPonytail > 0.5) {
             vec3 hCenter = vec3(uHeadCenterX, uHeadMinY + uHeadHeight * 0.52, uHeadCenterZ);
             vec3 hRel = vHairTxRestPos - hCenter;
             vec3 hRelN = vec3(hRel.x / uHeadHalfW, hRel.y / (uHeadHeight * 0.50), hRel.z / uHeadHalfD);
             float radDist = length(hRelN);
-            // Trailing discard ONLY inside already-covered wood (woodCov > 0.58) so zero bald scalp ever shows
-            if (radDist < 1.48 && woodCov > 0.58) discard;
-            float rootCov = woodCov * (1.0 - smoothstep(1.22, 1.72, radDist));
-            float rootKeep = 1.0 - smoothstep(0.46, 0.62, rootCov);
+            if (radDist < 1.48 && hCoord < insideWoodMargin) discard;
+            float effCoord = mix(hCoord, 1.0, smoothstep(1.22, 1.72, radDist));
+            float rootKeep = smoothstep(insideWoodMargin, fadeStartMargin, effCoord);
             float tailAlpha = uPonytailFade * rootKeep;
             diffuseColor.a *= tailAlpha;
             if (tailAlpha < 0.02) discard;
           } else {
-            // Trailing discard strictly INSIDE the covered wood zone (woodCov > 0.58 -> 0% bald scalp strip!)
-            if (woodCov > 0.58) discard;
-            float keepHair = 1.0 - smoothstep(0.48, 0.62, woodCov);
+            if (hCoord < insideWoodMargin) discard;
+            float keepHair = smoothstep(insideWoodMargin, fadeStartMargin, hCoord);
             keepHair *= (1.0 - smoothstep(0.96, 1.0, uWrapProgress));
             diffuseColor.a *= keepHair;
             if (keepHair < 0.04) discard;

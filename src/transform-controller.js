@@ -49,14 +49,15 @@ function smootherstep01(t) {
 function buildSculptedWoodenMaskGeometry() {
   const cols = 52;
   const rows = 60;
-  const halfW = 0.080;
-  const halfH = 0.104;
-  const thickness = 0.010;
+  // Face-fitted dimensions (~14% slimmer than before: hugs kead_before cheeks, temples & brow 1:1 without protruding!)
+  const halfW = 0.069;
+  const halfH = 0.090;
+  const thickness = 0.009;
 
   // Test if normalized (u, v) in [-1, 1] x [-1, 1] is inside the solid carved mask body (excluding pierced eyes & mouth)
   function isMaskSolid(u, v) {
     // Top brow line: slightly flared at outer temples with subtle chipped carved edge
-    const topEdge = 0.90 + 0.068 * u * u + 0.015 * Math.sin(u * 21.0) + 0.008 * Math.cos(u * 39.0);
+    const topEdge = 0.90 + 0.064 * u * u + 0.014 * Math.sin(u * 21.0) + 0.007 * Math.cos(u * 39.0);
     if (v > topEdge || v < -0.98) return false;
 
     // Outer cheek/jaw silhouette tapering smoothly to a rounded chin
@@ -64,7 +65,7 @@ function buildSculptedWoodenMaskGeometry() {
     if (v >= 0.05) {
       // Broad brow/temple sides with slight organic taper
       const tTop = (v - 0.05) / 0.95;
-      maxU = 0.95 + 0.04 * tTop + 0.014 * Math.sin(v * 25.0);
+      maxU = 0.95 + 0.035 * tTop + 0.012 * Math.sin(v * 25.0);
     } else {
       // Cheek -> jawline -> rounded chin curve
       const tLow = clamp01((0.05 - v) / 1.03);
@@ -90,10 +91,10 @@ function buildSculptedWoodenMaskGeometry() {
     const x = u * halfW;
     const y = v * halfH;
 
-    // Deep concave facial wrap calibrated to o_head nose (+0.097m), cheeks & brow with zero skin clipping
+    // Snug concave facial wrap calibrated to o_head nose, cheeks & forehead (zero skin clipping, zero overhang!)
     const wrapX = Math.cos(u * 0.96);
     const wrapY = Math.cos(v * 0.44);
-    let z = 0.056 * wrapX * wrapY - 0.022;
+    let z = 0.052 * wrapX * wrapY - 0.020;
 
     // Sculpted protruding vertical nose ridge with generous inner clearance for o_head nose tip
     const noseV = clamp01(1.0 - Math.abs(v - 0.02) / 0.30);
@@ -105,7 +106,7 @@ function buildSculptedWoodenMaskGeometry() {
     const brow = Math.exp(-Math.pow((v - 0.36) / 0.13, 2.0)) * Math.exp(-Math.pow((Math.abs(u) - 0.36) / 0.32, 2.0));
     const eyeBowl = Math.exp(-Math.pow((Math.abs(u) - 0.39) / 0.24, 2.0)) * Math.exp(-Math.pow((v - 0.16) / 0.15, 2.0));
     const cheekSwell = Math.exp(-Math.pow((Math.abs(u) - 0.56) / 0.28, 2.0)) * Math.exp(-Math.pow((v + 0.06) / 0.26, 2.0));
-    z += brow * 0.0052 - eyeBowl * 0.0032 + cheekSwell * 0.0046;
+    z += brow * 0.0048 - eyeBowl * 0.0030 + cheekSwell * 0.0042;
 
     // Fine carved vertical wood grain surface displacement matching the 2.75x finer shared wood texture
     const warp = Math.sin(v * 6.2 + Math.cos(u * 4.5) * 0.65) * 0.14;
@@ -571,6 +572,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     suctionT: 0,
     maskAlpha: 1,
     maskScale: 1,
+    maskScaleZ: 1,
     eyeGlow: 0,
     wrapProgress: 0,
     woodToRubber: 0,
@@ -662,6 +664,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     tx.suctionT = 0;
     tx.maskAlpha = 1;
     tx.maskScale = 1;
+    tx.maskScaleZ = 1;
     tx.eyeGlow = 0;
     tx.wrapProgress = 0;
     tx.woodToRubber = 0;
@@ -777,6 +780,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
           tx.suctionT = 0;
           tx.maskAlpha = smoothstep01(t / 0.24);
           tx.maskScale = 1.0;
+          tx.maskScaleZ = 1.0;
           tx.eyeGlow = 0;
           tx.wrapProgress = 0;
           tx.glassesAlpha = 1.0;
@@ -791,22 +795,23 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
           overlay.expressionWeight = smoothstep01(t / 0.60);
         } else if (t < 1.55) {
           // Suction Snap flush onto face (0.20s):
-          // Immediately engage matching square-top wood shader on o_head underneath (0 -> 0.20)
+          // Immediately engage 1:1 matching square-top wood shader on o_head underneath (0 -> 0.20)
           // so bangs tuck cleanly beneath the prop and ZERO skin can ever poke through!
           const snapT = smootherstep01((t - 1.35) / 0.20);
           tx.maskMode = 'suction';
           tx.suctionT = snapT;
           tx.maskAlpha = 1.0;
-          tx.maskScale = 1.0 + Math.sin(snapT * Math.PI) * 0.025;
+          tx.maskScale = 1.0 + Math.sin(snapT * Math.PI) * 0.020;
+          tx.maskScaleZ = 1.0;
           tx.eyeGlow = 0;
           tx.wrapProgress = 0.20 * smoothstep01((t - 1.38) / 0.17);
           tx.glassesAlpha = 1.0 - smoothstep01((t - 1.36) / 0.17);
           tx.ponytailFade = 1.0;
 
-          // Instant startled recoil as mask slams onto face (smooth, zero jitter)
+          // Instant startled recoil + hunch grab as mask slams onto face (smooth, zero jitter)
           overlay.headPitchRad = THREE.MathUtils.degToRad(5.0 - 15.0 * snapT);
           overlay.headYawRad = THREE.MathUtils.degToRad(2.2 * Math.sin(snapT * Math.PI));
-          overlay.spinePitchRad = THREE.MathUtils.degToRad(4.8 * snapT);
+          overlay.spinePitchRad = THREE.MathUtils.degToRad(6.2 * snapT);
           overlay.armIK = {
             mode: 'suction',
             weightL: 1.0,
@@ -820,9 +825,8 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
           overlay.expressionPreset = midPreset;
           overlay.expressionWeight = 0.55 + 0.45 * snapT;
         } else {
-          // 1.80s SUCTION SHOCK HOLD (1.55 - 3.35s):
-          // Square-top wooden mask prop stays flush on cf_J_Head (with matching square-top o_head wood underneath).
-          // Zero high-frequency jitter: startled backward recoil + 2 weighty human pull-hold-release yanks!
+          // BEAT 1 — 1.80s SUCTION SHOCK HOLD (1.55 - 3.35s):
+          // Startled recoil + cautious light exploratory tug (realizes it won't budge!) -> starts 0.55s Z-flatten & crossfade at 3.05s
           const pullHoldPulse = (time, t0, tPeak, tHoldEnd, t1) => {
             if (time <= t0 || time >= t1) return 0;
             if (time < tPeak) return smootherstep01((time - t0) / Math.max(0.01, tPeak - t0));
@@ -830,35 +834,39 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
             return 1.0 - smootherstep01((time - tHoldEnd) / Math.max(0.01, t1 - tHoldEnd));
           };
 
-          const impactRecoil = Math.exp(-(t - 1.55) * 4.5);
-          // Yank 1 (1.80-2.48s): Light-medium startled Right pull | Yank 2 (2.58-3.30s): Heavier Left pull
-          const yank1 = pullHoldPulse(t, 1.80, 2.02, 2.22, 2.48);
-          const yank2 = pullHoldPulse(t, 2.58, 2.80, 3.04, 3.30);
-          const lrBias = yank2 - yank1 * 0.80;
-          const yankMag = Math.max(yank1 * 0.78, yank2);
+          const impactRecoil = Math.exp(-(t - 1.55) * 4.2);
+          // Exploratory Light Tug #1 (1.82-2.46s, right-biased) + Firmer Test Tug #2 (2.56-3.28s, left-biased)
+          const lightTest1 = pullHoldPulse(t, 1.82, 2.06, 2.24, 2.46);
+          const lightTest2 = pullHoldPulse(t, 2.56, 2.82, 3.04, 3.28);
+          const lrBias = lightTest2 * 0.90 - lightTest1 * 0.72;
+          const pullMag = Math.max(lightTest1 * 0.55, lightTest2 * 0.75);
 
-          const tugL = clamp01(0.18 + 0.80 * yank2 + 0.25 * yank1);
-          const tugR = clamp01(0.18 + 0.68 * yank1 + 0.30 * yank2);
+          const tugL = clamp01(0.14 + 0.58 * lightTest2 + 0.16 * lightTest1);
+          const tugR = clamp01(0.14 + 0.48 * lightTest1 + 0.22 * lightTest2);
 
-          // Begin 0.42s Zero-Pop Square-to-Curve Morph at 3.15s (prop smoothly sinks into o_head & fades through 3.57s!)
-          const sinkT = smootherstep01((t - 3.15) / 0.42);
+          // 0.55s Zero-Pop Z-Thickness Flatten + Crossfade (3.05s -> 3.60s):
+          // Hold 1:1 square-top o_head footprint through 3.30s, then smoothly curve & expand upward!
+          const flattenT = smootherstep01((t - 3.05) / 0.55);
           tx.maskMode = 'suction';
           tx.suctionT = 1.0;
-          tx.maskAlpha = 1.0 - sinkT;
+          tx.maskAlpha = 1.0 - flattenT;
           tx.maskScale = 1.0;
+          tx.maskScaleZ = THREE.MathUtils.lerp(1.0, 0.08, flattenT);
           tx.eyeGlow = 0;
-          tx.wrapProgress = 0.20 + 0.018 * smoothstep01((t - 3.15) / 0.20);
+          tx.wrapProgress = 0.20 + 0.012 * smootherstep01((t - 3.25) / 0.10);
           tx.glassesAlpha = 0;
           tx.ponytailFade = 1.0;
 
-          overlay.headPitchRad = THREE.MathUtils.degToRad(-11.5 * impactRecoil - 7.5 * yankMag - 2.5);
-          overlay.headYawRad = THREE.MathUtils.degToRad(13.5 * lrBias);
-          overlay.headRollRad = THREE.MathUtils.degToRad(8.5 * lrBias);
-          overlay.spinePitchRad = THREE.MathUtils.degToRad(5.8 * impactRecoil + 5.5 * yankMag);
-          overlay.spineYawRad = THREE.MathUtils.degToRad(7.5 * lrBias);
-          overlay.spineRollRad = THREE.MathUtils.degToRad(4.8 * lrBias);
-          overlay.hipYawRad = THREE.MathUtils.degToRad(-3.0 * lrBias);
-          overlay.hipPitchRad = THREE.MathUtils.degToRad(2.5 * yankMag);
+          // Organic full-body shock hunch -> counter-twist as she tests pulling it off
+          overlay.headPitchRad = THREE.MathUtils.degToRad(-12.0 * impactRecoil - 6.5 * pullMag - 2.0);
+          overlay.headYawRad = THREE.MathUtils.degToRad(13.0 * lrBias);
+          overlay.headRollRad = THREE.MathUtils.degToRad(9.0 * lrBias);
+          overlay.spinePitchRad = THREE.MathUtils.degToRad(7.2 * impactRecoil + 5.0 * pullMag);
+          overlay.spineYawRad = THREE.MathUtils.degToRad(9.0 * lrBias);
+          overlay.spineRollRad = THREE.MathUtils.degToRad(6.0 * lrBias);
+          overlay.hipYawRad = THREE.MathUtils.degToRad(-4.2 * lrBias);
+          overlay.hipRollRad = THREE.MathUtils.degToRad(-2.6 * lrBias);
+          overlay.hipPitchRad = THREE.MathUtils.degToRad(3.2 * pullMag);
           overlay.struggleTugL = tugL;
           overlay.struggleTugR = tugR;
 
@@ -868,7 +876,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
             weightR: 1.0,
             liftT: 1.0,
             suctionT: 1.0,
-            sinkT,
+            sinkT: flattenT,
             tugL,
             tugR
           };
@@ -890,11 +898,11 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
         }
       } else if (t < 13.05) {
         // ================================================================
-        // REALISTIC HUMAN LIGHT/HEAVY ALTERNATING STRUGGLE & WOOD WRAP (3.35s - 13.05s = 9.70s)
-        // Zero high-frequency jitter: weighty ~0.8-1.2 Hz pull-hold-release surges + brief breath pauses!
-        //   Phase A (3.35 - 6.35s, 3.0s): Zero-Pop Square->Curve finish (3.35-3.57s) + Light Right Pry -> Breath -> Heavy Two-Hand Pull
-        //   Phase B (6.35 - 10.35s, 4.0s): Forehead/Temple Climbing (Light L/R Pry -> Breath -> Heavy Overhead Pry) + Steps 3-4
-        //   Phase C (10.35 - 13.05s, 2.7s): Ears/Nape Closing Hold-Back (Heavy Brace -> Exhaustion Dip -> Final Brace) + Growth Climb
+        // FULL-BODY ORGANIC ASYMMETRIC STRUGGLE (3.35s - 13.05s = 9.70s)
+        // Zero jitter (strictly < 1.2 Hz deliberate human pull-hold-breath cycles!):
+        //   Beat 2 (3.35 - 6.35s): Finish 0.55s Z-flatten (3.35-3.60s) -> Heavy 1.2s Sustained Pull (4.05-5.30s) -> 0.45s Breath Pause
+        //   Beat 3 (6.35 - 10.35s): Staggered Asymmetric Hand Climbing (Left pries forehead while Right pulls jaw -> Breath -> Swap!)
+        //   Beat 4a (10.35 - 13.05s): Final Desperate Two-Handed Brace Behind Ears/Temples + Full Chest Arch + Body Growth
         // ================================================================
         const pullHoldPulse = (time, t0, tPeak, tHoldEnd, t1) => {
           if (time <= t0 || time >= t1) return 0;
@@ -922,70 +930,81 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
         let hipYawDeg = 0;
         let bodyMorphVal = 0;
 
-        // Finish 0.42s Zero-Pop Square-to-Curve prop sink/fade overlap (3.15s -> 3.57s)
-        const propSinkT = smootherstep01((t - 3.15) / 0.42);
-        const propOverlapAlpha = t < 3.58 ? (1.0 - propSinkT) : 0;
+        // Finish 0.55s Zero-Pop Z-Thickness Flatten + Crossfade overlap (3.05s -> 3.60s)
+        const flattenT = smootherstep01((t - 3.05) / 0.55);
+        const propOverlapAlpha = t < 3.62 ? (1.0 - flattenT) : 0;
 
         if (t < 6.35) {
-          // PHASE A (3.35 - 6.35s): Light/Medium Right Pry (3.45-4.28s) -> Brief Breath (4.28-4.58s) -> Heavy Two-Handed Strain Pull (4.58-5.95s)
+          // BEAT 2 (3.35 - 6.35s):
+          // 3.35-3.95s: Hunch forward to re-grip firmly | 4.05-5.35s: HEAVY 1.2s sustained pull-back (asymmetric L higher, R lower!)
+          // 5.35-5.85s: Distinct 0.45s exhaustion/breath release | 5.85-6.35s: Left hand starts climbing toward upper temple
           const uA = clamp01((t - 3.35) / 3.00);
-          wrapBase = clamp01(0.218 + 0.142 * smootherstep01(uA));
+          wrapBase = clamp01(0.212 + 0.148 * smootherstep01(uA));
           bodyMorphVal = smootherstep01(uA) * 0.18;
 
-          const lightR = pullHoldPulse(t, 3.45, 3.72, 3.98, 4.28);
-          const heavyBoth = pullHoldPulse(t, 4.58, 4.92, 5.45, 5.95);
-          const heavySway = Math.sin(clamp01((t - 4.58) / 1.37) * Math.PI * 2.0) * heavyBoth;
+          const regripHunch = pullHoldPulse(t, 3.35, 3.60, 3.85, 4.10);
+          const heavyPull = pullHoldPulse(t, 4.05, 4.35, 5.20, 5.55);
+          const heavyTwist = Math.sin(clamp01((t - 4.05) / 1.50) * Math.PI * 1.5) * heavyPull;
+          const climbPrepL = smootherstep01((t - 5.70) / 0.65);
 
-          climbL = wrapBase * 0.94 + 0.03 * heavyBoth;
-          climbR = wrapBase * 0.94 + 0.04 * lightR + 0.03 * heavyBoth;
-          tugL = clamp01(0.14 + 0.20 * lightR + 0.82 * heavyBoth + 0.12 * heavySway);
-          tugR = clamp01(0.14 + 0.62 * lightR + 0.82 * heavyBoth - 0.12 * heavySway);
-          pryL = 0.42 * heavyBoth + 0.18 * heavySway;
-          pryR = 0.36 * lightR + 0.42 * heavyBoth - 0.18 * heavySway;
+          // Asymmetric hand heights: Left climbs up onto cheek/temple while Right anchors lower jaw/cheek!
+          climbL = clamp01(0.24 + 0.14 * heavyPull + 0.24 * climbPrepL);
+          climbR = clamp01(0.14 + 0.08 * heavyPull);
+          tugL = clamp01(0.12 + 0.86 * heavyPull + 0.10 * heavyTwist);
+          tugR = clamp01(0.12 + 0.78 * heavyPull - 0.10 * heavyTwist);
+          pryL = 0.52 * heavyPull + 0.25 * climbPrepL;
+          pryR = 0.34 * heavyPull;
 
-          // Weighty head/neck/torso opposition matching light vs heavy pull phases
-          const lrPull = -0.85 * lightR + 0.55 * heavySway;
-          headYawDeg = 14.5 * lrPull;
-          headRollDeg = 9.8 * lrPull;
-          headPitchDeg = -5.5 * lightR - 11.5 * heavyBoth + 2.0;
-          spinePitchDeg = 4.8 * lightR + 8.2 * heavyBoth - 1.5;
-          spineYawDeg = 9.0 * lrPull;
-          spineRollDeg = 6.0 * lrPull;
-          hipYawDeg = -4.0 * lrPull;
-          hipRollDeg = -2.2 * lrPull;
-          hipPitchDeg = 2.5 * lightR + 4.2 * heavyBoth;
-          spineArch = 0.12 * heavyBoth;
+          // Rich full-body kinetic motion: hunch to grab -> lean back & twist hard -> brief breath sag
+          const lrPull = 0.85 * heavyTwist + 0.35 * climbPrepL;
+          headYawDeg = 15.5 * lrPull;
+          headRollDeg = 11.2 * lrPull;
+          headPitchDeg = 5.5 * regripHunch - 13.5 * heavyPull + 1.5;
+          spinePitchDeg = 7.5 * regripHunch - 5.5 * heavyPull + 1.0;
+          spineArch = 0.22 * heavyPull;
+          spineYawDeg = -12.5 * lrPull;
+          spineRollDeg = 8.5 * lrPull;
+          hipYawDeg = 5.2 * lrPull;
+          hipRollDeg = -4.0 * lrPull;
+          hipPitchDeg = -2.5 * regripHunch + 4.8 * heavyPull;
         } else if (t < 10.35) {
-          // PHASE B (6.35 - 10.35s): Alternating Light/Med Temple Pry (6.45-7.86s) -> Brief Breath (7.86-8.18s) -> Heavy Forehead Pry (8.18-9.85s)
+          // BEAT 3 (6.35 - 10.35s) — STAGGERED ASYMMETRIC HAND-OVER-HAND CLIMBING:
+          // 6.35-7.65s: Left pries HIGH on forehead/temple while Right pulls LOW on cheek/jaw (heavy torso twist!)
+          // 7.65-8.10s: Brief breath & grounded weight-shift pause
+          // 8.10-9.90s: SWAP! Right climbs HIGH onto forehead/temple while Left pulls LOW on cheek/jaw (heavy opposite pull!)
           const uB = clamp01((t - 6.35) / 4.00);
           wrapBase = clamp01(0.36 + 0.36 * smootherstep01(uB));
           bodyMorphVal = 0.18 + smootherstep01(uB) * 0.40;
 
-          const pryL1 = pullHoldPulse(t, 6.45, 6.72, 6.95, 7.22);
-          const pryR1 = pullHoldPulse(t, 7.12, 7.38, 7.60, 7.86);
-          const heavyPry = pullHoldPulse(t, 8.18, 8.55, 9.25, 9.85);
-          const heavyShift = Math.sin(clamp01((t - 8.18) / 1.67) * Math.PI * 2.0) * heavyPry;
-          const lrPull = (pryL1 - pryR1) * 0.85 + 0.72 * heavyShift;
+          const leftHighPull = pullHoldPulse(t, 6.38, 6.72, 7.28, 7.65);
+          const rightHighPull = pullHoldPulse(t, 8.10, 8.48, 9.35, 9.88);
+          const swapPhase = smootherstep01((t - 7.55) / 0.70);
 
-          climbL = clamp01(wrapBase + 0.065 * pryL1 + 0.04 * Math.max(0, heavyShift));
-          climbR = clamp01(wrapBase + 0.065 * pryR1 + 0.04 * Math.max(0, -heavyShift));
-          tugL = clamp01(0.16 + 0.65 * pryL1 + 0.22 * pryR1 + 0.82 * heavyPry + 0.14 * heavyShift);
-          tugR = clamp01(0.16 + 0.65 * pryR1 + 0.22 * pryL1 + 0.82 * heavyPry - 0.14 * heavyShift);
-          pryL = 0.55 * pryL1 + 0.75 * heavyPry + 0.20 * heavyShift;
-          pryR = 0.55 * pryR1 + 0.75 * heavyPry - 0.20 * heavyShift;
+          // Clear non-robotic vertical stagger (~0.30 separation between upper prying hand & lower pulling hand!)
+          const baseHigh = 0.56 + 0.20 * smootherstep01(uB);
+          const baseLow = 0.24 + 0.28 * smootherstep01(uB);
+          climbL = clamp01(THREE.MathUtils.lerp(baseHigh, baseLow + 0.14 * smootherstep01((t - 9.45) / 0.90), swapPhase));
+          climbR = clamp01(THREE.MathUtils.lerp(baseLow, baseHigh, swapPhase));
 
-          // Strong human torso twist & backward arch fighting creeping forehead wood
-          const effort = Math.max(pryL1 * 0.7, pryR1 * 0.7, heavyPry);
-          headPitchDeg = -5.5 - 6.5 * smoothstep01(uB) - 5.5 * heavyPry;
-          headYawDeg = 14.5 * lrPull;
-          headRollDeg = 10.0 * lrPull;
-          spineArch = 0.10 + 0.26 * smoothstep01(uB) + 0.08 * heavyPry;
-          spinePitchDeg = 5.0 * effort - 3.0 * smoothstep01(uB);
-          spineYawDeg = 11.0 * lrPull;
-          spineRollDeg = 7.8 * lrPull;
-          hipYawDeg = -4.8 * lrPull;
-          hipRollDeg = -2.6 * lrPull;
-          hipPitchDeg = 3.5 * effort;
+          tugL = clamp01(0.14 + 0.84 * leftHighPull + 0.56 * rightHighPull);
+          tugR = clamp01(0.14 + 0.52 * leftHighPull + 0.88 * rightHighPull);
+          pryL = 0.78 * leftHighPull + 0.25 * rightHighPull;
+          pryR = 0.28 * leftHighPull + 0.82 * rightHighPull;
+
+          const lrPull = 0.95 * leftHighPull - 1.00 * rightHighPull;
+          const effort = Math.max(leftHighPull * 0.88, rightHighPull);
+
+          // Full-body counter-twist: spine twists opposite to active hand pull, hips shift weight onto planted foot!
+          headPitchDeg = -6.0 - 6.5 * smoothstep01(uB) - 6.0 * effort;
+          headYawDeg = 16.0 * lrPull;
+          headRollDeg = 12.0 * lrPull;
+          spineArch = 0.14 + 0.26 * smoothstep01(uB) + 0.14 * effort;
+          spinePitchDeg = 4.5 * (1.0 - effort) - 5.2 * effort;
+          spineYawDeg = -14.0 * lrPull;
+          spineRollDeg = 9.2 * lrPull;
+          hipYawDeg = 5.8 * lrPull;
+          hipRollDeg = -4.4 * lrPull;
+          hipPitchDeg = 4.2 * effort;
 
           if (t >= 6.75 && tx.beatStep < 2) {
             tx.beatStep = 2;
@@ -993,34 +1012,34 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
             callbacks.onSfx?.('กร๊อบแกร๊บ~ ลามหน้าผาก! 🌿', 'sfx-mask');
           }
         } else {
-          // PHASE C (10.35 - 13.05s): Ears/Nape Closing Hold-Back (Heavy Brace #1 -> Exhaustion Dip -> Final Heavy Brace #2)
+          // BEAT 4a (10.35 - 13.05s) — FINAL DESPERATE TWO-HANDED STRUGGLE BEHIND EARS & TEMPLES:
+          // Deep chest arch + powerful torso twist heave (10.50-12.75s) with brief dip (11.55-11.85s) as body expands!
           const uC = clamp01((t - 10.35) / 2.70);
           wrapBase = clamp01(0.72 + 0.28 * smootherstep01(uC));
           bodyMorphVal = 0.58 + smootherstep01(uC) * 0.27;
 
-          const brace1 = pullHoldPulse(t, 10.45, 10.78, 11.25, 11.60);
-          const brace2 = pullHoldPulse(t, 11.82, 12.15, 12.68, 13.05);
-          const strain = Math.max(brace1 * 0.85, brace2);
-          const slowSway = Math.sin(uC * Math.PI * 2.0) * (0.45 + 0.55 * strain);
+          const heave1 = pullHoldPulse(t, 10.45, 10.80, 11.30, 11.62);
+          const heave2 = pullHoldPulse(t, 11.82, 12.18, 12.78, 13.05);
+          const strain = Math.max(heave1 * 0.88, heave2);
+          const slowTwist = Math.sin(uC * Math.PI * 1.65) * (0.45 + 0.55 * strain);
 
-          climbL = clamp01(0.74 + 0.26 * smoothstep01(uC));
-          climbR = clamp01(0.74 + 0.26 * smoothstep01(uC));
-          tugL = clamp01(0.22 + 0.72 * strain + 0.14 * slowSway);
-          tugR = clamp01(0.22 + 0.72 * strain - 0.14 * slowSway);
-          pryL = 0.48 * strain;
-          pryR = 0.48 * strain;
+          climbL = clamp01(0.76 + 0.20 * smoothstep01(uC) + 0.04 * heave2);
+          climbR = clamp01(0.74 + 0.22 * smoothstep01(uC) + 0.04 * heave1);
+          tugL = clamp01(0.24 + 0.74 * strain + 0.12 * slowTwist);
+          tugR = clamp01(0.24 + 0.74 * strain - 0.12 * slowTwist);
+          pryL = 0.55 * strain;
+          pryR = 0.55 * strain;
 
-          // Deep weighty chest arch as bust/hips/height expand near maximum (ZERO high-frequency jitter!)
-          headPitchDeg = -11.0 - 4.0 * smoothstep01(uC) - 2.5 * brace2;
-          headYawDeg = 7.2 * slowSway;
-          headRollDeg = 5.2 * slowSway;
-          spineArch = 0.36 + 0.26 * smoothstep01(uC);
-          spinePitchDeg = -2.5 + 3.0 * strain;
-          spineYawDeg = 5.5 * slowSway;
-          spineRollDeg = 4.0 * slowSway;
-          hipYawDeg = -2.2 * slowSway;
-          hipRollDeg = -1.4 * slowSway;
-          hipPitchDeg = 2.0 * strain;
+          headPitchDeg = -11.5 - 4.0 * smoothstep01(uC) - 3.0 * heave2;
+          headYawDeg = 10.5 * slowTwist;
+          headRollDeg = 7.5 * slowTwist;
+          spineArch = 0.38 + 0.28 * smoothstep01(uC);
+          spinePitchDeg = -4.2 * strain;
+          spineYawDeg = -9.5 * slowTwist;
+          spineRollDeg = 6.2 * slowTwist;
+          hipYawDeg = 3.8 * slowTwist;
+          hipRollDeg = -2.8 * slowTwist;
+          hipPitchDeg = 2.6 * strain;
 
           if (t >= 10.65 && tx.beatStep < 3) {
             tx.beatStep = 3;
@@ -1034,6 +1053,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
         tx.ponytailFade = 1.0 - smootherstep01((tx.wrapProgress - 0.55) / 0.40);
         tx.maskMode = propOverlapAlpha > 0.01 ? 'suction' : 'hidden';
         tx.maskAlpha = propOverlapAlpha;
+        tx.maskScaleZ = THREE.MathUtils.lerp(1.0, 0.08, flattenT);
         tx.eyeGlow = 0;
         tx.glassesAlpha = 0;
         tx.woodToRubber = 0;
@@ -1073,7 +1093,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
           pryL,
           pryR,
           showPropOverlap: propOverlapAlpha > 0.01,
-          sinkT: propSinkT
+          sinkT: flattenT
         };
 
         overlay.headPitchRad = THREE.MathUtils.degToRad(headPitchDeg);
@@ -1156,13 +1176,14 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
         overlay.expressionPreset = midPreset;
         overlay.expressionWeight = 1.0;
       } else if (t < 14.65) {
-        // Phase D (13.05 - 14.65s, 1.60s):
+        // BEAT 4b — Phase D (13.05 - 14.65s, 1.60s):
         // Organic 3D fBm + Outward Wave Morph (Wood -> Matte Lime-Green Rubber) + Red Eyes + Final Growth (85% -> 100%)
-        // Steady weighty grip on mask sides for the FIRST 50% (13.05-13.85s, zero jitter!), then smooth arm fling!
+        // Expressive final heave & chest arch while palms grip mask sides for FIRST 50% (13.05-13.85s), then fling open!
         const uDLin = clamp01((t - 13.05) / 1.60);
         const uD = smootherstep01(uDLin);
         const ikHold = 1.0 - smootherstep01((t - 13.85) / 0.45);
         const flingU = smootherstep01((t - 13.85) / 0.80);
+        const finalSway = Math.sin(uDLin * Math.PI) * ikHold;
 
         overlay.weight = 1.0;
         overlay.armMode = 'mask';
@@ -1171,45 +1192,46 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
         overlay.armBringClose = ikHold * 0.65;
         overlay.armReachHigh = ikHold;
         overlay.armReachBack = ikHold * 0.72;
-        overlay.struggleTugL = 0.22 * ikHold;
-        overlay.struggleTugR = 0.22 * ikHold;
+        overlay.struggleTugL = 0.34 * ikHold;
+        overlay.struggleTugR = 0.34 * ikHold;
         overlay.armIK = ikHold > 0.01
           ? {
               mode: 'creep',
               weightL: ikHold,
               weightR: ikHold,
               wrapProgress: 1.0,
-              climbL: 0.92,
-              climbR: 0.92,
-              tugL: 0.22 * ikHold,
-              tugR: 0.22 * ikHold,
-              pryL: 0,
-              pryR: 0
+              climbL: 0.90,
+              climbR: 0.90,
+              tugL: 0.34 * ikHold,
+              tugR: 0.34 * ikHold,
+              pryL: 0.25 * ikHold,
+              pryR: 0.25 * ikHold
             }
           : null;
         overlay.groundedSteps = null;
         overlay.staggerLegL = null;
         overlay.staggerLegR = null;
-        overlay.spinePitchRad = 0;
-        overlay.spineRollRad = 0;
-        overlay.spineYawRad = 0;
-        overlay.hipRollRad = 0;
+        overlay.spinePitchRad = THREE.MathUtils.degToRad(-2.5 * finalSway);
+        overlay.spineRollRad = THREE.MathUtils.degToRad(4.0 * finalSway);
+        overlay.spineYawRad = THREE.MathUtils.degToRad(-6.0 * finalSway);
+        overlay.hipRollRad = THREE.MathUtils.degToRad(-2.0 * finalSway);
         overlay.hipPitchRad = 0;
-        overlay.hipYawRad = 0;
+        overlay.hipYawRad = THREE.MathUtils.degToRad(2.5 * finalSway);
         overlay.hipDropY = 0;
-        overlay.headRollRad = 0;
-        overlay.headYawRad = 0;
+        overlay.headRollRad = THREE.MathUtils.degToRad(4.5 * finalSway);
+        overlay.headYawRad = THREE.MathUtils.degToRad(6.0 * finalSway);
         overlay.spinYawRad = 0;
 
         overlay.rootOffsetX = 0;
         overlay.rootOffsetZ = -0.60;
         overlay.armSpread = flingU * 0.90;
-        overlay.spineArch = 0.62 + 0.24 * uD;
-        overlay.headPitchRad = THREE.MathUtils.degToRad(-14.5 + 2.5 * flingU);
+        overlay.spineArch = 0.66 + 0.22 * uD;
+        overlay.headPitchRad = THREE.MathUtils.degToRad(-15.0 + 3.0 * flingU);
         overlay.bodyMorph = 0.85 + 0.15 * uD;
 
         tx.maskMode = 'hidden';
         tx.maskAlpha = 0;
+        tx.maskScaleZ = 1.0;
         tx.glassesAlpha = 0;
         tx.ponytailFade = 0;
         tx.wrapProgress = 1.0;
@@ -1366,6 +1388,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
         const fadeOut = 1.0 - smoothstep01((p - 0.64) / 0.16);
         tx.maskAlpha = fadeOut;
         tx.maskScale = 0.78 + 0.22 * fadeOut;
+        tx.maskScaleZ = 1.0;
         tx.eyeGlow = (1.0 - smoothstep01((p - 0.32) / 0.28)) * 0.85;
         overlay.expressionPreset = p < 0.62 ? 'tx_takeoff_pull' : 'tx_relief';
         overlay.expressionWeight = p < 0.62 ? 0.90 : settleOut;
@@ -1476,7 +1499,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
           woodenMask.group.quaternion.copy(_maskTargetQuat);
         }
       }
-      woodenMask.group.scale.setScalar(tx.maskScale);
+      woodenMask.group.scale.set(tx.maskScale, tx.maskScale, tx.maskScale * (tx.maskScaleZ ?? 1));
       woodenMask.setFade(tx.maskAlpha);
       woodenMask.eyeGlowMat.opacity = tx.eyeGlow * tx.maskAlpha;
     } else {
