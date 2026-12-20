@@ -2420,22 +2420,90 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
   const baseRootScale = modelRoot.scale.clone();
   const baseRootPosition = modelRoot.position.clone();
-  let restFootSoleOffset = 0.06;
-  {
-    modelRoot.updateMatrixWorld(true);
-    let minFootY = Infinity;
-    if (bones.footL) {
-      bones.footL.getWorldPosition(_tmpBonePosA);
-      if (_tmpBonePosA.y < minFootY) minFootY = _tmpBonePosA.y;
+
+  // Pre-collect the lowest left & right sole vertex indices on shoe mesh (and bodyMesh fallback)
+  // so per-frame Ground-Lock measures exact skinned world Y of the real soles in <0.02ms!
+  function collectSoleSamples(mesh) {
+    if (!mesh || !mesh.geometry?.attributes?.position) return null;
+    const posAttr = mesh.geometry.attributes.position;
+    const count = posAttr.count;
+    const useGetVert = typeof mesh.getVertexPosition === 'function';
+    if (mesh.isSkinnedMesh) mesh.skeleton?.update();
+    mesh.updateMatrixWorld(true);
+
+    let minY = Infinity;
+    for (let i = 0; i < count; i++) {
+      if (useGetVert) mesh.getVertexPosition(i, _tmpV);
+      else _tmpV.fromBufferAttribute(posAttr, i);
+      _tmpV.applyMatrix4(mesh.matrixWorld);
+      if (Number.isFinite(_tmpV.y) && _tmpV.y < minY) minY = _tmpV.y;
     }
-    if (bones.footR) {
-      bones.footR.getWorldPosition(_tmpBonePosB);
-      if (_tmpBonePosB.y < minFootY) minFootY = _tmpBonePosB.y;
+    if (!Number.isFinite(minY)) return null;
+
+    const bandTop = minY + 0.018;
+    const leftIdx = [];
+    const rightIdx = [];
+    for (let i = 0; i < count; i++) {
+      if (useGetVert) mesh.getVertexPosition(i, _tmpV);
+      else _tmpV.fromBufferAttribute(posAttr, i);
+      _tmpV.applyMatrix4(mesh.matrixWorld);
+      if (_tmpV.y <= bandTop) {
+        if (_tmpV.x >= 0) leftIdx.push(i);
+        else rightIdx.push(i);
+      }
     }
-    if (Number.isFinite(minFootY)) {
-      restFootSoleOffset = Math.max(0.01, minFootY);
-    }
+    const pickEvenly = (arr, maxN) => {
+      if (arr.length <= maxN) return arr;
+      const out = [];
+      const step = arr.length / maxN;
+      for (let k = 0; k < maxN; k++) out.push(arr[Math.floor(k * step)]);
+      return out;
+    };
+    const indices = [...pickEvenly(leftIdx, 18), ...pickEvenly(rightIdx, 18)];
+    return indices.length > 0 ? { mesh, indices } : null;
   }
+
+  let shoeSoleSample = null;
+  modelRoot.traverse((obj) => {
+    if (!shoeSoleSample && obj.isMesh && /shoe|sneak|pump|sandal|beasan|boot/i.test(obj.name || '')) {
+      shoeSoleSample = collectSoleSamples(obj);
+    }
+  });
+  const bodySoleSample = collectSoleSamples(bodyMesh);
+  const footGroundBones = [
+    rawBoneMap.get('cf_J_Foot02_L'),
+    rawBoneMap.get('cf_J_Foot02_R'),
+    rawBoneMap.get('cf_J_Toes01_L'),
+    rawBoneMap.get('cf_J_Toes01_R'),
+    bones.footL,
+    bones.footR
+  ].filter(Boolean);
+
+  function measureLowestFootWorldY() {
+    const sample = (shoeSoleSample && shoeSoleSample.mesh.visible) ? shoeSoleSample : bodySoleSample;
+    if (sample && sample.mesh && sample.indices.length > 0) {
+      const m = sample.mesh;
+      const useGetVert = typeof m.getVertexPosition === 'function';
+      const posAttr = m.geometry.attributes.position;
+      if (m.isSkinnedMesh) m.skeleton?.update();
+      let minY = Infinity;
+      for (let i = 0; i < sample.indices.length; i++) {
+        const idx = sample.indices[i];
+        if (useGetVert) m.getVertexPosition(idx, _tmpV);
+        else _tmpV.fromBufferAttribute(posAttr, idx);
+        _tmpV.applyMatrix4(m.matrixWorld);
+        if (Number.isFinite(_tmpV.y) && _tmpV.y < minY) minY = _tmpV.y;
+      }
+      if (Number.isFinite(minY)) return minY;
+    }
+    let minBoneY = Infinity;
+    for (const b of footGroundBones) {
+      b.getWorldPosition(_tmpBonePosA);
+      if (_tmpBonePosA.y < minBoneY) minBoneY = _tmpBonePosA.y;
+    }
+    return Number.isFinite(minBoneY) ? Math.max(0, minBoneY - 0.03) : 0;
+  }
+
   const morphScaleGroups = {
     bustPrimary: ['cf_J_Mune00_L_00', 'cf_J_Mune00_R_00'].map((n) => rawBoneMap.get(n)).filter(Boolean),
     bustSecondary: ['cf_J_Mune01_L_00', 'cf_J_Mune01_R_00'].map((n) => rawBoneMap.get(n)).filter(Boolean),
@@ -2900,13 +2968,23 @@ export function createRigAdapter(modelRoot, meta = {}) {
       );
     }
 
-    // 3.7 Transform root displacement (grounded backward stagger) & Movie Tornado Y-axis spin
+    // 3.7 Transform root displacement (grounded backward stagger / roaming tornado) & Y-axis spin
     if (wTx > 1e-4) {
       const rx = (transformOverlay.rootOffsetX || 0) * wTx;
       const rz = (transformOverlay.rootOffsetZ || 0) * wTx;
       modelRoot.position.set(baseRootPosition.x + rx, baseRootPosition.y, baseRootPosition.z + rz);
       if (Math.abs(transformOverlay.spinYawRad || 0) > 1e-5) {
         modelRoot.rotation.y = transformOverlay.spinYawRad;
+      }
+
+      // Lower cf_J_Hips proportionally to stance knee bend during backward stagger
+      const stanceKnee = Math.max(kneeAngleL, kneeAngleR);
+      const explicitDrop = (transformOverlay.hipDropY || 0) * wTx;
+      const kneeDrop = stanceKnee > 1e-3 ? (0.34 * (1.0 - Math.cos(stanceKnee * 0.65))) : 0;
+      const totalHipDrop = clamp(kneeDrop + explicitDrop, 0, 0.14);
+      if (totalHipDrop > 1e-4 && bones.hips && bones.hips.parent) {
+        const dropLocal = worldMeterVecToParentLocal(bones.hips, _tmpVecC.set(0, -totalHipDrop, 0));
+        bones.hips.position.add(dropLocal);
       }
     }
 
@@ -2939,29 +3017,14 @@ export function createRigAdapter(modelRoot, meta = {}) {
     // 4. Enforce lock on all fingers, all *_s_* deltoid/shoulder scale helpers
     lockProtectedBones(wEff > 1e-4 || useUserPose);
 
-    // 4.5 Per-frame Ground Clamp during transformation stagger / height morph:
-    // Lock lowest weight-bearing foot sole strictly to stage y = 0 so feet NEVER float or sink!
-    if (wTx > 1e-4 && (bones.footL || bones.footR)) {
-      const needsGroundClamp = (kneeAngleL > 1e-4 || kneeAngleR > 1e-4 || bm > 1e-4 || Math.abs(transformOverlay.rootOffsetZ || 0) > 1e-4);
-      if (needsGroundClamp) {
+    // 4.5 True Skinned Sole Ground-Lock EVERY frame during transformation:
+    // Measures exact lowest skinned shoe/foot vertex in world space and locks it strictly to y = 0.000!
+    if (wTx > 1e-4) {
+      modelRoot.updateMatrixWorld(true);
+      const lowestSoleY = measureLowestFootWorldY();
+      if (Number.isFinite(lowestSoleY) && Math.abs(lowestSoleY) > 1e-5) {
+        modelRoot.position.y -= lowestSoleY;
         modelRoot.updateMatrixWorld(true);
-        let minFootY = Infinity;
-        if (bones.footL) {
-          bones.footL.getWorldPosition(_tmpBonePosA);
-          if (_tmpBonePosA.y < minFootY) minFootY = _tmpBonePosA.y;
-        }
-        if (bones.footR) {
-          bones.footR.getWorldPosition(_tmpBonePosB);
-          if (_tmpBonePosB.y < minFootY) minFootY = _tmpBonePosB.y;
-        }
-        if (Number.isFinite(minFootY)) {
-          const yScaleRatio = baseRootScale.y > 1e-5 ? (modelRoot.scale.y / baseRootScale.y) : 1.0;
-          const lowestSoleY = minFootY - restFootSoleOffset * yScaleRatio;
-          if (Math.abs(lowestSoleY) > 1e-5) {
-            modelRoot.position.y -= lowestSoleY;
-            modelRoot.updateMatrixWorld(true);
-          }
-        }
       }
     }
   }

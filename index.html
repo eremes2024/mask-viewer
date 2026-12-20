@@ -218,6 +218,10 @@
       <span class="rail-btn-icon" id="record-360-icon">🎥</span>
       <span class="rail-btn-label" id="record-360-label">360°</span>
     </button>
+    <button id="btn-record-clip" type="button" class="rail-btn rail-btn-clip" aria-pressed="false" aria-label="อัดคลิปวิดีโอมุมกล้องปัจจุบัน" title="อัดคลิปวิดีโอมุมกล้องปัจจุบัน (ไม่หมุนกล้องอัตโนมัติ)">
+      <span class="rail-btn-icon" id="record-clip-icon">🎬</span>
+      <span class="rail-btn-label" id="record-clip-label">อัดคลิป</span>
+    </button>
   </aside>
 
   <!-- แถบปุ่มด้านขวา: เสื้อผ้า + สีหน้า + ท่าทาง + ตรวจ/มุมกล้อง -->
@@ -309,9 +313,8 @@
       <div class="speech-body">
         <p id="speech-text" class="speech-text is-placeholder">แตะที่ตัวละครเพื่อพูดคุย...</p>
         <div id="speech-choices" class="speech-choices" role="group" aria-label="ตัวเลือกการสวมหน้ากาก" hidden>
-          <button id="btn-mask-slow" type="button" class="speech-choice-btn is-primary" data-mask-mode="slow">🌿 สวม (ค่อย ๆ ขยายร่าง)</button>
-          <button id="btn-mask-tornado" type="button" class="speech-choice-btn is-tornado" data-mask-mode="tornado">🌪️ สวม (พายุแบบในหนัง)</button>
-          <button id="btn-mask-cancel" type="button" class="speech-choice-btn is-cancel" data-mask-mode="cancel">ยังก่อน</button>
+          <button id="btn-mask-confirm" type="button" class="speech-choice-btn is-primary">🌿 สวมหน้ากาก</button>
+          <button id="btn-mask-cancel" type="button" class="speech-choice-btn is-cancel">ยังก่อน</button>
         </div>
       </div>
       <button id="btn-speech-hide" type="button" class="speech-hide-btn" aria-label="ซ่อนกรอบคำพูด" title="ซ่อนกรอบคำพูด">▾</button>

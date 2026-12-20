@@ -500,15 +500,26 @@ body {
   animation: pulseGlowAmber 1.1s infinite ease-in-out;
 }
 
-.rail-btn-record.is-recording {
+.rail-btn-record.is-recording,
+.rail-btn-clip.is-recording {
   background: rgba(220, 38, 38, 0.42);
   border-color: rgba(252, 165, 165, 0.85);
   animation: pulseGlowRed 1.1s infinite ease-in-out;
 }
 
-.rail-btn-record.is-paused {
+.rail-btn-clip.is-recording .rail-btn-icon {
+  animation: recDotBlink 0.9s infinite ease-in-out;
+}
+
+.rail-btn-record.is-paused,
+.rail-btn-clip.is-paused {
   background: rgba(234, 179, 8, 0.34);
   border-color: rgba(253, 224, 71, 0.8);
+}
+
+@keyframes recDotBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.32; }
 }
 
 @keyframes pulseGlowRed {

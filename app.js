@@ -12,7 +12,7 @@ import {
   disposeCharacterBundle
 } from './src/glb-loader.js';
 import { createTransformController } from './src/transform-controller.js';
-import { createAuto360Recorder } from './src/video-recorder.js';
+import { createAuto360Recorder, createFreeCameraRecorder } from './src/video-recorder.js';
 import { createBoneManipulator } from './src/bone-manipulator.js';
 import { computeAccurateMeshWorldBox } from './src/rig-adapter.js';
 import { EXPRESSION_OPTIONS } from './src/expression-controller.js';
@@ -397,8 +397,7 @@ const ui = {
   speechBox: document.getElementById('speech-box'),
   speechText: document.getElementById('speech-text'),
   speechChoices: document.getElementById('speech-choices'),
-  btnMaskSlow: document.getElementById('btn-mask-slow'),
-  btnMaskTornado: document.getElementById('btn-mask-tornado'),
+  btnMaskConfirm: document.getElementById('btn-mask-confirm'),
   btnMaskCancel: document.getElementById('btn-mask-cancel'),
   btnSpeechHide: document.getElementById('btn-speech-hide'),
   btnSpeechShow: document.getElementById('btn-speech-show'),
@@ -431,6 +430,9 @@ const ui = {
   btnRecord360: document.getElementById('btn-record-360'),
   record360Icon: document.getElementById('record-360-icon'),
   record360Label: document.getElementById('record-360-label'),
+  btnRecordClip: document.getElementById('btn-record-clip'),
+  recordClipIcon: document.getElementById('record-clip-icon'),
+  recordClipLabel: document.getElementById('record-clip-label'),
   hudStatusToast: document.getElementById('hud-status-toast'),
   btnCameraReset: document.getElementById('btn-camera-reset'),
   camAngleBtns: document.querySelectorAll('.cam-angle-btn'),
@@ -497,10 +499,10 @@ function showMaskConfirmChoices() {
   ui.speechBoxWrap?.classList.remove('is-collapsed');
 
   const promptText = state.mood >= 70
-    ? 'จะให้เกดสวมหน้ากากจริง ๆ ใช่ไหมคะ? อยากให้แปลงร่างแบบไหนดี~'
+    ? 'จะให้เกดสวมหน้ากากจริง ๆ ใช่ไหมคะ~?'
     : (state.mood <= 30
       ? 'ดะ...เดี๋ยวก่อนค่ะ! จะให้เกดสวมหน้ากากนี้จริง ๆ เหรอคะ?'
-      : 'จะให้เกดสวมหน้ากากนี้จริง ๆ ใช่ไหมคะ? เลือกวิธีแปลงร่างได้เลยนะคะ');
+      : 'จะให้เกดสวมหน้ากากนี้จริง ๆ ใช่ไหมคะ?');
 
   showFloatingSpeech('', promptText, 'normal', true);
   maskConfirmOpen = true;
@@ -1334,11 +1336,11 @@ async function loadAndActivateCharacter(charId) {
 // ======================================================
 // 9. Event Listeners & Raycaster (Bound to Real GLB Meshes)
 // ======================================================
-function startMaskTransformWithMode(mode) {
+function startUnifiedMaskTransform() {
   if (state.loading || transformCtrl.isTransforming() || state.form !== 'normal') return;
   hideMaskConfirmChoices();
   setManualExpression('normal');
-  transformCtrl.start(1, getActiveCharConfig(), state.mood, mode);
+  transformCtrl.start(1, getActiveCharConfig(), state.mood);
 }
 
 ui.btnMask?.addEventListener('click', () => {
@@ -1356,14 +1358,9 @@ ui.btnMask?.addEventListener('click', () => {
   transformCtrl.start(-1, getActiveCharConfig(), state.mood);
 });
 
-ui.btnMaskSlow?.addEventListener('click', (e) => {
+ui.btnMaskConfirm?.addEventListener('click', (e) => {
   e.stopPropagation();
-  startMaskTransformWithMode('slow');
-});
-
-ui.btnMaskTornado?.addEventListener('click', (e) => {
-  e.stopPropagation();
-  startMaskTransformWithMode('tornado');
+  startUnifiedMaskTransform();
 });
 
 ui.btnMaskCancel?.addEventListener('click', (e) => {
@@ -1865,6 +1862,9 @@ const auto360Recorder = createAuto360Recorder({
       ui.btnRecord360.classList.toggle('is-paused', active && paused);
       ui.btnRecord360.setAttribute('aria-pressed', active ? 'true' : 'false');
     }
+    if (ui.btnRecordClip) {
+      ui.btnRecordClip.disabled = active;
+    }
     if (ui.record360Icon) {
       ui.record360Icon.textContent = active ? (paused ? '⏸️' : '🔴') : '🎥';
     }
@@ -1874,12 +1874,39 @@ const auto360Recorder = createAuto360Recorder({
   }
 });
 
+const freeClipRecorder = createFreeCameraRecorder({
+  canvas: renderer.domElement,
+  wakeLock: null,
+  onNotice: (msg, variant) => showHudStatusToast(msg, variant),
+  onStateChange: ({ active, paused, timeText }) => {
+    if (ui.btnRecordClip) {
+      ui.btnRecordClip.classList.toggle('is-recording', active && !paused);
+      ui.btnRecordClip.classList.toggle('is-paused', active && paused);
+      ui.btnRecordClip.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+    if (ui.btnRecord360) {
+      ui.btnRecord360.disabled = active;
+    }
+    if (ui.recordClipIcon) {
+      ui.recordClipIcon.textContent = active ? (paused ? '⏸️' : '🔴') : '🎬';
+    }
+    if (ui.recordClipLabel) {
+      ui.recordClipLabel.textContent = active ? (timeText || '00:00') : 'อัดคลิป';
+    }
+  }
+});
+
 ui.btnRecord360?.addEventListener('click', () => {
-  if (state.loading || isCapturing6Angles) return;
+  if (state.loading || isCapturing6Angles || freeClipRecorder.isActive()) return;
   stopInspectTurntable();
   camPresetAnim.active = false;
   closeAllDrawers();
   auto360Recorder.start(`${state.activeCharId}_${state.form}`, 10.0);
+});
+
+ui.btnRecordClip?.addEventListener('click', () => {
+  if (state.loading || isCapturing6Angles || auto360Recorder.isActive()) return;
+  freeClipRecorder.start(`${state.activeCharId}_${state.form}`, 60.0);
 });
 
 // ======================================================
@@ -1893,11 +1920,17 @@ document.addEventListener('visibilitychange', () => {
     if (auto360Recorder.isActive()) {
       auto360Recorder.pauseForHiddenTab();
     }
+    if (freeClipRecorder.isActive()) {
+      freeClipRecorder.pauseForHiddenTab();
+    }
   } else {
     // Reset delta clock on tab return to prevent large time-jump spikes
     clock.getDelta();
     if (auto360Recorder.isActive()) {
       auto360Recorder.resumeFromVisibleTab();
+    }
+    if (freeClipRecorder.isActive()) {
+      freeClipRecorder.resumeFromVisibleTab();
     }
   }
 });
@@ -1908,39 +1941,28 @@ function animate() {
   const dt = document.hidden ? 0 : Math.min(Math.max(rawDt, 0), 0.05);
   elapsedSec += dt;
 
-  // 1. Advance 4-stage transform pose overlay & mid-pose form swap using clamped dt
+  // 1. Advance unified transformation choreography & mid-tornado form swap using clamped dt
   transformCtrl.stepPose(dt, getActiveCharConfig());
 
-  // 2. Update active form's isolated rig (plus target form during Slow Morph cross-fade), expressions & shaders
+  // 2. Update active form's isolated rig, expressions & shaders (100% opaque single form)
   const formObj = getActiveFormObj();
   if (formObj) {
     const txOverlay = transformCtrl.getPoseOverlay();
-    const updateSingleForm = (fObj) => {
-      if (!fObj) return;
-      fObj.rig.update(state.poseMode, elapsedSec, state.mouseNDC, txOverlay, state.expression);
-      fObj.expressions?.update?.(dt, {
-        poseMode: state.poseMode,
-        mood: state.mood,
-        txOverlay,
-        manualExpression: state.expression
-      });
-      fObj.materials.updateFrame();
-    };
-
-    updateSingleForm(formObj);
-    if (transformCtrl.isDualFormActive() && state.bundle?.forms) {
-      const otherForm = state.form === 'normal' ? state.bundle.forms.mask : state.bundle.forms.normal;
-      if (otherForm && otherForm !== formObj) {
-        updateSingleForm(otherForm);
-      }
-    }
+    formObj.rig.update(state.poseMode, elapsedSec, state.mouseNDC, txOverlay, state.expression);
+    formObj.expressions?.update?.(dt, {
+      poseMode: state.poseMode,
+      mood: state.mood,
+      txOverlay,
+      manualExpression: state.expression
+    });
+    formObj.materials.updateFrame();
     if (formObj.root) {
       contactShadowMesh.position.x = formObj.root.position.x;
       contactShadowMesh.position.z = formObj.root.position.z;
     }
   }
 
-  // 3. Sync wooden mask prop, shader uniforms, solid clipping wipe ring & green vortex/tornado AFTER rig update (zero lag)
+  // 3. Sync wooden mask prop, shader uniforms, roaming tornado & lightning bolts AFTER rig update (zero lag)
   transformCtrl.syncVisuals(formObj, state.bundle);
 
   if (auto360Recorder.isActive()) {
@@ -1954,6 +1976,11 @@ function animate() {
   }
   controls.update();
   renderer.render(scene, camera);
+
+  // Capture composited dark-studio frame AFTER WebGL render for free-camera clip recording
+  if (freeClipRecorder.isActive()) {
+    freeClipRecorder.update(dt);
+  }
 
   if (drawerState.outfitOpen) {
     updateClothingCallouts();
