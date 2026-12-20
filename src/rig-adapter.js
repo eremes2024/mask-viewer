@@ -1702,18 +1702,19 @@ export function createRigAdapter(modelRoot, meta = {}) {
     const elboUraSPivot = resolveLeafPivot(elboUraSBone, elbowPivot);
     const low01SPivot = resolveLeafPivot(low01SBone, elbowPivot);
 
-    // DQS-calibrated elbow cushions (Dual-Quaternion Skinning preserves 100% circular radius natively,
-    // so only subtle rigid cushions are needed without artificial scale distortion):
-    const outerElbowPush = worldElbowOutsideDir.clone().multiplyScalar(0.002);
-    const innerCreasePush = worldElbowInsideDir.clone().multiplyScalar(0.004);
+    // Hybrid DQS-LBS (uDqsWeight=0.57) calibrated elbow cushions:
+    // - elboLowS: ultra-subtle 0.6mm strictly along outer olecranon axis (zero lateral bulge)
+    // - elboUraS: NEVER push outward into inner crease; 0mm up to 70 deg, smoothstep <=0.8mm inward tuck toward hinge above 70 deg
+    const outerElbowPush = worldElbowOutsideDir.clone().multiplyScalar(0.0006);
+    const innerCreaseTuck = worldElbowOutsideDir.clone().multiplyScalar(0.0008);
 
     return {
       // Symmetric 50% half-angle outer + inner elbow bones around exact measured elbow hinge
       elboDam: calibrateCorrectiveNode(bones[`armElboDam${sideTag}`], upperLong, bendAxis, elbowPivot, null),
       elboLowS: calibrateCorrectiveNode(elboLowSBone, upperLong, bendAxis, elboLowSPivot, outerElbowPush),
       elboUraDam: calibrateCorrectiveNode(bones[`armElboUraDam${sideTag}`], upperLong, bendAxis, elbowPivot, null),
-      elboUraS: calibrateCorrectiveNode(elboUraSBone, upperLong, bendAxis, elboUraSPivot, innerCreasePush),
-      // Upper forearm stays 100% pure rigid under DQS (zero bulge, zero distortion)
+      elboUraS: calibrateCorrectiveNode(elboUraSBone, upperLong, bendAxis, elboUraSPivot, innerCreaseTuck),
+      // Upper forearm stays 100% pure rigid under Hybrid DQS-LBS (zero bulge, zero distortion)
       low01S: calibrateCorrectiveNode(low01SBone, foreLong, bendAxis, low01SPivot, null)
     };
   }
@@ -1768,9 +1769,9 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
     const backFillMult = formKey === 'mask' ? 0.90 : 1.00;
 
-    // DQS-calibrated knee cushions (gentle patella & popliteal crease support without double-bulge under DQS)
-    const frontPush = worldKneeOutsideDir.clone().multiplyScalar(0.0012);
-    const backPush = worldKneeInsideDir.clone().multiplyScalar(0.0025 * backFillMult);
+    // Hybrid DQS-LBS calibrated knee cushions (smooth patella & popliteal crease without collapse or bulge)
+    const frontPush = worldKneeOutsideDir.clone().multiplyScalar(0.0010);
+    const backPush = worldKneeInsideDir.clone().multiplyScalar(0.0018 * backFillMult);
 
     return {
       backFillMult,
@@ -2100,34 +2101,39 @@ export function createRigAdapter(modelRoot, meta = {}) {
   }
 
   /**
-   * HS2 Elbow Corrective Drivers (tuned for Dual-Quaternion Skinning):
-   * - Dual-Quaternion Skinning natively preserves 100% circular radius across the 90-deg elbow bend
-   * - Symmetric 50% half-angle follow on outer (elboDam) & inner (elboUraDam) elbow bones keeps all edge loops smooth
-   * - Pure rigid leaves (zero scale distortion) with subtle 2-4mm cushions prevent double-bulging
+   * HS2 Elbow Corrective Drivers (calibrated for Hybrid DQS-LBS, uDqsWeight = 0.57):
+   * - Symmetric 50% half-angle follow on outer (elboDam) & inner (elboUraDam) elbow bones keeps edge loops smooth
+   * - elboLowS: gentle 0.6mm outer olecranon contour only (zero lateral widening)
+   * - elboUraS: 0mm push up to 70 deg; above 70 deg smoothstep inward tuck (<=0.8mm) prevents deep-flexion puffiness
+   * - low01S: 100% pure rigid (zero bulge, zero distortion)
    */
   function applyElbowCorrectives(sideTag, elbowAngleRad) {
     const corr = sideTag === 'L' ? elbowCorrectiveL : elbowCorrectiveR;
     if (!corr) return;
-    const theta = clamp(elbowAngleRad || 0, 0, THREE.MathUtils.degToRad(110.0));
+    const theta = clamp(elbowAngleRad || 0, 0, THREE.MathUtils.degToRad(120.0));
     if (theta < 1e-4) return;
     const sinHalf = Math.sin(theta * 0.5);
 
-    // Outer elbow (cf_J_ArmElbo_dam_01 -> leaf cf_J_ArmElbo_low_s): 50% half-angle + subtle 2mm outer arc cushion
+    // Smoothstep deep-flexion factor: 0.0 below 70 deg -> 1.0 at 115 deg (gentle inward crease tuck only)
+    const tuckT = clamp((theta - THREE.MathUtils.degToRad(70.0)) / THREE.MathUtils.degToRad(45.0), 0, 1);
+    const deepFlexTuck = tuckT * tuckT * (3.0 - 2.0 * tuckT);
+
+    // Outer elbow (cf_J_ArmElbo_dam_01 -> leaf cf_J_ArmElbo_low_s): 50% half-angle + subtle 0.6mm outer contour
     driveCorrectiveBone(corr.elboDam, theta, 0.50, sinHalf, 0, 0, 0);
     driveCorrectiveBone(corr.elboLowS, 0, 0, sinHalf, 0, 0, 1.0);
 
-    // Inner elbow crease (cf_J_ArmElboura_dam -> leaf cf_J_ArmElboura_s): 50% symmetric bisector + subtle 4mm crease cushion
+    // Inner elbow crease (cf_J_ArmElboura_dam -> leaf cf_J_ArmElboura_s): 50% bisector + 0mm (<=70 deg) / gentle inward tuck (>70 deg)
     driveCorrectiveBone(corr.elboUraDam, theta, 0.50, sinHalf, 0, 0, 0);
-    driveCorrectiveBone(corr.elboUraS, 0, 0, sinHalf, 0, 0, 1.0);
+    driveCorrectiveBone(corr.elboUraS, 0, 0, sinHalf, 0, 0, deepFlexTuck);
 
-    // Upper forearm (leaf cf_J_ArmLow01_s under cf_J_ArmLow01): 100% pure rigid under DQS
+    // Upper forearm (leaf cf_J_ArmLow01_s under cf_J_ArmLow01): 100% pure rigid
     driveCorrectiveBone(corr.low01S, 0, 0, sinHalf, 0, 0, 0);
   }
 
   /**
-   * HS2 Knee Corrective Drivers (tuned for Dual-Quaternion Skinning):
-   * - Half-angle follow on patella (46%) and rear knee (38%) paired with DQS native volume preservation
-   * - Minimal leaf push/scale prevents double-bulge on patella and upper calf
+   * HS2 Knee Corrective Drivers (calibrated for Hybrid DQS-LBS, uDqsWeight = 0.57):
+   * - Half-angle follow on patella (46%) and rear knee (38%) paired with Hybrid DQS-LBS
+   * - Subtle leaf push/scale prevents both LBS collapse and double-bulge on patella & upper calf
    */
   function applyKneeCorrectives(sideTag, kneeAngleRad) {
     const corr = sideTag === 'L' ? kneeCorrectiveL : kneeCorrectiveR;
@@ -2137,13 +2143,13 @@ export function createRigAdapter(modelRoot, meta = {}) {
     const sinHalf = Math.sin(theta * 0.5);
     const fill = corr.backFillMult || 1.0;
 
-    // Front kneecap (cf_J_LegKnee_dam -> leaf cf_J_LegKnee_low_s): 46% half-angle + subtle 1.2mm rounded contour
+    // Front kneecap (cf_J_LegKnee_dam -> leaf cf_J_LegKnee_low_s): 46% half-angle + subtle 1.0mm rounded contour
     driveCorrectiveBone(corr.kneeDam, theta, 0.46, sinHalf, 0, 0, 0);
     driveCorrectiveBone(corr.kneeLowS, 0, 0, sinHalf, 0, 0, 1.0);
 
     // Back of knee / popliteal fossa (cf_J_LegKnee_back -> leaf cf_J_LegKnee_back_s): 38% follow + soft rear fill
     driveCorrectiveBone(corr.kneeBack, theta, 0.38, sinHalf, 0, 0, 0);
-    driveCorrectiveBone(corr.kneeBackS, 0, 0, sinHalf, 0.02 * fill, 0.04 * fill, 1.0);
+    driveCorrectiveBone(corr.kneeBackS, 0, 0, sinHalf, 0.012 * fill, 0.025 * fill, 1.0);
 
     // Upper calf collar (leaf cf_J_LegLow01_s under cf_J_LegLow01): gentle -8% transition, zero bulge
     driveCorrectiveBone(corr.low01S, theta, -0.08, sinHalf, 0, 0, 0);

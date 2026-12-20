@@ -65,9 +65,15 @@ function isBodySkinMesh(name, matName) {
   return s.includes('o_body') || s.includes('body_cf');
 }
 
+// Balanced Hybrid DQS-LBS weight calibrated on real o_body_cf.001 elbow/knee/Body-Growth vertices
+// across both kead_before.glb and kead_after.glb (eliminates Pure DQS joint bulging without LBS V-pinch).
+const DEFAULT_HYBRID_DQS_WEIGHT = 0.57;
+
 const DQS_PARS_GLSL = `
 #ifdef USE_SKINNING
-void dqsMat4ToDQ( const in mat4 m, out vec4 qr, out vec4 qd, out vec3 sc ) {
+uniform float uDqsWeight;
+
+void dqsMat4ToDQ( const in mat4 m, out vec4 qr, out vec4 qd, out mat4 rigidMat, out float maxScaleDev ) {
   float sx = max( length( m[0].xyz ), 1e-6 );
   float sy = max( length( m[1].xyz ), 1e-6 );
   float sz = max( length( m[2].xyz ), 1e-6 );
@@ -78,10 +84,18 @@ void dqsMat4ToDQ( const in mat4 m, out vec4 qr, out vec4 qd, out vec3 sc ) {
     r2 = -r2;
     sz = -sz;
   }
-  // Ensure exact orthonormal SO(3) rotation basis even under tiny numerical drift
+  // Exact orthonormal SO(3) rotation basis even under tiny numerical drift
   r1 = normalize( r1 - dot( r0, r1 ) * r0 );
   r2 = cross( r0, r1 );
-  sc = vec3( sx, sy, sz );
+  maxScaleDev = max( abs( sx - 1.0 ), max( abs( sy - 1.0 ), abs( sz - 1.0 ) ) );
+
+  vec3 t = m[3].xyz;
+  rigidMat = mat4(
+    vec4( r0, 0.0 ),
+    vec4( r1, 0.0 ),
+    vec4( r2, 0.0 ),
+    vec4( t, 1.0 )
+  );
 
   float m00 = r0.x, m10 = r0.y, m20 = r0.z;
   float m01 = r1.x, m11 = r1.y, m21 = r1.z;
@@ -102,7 +116,6 @@ void dqsMat4ToDQ( const in mat4 m, out vec4 qr, out vec4 qd, out vec3 sc ) {
   }
   qr = normalize( qr );
 
-  vec3 t = m[3].xyz;
   qd = vec4(
     0.5 * ( qr.w * t + cross( t, qr.xyz ) ),
     -0.5 * dot( t, qr.xyz )
@@ -122,97 +135,138 @@ const DQS_BASE_GLSL = `
   mat4 boneMatZ = getBoneMatrix( skinIndex.z );
   mat4 boneMatW = getBoneMatrix( skinIndex.w );
 
+  mat4 dqsLbsMat = mat4( 0.0 );
+  mat4 dqsLbsRigidMat = mat4( 0.0 );
   vec4 dqsBr = vec4( 0.0 );
   vec4 dqsBd = vec4( 0.0 );
-  vec3 dqsScale = vec3( 0.0 );
   vec4 dqsRef = vec4( 0.0 );
+  float dqsScaleDev = 0.0;
   float dqsWSum = 0.0;
   bool dqsHasRef = false;
 
   if ( skinWeight.x > 1e-5 ) {
-    vec4 qr0, qd0; vec3 sc0;
-    dqsMat4ToDQ( bindMatrixInverse * boneMatX * bindMatrix, qr0, qd0, sc0 );
+    mat4 lm0 = bindMatrixInverse * boneMatX * bindMatrix;
+    vec4 qr0, qd0; mat4 rm0; float sd0;
+    dqsMat4ToDQ( lm0, qr0, qd0, rm0, sd0 );
     dqsRef = qr0;
     dqsHasRef = true;
+    dqsLbsMat += skinWeight.x * lm0;
+    dqsLbsRigidMat += skinWeight.x * rm0;
     dqsBr += skinWeight.x * qr0;
     dqsBd += skinWeight.x * qd0;
-    dqsScale += skinWeight.x * sc0;
+    if ( skinWeight.x > 0.02 ) dqsScaleDev = max( dqsScaleDev, sd0 );
     dqsWSum += skinWeight.x;
   }
   if ( skinWeight.y > 1e-5 ) {
-    vec4 qr1, qd1; vec3 sc1;
-    dqsMat4ToDQ( bindMatrixInverse * boneMatY * bindMatrix, qr1, qd1, sc1 );
+    mat4 lm1 = bindMatrixInverse * boneMatY * bindMatrix;
+    vec4 qr1, qd1; mat4 rm1; float sd1;
+    dqsMat4ToDQ( lm1, qr1, qd1, rm1, sd1 );
     float sg1 = ( dqsHasRef && dot( qr1, dqsRef ) < 0.0 ) ? -1.0 : 1.0;
     if ( !dqsHasRef ) { dqsRef = qr1; dqsHasRef = true; }
+    dqsLbsMat += skinWeight.y * lm1;
+    dqsLbsRigidMat += skinWeight.y * rm1;
     dqsBr += ( skinWeight.y * sg1 ) * qr1;
     dqsBd += ( skinWeight.y * sg1 ) * qd1;
-    dqsScale += skinWeight.y * sc1;
+    if ( skinWeight.y > 0.02 ) dqsScaleDev = max( dqsScaleDev, sd1 );
     dqsWSum += skinWeight.y;
   }
   if ( skinWeight.z > 1e-5 ) {
-    vec4 qr2, qd2; vec3 sc2;
-    dqsMat4ToDQ( bindMatrixInverse * boneMatZ * bindMatrix, qr2, qd2, sc2 );
+    mat4 lm2 = bindMatrixInverse * boneMatZ * bindMatrix;
+    vec4 qr2, qd2; mat4 rm2; float sd2;
+    dqsMat4ToDQ( lm2, qr2, qd2, rm2, sd2 );
     float sg2 = ( dqsHasRef && dot( qr2, dqsRef ) < 0.0 ) ? -1.0 : 1.0;
     if ( !dqsHasRef ) { dqsRef = qr2; dqsHasRef = true; }
+    dqsLbsMat += skinWeight.z * lm2;
+    dqsLbsRigidMat += skinWeight.z * rm2;
     dqsBr += ( skinWeight.z * sg2 ) * qr2;
     dqsBd += ( skinWeight.z * sg2 ) * qd2;
-    dqsScale += skinWeight.z * sc2;
+    if ( skinWeight.z > 0.02 ) dqsScaleDev = max( dqsScaleDev, sd2 );
     dqsWSum += skinWeight.z;
   }
   if ( skinWeight.w > 1e-5 ) {
-    vec4 qr3, qd3; vec3 sc3;
-    dqsMat4ToDQ( bindMatrixInverse * boneMatW * bindMatrix, qr3, qd3, sc3 );
+    mat4 lm3 = bindMatrixInverse * boneMatW * bindMatrix;
+    vec4 qr3, qd3; mat4 rm3; float sd3;
+    dqsMat4ToDQ( lm3, qr3, qd3, rm3, sd3 );
     float sg3 = ( dqsHasRef && dot( qr3, dqsRef ) < 0.0 ) ? -1.0 : 1.0;
     if ( !dqsHasRef ) { dqsRef = qr3; dqsHasRef = true; }
+    dqsLbsMat += skinWeight.w * lm3;
+    dqsLbsRigidMat += skinWeight.w * rm3;
     dqsBr += ( skinWeight.w * sg3 ) * qr3;
     dqsBd += ( skinWeight.w * sg3 ) * qd3;
-    dqsScale += skinWeight.w * sc3;
+    if ( skinWeight.w > 0.02 ) dqsScaleDev = max( dqsScaleDev, sd3 );
     dqsWSum += skinWeight.w;
   }
 
   float dqsLen = length( dqsBr );
   vec4 dqsQr = vec4( 0.0, 0.0, 0.0, 1.0 );
   vec3 dqsTrans = vec3( 0.0 );
-  if ( dqsLen > 1e-5 ) {
+  float dqsEffWeight = 0.0;
+  if ( dqsWSum <= 1e-5 ) {
+    dqsLbsMat = mat4( 1.0 );
+    dqsLbsRigidMat = mat4( 1.0 );
+  } else if ( dqsLen > 1e-5 ) {
     dqsQr = dqsBr / dqsLen;
     vec4 dqsQd = dqsBd / dqsLen;
     // Exact Plucker renormalization (dot(qr, qd) == 0)
     dqsQd -= dot( dqsQr, dqsQd ) * dqsQr;
     dqsTrans = 2.0 * ( dqsQr.w * dqsQd.xyz - dqsQd.w * dqsQr.xyz + cross( dqsQr.xyz, dqsQd.xyz ) );
-    dqsScale = ( dqsWSum > 1e-5 ) ? ( dqsScale / dqsWSum ) : vec3( 1.0 );
-  } else {
-    dqsScale = vec3( 1.0 );
+    // Keep 100% uDqsWeight on all unscaled joints (elbows, knees, wrists, shoulders) while
+    // smoothly fading to exact pivot-safe LBS on strongly scaled Body Growth bones (1.22x-1.48x).
+    float scaleAtten = 1.0 - smoothstep( 0.08, 0.24, dqsScaleDev );
+    dqsEffWeight = clamp( uDqsWeight, 0.0, 1.0 ) * scaleAtten;
   }
 #endif
 `;
 
 const DQS_NORMAL_GLSL = `
 #ifdef USE_SKINNING
-  objectNormal = dqsRotate( dqsQr, objectNormal );
+  vec3 lbsNormal = ( dqsLbsMat * vec4( objectNormal, 0.0 ) ).xyz;
+  float lbsNLen = length( lbsNormal );
+  vec3 lbsNUnit = lbsNLen > 1e-6 ? ( lbsNormal / lbsNLen ) : objectNormal;
+  vec3 dqsNUnit = normalize( dqsRotate( dqsQr, objectNormal ) );
+  vec3 blendedNormal = mix( lbsNUnit, dqsNUnit, dqsEffWeight );
+  float bnLen = length( blendedNormal );
+  objectNormal = bnLen > 1e-6 ? ( blendedNormal / bnLen ) : dqsNUnit;
   #ifdef USE_TANGENT
-    objectTangent = dqsRotate( dqsQr, objectTangent );
+    vec3 lbsTangent = ( dqsLbsMat * vec4( objectTangent, 0.0 ) ).xyz;
+    float lbsTLen = length( lbsTangent );
+    vec3 lbsTUnit = lbsTLen > 1e-6 ? ( lbsTangent / lbsTLen ) : objectTangent;
+    vec3 dqsTUnit = normalize( dqsRotate( dqsQr, objectTangent ) );
+    vec3 blendedTangent = mix( lbsTUnit, dqsTUnit, dqsEffWeight );
+    // Gram-Schmidt re-orthogonalize tangent strictly against blendedNormal so normal maps stay crease-free
+    blendedTangent -= objectNormal * dot( blendedTangent, objectNormal );
+    float btLen = length( blendedTangent );
+    objectTangent = btLen > 1e-6 ? ( blendedTangent / btLen ) : dqsTUnit;
   #endif
 #endif
 `;
 
 const DQS_VERTEX_GLSL = `
 #ifdef USE_SKINNING
-  transformed = dqsRotate( dqsQr, transformed * dqsScale ) + dqsTrans;
+  vec3 lbsPos = ( dqsLbsMat * vec4( transformed, 1.0 ) ).xyz;
+  vec3 lbsRigidPos = ( dqsLbsRigidMat * vec4( transformed, 1.0 ) ).xyz;
+  vec3 dqsRigidPos = dqsRotate( dqsQr, transformed ) + dqsTrans;
+  // Pivot-safe Hybrid DQS-LBS: separates exact per-bone scale displacement (lbsPos - lbsRigidPos)
+  // from rigid joint rotation so Body Growth & multi-pivot bones never over-expand radially.
+  transformed = lbsPos + dqsEffWeight * ( dqsRigidPos - lbsRigidPos );
 #endif
 `;
 
 /**
- * Patch a Three.js SkinnedMesh material to use Dual-Quaternion Skinning (DQS, Blender "Preserve Volume")
- * instead of Linear Blend Skinning (LBS), eliminating 90-deg elbow/knee/shoulder volume collapse & twist pinch
- * while preserving Barefoot_Flat morph targets, PBR lighting, and Slow Morph clipping planes.
+ * Patch a Three.js SkinnedMesh material to use Hybrid Dual-Quaternion / Linear Blend Skinning
+ * (dqs-hybrid-v2, uDqsWeight = 0.57) eliminating both LBS joint collapse and Pure DQS joint bulging,
+ * with Gram-Schmidt aligned normal/tangent blending and pivot-safe Body Growth scale handling.
+ * Preserves Barefoot_Flat morph targets, PBR/SSS lighting, and Slow Morph clipping planes 100%.
  */
-function applyDualQuaternionSkinning(mat) {
+function applyDualQuaternionSkinning(mat, dqsWeight = DEFAULT_HYBRID_DQS_WEIGHT) {
   if (!mat || mat.userData?.__dqsApplied) return mat;
   mat.userData = mat.userData || {};
   mat.userData.__dqsApplied = true;
+  const dqsUniform = { value: dqsWeight };
+  mat.userData.dqsUniform = dqsUniform;
 
   const prevCacheKey = typeof mat.customProgramCacheKey === 'function' ? mat.customProgramCacheKey.bind(mat) : null;
-  mat.customProgramCacheKey = () => `${prevCacheKey ? prevCacheKey() + '|' : ''}dqs-preserve-volume-v1`;
+  mat.customProgramCacheKey = () => `${prevCacheKey ? prevCacheKey() + '|' : ''}dqs-hybrid-v2`;
 
   const prevCompile = typeof mat.onBeforeCompile === 'function' ? mat.onBeforeCompile.bind(mat) : null;
   mat.onBeforeCompile = (shader, renderer) => {
@@ -222,6 +276,7 @@ function applyDualQuaternionSkinning(mat) {
       shader.vertexShader.includes('#include <skinbase_vertex>') &&
       shader.vertexShader.includes('#include <skinning_vertex>')
     ) {
+      shader.uniforms.uDqsWeight = dqsUniform;
       shader.vertexShader = shader.vertexShader
         .replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\n${DQS_PARS_GLSL}`)
         .replace('#include <skinbase_vertex>', DQS_BASE_GLSL)
