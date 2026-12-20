@@ -41,11 +41,10 @@
           "neckSkinColor": "#e5b89e",
           "neckSkinRoughness": 0.56,
           "jawCut": {
-            "chinY": 0.03,
-            "submentalY": 0.005,
-            "earUnderY": 0.14,
+            "chinY": -0.015,
+            "earUnderY": 0.175,
             "napeY": 0.22,
-            "edgeSoftness": 0.014
+            "edgeSoftness": 0.0045
           }
         }
       },

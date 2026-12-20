@@ -13,7 +13,7 @@
 - **เย็บรอยต่อ UV Seam + Skin Weights อัตโนมัติตอนโหลด GLB (`src/glb-loader.js`)**:
   - `stitchCoincidentSeamVertices()` รวมจุดยอดซ้ำตามแนว UV Seam บน `o_body_cf.001` ให้ใช้ rest position, smooth normal, Top-4 `(skinIndex, skinWeight)` และ morph delta (`Barefoot_Flat`) ชุดเดียวกัน 100%.
 - **วัสดุและขอบหน้ากากยางสีเขียวมะนาว (`src/material-tuner.js`, `characters.json`)**:
-  - `buildMaskHeadMaterial` (`glb-green-rubber-mask-jawcut-v4`) ใช้สี texture จริงของ `Mat_After_Head` ใต้แนวกราม ปิด green `sheen` (`0.0`) และเพิ่มเทอม `submentalKeep` (`uSubmentalY = 0.005`) เฉพาะโซนใต้คางด้านหน้าให้หน้ากากยางสีเขียวมะนาวเงาคลุมเลยใต้คางลงมาครึ่งทางก่อนถึงลำคอ (ปิดเนื้อสีชมพูใต้คางมิด) โดยคงแนวตัดด้านข้าง ใบหู และท้ายทอยไว้เหมือนเดิม.
+  - `buildMaskHeadMaterial` (`glb-green-rubber-mask-jawcut-v5`) ใช้สี texture จริงของ `Mat_After_Head` ใต้แนวกราม ปิด green `sheen` (`0.0`), ร่นขอบใต้คางมาคลุมแค่ครึ่งใต้คางก่อนถึงลำคอ (`chinY = -0.015`, `tJaw = smoothstep(0.46, -0.08, nz)`), ร่นแนวขากรรไกรล่างขึ้น ~25% (`earUnderY = 0.175` + `lateralJawLift`) โค้งรับสันกรามเชื่อมใบหู (`earKeep * 0.085`) และท้ายทอย (`napeY = 0.22`) พร้อมบีบขอบตัดให้คมเนียน (`edgeSoftness = 0.0045`).
   - ดวงตาร่างหน้ากาก (`o_eyebase_L/R`, `Mat_After_Eye`) ใช้ตัวคูณสีขาว (`0xffffff`) เพื่อให้ตาขาวสะอาดและม่านตาแดงสด.
 - **ระบบสีหน้า 7 อารมณ์ + ปุ่มลอยข้างใบหน้าแบบไม่มีเส้นชี้ (`src/expression-controller.js`, `index.html`, `style.css`, `app.js`)**:
   - ปุ่ม `😊 สีหน้า` ในแถบเมนูด้านขวา (ปิดแผงอื่นอัตโนมัติและซูมกล้องเข้าที่ใบหน้า `focus: 'face'` เมื่อเปิด) แสดงปุ่มลอย 7 ปุ่มซ้าย–ขวาข้างใบหน้าแบบไม่มีเส้นชี้: ปกติ, ยิ้ม, หัวเราะ, แลบลิ้น (หลอก), แลบลิ้น (หิวมาก), โกรธ, งอน.

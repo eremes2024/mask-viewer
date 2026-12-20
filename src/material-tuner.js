@@ -104,15 +104,14 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds) {
     uMaskRough: { value: cfg.maskRoughness ?? 0.18 },
     uSkinRough: { value: cfg.neckSkinRoughness ?? cfg.skinRoughness ?? 0.56 },
     uMaskClearcoat: { value: cfg.maskClearcoat ?? 0.85 },
-    uChinY: { value: jawCut.chinY ?? 0.03 },
-    uSubmentalY: { value: jawCut.submentalY ?? 0.005 },
-    uEarUnderY: { value: jawCut.earUnderY ?? 0.14 },
+    uChinY: { value: jawCut.chinY ?? -0.015 },
+    uEarUnderY: { value: jawCut.earUnderY ?? 0.175 },
     uNapeY: { value: jawCut.napeY ?? 0.22 },
-    uEdgeSoft: { value: jawCut.edgeSoftness ?? 0.014 }
+    uEdgeSoft: { value: jawCut.edgeSoftness ?? 0.0045 }
   };
 
   physMat.userData.maskShaderUniforms = uniforms;
-  physMat.customProgramCacheKey = () => 'glb-green-rubber-mask-jawcut-v4';
+  physMat.customProgramCacheKey = () => 'glb-green-rubber-mask-jawcut-v5';
 
   physMat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -152,7 +151,6 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds) {
         uniform float uSkinRough;
         uniform float uMaskClearcoat;
         uniform float uChinY;
-        uniform float uSubmentalY;
         uniform float uEarUnderY;
         uniform float uNapeY;
         uniform float uEdgeSoft;
@@ -163,27 +161,25 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds) {
           float nx = abs(p.x - uHeadCenterX) / uHeadHalfW;
           float nz = (p.z - uHeadCenterZ) / uHeadHalfD;
 
-          // Jawline curve in normalized head coordinates:
-          // Front chin (nz >= 0.25): low cutoff at uChinY so full chin is green
-          // Sides under jaw/ears (nz ~ -0.15..0.25): rises cleanly under jaw to uEarUnderY
-          // Back nape (nz <= -0.25): rises to uNapeY so green never bleeds down back of neck
-          float tSide = smoothstep(0.42, -0.18, nz);
+          // Smooth anatomical jawline curve in normalized head coordinates:
+          // - Front chin & front half of under-chin (nz >= 0.36): solidly below surface (uChinY) so zero pink bleed
+          // - Rear half under-chin to under-ear (nz ~ 0.46 -> -0.08): rises cleanly halfway under chin & hugs mandible
+          // - Back nape (nz <= -0.08): blends into original uNapeY so neck stays clean
+          float tJaw = smoothstep(0.46, -0.08, nz);
           float tBack = smoothstep(-0.08, -0.58, nz);
-          float jawCutY = mix(uChinY, uEarUnderY, tSide);
-          jawCutY = mix(jawCutY, uNapeY, tBack);
+          float jawCutY = mix(uChinY, uEarUnderY, tJaw);
 
-          // Front submental (under-chin) coverage: extend green mask past chin tip halfway
-          // toward the front neck without changing side jawline, ears, or nape.
-          float submentalX = 1.0 - smoothstep(0.32, 0.66, nx);
-          float submentalZ = smoothstep(-0.02, 0.22, nz);
-          float submentalKeep = submentalX * submentalZ;
-          jawCutY = mix(jawCutY, min(jawCutY, uSubmentalY), submentalKeep);
+          // Gentle lateral mandible arc so lower jaw edge hugs the bone (~25% higher) without sagging onto neck
+          float lateralJawLift = smoothstep(0.18, 0.58, nx) * smoothstep(0.54, 0.06, nz) * (1.0 - smoothstep(-0.04, -0.26, nz));
+          jawCutY += lateralJawLift * 0.032;
+
+          jawCutY = mix(jawCutY, uNapeY, tBack);
 
           // Keep ears (high nx around mid-side) solidly inside green mask
           float earKeep = smoothstep(0.66, 0.88, nx) * smoothstep(-0.35, 0.28, nz) * (1.0 - smoothstep(0.45, 0.82, nz));
-          jawCutY -= earKeep * 0.055;
+          jawCutY -= earKeep * 0.085;
 
-          // Keep inner neck column strictly skin-colored below jawCutY
+          // Crisp anti-aliased edge so near-horizontal under-chin never smudges pink/green
           return smoothstep(jawCutY - uEdgeSoft, jawCutY + uEdgeSoft, ny);
         }`
       )
