@@ -65,6 +65,7 @@ function isBodySkinMesh(name, matName) {
   return s.includes('o_body') || s.includes('body_cf');
 }
 
+// [LOCKED: ELBOW_STANDARD] Approved Hybrid DQS-LBS (~0.55-0.60) + Anatomical Elbow Sculpting + Crease Micro-AO — do not modify
 // Balanced Hybrid DQS-LBS weight calibrated on real o_body_cf.001 elbow/knee/Body-Growth vertices
 // across both kead_before.glb and kead_after.glb (eliminates Pure DQS joint bulging without LBS V-pinch).
 const DEFAULT_HYBRID_DQS_WEIGHT = 0.57;
