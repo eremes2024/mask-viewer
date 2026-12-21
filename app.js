@@ -1027,6 +1027,19 @@ function renderExpressionPills() {
   syncExpressionPillState();
 }
 
+function getSafeLeftForRowY(py, isCompact) {
+  const pairRect = document.getElementById('left-capture-pair')?.getBoundingClientRect();
+  const singleRect = document.getElementById('btn-capture-6')?.getBoundingClientRect();
+  const leftRailRect = document.getElementById('left-capture-hud')?.getBoundingClientRect();
+  const baseSafe = singleRect
+    ? Math.ceil(singleRect.right) + 10
+    : (leftRailRect ? Math.ceil(leftRailRect.right) + 10 : (isCompact ? 74 : 90));
+  if (pairRect && py >= pairRect.top - 22 && py <= pairRect.bottom + 22) {
+    return Math.max(baseSafe, Math.ceil(pairRect.right) + 8);
+  }
+  return Math.max(isCompact ? 72 : 88, baseSafe);
+}
+
 function updateExpressionFloatingPositions() {
   if (!drawerState.expressionOpen || expressionFloatEntries.length === 0) return;
   const formObj = getActiveFormObj();
@@ -1036,11 +1049,8 @@ function updateExpressionFloatingPositions() {
   const vh = window.innerHeight;
   const isCompact = vw <= 600;
 
-  // Measure actual left & right side-rail HUDs so floating pills NEVER overlap them
-  const leftRailRect = document.getElementById('left-capture-hud')?.getBoundingClientRect();
   const rightRailRect = document.getElementById('right-action-hud')?.getBoundingClientRect();
-  const safeLeft = Math.max(isCompact ? 76 : 92, leftRailRect ? Math.ceil(leftRailRect.right) + 10 : 92);
-  const safeRight = Math.min(vw - (isCompact ? 76 : 92), rightRailRect ? Math.floor(rightRailRect.left) - 10 : (vw - 92));
+  const safeRight = Math.min(vw - (isCompact ? 74 : 90), rightRailRect ? Math.floor(rightRailRect.left) - 10 : (vw - 90));
 
   if (formObj.rig?.getHeadWorldPosition) {
     formObj.rig.getHeadWorldPosition(_exprHeadWorld);
@@ -1058,14 +1068,14 @@ function updateExpressionFloatingPositions() {
   const edgeX = (_exprProjEdge.x * 0.5 + 0.5) * vw;
   const projectedFaceHalfW = Math.abs(edgeX - headX);
 
-  headX = clamp(headX, vw * 0.36, vw * 0.64);
-  headY = clamp(headY, Math.max(145, vh * 0.28), Math.min(vh - 145, vh * 0.62));
+  headX = clamp(headX, vw * 0.38, vw * 0.62);
+  headY = clamp(headY, Math.max(150, vh * 0.30), Math.min(vh - 145, vh * 0.62));
 
-  const faceClearance = clamp(projectedFaceHalfW + (isCompact ? 18 : 38), isCompact ? 74 : 118, isCompact ? 150 : 240);
+  const faceClearance = clamp(projectedFaceHalfW + (isCompact ? 16 : 38), isCompact ? 70 : 118, isCompact ? 148 : 240);
   const leftGroup = expressionFloatEntries.filter((e) => e.side === 'left');
   const rightGroup = expressionFloatEntries.filter((e) => e.side === 'right');
 
-  const topLimit = 88;
+  const topLimit = 96;
   const bottomLimit = vh - 88;
   const gapY = clamp(Math.round(vh * 0.070), isCompact ? 40 : 46, 56);
 
@@ -1085,16 +1095,13 @@ function updateExpressionFloatingPositions() {
       const arcExtra = Math.max(0, 1.0 - midOffset * 0.65) * (isCompact ? 6 : 14);
 
       if (isLeft) {
-        // .side-left uses translate(-100%, -50%), so style.left is the pill's RIGHT edge
-        // Left edge = px - pillW >= safeLeft  =>  px >= safeLeft + pillW
+        const safeLeft = getSafeLeftForRowY(py, isCompact);
         const minRightEdge = safeLeft + pillW;
         const maxRightEdge = Math.max(minRightEdge, vw * 0.48);
         const px = clamp(headX - faceClearance - arcExtra, minRightEdge, maxRightEdge);
         entry.btn.style.left = `${Math.round(px)}px`;
         entry.btn.style.top = `${Math.round(py)}px`;
       } else {
-        // .side-right uses translate(0, -50%), so style.left is the pill's LEFT edge
-        // Right edge = px + pillW <= safeRight  =>  px <= safeRight - pillW
         const maxLeftEdge = safeRight - pillW;
         const minLeftEdge = Math.min(maxLeftEdge, vw * 0.52);
         const px = clamp(headX + faceClearance + arcExtra, minLeftEdge, maxLeftEdge);
@@ -1106,6 +1113,77 @@ function updateExpressionFloatingPositions() {
 
   layoutColumn(leftGroup, true);
   layoutColumn(rightGroup, false);
+}
+
+const _poseCenterWorld = new THREE.Vector3();
+const _poseProjCenter = new THREE.Vector3();
+
+function updatePoseFloatingPositions() {
+  if (!drawerState.poseOpen || !ui.poseModeBtns || ui.poseModeBtns.length === 0) return;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const isCompact = vw <= 600;
+
+  const rightRailRect = document.getElementById('right-action-hud')?.getBoundingClientRect();
+  const safeRight = Math.min(vw - (isCompact ? 74 : 90), rightRailRect ? Math.floor(rightRailRect.left) - 10 : (vw - 90));
+
+  const formObj = getActiveFormObj();
+  if (formObj?.rig?.getHipsWorldPosition) {
+    formObj.rig.getHipsWorldPosition(_poseCenterWorld);
+    _poseCenterWorld.y += 0.08;
+  } else {
+    _poseCenterWorld.set(0, 0.92, 0);
+  }
+  _poseProjCenter.copy(_poseCenterWorld).project(camera);
+  const centerX = clamp((_poseProjCenter.x * 0.5 + 0.5) * vw, vw * 0.42, vw * 0.58);
+  const centerY = clamp((-_poseProjCenter.y * 0.5 + 0.5) * vh, Math.max(185, vh * 0.36), Math.min(vh - 140, vh * 0.58));
+
+  const bodyClearance = isCompact ? clamp(vw * 0.145, 58, 86) : clamp(vw * 0.14, 108, 196);
+  const leftBtns = [];
+  const rightBtns = [];
+  ui.poseModeBtns.forEach((btn) => {
+    if (btn.dataset.poseSide === 'right') rightBtns.push(btn);
+    else leftBtns.push(btn);
+  });
+
+  const topLimit = 112;
+  const bottomLimit = vh - 86;
+  const gapY = clamp(Math.round(vh * 0.072), isCompact ? 40 : 46, 56);
+
+  const layoutPoseCol = (group, isLeft) => {
+    const n = group.length;
+    if (n === 0) return;
+    const totalH = (n - 1) * gapY;
+    let startY = centerY - totalH * 0.5;
+    if (startY < topLimit) startY = topLimit;
+    if (startY + totalH > bottomLimit) startY = Math.max(topLimit, bottomLimit - totalH);
+
+    for (let i = 0; i < n; i++) {
+      const btn = group[i];
+      const pillW = btn.offsetWidth || (isCompact ? 92 : 108);
+      const py = startY + i * gapY;
+      const midOffset = Math.abs(i - (n - 1) * 0.5);
+      const arcExtra = Math.max(0, 1.0 - midOffset * 0.65) * (isCompact ? 4 : 12);
+
+      if (isLeft) {
+        const safeLeft = getSafeLeftForRowY(py, isCompact);
+        const minRightEdge = safeLeft + pillW;
+        const maxRightEdge = Math.max(minRightEdge, vw * 0.46);
+        const px = clamp(centerX - bodyClearance - arcExtra, minRightEdge, maxRightEdge);
+        btn.style.left = `${Math.round(px)}px`;
+        btn.style.top = `${Math.round(py)}px`;
+      } else {
+        const maxLeftEdge = safeRight - pillW;
+        const minLeftEdge = Math.min(maxLeftEdge, vw * 0.54);
+        const px = clamp(centerX + bodyClearance + arcExtra, minLeftEdge, maxLeftEdge);
+        btn.style.left = `${Math.round(px)}px`;
+        btn.style.top = `${Math.round(py)}px`;
+      }
+    }
+  };
+
+  layoutPoseCol(leftBtns, true);
+  layoutPoseCol(rightBtns, false);
 }
 
 function closeAllDrawers(except = null) {
@@ -1177,12 +1255,14 @@ function setPoseDrawerOpen(open) {
   ui.poseDrawer?.setAttribute('aria-hidden', drawerState.poseOpen ? 'false' : 'true');
   ui.btnPoseDrawer?.classList.toggle('open', drawerState.poseOpen);
   ui.btnPoseDrawer?.setAttribute('aria-expanded', drawerState.poseOpen ? 'true' : 'false');
+  if (drawerState.poseOpen) {
+    updatePoseFloatingPositions();
+  }
 }
 
 const ASPECT_RATIO_MAP = {
   full: null,
   '16:9': 16 / 9,
-  '9:16': 9 / 16,
   '4:3': 4 / 3,
   '1:1': 1
 };
@@ -1196,37 +1276,10 @@ function setAspectPopoverOpen(open) {
   ui.btnAspectRatio?.setAttribute('aria-expanded', drawerState.aspectOpen ? 'true' : 'false');
 }
 
-function tryResizeStandalonePwaWindow(ratioKey) {
-  const targetRatio = ASPECT_RATIO_MAP[ratioKey];
-  if (!targetRatio) return;
-  const isStandalone = (typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches)
-    || window.navigator?.standalone === true;
-  if (!isStandalone || typeof window.resizeTo !== 'function') return;
-  try {
-    const maxW = Math.max(360, (window.screen?.availWidth || window.innerWidth) - 24);
-    const maxH = Math.max(480, (window.screen?.availHeight || window.innerHeight) - 48);
-    const chromeW = Math.max(0, window.outerWidth - window.innerWidth);
-    const chromeH = Math.max(0, window.outerHeight - window.innerHeight);
-    let innerH = Math.min(window.innerHeight, maxH - chromeH);
-    let innerW = Math.round(innerH * targetRatio);
-    if (innerW + chromeW > maxW) {
-      innerW = maxW - chromeW;
-      innerH = Math.round(innerW / targetRatio);
-    }
-    const targetW = clamp(Math.round(innerW + chromeW), 360, maxW);
-    const targetH = clamp(Math.round(innerH + chromeH), 480, maxH);
-    window.resizeTo(targetW, targetH);
-  } catch (_) { /* browser disallows window.resizeTo — inner viewport framing handles it */ }
-}
-
-function applyAspectRatioFrame(ratioKey = 'full', { tryWindowResize = false } = {}) {
+function applyAspectRatioFrame(ratioKey = 'full') {
   const key = Object.prototype.hasOwnProperty.call(ASPECT_RATIO_MAP, ratioKey) ? ratioKey : 'full';
   state.aspectRatio = key;
   const targetRatio = ASPECT_RATIO_MAP[key];
-
-  if (tryWindowResize && targetRatio) {
-    tryResizeStandalonePwaWindow(key);
-  }
 
   const maxW = Math.max(1, window.innerWidth);
   const maxH = Math.max(1, window.innerHeight);
@@ -1260,6 +1313,7 @@ function applyAspectRatioFrame(ratioKey = 'full', { tryWindowResize = false } = 
 
   if (drawerState.outfitOpen) updateClothingCallouts();
   if (drawerState.expressionOpen) updateExpressionFloatingPositions();
+  if (drawerState.poseOpen) updatePoseFloatingPositions();
   if (state.inspectSkeleton) boneManipulator.update();
 }
 
@@ -1307,27 +1361,7 @@ function updatePoseUI() {
   if (ui.btnWalkMode) {
     ui.btnWalkMode.classList.toggle('active', state.walkMode);
     ui.btnWalkMode.setAttribute('aria-pressed', state.walkMode ? 'true' : 'false');
-    ui.btnWalkMode.textContent = state.walkMode ? '🐾 โหมดเดินอิสระ (เปิด)' : '🐾 โหมดเดินอิสระ (ปิด)';
-  }
-  if (ui.btnWalkCenter) {
-    ui.btnWalkCenter.hidden = !state.walkMode;
-  }
-  if (ui.walkModeHint) {
-    ui.walkModeHint.hidden = !state.walkMode;
-  }
-  if (ui.rigStatusNote) {
-    const formObj = getActiveFormObj();
-    if (!formObj) {
-      ui.rigStatusNote.textContent = 'กำลังโหลดโครงกระดูก...';
-    } else if (state.walkMode) {
-      ui.rigStatusNote.textContent = 'โหมดเดินอิสระ: คลิก/แตะพื้นเวที หรือใช้ WASD/ลูกศร';
-    } else if (formObj.rig.hasRig) {
-      ui.rigStatusNote.textContent = `Rig จริง: ${formObj.rig.boneCount} กระดูก | ล็อกไหล่ & นิ้วมือ 100% | เปลี่ยนท่าต่อเนื่อง`;
-    } else if (formObj.rig.hasStaticArmRelaxer) {
-      ui.rigStatusNote.textContent = 'โหมด Idle หุบแขนผ่อนคลาย 58° (กดสลับ Rest Pose เทียบได้)';
-    } else {
-      ui.rigStatusNote.textContent = 'Static Mesh — ยืนระดับพื้นปกติ';
-    }
+    ui.btnWalkMode.textContent = '🚶 เดินอิสระ';
   }
 }
 
@@ -1787,8 +1821,7 @@ async function loadAndActivateCharacter(charId) {
 
   state.loading = true;
   hideMaskConfirmChoices();
-  const isInitialLoad = !state.bundle;
-  transformCtrl.cancel({ clearStorage: !isInitialLoad });
+  transformCtrl.cancel();
   setLoadingOverlay(true, 0, `กำลังโหลด ${charConfig.label || charConfig.id}...`);
 
   // Cleanly remove previous GLB models before loading new one
@@ -1827,9 +1860,6 @@ async function loadAndActivateCharacter(charId) {
     setInitialCameraFraming();
     state.loading = false;
     setLoadingOverlay(false, 100, 'พร้อมใช้งาน');
-    if (isInitialLoad) {
-      transformCtrl.restorePersistedTransform(charConfig.id, charConfig);
-    }
     updateHUD();
   } catch (err) {
     console.error('[glb-loader] Failed to load character:', err);
@@ -1853,7 +1883,7 @@ function startUnifiedMaskTransform() {
   }
   getActiveFormObj()?.rig?.resetUserPose?.();
   setManualExpression('normal');
-  transformCtrl.start(1, getActiveCharConfig(), state.mood, state.activeCharId);
+  transformCtrl.start(1, getActiveCharConfig(), state.mood);
 }
 
 ui.btnMask?.addEventListener('click', () => {
@@ -1883,7 +1913,7 @@ ui.btnMask?.addEventListener('click', () => {
   }
   getActiveFormObj()?.rig?.resetUserPose?.();
   setManualExpression('normal');
-  transformCtrl.start(-1, getActiveCharConfig(), state.mood, state.activeCharId);
+  transformCtrl.start(-1, getActiveCharConfig(), state.mood);
 });
 
 ui.btnMaskConfirm?.addEventListener('click', (e) => {
@@ -1917,7 +1947,7 @@ ui.aspectRatioBtns?.forEach((btn) => {
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
     const ratio = btn.dataset.aspect || 'full';
-    applyAspectRatioFrame(ratio, { tryWindowResize: true });
+    applyAspectRatioFrame(ratio);
     setAspectPopoverOpen(false);
     showHudStatusToast(ratio === 'full' ? '🖥️ กรอบหน้าจอ: เต็มจอ' : `📐 กรอบหน้าจอ: ${ratio}`, 'info', 1800);
   });
@@ -2511,11 +2541,6 @@ ui.btnRecordClip?.addEventListener('click', () => {
 const clock = new THREE.Clock();
 let elapsedSec = 0;
 
-function handleAppResumeSync() {
-  clock.getDelta();
-  transformCtrl.syncFromWallClock(getActiveCharConfig());
-}
-
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     if (auto360Recorder.isActive()) {
@@ -2525,19 +2550,14 @@ document.addEventListener('visibilitychange', () => {
       freeClipRecorder.pauseForHiddenTab();
     }
   } else {
-    handleAppResumeSync();
+    // Reset delta clock on tab return to prevent large time-jump spikes
+    clock.getDelta();
     if (auto360Recorder.isActive()) {
       auto360Recorder.resumeFromVisibleTab();
     }
     if (freeClipRecorder.isActive()) {
       freeClipRecorder.resumeFromVisibleTab();
     }
-  }
-});
-
-window.addEventListener('focus', () => {
-  if (!document.hidden) {
-    handleAppResumeSync();
   }
 });
 
@@ -2599,12 +2619,20 @@ function animate() {
   if (drawerState.expressionOpen) {
     updateExpressionFloatingPositions();
   }
+  if (drawerState.poseOpen) {
+    updatePoseFloatingPositions();
+  }
   if (state.inspectSkeleton) {
     boneManipulator.update();
   }
 }
 
 async function init() {
+  // Clean up any legacy persisted transformation state from older builds
+  try {
+    window.localStorage?.removeItem('maskViewer.transformState.v1');
+  } catch (_) { /* ignore storage errors */ }
+
   updateCompanionUI();
   for (const btn of ui.companionBtns) {
     btn.addEventListener('click', (e) => {

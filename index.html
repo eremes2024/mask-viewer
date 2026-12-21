@@ -211,12 +211,18 @@
   <!-- ป้ายแจ้งสถานะสั้นๆ สำหรับแคปภาพ อัดวิดีโอ 360° และโหมดกระดูก -->
   <div id="hud-status-toast" class="hud-status-toast" role="status" aria-live="polite" aria-hidden="true"></div>
 
-  <!-- แถบปุ่มด้านซ้าย: แคปหน้าจอปกติ + บันทึกภาพ 6 มุมอัตโนมัติ + บันทึกวิดีโอหมุนรอบตัว 360° -->
+  <!-- แถบปุ่มด้านซ้าย: คู่บน [แคปภาพ | อัดคลิป] + 6 มุม + 360° + กรอบจอ -->
   <aside id="left-capture-hud" class="side-rail side-rail-left" aria-label="บันทึกภาพและวิดีโอ">
-    <button id="btn-capture-snap" type="button" class="rail-btn rail-btn-snap" aria-label="แคปหน้าจอภาพนิ่ง" title="แคปภาพนิ่งมุมปัจจุบัน (.png)">
-      <span class="rail-btn-icon">📷</span>
-      <span class="rail-btn-label" id="capture-snap-label">แคปภาพ</span>
-    </button>
+    <div id="left-capture-pair" class="rail-pair-row">
+      <button id="btn-capture-snap" type="button" class="rail-btn rail-btn-snap" aria-label="แคปหน้าจอภาพนิ่ง" title="แคปภาพนิ่งมุมปัจจุบัน (.png)">
+        <span class="rail-btn-icon">📷</span>
+        <span class="rail-btn-label" id="capture-snap-label">แคปภาพ</span>
+      </button>
+      <button id="btn-record-clip" type="button" class="rail-btn rail-btn-clip" aria-pressed="false" aria-label="อัดคลิปวิดีโอมุมกล้องปัจจุบัน" title="อัดคลิปวิดีโอมุมกล้องปัจจุบัน (ไม่หมุนกล้องอัตโนมัติ)">
+        <span class="rail-btn-icon" id="record-clip-icon">🎬</span>
+        <span class="rail-btn-label" id="record-clip-label">อัดคลิป</span>
+      </button>
+    </div>
     <button id="btn-capture-6" type="button" class="rail-btn rail-btn-capture" aria-label="บันทึกภาพ 6 มุมอัตโนมัติ" title="บันทึกภาพ 6 มุมอัตโนมัติ (ตาราง 3×2)">
       <span class="rail-btn-icon">📸</span>
       <span class="rail-btn-label" id="capture-6-label">6 มุม</span>
@@ -225,18 +231,13 @@
       <span class="rail-btn-icon" id="record-360-icon">🎥</span>
       <span class="rail-btn-label" id="record-360-label">360°</span>
     </button>
-    <button id="btn-record-clip" type="button" class="rail-btn rail-btn-clip" aria-pressed="false" aria-label="อัดคลิปวิดีโอมุมกล้องปัจจุบัน" title="อัดคลิปวิดีโอมุมกล้องปัจจุบัน (ไม่หมุนกล้องอัตโนมัติ)">
-      <span class="rail-btn-icon" id="record-clip-icon">🎬</span>
-      <span class="rail-btn-label" id="record-clip-label">อัดคลิป</span>
-    </button>
-    <button id="btn-aspect-ratio" type="button" class="rail-btn rail-btn-aspect" aria-expanded="false" aria-controls="aspect-ratio-popover" aria-label="ปรับสัดส่วนกรอบหน้าจอ" title="ปรับสัดส่วนกรอบหน้าจอ (เต็มจอ / 16:9 / 9:16 / 4:3 / 1:1)">
+    <button id="btn-aspect-ratio" type="button" class="rail-btn rail-btn-aspect" aria-expanded="false" aria-controls="aspect-ratio-popover" aria-label="ปรับสัดส่วนกรอบหน้าจอ" title="ปรับสัดส่วนกรอบหน้าจอ (เต็มจอ / 16:9 / 4:3 / 1:1)">
       <span class="rail-btn-icon">📐</span>
       <span class="rail-btn-label" id="aspect-ratio-label">กรอบจอ</span>
     </button>
     <div id="aspect-ratio-popover" class="aspect-ratio-popover" role="group" aria-label="เลือกสัดส่วนกรอบหน้าจอ" aria-hidden="true">
       <button type="button" class="aspect-ratio-btn active" data-aspect="full">🖥️ เต็มจอ</button>
       <button type="button" class="aspect-ratio-btn" data-aspect="16:9">📺 16:9</button>
-      <button type="button" class="aspect-ratio-btn" data-aspect="9:16">📱 9:16</button>
       <button type="button" class="aspect-ratio-btn" data-aspect="4:3">🖼️ 4:3</button>
       <button type="button" class="aspect-ratio-btn" data-aspect="1:1">⬜ 1:1</button>
     </div>
@@ -312,24 +313,21 @@
     </div>
   </section>
 
-  <!-- แถบลอยท่าทางด้านล่าง (โปร่งแสง ไม่บังตัวละคร คง ID เดิมทั้งหมด) -->
-  <section id="pose-drawer" class="pose-drawer pose-float-dock" aria-hidden="true" aria-label="ท่าทางและโครงกระดูก">
-    <div class="pose-mode-grid" role="group" aria-label="เลือกโหมดท่าทาง">
-      <button type="button" class="cam-chip pose-mode-btn active" data-pose-mode="idle">🧍 ท่ายืนผ่อนคลาย (Idle)</button>
-      <button type="button" class="cam-chip pose-mode-btn" data-pose-mode="shy_cover">🙈 เขินอาย / ปิดบัง</button>
-      <button type="button" class="cam-chip pose-mode-btn" data-pose-mode="confident_hips">💃 ท้าวสะเอวมั่นใจ</button>
-      <button type="button" class="cam-chip pose-mode-btn" data-pose-mode="model_stretch">✨ บิดขี้เกียจโพสนางแบบ</button>
-      <button type="button" class="cam-chip pose-mode-btn" data-pose-mode="kneeling_arch">🧘 คุกเข่าแอ่นหลัง</button>
-      <button type="button" class="cam-chip pose-mode-btn" data-pose-mode="walk_loop">🚶 เดินวนรอบ</button>
-      <button type="button" class="cam-chip pose-mode-btn" data-pose-mode="rest">✝️ ท่า Rest Pose (T-Pose)</button>
+  <!-- เลเยอร์ปุ่มลอย 7 ท่าทางขนาบซ้าย-ขวา (สไตล์เดียวกับโหมดสีหน้า ไม่บังตัวละคร คง ID เดิม) -->
+  <section id="pose-drawer" class="pose-float-layer" aria-hidden="true" aria-label="ท่าทางและโครงกระดูก">
+    <div id="pose-float-pins" class="pose-float-pins" role="group" aria-label="เลือกโหมดท่าทาง">
+      <button type="button" class="pose-pill pose-mode-btn side-left active" data-pose-mode="idle" data-pose-side="left"><span class="pose-pill-icon" aria-hidden="true">🧍</span><span>ยืนปกติ</span></button>
+      <button type="button" class="pose-pill pose-mode-btn side-left" data-pose-mode="shy_cover" data-pose-side="left"><span class="pose-pill-icon" aria-hidden="true">🙈</span><span>เขินอาย</span></button>
+      <button type="button" class="pose-pill pose-mode-btn side-left" data-pose-mode="confident_hips" data-pose-side="left"><span class="pose-pill-icon" aria-hidden="true">💃</span><span>ท้าวสะเอว</span></button>
+      <button type="button" class="pose-pill pose-mode-btn side-left" data-pose-mode="model_stretch" data-pose-side="left"><span class="pose-pill-icon" aria-hidden="true">✨</span><span>บิดขี้เกียจ</span></button>
+      <button type="button" class="pose-pill pose-mode-btn side-right" data-pose-mode="kneeling_arch" data-pose-side="right"><span class="pose-pill-icon" aria-hidden="true">🧘</span><span>คุกเข่า</span></button>
+      <button type="button" class="pose-pill pose-mode-btn side-right" data-pose-mode="walk_loop" data-pose-side="right"><span class="pose-pill-icon" aria-hidden="true">🚶</span><span>เดินวน</span></button>
+      <button type="button" class="pose-pill pose-mode-btn side-right" data-pose-mode="rest" data-pose-side="right"><span class="pose-pill-icon" aria-hidden="true">✝️</span><span>T-Pose</span></button>
     </div>
-    <div class="walk-mode-section">
-      <button id="btn-walk-mode" type="button" class="cam-chip walk-mode-toggle" aria-pressed="false">🐾 โหมดเดินอิสระ (ปิด)</button>
-      <button id="btn-walk-center" type="button" class="cam-chip walk-center-btn" hidden>🎯 เดินกลับจุดกลาง</button>
+    <div class="pose-float-bar">
+      <button id="btn-walk-mode" type="button" class="callout-quick-btn walk-mode-toggle" aria-pressed="false">🚶 เดินอิสระ</button>
       <button id="btn-pose-close" type="button" class="callout-quick-btn is-close">✕ ปิด</button>
     </div>
-    <div id="walk-mode-hint" class="walk-mode-hint" hidden>คลิก/แตะพื้นเวทีเพื่อสั่งเดิน • PC ใช้ WASD / ลูกศรได้</div>
-    <div id="rig-status-note" class="rig-status-note">ล็อกไหล่ &amp; นิ้วมือไว้ที่ Rest Pose</div>
   </section>
 
   <!-- กรอบคำพูดด้านล่างพื้นกึ่งโปร่งแสง (แสดงประโยคล่าสุดค้างไว้ ไม่มีชื่อ/ร่าง กดซ่อนได้) -->
