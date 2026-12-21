@@ -36,7 +36,8 @@ const state = {
   companion: loadStoredCompanion(), // 'alone' | 'husband' | 'bestfriend'
   activeCharId: 'student_01',
   form: 'normal',        // 'normal' | 'mask'
-  poseMode: 'idle',      // 'idle' | 'rest'
+  poseMode: 'idle',      // 'idle' | 'shy_cover' | 'confident_hips' | 'model_stretch' | 'kneeling_arch' | 'walk_loop' | 'rest'
+  walkMode: false,       // Interactive Walk Mode (floor click/tap + WASD/Arrow keys)
   expression: 'normal',  // 'normal' | 'smile' | 'laugh' | 'tongue_tease' | 'tongue_hungry' | 'angry' | 'pout'
   mood: 50,
   inspectHideHair: false,
@@ -224,6 +225,32 @@ contactShadowMesh.rotation.x = -Math.PI / 2;
 contactShadowMesh.position.y = 0.0012;
 contactShadowMesh.renderOrder = 1;
 scene.add(contactShadowMesh);
+
+// Interactive Walk Mode target ring indicator on the stage floor (y = 0.004)
+const walkTargetGroup = new THREE.Group();
+walkTargetGroup.visible = false;
+walkTargetGroup.position.y = 0.004;
+const walkRingOuterMat = new THREE.MeshBasicMaterial({
+  color: 0x34d399,
+  transparent: true,
+  opacity: 0.85,
+  side: THREE.DoubleSide,
+  depthWrite: false
+});
+const walkRingOuter = new THREE.Mesh(new THREE.RingGeometry(0.105, 0.14, 40), walkRingOuterMat);
+walkRingOuter.rotation.x = -Math.PI / 2;
+const walkRingInnerMat = new THREE.MeshBasicMaterial({
+  color: 0x6ee7b7,
+  transparent: true,
+  opacity: 0.28,
+  side: THREE.DoubleSide,
+  depthWrite: false
+});
+const walkRingInner = new THREE.Mesh(new THREE.CircleGeometry(0.068, 32), walkRingInnerMat);
+walkRingInner.rotation.x = -Math.PI / 2;
+walkTargetGroup.add(walkRingOuter, walkRingInner);
+walkTargetGroup.renderOrder = 2;
+scene.add(walkTargetGroup);
 
 // ======================================================
 // 3. OrbitControls, Camera Presets & Inspect Camera
@@ -436,6 +463,9 @@ const ui = {
   btnPoseDrawer: document.getElementById('btn-pose-drawer'),
   poseDrawer: document.getElementById('pose-drawer'),
   poseModeBtns: document.querySelectorAll('.pose-mode-btn'),
+  btnWalkMode: document.getElementById('btn-walk-mode'),
+  btnWalkCenter: document.getElementById('btn-walk-center'),
+  walkModeHint: document.getElementById('walk-mode-hint'),
   rigStatusNote: document.getElementById('rig-status-note'),
   btnCaptureSnap: document.getElementById('btn-capture-snap'),
   captureSnapLabel: document.getElementById('capture-snap-label'),
@@ -1177,18 +1207,241 @@ function updatePoseUI() {
     b.classList.toggle('active', act);
     b.setAttribute('aria-pressed', act ? 'true' : 'false');
   });
+  if (ui.btnWalkMode) {
+    ui.btnWalkMode.classList.toggle('active', state.walkMode);
+    ui.btnWalkMode.setAttribute('aria-pressed', state.walkMode ? 'true' : 'false');
+    ui.btnWalkMode.textContent = state.walkMode ? '🐾 โหมดเดินอิสระ (เปิด)' : '🐾 โหมดเดินอิสระ (ปิด)';
+  }
+  if (ui.btnWalkCenter) {
+    ui.btnWalkCenter.hidden = !state.walkMode;
+  }
+  if (ui.walkModeHint) {
+    ui.walkModeHint.hidden = !state.walkMode;
+  }
   if (ui.rigStatusNote) {
     const formObj = getActiveFormObj();
     if (!formObj) {
       ui.rigStatusNote.textContent = 'กำลังโหลดโครงกระดูก...';
+    } else if (state.walkMode) {
+      ui.rigStatusNote.textContent = 'โหมดเดินอิสระ: คลิก/แตะพื้นเวที หรือใช้ WASD/ลูกศร';
     } else if (formObj.rig.hasRig) {
-      ui.rigStatusNote.textContent = `Rig จริง: ${formObj.rig.boneCount} กระดูก | ล็อกไหล่ & นิ้วมือ 100% | เอาแขนลงธรรมชาติ`;
+      ui.rigStatusNote.textContent = `Rig จริง: ${formObj.rig.boneCount} กระดูก | ล็อกไหล่ & นิ้วมือ 100% | เปลี่ยนท่าต่อเนื่อง`;
     } else if (formObj.rig.hasStaticArmRelaxer) {
       ui.rigStatusNote.textContent = 'โหมด Idle หุบแขนผ่อนคลาย 58° (กดสลับ Rest Pose เทียบได้)';
     } else {
       ui.rigStatusNote.textContent = 'Static Mesh — ยืนระดับพื้นปกติ';
     }
   }
+}
+
+// ======================================================
+// 6.5 Interactive Walk Mode (Click/Tap Floor + WASD/Arrows)
+// ======================================================
+const WALK_MAX_RADIUS = 1.18; // Safe inner radius inside 1.52m stage top
+const walkCtrl = {
+  x: 0,
+  z: 0,
+  yaw: 0,
+  speedNorm: 0,
+  walkPhase: 0,
+  hasTarget: false,
+  targetX: 0,
+  targetZ: 0,
+  returningCenter: false,
+  ringFade: 0,
+  keys: { up: false, down: false, left: false, right: false }
+};
+const _walkCamFwd = new THREE.Vector3();
+const _walkCamRight = new THREE.Vector3();
+const _walkUpAxis = new THREE.Vector3(0, 1, 0);
+
+function shortestAngleDiff(from, to) {
+  let d = (to - from) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+function clampToStageRadius(x, z) {
+  const r = Math.hypot(x, z);
+  if (r > WALK_MAX_RADIUS && r > 1e-5) {
+    const s = WALK_MAX_RADIUS / r;
+    return { x: x * s, z: z * s };
+  }
+  return { x, z };
+}
+
+function setWalkClickTarget(worldX, worldZ) {
+  const clamped = clampToStageRadius(worldX, worldZ);
+  walkCtrl.targetX = clamped.x;
+  walkCtrl.targetZ = clamped.z;
+  walkCtrl.hasTarget = true;
+  walkCtrl.returningCenter = false;
+  walkCtrl.ringFade = 1.0;
+  walkTargetGroup.position.set(clamped.x, 0.004, clamped.z);
+  walkTargetGroup.visible = true;
+}
+
+function requestWalkReturnToCenter() {
+  walkCtrl.hasTarget = false;
+  walkCtrl.targetX = 0;
+  walkCtrl.targetZ = 0;
+  walkTargetGroup.visible = false;
+  if (Math.hypot(walkCtrl.x, walkCtrl.z) > 0.03 || Math.abs(shortestAngleDiff(walkCtrl.yaw, 0)) > 0.05) {
+    walkCtrl.returningCenter = true;
+  } else {
+    walkCtrl.x = 0;
+    walkCtrl.z = 0;
+    walkCtrl.yaw = 0;
+    walkCtrl.speedNorm = 0;
+    walkCtrl.returningCenter = false;
+  }
+}
+
+function setWalkMode(enabled, { walkBackToCenter = true } = {}) {
+  const next = !!enabled;
+  if (next === state.walkMode) return;
+  state.walkMode = next;
+  walkCtrl.keys.up = walkCtrl.keys.down = walkCtrl.keys.left = walkCtrl.keys.right = false;
+  if (next) {
+    walkCtrl.returningCenter = false;
+    if (state.poseMode !== 'idle') {
+      state.poseMode = 'idle';
+    }
+    getActiveFormObj()?.rig?.resetUserPose?.();
+  } else {
+    walkCtrl.hasTarget = false;
+    walkTargetGroup.visible = false;
+    if (walkBackToCenter) {
+      requestWalkReturnToCenter();
+    } else {
+      walkCtrl.returningCenter = false;
+      walkCtrl.x = 0;
+      walkCtrl.z = 0;
+      walkCtrl.yaw = 0;
+      walkCtrl.speedNorm = 0;
+    }
+  }
+  updatePoseUI();
+}
+
+function stepInteractiveWalk(dt) {
+  // Smoothly pull back to stage center during transformation (so tornado & camera stay dead-center)
+  if (transformCtrl.isTransforming()) {
+    walkCtrl.hasTarget = false;
+    walkCtrl.returningCenter = false;
+    walkTargetGroup.visible = false;
+    const kPull = 1 - Math.exp(-6.0 * dt);
+    walkCtrl.x += (0 - walkCtrl.x) * kPull;
+    walkCtrl.z += (0 - walkCtrl.z) * kPull;
+    walkCtrl.yaw += shortestAngleDiff(walkCtrl.yaw, 0) * kPull;
+    walkCtrl.speedNorm *= (1 - kPull);
+    return null;
+  }
+
+  const isActive = state.walkMode || walkCtrl.returningCenter;
+  if (!isActive || state.poseMode !== 'idle') {
+    walkTargetGroup.visible = false;
+    return null;
+  }
+
+  let moveX = 0;
+  let moveZ = 0;
+  let wantSpeed = 0;
+  const maxSpeed = 0.96; // m/s
+
+  // 1. Keyboard WASD / Arrow Keys (camera-relative horizontal movement, cancels click target)
+  const kFwd = (walkCtrl.keys.up ? 1 : 0) - (walkCtrl.keys.down ? 1 : 0);
+  const kRight = (walkCtrl.keys.right ? 1 : 0) - (walkCtrl.keys.left ? 1 : 0);
+  if (state.walkMode && (kFwd !== 0 || kRight !== 0)) {
+    walkCtrl.hasTarget = false;
+    walkCtrl.returningCenter = false;
+    camera.getWorldDirection(_walkCamFwd);
+    _walkCamFwd.y = 0;
+    if (_walkCamFwd.lengthSq() < 1e-6) _walkCamFwd.set(0, 0, -1);
+    _walkCamFwd.normalize();
+    _walkCamRight.crossVectors(_walkCamFwd, _walkUpAxis).normalize();
+    moveX = _walkCamFwd.x * kFwd + _walkCamRight.x * kRight;
+    moveZ = _walkCamFwd.z * kFwd + _walkCamRight.z * kRight;
+    const len = Math.hypot(moveX, moveZ);
+    if (len > 1e-5) {
+      moveX /= len;
+      moveZ /= len;
+      wantSpeed = 1.0;
+    }
+  } else if (walkCtrl.hasTarget || walkCtrl.returningCenter) {
+    // 2. Click-to-walk target OR smooth return to center (0, 0, 0)
+    const tx = walkCtrl.returningCenter ? 0 : walkCtrl.targetX;
+    const tz = walkCtrl.returningCenter ? 0 : walkCtrl.targetZ;
+    const dx = tx - walkCtrl.x;
+    const dz = tz - walkCtrl.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 0.04) {
+      moveX = dx / dist;
+      moveZ = dz / dist;
+      // Smooth deceleration within 0.28m of destination
+      wantSpeed = Math.min(1.0, Math.max(0.22, dist / 0.28));
+    } else {
+      walkCtrl.x = tx;
+      walkCtrl.z = tz;
+      walkCtrl.hasTarget = false;
+      wantSpeed = 0;
+      if (walkCtrl.returningCenter) {
+        const yawDiff = shortestAngleDiff(walkCtrl.yaw, 0);
+        if (Math.abs(yawDiff) > 0.025) {
+          walkCtrl.yaw += yawDiff * Math.min(1, dt * 7.5);
+        } else {
+          walkCtrl.yaw = 0;
+          walkCtrl.returningCenter = false;
+        }
+      }
+    }
+  }
+
+  // Smoothly turn yaw toward movement direction
+  if (wantSpeed > 0.01) {
+    const targetYaw = Math.atan2(moveX, moveZ);
+    const diff = shortestAngleDiff(walkCtrl.yaw, targetYaw);
+    const maxTurn = 8.5 * dt;
+    walkCtrl.yaw += Math.abs(diff) <= maxTurn ? diff : Math.sign(diff) * maxTurn;
+  }
+
+  // Smoothly damp walk speed & advance position + distance-locked walkPhase (zero foot slide!)
+  const kSpd = 1 - Math.exp(-(wantSpeed > walkCtrl.speedNorm ? 9.0 : 11.0) * dt);
+  walkCtrl.speedNorm += (wantSpeed - walkCtrl.speedNorm) * kSpd;
+  if (walkCtrl.speedNorm < 0.008 && wantSpeed === 0) walkCtrl.speedNorm = 0;
+
+  if (wantSpeed > 0.01 && walkCtrl.speedNorm > 0.005) {
+    const stepDist = maxSpeed * walkCtrl.speedNorm * dt;
+    const nextPos = clampToStageRadius(walkCtrl.x + moveX * stepDist, walkCtrl.z + moveZ * stepDist);
+    const actualDist = Math.hypot(nextPos.x - walkCtrl.x, nextPos.z - walkCtrl.z);
+    walkCtrl.x = nextPos.x;
+    walkCtrl.z = nextPos.z;
+    walkCtrl.walkPhase += (actualDist / 0.92) * Math.PI * 2;
+  }
+
+  // Update 3D floor target ring pulse & smooth fade-out
+  if (walkCtrl.hasTarget) {
+    walkTargetGroup.visible = true;
+    const pulse = 1.0 + 0.10 * Math.sin(elapsedSec * 5.2);
+    walkTargetGroup.scale.set(pulse, 1, pulse);
+    walkRingOuterMat.opacity = 0.85;
+    walkRingInnerMat.opacity = 0.28;
+  } else if (walkTargetGroup.visible) {
+    walkCtrl.ringFade = Math.max(0, walkCtrl.ringFade - dt * 3.8);
+    walkRingOuterMat.opacity = 0.85 * walkCtrl.ringFade;
+    walkRingInnerMat.opacity = 0.28 * walkCtrl.ringFade;
+    if (walkCtrl.ringFade <= 0.01) walkTargetGroup.visible = false;
+  }
+
+  return {
+    active: true,
+    x: walkCtrl.x,
+    z: walkCtrl.z,
+    yaw: walkCtrl.yaw,
+    speedNorm: walkCtrl.speedNorm,
+    walkPhase: walkCtrl.walkPhase
+  };
 }
 
 function updateHUD() {
@@ -1490,7 +1743,10 @@ async function loadAndActivateCharacter(charId) {
 function startUnifiedMaskTransform() {
   if (state.loading || transformCtrl.isTransforming() || state.form !== 'normal') return;
   hideMaskConfirmChoices();
-  if (state.poseMode === 'rest') {
+  if (state.walkMode || walkCtrl.returningCenter) {
+    setWalkMode(false, { walkBackToCenter: false });
+  }
+  if (state.poseMode !== 'idle') {
     state.poseMode = 'idle';
     updatePoseUI();
   }
@@ -1517,7 +1773,10 @@ ui.btnMask?.addEventListener('click', () => {
     return;
   }
   hideMaskConfirmChoices();
-  if (state.poseMode === 'rest') {
+  if (state.walkMode || walkCtrl.returningCenter) {
+    setWalkMode(false, { walkBackToCenter: false });
+  }
+  if (state.poseMode !== 'idle') {
     state.poseMode = 'idle';
     updatePoseUI();
   }
@@ -1578,17 +1837,54 @@ ui.btnOutfitAllOff?.addEventListener('click', () => {
 ui.poseModeBtns.forEach((btn) => {
   btn.addEventListener('click', () => {
     const mode = btn.dataset.poseMode || 'idle';
+    if (state.walkMode && mode !== 'idle') {
+      // Smoothly exit Walk Mode; pose-to-pose blending glides root & bones seamlessly into the selected pose
+      setWalkMode(false, { walkBackToCenter: false });
+    } else if (state.walkMode && mode === 'idle') {
+      setWalkMode(false, { walkBackToCenter: true });
+    }
     state.poseMode = mode;
     const formObj = getActiveFormObj();
     formObj?.rig?.resetUserPose?.();
     if (mode === 'rest') {
-      formObj?.rig?.resetToRestPose?.();
       formObj?.expressions?.clearAll?.();
-    } else {
-      groundActiveModelToFloor();
     }
     updatePoseUI();
   });
+});
+
+ui.btnWalkMode?.addEventListener('click', () => {
+  if (state.loading || transformCtrl.isTransforming()) return;
+  setWalkMode(!state.walkMode, { walkBackToCenter: true });
+});
+
+ui.btnWalkCenter?.addEventListener('click', () => {
+  if (!state.walkMode || transformCtrl.isTransforming()) return;
+  requestWalkReturnToCenter();
+});
+
+const WALK_KEY_MAP = {
+  ArrowUp: 'up', KeyW: 'up',
+  ArrowDown: 'down', KeyS: 'down',
+  ArrowLeft: 'left', KeyA: 'left',
+  ArrowRight: 'right', KeyD: 'right'
+};
+window.addEventListener('keydown', (e) => {
+  if (!state.walkMode || state.loading || transformCtrl.isTransforming()) return;
+  const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  const dir = WALK_KEY_MAP[e.code];
+  if (!dir) return;
+  walkCtrl.keys[dir] = true;
+  if (e.code.startsWith('Arrow')) e.preventDefault();
+});
+window.addEventListener('keyup', (e) => {
+  const dir = WALK_KEY_MAP[e.code];
+  if (!dir) return;
+  walkCtrl.keys[dir] = false;
+});
+window.addEventListener('blur', () => {
+  walkCtrl.keys.up = walkCtrl.keys.down = walkCtrl.keys.left = walkCtrl.keys.right = false;
 });
 
 ui.camAngleBtns.forEach((btn) => {
@@ -1786,7 +2082,8 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
 
 renderer.domElement.addEventListener('pointerup', (e) => {
   if (state.loading || transformCtrl.isTransforming()) return;
-  if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 8) return;
+  const dragDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+  if (dragDist > 8) return;
 
   const formObj = getActiveFormObj();
   if (!formObj) return;
@@ -1804,9 +2101,19 @@ renderer.domElement.addEventListener('pointerup', (e) => {
     formObj.rig?.triggerReaction?.(zone);
     formObj.expressions?.triggerReaction?.(zone, state.mood);
     triggerInteraction(resolveTouchInteractionKey(zone, hits[0].point, formObj));
-  } else {
-    closeAllDrawers();
+    return;
   }
+
+  // Interactive Walk Mode: short click/tap (< 6px drag) on stage floor sets walk destination
+  if (state.walkMode && dragDist < 6) {
+    const floorHits = raycaster.intersectObject(floor, false);
+    if (floorHits.length > 0 && floorHits[0].point.y > -0.025) {
+      setWalkClickTarget(floorHits[0].point.x, floorHits[0].point.z);
+      return;
+    }
+  }
+
+  closeAllDrawers();
 });
 
 window.addEventListener('resize', () => {
@@ -2121,10 +2428,15 @@ function animate() {
   transformCtrl.stepPose(dt, getActiveCharConfig());
 
   // 2. Update active form's isolated rig, expressions & shaders (100% opaque single form)
+  const walkInput = stepInteractiveWalk(dt);
   const formObj = getActiveFormObj();
   if (formObj) {
     const txOverlay = transformCtrl.getPoseOverlay();
-    formObj.rig.update(state.poseMode, elapsedSec, state.mouseNDC, txOverlay, state.expression);
+    formObj.rig.update(state.poseMode, elapsedSec, state.mouseNDC, txOverlay, state.expression, walkInput);
+    if (state.poseMode === 'walk_loop' && formObj.rig.isWalkLoopFinished?.()) {
+      state.poseMode = 'idle';
+      updatePoseUI();
+    }
     formObj.expressions?.update?.(dt, {
       poseMode: state.poseMode,
       mood: state.mood,

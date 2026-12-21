@@ -306,10 +306,18 @@
     <div class="cam-section-label">โหมดท่าทางโครงกระดูก</div>
     <div class="pose-mode-grid" role="group" aria-label="เลือกโหมดท่าทาง">
       <button type="button" class="cam-chip pose-mode-btn active" data-pose-mode="idle">🧍 ท่ายืนผ่อนคลาย (Idle)</button>
-      <button type="button" class="cam-chip pose-mode-btn" data-pose-mode="pose_hip">💃 ยืนเท้าเอว</button>
-      <button type="button" class="cam-chip pose-mode-btn" data-pose-mode="pose_wave">👋 ยกมือทักทาย</button>
-      <button type="button" class="cam-chip pose-mode-btn" data-pose-mode="pose_sway">✨ ยืนเอียงสะโพก</button>
+      <button type="button" class="cam-chip pose-mode-btn" data-pose-mode="shy_cover">🙈 เขินอาย / ปิดบัง</button>
+      <button type="button" class="cam-chip pose-mode-btn" data-pose-mode="confident_hips">💃 ท้าวสะเอวมั่นใจ</button>
+      <button type="button" class="cam-chip pose-mode-btn" data-pose-mode="model_stretch">✨ บิดขี้เกียจโพสนางแบบ</button>
+      <button type="button" class="cam-chip pose-mode-btn" data-pose-mode="kneeling_arch">🧘 คุกเข่าแอ่นหลัง</button>
+      <button type="button" class="cam-chip pose-mode-btn" data-pose-mode="walk_loop">🚶 เดินวนรอบ</button>
       <button type="button" class="cam-chip pose-mode-btn" data-pose-mode="rest">✝️ ท่า Rest Pose (T-Pose)</button>
+    </div>
+    <div class="walk-mode-section">
+      <div class="cam-section-label">เดินอิสระบนเวที</div>
+      <button id="btn-walk-mode" type="button" class="cam-chip walk-mode-toggle" aria-pressed="false">🐾 โหมดเดินอิสระ (ปิด)</button>
+      <button id="btn-walk-center" type="button" class="cam-chip walk-center-btn" hidden>🎯 เดินกลับจุดกลาง</button>
+      <div id="walk-mode-hint" class="walk-mode-hint" hidden>คลิก/แตะพื้นเวทีเพื่อสั่งเดิน • PC ใช้ WASD / ลูกศรได้</div>
     </div>
     <div id="rig-status-note" class="rig-status-note">ล็อกไหล่ &amp; นิ้วมือไว้ที่ Rest Pose</div>
   </section>
