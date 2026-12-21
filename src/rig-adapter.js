@@ -3356,8 +3356,8 @@ export function createRigAdapter(modelRoot, meta = {}) {
     return Number.isFinite(minBoneY) ? Math.max(0, minBoneY - 0.03) : 0;
   }
 
-  // Exact stage top surface world Y with -2mm firm shoe-to-floor contact press (zero visual hover gap from any angle!)
-  const STAGE_TOP_Y = -0.002;
+  // Exact stage top surface world Y (0.000) + 1mm anti-sink clearance (above contact shadow at 0.0008; zero sink, zero hover!)
+  const STAGE_TOP_Y = 0.001;
 
   // Compact visible-mesh contact vertex sampler covering ALL shoes (heels + soles + toe-caps)
   // AND body knees, shins, ankles, forearms, and hands — excludes hair/eyes/hidden meshes and never relies on displaced HS2 bone origins!
@@ -3466,30 +3466,144 @@ export function createRigAdapter(modelRoot, meta = {}) {
     };
   })();
 
-  // Discover long ponytail / back-hair bone chains (e.g. hair_ponytail_01..08, hair_left_01..10, hair_right_01..10)
-  // for Pose-Aware Ponytail Drape & Torso Capsule Collision Clamp (zero hair stabbing through torso when bending/kneeling!)
-  const ponytailChains = (() => {
-    const prefixes = ['hair_ponytail_', 'hair_left_', 'hair_right_'];
+  // Discover per-GLB HS2 Legsk skirt bone chains (cf_J_Legsk_01..07) + skirt material kneeling radial clearance uniform
+  // for Kneeling Buttocks Coverage (Normal pleated skirt) & Zero-Tear Back Skirt Wrap (Masked tight skirt).
+  const skirtRigState = (() => {
+    const specs = [
+      { key: 'backR',  prefix: 'cf_J_Legsk_03_', role: 'back',  sideSign: -1 },
+      { key: 'backL',  prefix: 'cf_J_Legsk_05_', role: 'back',  sideSign:  1 },
+      { key: 'sideR',  prefix: 'cf_J_Legsk_02_', role: 'side',  sideSign: -1 },
+      { key: 'sideL',  prefix: 'cf_J_Legsk_06_', role: 'side',  sideSign:  1 },
+      { key: 'frontR', prefix: 'cf_J_Legsk_01_', role: 'front', sideSign: -1 },
+      { key: 'frontL', prefix: 'cf_J_Legsk_07_', role: 'front', sideSign:  1 }
+    ];
     const chains = [];
-    for (const pref of prefixes) {
-      const chain = [];
-      for (let i = 1; i <= 12; i++) {
+    for (const sp of specs) {
+      const nodes = [];
+      for (let i = 0; i <= 5; i++) {
         const idxStr = i < 10 ? `0${i}` : `${i}`;
-        const b = rawBoneMap.get(`${pref}${idxStr}`);
-        if (!b) break;
+        const b = rawBoneMap.get(`${sp.prefix}${idxStr}`);
+        if (!b) continue;
         b.getWorldQuaternion(_tmpQuat);
         const invQ = _tmpQuat.clone().invert();
-        chain.push({
+        nodes.push({
           bone: b,
-          name: `${pref}${idxStr}`,
+          idx: i,
+          restScale: b.scale.clone(),
           right: new THREE.Vector3(1, 0, 0).applyQuaternion(invQ).normalize(),
           up: new THREE.Vector3(0, 1, 0).applyQuaternion(invQ).normalize(),
           fwd: new THREE.Vector3(0, 0, 1).applyQuaternion(invQ).normalize()
         });
       }
+      if (nodes.length > 0) {
+        chains.push({ ...sp, bones: nodes });
+      }
+    }
+
+    let isPleatedSkirt = false;
+    let isTightSkirt = false;
+    const pushUniforms = [];
+    const seenMats = new Set();
+    modelRoot.traverse((obj) => {
+      if (!obj.isMesh || !/skirt/i.test(obj.name || '')) return;
+      if (/skirt06|pleat/i.test(obj.name || '')) isPleatedSkirt = true;
+      if (/tsk3/i.test(obj.name || '')) isTightSkirt = true;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const mat of mats) {
+        if (!mat || seenMats.has(mat)) continue;
+        seenMats.add(mat);
+        const uPush = { value: 0.0 };
+        pushUniforms.push(uPush);
+        if (!mat.userData) mat.userData = {};
+        if (!mat.userData.__kneelSkirtPushHooked) {
+          mat.userData.__kneelSkirtPushHooked = true;
+          mat.userData.__kneelSkirtPushUniform = uPush;
+          const prevCompile = mat.onBeforeCompile;
+          const prevKey = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : null;
+          mat.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|kneelSkirtPushV1`;
+          mat.onBeforeCompile = (shader, renderer) => {
+            if (typeof prevCompile === 'function') prevCompile(shader, renderer);
+            shader.uniforms.uKneelSkirtPush = uPush;
+            if (!shader.vertexShader.includes('uniform float uKneelSkirtPush;')) {
+              shader.vertexShader = `uniform float uKneelSkirtPush;\n${shader.vertexShader}`;
+            }
+            if (shader.vertexShader.includes('#include <begin_vertex>') && !shader.vertexShader.includes('uKneelSkirtPush > 1e-4')) {
+              shader.vertexShader = shader.vertexShader.replace(
+                '#include <begin_vertex>',
+                `#include <begin_vertex>
+                if (uKneelSkirtPush > 1e-4) {
+                  // Smooth rear & side buttocks/upper-thigh radial clearance during kneeling (0.0 in standing)
+                  float rearMask = smoothstep(0.35, -0.35, objectNormal.z);
+                  float sideMask = smoothstep(0.15, 0.85, abs(objectNormal.x)) * 0.55;
+                  float pushMask = clamp(max(rearMask, sideMask), 0.0, 1.0);
+                  transformed += normalize(objectNormal + vec3(0.0, 0.0, -0.25)) * (uKneelSkirtPush * pushMask);
+                }`
+              );
+            }
+          };
+          mat.needsUpdate = true;
+        } else if (mat.userData.__kneelSkirtPushUniform) {
+          pushUniforms.pop();
+          pushUniforms.push(mat.userData.__kneelSkirtPushUniform);
+        }
+      }
+    });
+
+    return { chains, isPleatedSkirt, isTightSkirt, pushUniforms };
+  })();
+
+  // Discover scalp/hair root anchor bones + long ponytail / back-hair bone chains (e.g. hair_ponytail_01..08, hair_left_01..10, hair_right_01..10)
+  // for World-Space Gravity Ponytail Drape, Scalp Root Lock & Torso/Floor Collision Clamp!
+  const hairRootBones = ['c_J_hairB_top', 'N_hair_Root', 'c_N_J_hairback_01', 'ct_hairB']
+    .map((n) => rawBoneMap.get(n))
+    .filter(Boolean);
+
+  const ponytailChains = (() => {
+    const prefixes = [
+      { key: 'hair_ponytail_', alt: 'hair ponytail ', sideHint: 0 },
+      { key: 'hair_left_',     alt: 'hair left ',     sideHint: 1 },
+      { key: 'hair_right_',    alt: 'hair right ',    sideHint: -1 }
+    ];
+    const chains = [];
+    const pA = new THREE.Vector3();
+    const pB = new THREE.Vector3();
+    for (const pref of prefixes) {
+      const chain = [];
+      for (let i = 1; i <= 12; i++) {
+        const idxStr = i < 10 ? `0${i}` : `${i}`;
+        const b = rawBoneMap.get(`${pref.key}${idxStr}`) || rawBoneMap.get(`${pref.alt}${idxStr}`);
+        if (!b) break;
+        b.getWorldQuaternion(_tmpQuat);
+        const invQ = _tmpQuat.clone().invert();
+        chain.push({
+          bone: b,
+          name: `${pref.key}${idxStr}`,
+          restDirLocal: new THREE.Vector3(0, 1, 0),
+          segLen: 0.04,
+          right: new THREE.Vector3(1, 0, 0).applyQuaternion(invQ).normalize(),
+          up: new THREE.Vector3(0, 1, 0).applyQuaternion(invQ).normalize(),
+          fwd: new THREE.Vector3(0, 0, 1).applyQuaternion(invQ).normalize()
+        });
+      }
+      // Compute true local bone axis and world segment length from rest pose child offsets
+      for (let i = 0; i < chain.length; i++) {
+        const cur = chain[i];
+        if (i + 1 < chain.length) {
+          const next = chain[i + 1];
+          const childPos = next.bone.position;
+          if (childPos.lengthSq() > 1e-8) {
+            cur.restDirLocal.copy(childPos).normalize();
+          }
+          cur.bone.getWorldPosition(pA);
+          next.bone.getWorldPosition(pB);
+          cur.segLen = clamp(pA.distanceTo(pB), 0.015, 0.14);
+        } else if (i > 0) {
+          cur.restDirLocal.copy(chain[i - 1].restDirLocal);
+          cur.segLen = chain[i - 1].segLen;
+        }
+      }
       if (chain.length > 0) {
-        const sideHint = pref === 'hair_left_' ? 1 : (pref === 'hair_right_' ? -1 : 0);
-        chains.push({ prefix: pref, sideHint, bones: chain });
+        chains.push({ prefix: pref.key, sideHint: pref.sideHint, bones: chain });
       }
     }
     return chains;
@@ -5663,9 +5777,11 @@ export function createRigAdapter(modelRoot, meta = {}) {
   }
 
   /**
-   * Exact Visible-Mesh Stage-Surface Grounding (stageTopY = 0.000):
-   * Measures real lowest skinned vertex across visible shoes/body contacts (never displaced HS2 toe bones, never hair/hidden meshes).
-   * Pins minY == stageTopY (within 0.001m) so characters NEVER float and NEVER sink in Idle, Walk, Kneel, or Transitions!
+   * Exact Visible-Mesh Stage-Surface Grounding (stageTopY = 0.000, anti-sink clearance = +0.001):
+   * Measures real lowest skinned vertex across visible shoes/knees/shins/forearms/hands
+   * (never displaced HS2 toe bones, never hair/hidden meshes).
+   * - If minY < STAGE_TOP_Y: instant upward anti-sink clamp so character NEVER sinks below the stage.
+   * - If minY > STAGE_TOP_Y: exact pin when pinExactly=true, or smooth exponential settle when continuous.
    */
   function groundKneelingToFloor() {
     modelRoot.updateMatrixWorld(true);
@@ -5676,28 +5792,143 @@ export function createRigAdapter(modelRoot, meta = {}) {
     }
   }
 
-  function clampLowestContactToFloor(pinExactly = true) {
+  function clampLowestContactToFloor(pinExactly = true, stepDt = 1 / 60) {
     modelRoot.updateMatrixWorld(true);
     const minY = measureLowestVisibleContactY();
     if (!Number.isFinite(minY)) return;
     const diff = minY - STAGE_TOP_Y;
-    if (pinExactly ? Math.abs(diff) > 1e-5 : diff < 0) {
+    if (Math.abs(diff) <= 1e-5) return;
+    if (pinExactly || diff < 0) {
+      // Instant anti-sink clamp (diff < 0) or exact preset pin
       modelRoot.position.y -= diff;
+      modelRoot.updateMatrixWorld(true);
+    } else {
+      // Smooth continuous settle downward to eliminate floating without jarring pops
+      const safeDt = clamp(stepDt || (1 / 60), 1 / 240, 0.05);
+      const settleAlpha = 1 - Math.exp(-26.0 * safeDt);
+      const stepY = diff * settleAlpha;
+      modelRoot.position.y -= (Math.abs(diff - stepY) < 0.0004 ? diff : stepY);
       modelRoot.updateMatrixWorld(true);
     }
   }
 
   /**
-   * Rotation-Only Ponytail Drape Fix:
-   * - Locks hairBone.position 100% at restPosition every frame (zero mesh stretch/explosion!)
-   * - Applies gentle rotation-only angles (each joint strictly <= 25 deg) only when torso pitch > 25 deg
-   *   so the ponytail smoothly drapes over the back/shoulder without stabbing through chest/corset.
+   * Pose-Aware Skirt Coverage Solver (Normal pleated skirt + Masked tight skirt):
+   * - Restores cf_J_Legsk_* skirt bones and uKneelSkirtPush = 0 in standing poses (0% standing regression).
+   * - In kneeling_arch (and Stand<->Kneel transitions), counter-pitches back skirt panels (03/05) over the
+   *   buttocks, gently flares side panels (02/06), and applies subtle rear-normal radial clearance so neither
+   *   skin nor tights poke through from any 360-degree angle.
+   */
+  function applyPoseAwareSkirtCoverage() {
+    if (!skirtRigState) return;
+    const hasChains = skirtRigState.chains && skirtRigState.chains.length > 0;
+    const hasUniforms = skirtRigState.pushUniforms && skirtRigState.pushUniforms.length > 0;
+    if (!hasChains && !hasUniforms) return;
+
+    // Reset all skirt bones to exact rest pose first
+    for (const ch of skirtRigState.chains) {
+      for (let i = 0; i < ch.bones.length; i++) {
+        const node = ch.bones[i];
+        const rq = restQuaternions.get(node.bone);
+        const rp = restPositions.get(node.bone);
+        if (rq) node.bone.quaternion.copy(rq);
+        if (rp) node.bone.position.copy(rp);
+        node.bone.scale.copy(node.restScale);
+      }
+    }
+
+    // Measure live pelvis/hip forward pitch angle from hips up-vector
+    modelRoot.updateMatrixWorld(true);
+    getBoneWorldBasis(bones.hips ? 'hips' : 'spine01', _pCharLeft, _pCharUp, _pCharFwd);
+    const hipPitchDeg = THREE.MathUtils.radToDeg(Math.acos(clamp(_pCharUp.y, -1, 1)));
+    const kneelSkirtFactor = smoothstep(28.0, 95.0, hipPitchDeg);
+
+    // Update skirt vertex-shader radial clearance uniform (converted from world meters to local mesh space)
+    if (hasUniforms) {
+      const worldPushM = (skirtRigState.isPleatedSkirt ? 0.014 : 0.009) * kneelSkirtFactor;
+      const localPush = worldPushM / Math.max(0.01, modelRoot.scale.x || 1.0);
+      for (let u = 0; u < skirtRigState.pushUniforms.length; u++) {
+        skirtRigState.pushUniforms[u].value = localPush;
+      }
+    }
+
+    if (kneelSkirtFactor <= 1e-4 || !hasChains) return;
+
+    const isPleated = skirtRigState.isPleatedSkirt || !skirtRigState.isTightSkirt;
+    for (const ch of skirtRigState.chains) {
+      for (let i = 0; i < ch.bones.length; i++) {
+        const node = ch.bones[i];
+        if (ch.role === 'back') {
+          // Counter-pitch backward (+X axis rotates -Y hem toward -Z over buttocks) + radial expansion
+          const basePitch = isPleated
+            ? (i === 0 ? 28.0 : (i === 1 ? 16.0 : 8.0))
+            : (i === 0 ? 15.0 : (i === 1 ? 8.0 : 4.0));
+          const flareSide = (isPleated ? 6.5 : 3.5) * ch.sideSign * (i === 0 ? 1.0 : 0.55);
+          applyAdditiveAxisAngle(node.bone, node.right, THREE.MathUtils.degToRad(basePitch * kneelSkirtFactor));
+          applyAdditiveAxisAngle(node.bone, node.fwd, THREE.MathUtils.degToRad(flareSide * kneelSkirtFactor));
+          if (i <= 1) {
+            const radGrow = (isPleated ? (i === 0 ? 0.16 : 0.12) : (i === 0 ? 0.09 : 0.06)) * kneelSkirtFactor;
+            node.bone.scale.set(
+              node.restScale.x * (1 + radGrow * 0.85),
+              node.restScale.y * (1 + radGrow * 0.25),
+              node.restScale.z * (1 + radGrow)
+            );
+          }
+        } else if (ch.role === 'side') {
+          // Gentle outward lateral flare for oblique 3/4 rear & side views
+          const outDeg = (isPleated ? (i === 0 ? 15.0 : 8.0) : (i === 0 ? 8.0 : 4.0)) * ch.sideSign * kneelSkirtFactor;
+          const backBias = (isPleated ? 9.0 : 5.0) * kneelSkirtFactor * (i === 0 ? 1.0 : 0.5);
+          applyAdditiveAxisAngle(node.bone, node.fwd, THREE.MathUtils.degToRad(outDeg));
+          applyAdditiveAxisAngle(node.bone, node.right, THREE.MathUtils.degToRad(backBias));
+          if (i === 0) {
+            const sideGrow = (isPleated ? 0.11 : 0.06) * kneelSkirtFactor;
+            node.bone.scale.set(
+              node.restScale.x * (1 + sideGrow),
+              node.restScale.y,
+              node.restScale.z * (1 + sideGrow * 0.8)
+            );
+          }
+        }
+      }
+    }
+    modelRoot.updateMatrixWorld(true);
+  }
+
+  // Scratch math objects for zero-GC World-Space Gravity Hair Drape
+  const _hBoneW = new THREE.Vector3();
+  const _hTipW = new THREE.Vector3();
+  const _hCurDir = new THREE.Vector3();
+  const _hWantDir = new THREE.Vector3();
+  const _hCapsA = new THREE.Vector3();
+  const _hCapsB = new THREE.Vector3();
+  const _hCapsAB = new THREE.Vector3();
+  const _hProj = new THREE.Vector3();
+  const _hPush = new THREE.Vector3();
+  const _hParentQ = new THREE.Quaternion();
+  const _hParentQInv = new THREE.Quaternion();
+  const _hRestW = new THREE.Quaternion();
+  const _hDeltaW = new THREE.Quaternion();
+  const _hTargetW = new THREE.Quaternion();
+
+  /**
+   * World-Space Gravity Hair Drape (Masked Form Ponytail & Side Locks):
+   * - Locks scalp root bones (c_J_hairB_top, N_hair_Root, etc.) and every hair bone's position to restPosition
+   *   so the hair base NEVER detaches from the skull when kneeling or bending forward.
+   * - Computes world-space gravity (0, -1, 0) per segment, clamps outside the neck/back/torso capsule
+   *   and above the stage floor (STAGE_TOP_Y + 0.022), then converts shortest-arc rotation into local space.
    */
   function applyPoseAwarePonytailDrape() {
     if (!ponytailChains || ponytailChains.length === 0) return;
     modelRoot.updateMatrixWorld(true);
 
-    // Always lock every hair bone's position to restPosition 100% (never push/translate hair bones!)
+    // 1. Always lock scalp root anchors & every hair bone position 100% to rest (zero skull detachment or stretch!)
+    for (let r = 0; r < hairRootBones.length; r++) {
+      const rb = hairRootBones[r];
+      const rq = restQuaternions.get(rb);
+      const rp = restPositions.get(rb);
+      if (rq) rb.quaternion.copy(rq);
+      if (rp) rb.position.copy(rp);
+    }
     for (const chain of ponytailChains) {
       for (let i = 0; i < chain.bones.length; i++) {
         const b = chain.bones[i].bone;
@@ -5706,35 +5937,105 @@ export function createRigAdapter(modelRoot, meta = {}) {
       }
     }
 
-    // Measure live torso forward pitch angle from spine02/hips up-vector
+    // 2. Measure live torso & head forward pitch
     getBoneWorldBasis(bones.spine02 ? 'spine02' : 'hips', _pCharLeft, _pCharUp, _pCharFwd);
     const torsoPitchDeg = THREE.MathUtils.radToDeg(Math.acos(clamp(_pCharUp.y, -1, 1)));
-    if (torsoPitchDeg <= 25.0) return;
+    let headPitchDeg = 0;
+    if (bones.head) {
+      getBoneWorldBasis('head', _hPush, _hCurDir, _hWantDir);
+      headPitchDeg = THREE.MathUtils.radToDeg(Math.acos(clamp(_hCurDir.y, -1, 1)));
+    }
+    const drapeFactor = smoothstep(22.0, 68.0, Math.max(torsoPitchDeg, headPitchDeg * 0.85));
+    if (drapeFactor <= 1e-4) {
+      for (const chain of ponytailChains) {
+        for (let i = 0; i < chain.bones.length; i++) {
+          const rq = restQuaternions.get(chain.bones[i].bone);
+          if (rq) chain.bones[i].bone.quaternion.copy(rq);
+        }
+      }
+      modelRoot.updateMatrixWorld(true);
+      return;
+    }
 
-    const drapeFactor = smoothstep(25.0, 72.0, torsoPitchDeg);
+    // 3. Build live torso/neck keep-out capsule (hips -> neck) in World Space
+    if (bones.hips) getAlignedBoneWorldPos(bones.hips, _hCapsA);
+    else _hCapsA.set(0, totalHeight * 0.50, 0);
+    if (bones.neck) getAlignedBoneWorldPos(bones.neck, _hCapsB);
+    else if (bones.spine03) getAlignedBoneWorldPos(bones.spine03, _hCapsB);
+    else _hCapsB.set(0, totalHeight * 0.80, 0);
+    _hCapsAB.subVectors(_hCapsB, _hCapsA);
+    const capsABSq = Math.max(1e-6, _hCapsAB.lengthSq());
+    const torsoKeepR = (trueSurfaceMetrics?.waistHalfW || 0.12) + 0.032;
+    const floorClearY = STAGE_TOP_Y + 0.022;
 
-    // Gentle rotation-only drape (strictly <= 25 deg per joint, preserves 100% bone lengths & mesh integrity!)
+    // 4. Solve each hair chain segment-by-segment in World Space -> convert back to Bone Local Space
     for (const chain of ponytailChains) {
       for (let i = 0; i < chain.bones.length; i++) {
         const node = chain.bones[i];
-        const rq = restQuaternions.get(node.bone);
-        const rp = restPositions.get(node.bone);
-        if (!rq) continue;
-        node.bone.quaternion.copy(rq);
-        if (rp) node.bone.position.copy(rp);
+        const b = node.bone;
+        const rq = restQuaternions.get(b);
+        const rp = restPositions.get(b);
+        if (!rq || !b.parent) continue;
 
-        if (chain.sideHint === 0) {
-          // Central ponytail: keep scalp-boundary root (i=0) gentle to avoid skinning stretch, distribute down chain (all <= 16 deg)
-          const pitchDeg = clamp((i === 0 ? -9.0 : (i === 1 ? -15.5 : (i === 2 ? -13.5 : -8.5))) * drapeFactor, -16.0, 16.0);
-          const sideDeg = clamp((i === 0 ? 5.0 : (i === 1 ? 9.5 : (i === 2 ? 7.5 : 4.0))) * drapeFactor, -16.0, 16.0);
-          applyAdditiveAxisAngle(node.bone, node.right, THREE.MathUtils.degToRad(pitchDeg));
-          applyAdditiveAxisAngle(node.bone, node.fwd, THREE.MathUtils.degToRad(sideDeg));
-        } else {
-          // Long left/right side locks: gentle outward/upward sweep clear of chest (all <= 14 deg)
-          const pitchDeg = clamp((i === 0 ? -7.0 : (i === 1 ? -10.0 : -6.0)) * drapeFactor, -14.0, 14.0);
-          const outDeg = clamp((i === 0 ? 6.0 : (i === 1 ? 9.0 : 5.0)) * chain.sideHint * drapeFactor, -14.0, 14.0);
-          applyAdditiveAxisAngle(node.bone, node.right, THREE.MathUtils.degToRad(pitchDeg));
-          applyAdditiveAxisAngle(node.bone, node.fwd, THREE.MathUtils.degToRad(outDeg));
+        b.quaternion.copy(rq);
+        if (rp) b.position.copy(rp);
+        b.parent.updateWorldMatrix(true, false);
+        b.updateMatrixWorld(false);
+
+        b.getWorldPosition(_hBoneW);
+        b.parent.getWorldQuaternion(_hParentQ);
+        _hRestW.copy(_hParentQ).multiply(rq).normalize();
+        _hCurDir.copy(node.restDirLocal).applyQuaternion(_hRestW).normalize();
+
+        // Desired world-space gravity direction (straight down + subtle natural side/back clearance)
+        const rootBackBias = i <= 1 ? -0.18 : -0.06;
+        const sideBias = chain.sideHint !== 0 ? (chain.sideHint * (i <= 2 ? 0.22 : 0.12)) : 0.0;
+        _hWantDir.set(sideBias, -1.0, rootBackBias).normalize();
+
+        // Predicted segment tip position
+        _hTipW.copy(_hBoneW).addScaledVector(_hWantDir, node.segLen);
+
+        // Torso / neck / back capsule keep-out: deflect outward if hair would stab neck/back/chest
+        const tProj = clamp(_hPush.subVectors(_hTipW, _hCapsA).dot(_hCapsAB) / capsABSq, 0, 1);
+        _hProj.copy(_hCapsA).addScaledVector(_hCapsAB, tProj);
+        const localKeepR = THREE.MathUtils.lerp(torsoKeepR, 0.088, smoothstep(0.65, 1.0, tProj));
+        _hPush.subVectors(_hTipW, _hProj);
+        const distToTorso = _hPush.length();
+        if (distToTorso < localKeepR) {
+          if (distToTorso > 1e-5) {
+            _hPush.multiplyScalar(1.0 / distToTorso);
+          } else {
+            _hPush.set(chain.sideHint || 0.2, 0.2, -1.0).normalize();
+          }
+          const deflect = clamp((localKeepR - distToTorso) / Math.max(0.02, node.segLen), 0, 1.0);
+          _hWantDir.addScaledVector(_hPush, deflect * 1.15).normalize();
+          _hTipW.copy(_hBoneW).addScaledVector(_hWantDir, node.segLen);
+        }
+
+        // Stage floor clearance: smoothly rest tips above stageTopY instead of sinking into floor
+        if (_hTipW.y < floorClearY) {
+          const floorFactor = clamp((floorClearY - _hTipW.y) / Math.max(0.02, node.segLen), 0, 1);
+          const horizX = chain.sideHint !== 0 ? chain.sideHint * 0.55 : (_hBoneW.x >= 0 ? 0.25 : -0.25);
+          _hPush.set(horizX, 0.06, -0.88).normalize();
+          _hWantDir.lerp(_hPush, clamp(floorFactor * 1.15, 0, 1)).normalize();
+        }
+
+        // Shortest-arc world rotation from rest direction -> gravity-draped target direction
+        const dotDir = clamp(_hCurDir.dot(_hWantDir), -1, 1);
+        const rawAngle = Math.acos(dotDir);
+        const maxJointRad = THREE.MathUtils.degToRad(i === 0 ? 16.0 : (i === 1 ? 26.0 : 30.0));
+        const clampedAngle = Math.min(rawAngle, maxJointRad) * drapeFactor;
+
+        if (clampedAngle > 1e-4 && rawAngle > 1e-4) {
+          _hDeltaW.setFromUnitVectors(_hCurDir, _hWantDir);
+          if (clampedAngle < rawAngle) {
+            _tmpQuat.identity();
+            _hDeltaW.slerpQuaternions(_tmpQuat, _hDeltaW, clampedAngle / rawAngle);
+          }
+          _hTargetW.copy(_hDeltaW).multiply(_hRestW).normalize();
+          _hParentQInv.copy(_hParentQ).invert();
+          b.quaternion.copy(_hParentQInv).multiply(_hTargetW).normalize();
+          b.updateMatrixWorld(false);
         }
       }
     }
@@ -6007,7 +6308,8 @@ export function createRigAdapter(modelRoot, meta = {}) {
         _pPalmR, _pInR, _pFingR, _pPoleR, 1.0, outER, 1 / 60, true
       );
 
-      // Pose-Aware Ponytail Drape & Torso Capsule Collision Clamp (zero ponytail clipping!)
+      // Pose-Aware Skirt Coverage & World-Space Gravity Ponytail Drape
+      applyPoseAwareSkirtCoverage();
       applyPoseAwarePonytailDrape();
     }
 
@@ -6149,7 +6451,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
           const involvesKneel = (poseMode === 'kneeling_arch' || poseBlendState.lastPoseMode === 'kneeling_arch');
           poseBlendState.isStandKneel = involvesKneel && poseMode !== 'rest' && poseBlendState.lastPoseMode !== 'rest';
           poseBlendState.kneelDir = poseMode === 'kneeling_arch' ? 1 : (poseBlendState.lastPoseMode === 'kneeling_arch' ? -1 : 0);
-          poseBlendState.useArmArcIK = (poseMode !== 'rest' && poseBlendState.lastPoseMode !== 'rest');
+          poseBlendState.useArmArcIK = false;
           poseBlendState.duration = involvesKneel ? 1.35 : (posePreset?.blendDur || 0.85);
           poseBlendState.elapsed = 0;
           poseBlendState.active = true;
@@ -6205,6 +6507,14 @@ export function createRigAdapter(modelRoot, meta = {}) {
       return;
     }
 
+    const slerpShortestArc = (outQuat, fromQ, toQ, t) => {
+      _tmpQuatB.copy(toQ);
+      if (fromQ.dot(_tmpQuatB) < 0) {
+        _tmpQuatB.set(-_tmpQuatB.x, -_tmpQuatB.y, -_tmpQuatB.z, -_tmpQuatB.w);
+      }
+      outQuat.copy(fromQ).slerp(_tmpQuatB, t).normalize();
+    };
+
     const applyContinuousPoseBlendAndSnapshot = (curEL, curER, curKL, curKR, allowShoulderLift) => {
       let outEL = curEL;
       let outER = curER;
@@ -6216,11 +6526,6 @@ export function createRigAdapter(modelRoot, meta = {}) {
         const rawT = clamp(poseBlendState.elapsed / Math.max(0.05, poseBlendState.duration), 0, 1);
         const alpha = smoothstep(0, 1, rawT);
 
-        // Capture exact target world-space arm IK vectors BEFORE overwriting bones with blended torso/legs
-        if (poseBlendState.useArmArcIK) {
-          captureArmWorldVectors(_toPalmL, _toPalmR, _toElbowPosL, _toElbowPosR, _toHandInL, _toHandInR, _toHandFingL, _toHandFingR);
-        }
-
         // 2-Phase Stand <-> Kneel timing:
         // Going down (+1): legs bend into squat first (Phase 1), then pelvis/torso pitch & arch into kneel (Phase 2)
         // Standing up (-1): torso/pelvis rises into squat first (Phase 1), then legs straighten to standing (Phase 2)
@@ -6231,12 +6536,14 @@ export function createRigAdapter(modelRoot, meta = {}) {
           ? (poseBlendState.kneelDir > 0 ? easeInOutQuint(clamp((rawT - 0.22) / 0.78, 0, 1)) : easeInOutQuint(clamp(rawT / 0.72, 0, 1)))
           : alpha;
 
+        // Pure Shortest-Arc Quaternion Slerp on ALL bones (arms, shoulders, elbows, wrists, spine, hips, legs, head)
+        // Guarantees zero wide lateral arm swing, zero reverse elbow flip, and zero gimbal lock!
         for (const bone of restQuaternions.keys()) {
           const bAlpha = _legBoneSet.has(bone) ? alphaLegs : alphaBody;
           const fq = poseBlendState.fromQuats.get(bone);
           if (fq) {
             _tmpQuat.copy(bone.quaternion);
-            bone.quaternion.copy(fq).slerp(_tmpQuat, bAlpha);
+            slerpShortestArc(bone.quaternion, fq, _tmpQuat, bAlpha);
           }
           const fp = poseBlendState.fromPositions.get(bone);
           if (fp) {
@@ -6254,167 +6561,46 @@ export function createRigAdapter(modelRoot, meta = {}) {
         applyKneeCorrectives('R', outKR);
         modelRoot.updateMatrixWorld(true);
 
-        // Pin exact lowest visible mesh contact to stageTopY = 0.000 BEFORE Spherical Arm IK
-        clampLowestContactToFloor(true);
-
-        // Human Corridor & Lateral-Arc Arm Transition Engine (permanent, zero-clip, zero-reverse-flip arm planner):
-        // - Body (Torso Capsule) + Head+Hair Keep-Out Corridor (+6.5 cm clearance)
-        // - Lateral Outward Side-Arc via sin(PI * alpha) whenever crossing front<->behind-head or near midline
-        // - Natural Elbow Flex during travel (reach ratio smoothly guided into 0.72..0.84 of armLength — never straight airplane wings!)
-        // - Anatomical Elbow Pole Lock strictly in lateral-to-front-lateral quadrant (zero reverse-flip behind shoulder!)
-        if (poseBlendState.useArmArcIK && rawT > 0.004 && rawT < 0.996) {
-          getBoneWorldBasis(bones.spine03 ? 'spine03' : 'spine02', _pCharLeft, _pCharUp, _pCharFwd);
-          const hcCapA = _pOrigin;
-          const hcCapB = _pHeadW;
-          if (bones.hips) getAlignedBoneWorldPos(bones.hips, hcCapA);
-          else hcCapA.set(0, totalHeight * 0.52, 0);
-          if (bones.spine03) getAlignedBoneWorldPos(bones.spine03, _pPalmL);
-          else _pPalmL.set(0, totalHeight * 0.76, 0);
-          if (bones.head) getAlignedBoneWorldPos(bones.head, hcCapB);
-          else hcCapB.set(0, totalHeight * 0.89, 0);
-          const torsoKeepOutR = (trueSurfaceMetrics?.waistHalfW || 0.13) + 0.055;
-          const headKeepOutR = Math.max(headHairCollider?.rx || 0.10, headHairCollider?.rz || 0.11, totalHeight * 0.068) + 0.065;
-          const torsoAB = _pPalmR.subVectors(_pPalmL, hcCapA);
-          const torsoABSq = Math.max(1e-6, torsoAB.lengthSq());
-
-          const solveSphericalSide = (side, fromP, toP, fromIn, toIn, fromF, toF, curElb) => {
-            const isL = side === 'L';
-            const sideSign = isL ? 1 : -1;
-            const calib = isL ? armCalibL : armCalibR;
-            const upper = isL ? bones.upperArmL : bones.upperArmR;
-            const lower = isL ? bones.lowerArmL : bones.lowerArmR;
-            const hand = isL ? bones.handL : bones.handR;
-            if (!upper || !lower || !calib) return curElb;
-
-            const shW = isL ? _pShL : _pShR;
-            if (upper.parent) {
-              upper.parent.updateWorldMatrix(true, false);
-              shW.copy(calib.shoulderSocketInParent).applyMatrix4(upper.parent.matrixWorld);
-            } else {
-              upper.getWorldPosition(shW);
+        // Lightweight collision-only clearance during mid-transition (only nudges if an arm actually penetrates torso/head)
+        if (rawT > 0.02 && rawT < 0.98 && poseMode !== 'rest' && poseBlendState.fromPoseMode !== 'rest') {
+          const isOverheadTransition = (poseMode === 'model_stretch' || poseBlendState.fromPoseMode === 'model_stretch');
+          enforceShoulderAnatomicalLimit('L', isOverheadTransition);
+          enforceShoulderAnatomicalLimit('R', isOverheadTransition);
+          if (selfCollision) {
+            if (selfCollision.setHeadColliderEnabled) selfCollision.setHeadColliderEnabled(true);
+            const colRes = selfCollision.resolveLimbCollisions({
+              modelRoot,
+              armCalibL,
+              armCalibR,
+              restQuaternions,
+              elbowAngles: { L: outEL, R: outER },
+              bonePivots,
+              applyBonePivotCompensation,
+              skipArms: { L: false, R: false }
+            });
+            if (colRes?.elbowAngles) {
+              outEL = colRes.elbowAngles.L;
+              outER = colRes.elbowAngles.R;
             }
-            const armScale = baseRootScale.x > 1e-5 ? (modelRoot.scale.x / baseRootScale.x) : 1.0;
-            const armLen = (calib.ikUpperArmLen + calib.ikForearmLen) * armScale;
-            const midArc = Math.sin(alpha * Math.PI);
-
-            const toSpherical = (pt) => {
-              _pTmp.subVectors(pt, shW);
-              const r = Math.max(0.08, _pTmp.length());
-              const out = _pTmp.dot(_pCharLeft) * sideSign;
-              const up = _pTmp.dot(_pCharUp);
-              const fwd = _pTmp.dot(_pCharFwd);
-              const phi = Math.asin(clamp(up / r, -0.995, 0.995));
-              let theta = Math.atan2(out, fwd);
-              if (theta < -Math.PI * 0.65) theta += Math.PI * 2;
-              return { r, phi, theta, out, fwd };
-            };
-            const s0 = toSpherical(fromP);
-            const s1 = toSpherical(toP);
-
-            // Natural Elbow Flex During Travel: softly guide mid-travel reach into [0.72..0.84]*armLen (never straight 1.0!)
-            const rawR = THREE.MathUtils.lerp(s0.r, s1.r, alpha);
-            const naturalFlexR = clamp(rawR, armLen * 0.72, armLen * 0.84);
-            const r = clamp(THREE.MathUtils.lerp(rawR, naturalFlexR, midArc * 0.85), 0.16, armLen * 0.94);
-            const phi = THREE.MathUtils.lerp(s0.phi, s1.phi, alpha);
-
-            // Lateral Side-Arc: if crossing front<->back (Z>0 <-> Z<0) or passing near midline, sweep wider around shoulder & ear!
-            const crossesFrontBack = (s0.fwd * s1.fwd < 0) || (Math.min(s0.out, s1.out) < 0.04);
-            const lateralArcRad = (crossesFrontBack ? 0.34 : 0.14) * midArc;
-            const theta = THREE.MathUtils.lerp(s0.theta, s1.theta, alpha) + lateralArcRad;
-
-            const cosPhi = Math.cos(phi);
-            const dirOut = cosPhi * Math.sin(theta);
-            const dirUp = Math.sin(phi);
-            const dirFwd = cosPhi * Math.cos(theta);
-
-            const outPalm = isL ? _arcPalmL : _arcPalmR;
-            outPalm.copy(shW)
-              .addScaledVector(_pCharLeft, dirOut * sideSign * r)
-              .addScaledVector(_pCharUp, dirUp * r)
-              .addScaledVector(_pCharFwd, dirFwd * r);
-
-            const outIn = (isL ? _arcInL : _arcInR).lerpVectors(fromIn, toIn, alpha).normalize();
-            const outF = (isL ? _arcFingL : _arcFingR).lerpVectors(fromF, toF, alpha).normalize();
-
-            // Enforce Body (Torso Capsule) + Head+Hair Keep-Out Corridor (+6.5cm) laterally outward on this arm's own side!
-            if (midArc > 0.05) {
-              // 1. Torso Capsule Keep-Out
-              const tProj = clamp(_pTmp.subVectors(outPalm, hcCapA).dot(torsoAB) / torsoABSq, 0, 1);
-              _pTmp.copy(hcCapA).addScaledVector(torsoAB, tProj);
-              const dTorso = outPalm.distanceTo(_pTmp);
-              if (dTorso < torsoKeepOutR) {
-                const push = (torsoKeepOutR - dTorso) * midArc;
-                outPalm.addScaledVector(_pCharLeft, sideSign * push * 0.90).addScaledVector(_pCharFwd, push * 0.35);
-              }
-              // 2. Head+Hair Sphere Keep-Out (+6.5cm)
-              const dHead = outPalm.distanceTo(hcCapB);
-              if (dHead < headKeepOutR) {
-                const push = (headKeepOutR - dHead) * midArc;
-                outPalm.addScaledVector(_pCharLeft, sideSign * push * 0.95).addScaledVector(_pCharUp, push * 0.25);
-              }
-              // 3. Post-corridor natural elbow flex clamp on actual IK wrist target (prevents straight-arm 1.0 extension mid-travel)
-              const w2p = (calib.wristToPalmF || 0.056) * armScale;
-              _pTmp.copy(outPalm).addScaledVector(outF, -w2p).sub(shW);
-              const wristDist = _pTmp.length();
-              const maxWristTravelR = THREE.MathUtils.lerp(armLen * 0.88, armLen * 0.78, midArc);
-              if (wristDist > maxWristTravelR && wristDist > 1e-5) {
-                outPalm.copy(shW).addScaledVector(_pTmp, maxWristTravelR / wristDist).addScaledVector(outF, w2p);
-              }
-            }
-
-            // Anatomical Elbow Pole Lock: strictly in lateral-side to front-lateral quadrant (zero reverse-flip behind shoulder!)
-            const elevBlend = smoothstep(-0.35, 0.65, phi);
-            const outPole = isL ? _arcPoleL : _arcPoleR;
-            outPole.set(0, 0, 0)
-              .addScaledVector(_pCharLeft, 0.80 * sideSign)
-              .addScaledVector(_pCharUp, THREE.MathUtils.lerp(-0.44, 0.26, elevBlend))
-              .addScaledVector(_pCharFwd, THREE.MathUtils.lerp(0.14, 0.54, elevBlend))
-              .normalize();
-            _pTmp.subVectors(outPalm, shW).normalize();
-            const alignDot = outPole.dot(_pTmp);
-            if (Math.abs(alignDot) > Math.cos(THREE.MathUtils.degToRad(28.0))) {
-              outPole.addScaledVector(_pTmp, -alignDot);
-              if (outPole.lengthSq() < 1e-5) outPole.copy(_pCharLeft).multiplyScalar(sideSign);
-              outPole.normalize();
-            }
-            outPole.multiplyScalar(0.45).add(shW);
-
-            // Smooth corridor-guided 2-Bone IK weight over geodesic slerp (zero jump, zero face/torso clip!)
-            const sphericalIkW = clamp(midArc * 0.92, 0, 0.92);
-            return solveTwoBoneArmIK(
-              side,
-              isL ? bones.shoulderL : bones.shoulderR,
-              upper,
-              isL ? bones.armUpRoll1L : bones.armUpRoll1R,
-              isL ? bones.armUpRoll2L : bones.armUpRoll2R,
-              isL ? bones.armUpRoll3L : bones.armUpRoll3R,
-              lower,
-              isL ? bones.armLow02L : bones.armLow02R,
-              isL ? bones.wristRollL : bones.wristRollR,
-              hand,
-              calib,
-              outPalm, outIn, outF, outPole,
-              sphericalIkW, curElb, 1 / 60, true
-            );
-          };
-
-          outEL = solveSphericalSide('L', poseBlendState.fromPalmL, _toPalmL, poseBlendState.fromHandInL, _toHandInL, poseBlendState.fromHandFingL, _toHandFingL, outEL);
-          outER = solveSphericalSide('R', poseBlendState.fromPalmR, _toPalmR, poseBlendState.fromHandInR, _toHandInR, poseBlendState.fromHandFingR, _toHandFingR, outER);
+          }
         }
 
         applyElbowCorrectives('L', outEL);
         applyElbowCorrectives('R', outER);
+        applyPoseAwareSkirtCoverage();
         applyPoseAwarePonytailDrape();
         lockProtectedBones(allowShoulderLift);
-        // Final Exact Visible-Mesh Stage Grounding: guarantees |minY - stageTopY| <= 0.001 on every single transition frame!
-        clampLowestContactToFloor(true);
+        // Continuous Smooth Stage-Surface Grounding (never sinks below stageTopY + 0.001, smoothly settles downward)
+        clampLowestContactToFloor(false, dt);
 
         if (rawT >= 1.0 - 1e-5) {
           poseBlendState.active = false;
         }
-      } else if (poseMode !== 'rest' && !useUserPose) {
-        // Exact Visible-Mesh Stage Grounding on steady poses too (zero float, zero sink!)
-        clampLowestContactToFloor(true);
+      } else if ((poseMode !== 'rest' || wTx > 1e-4) && !useUserPose) {
+        // Apply skirt & hair drape + Continuous Smooth Stage Grounding on steady poses & morph transitions
+        applyPoseAwareSkirtCoverage();
+        applyPoseAwarePonytailDrape();
+        clampLowestContactToFloor(false, dt);
       }
 
       // Snapshot final rendered frame (bones + world-space arm IK vectors) for seamless future Pose-to-Pose Blending
@@ -6941,9 +7127,9 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
   function groundModelToFloor() {
     modelRoot.updateMatrixWorld(true);
-    const lowestSoleY = measureLowestFootWorldY();
-    if (Number.isFinite(lowestSoleY) && Math.abs(lowestSoleY) > 1e-5) {
-      modelRoot.position.y -= lowestSoleY;
+    const lowestContactY = measureLowestVisibleContactY();
+    if (Number.isFinite(lowestContactY) && Math.abs(lowestContactY - STAGE_TOP_Y) > 1e-5) {
+      modelRoot.position.y -= (lowestContactY - STAGE_TOP_Y);
       modelRoot.updateMatrixWorld(true);
     }
   }

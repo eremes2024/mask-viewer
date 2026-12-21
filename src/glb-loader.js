@@ -410,6 +410,8 @@ function sanitizeCrossLegSkinWeights(modelRoot, totalHeight = 1.65) {
 
   modelRoot.traverse((obj) => {
     if (!obj.isSkinnedMesh || !obj.geometry || !obj.skeleton) return;
+    // NEVER split L/R leg weights on skirt meshes (o_bot_skirt_tsk3_a / o_bot_skirt06_a_0) — skirts wrap continuously across X=0!
+    if (/skirt/i.test(obj.name || '')) return;
     const bones = obj.skeleton.bones;
     if (!Array.isArray(bones) || bones.length === 0) return;
 

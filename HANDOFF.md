@@ -1,8 +1,7 @@
 # HANDOFF — eremes2024/mask-viewer
 
 ## 1. Last Commit & What Changed
-- Stacked left HUD rail vertically (`แคปภาพ -> อัดคลิป -> 6 มุม -> 360° -> กรอบจอ`), moved `✋ ดึงจัดท่า` (`#btn-inspect-skeleton`) into Pose bottom bar, and removed `ซ่อนตา` completely.
-- Converted Inspect & Camera drawer into clothing-style 3D-to-2D projected callout pins with SVG leader lines (Focus left, Angles right, compact material tools + infinite continuous 360° orbit toggle `🔄 หมุน 360°` <-> `⏹️ หยุดหมุน` that never stops on drag/click/preset).
+- Fixed pose-transition arm rotation (pure shortest-arc Quaternion slerp + collision-only clearance), smooth accurate ground contact (`stageTopY + 0.001`), kneeling skirt coverage/seam preservation (normal buttocks wrap + masked back-seam tear fix), masked kneeling world-space gravity hair drape, and automatic Screen Wake Lock.
 
 ## 2. Active `[LOCKED: TAG]` List
 - `src/material-tuner.js`: `// [LOCKED: ELBOW_STANDARD]` (Hybrid DQS-LBS ~0.55–0.60, Anatomical Elbow Sculpting, Crease Micro-AO)

@@ -2746,12 +2746,75 @@ function animate() {
   }
 }
 
+// Automatic Screen Wake Lock (prevents mobile screen dimming/sleep during 3D viewing, 360° orbit, or clip recording)
+let screenWakeLockSentinel = null;
+let screenWakeLockRequesting = false;
+
+async function requestScreenWakeLock() {
+  if (screenWakeLockSentinel && !screenWakeLockSentinel.released) return;
+  if (screenWakeLockRequesting) return;
+  if (typeof navigator === 'undefined' || !('wakeLock' in navigator) || !navigator.wakeLock?.request) return;
+  if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+  screenWakeLockRequesting = true;
+  try {
+    const sentinel = await navigator.wakeLock.request('screen');
+    screenWakeLockSentinel = sentinel;
+    sentinel.addEventListener('release', () => {
+      if (screenWakeLockSentinel === sentinel) {
+        screenWakeLockSentinel = null;
+      }
+    });
+  } catch (_) {
+    // Gracefully ignore unsupported environments, low-power mode, or policy denials
+  } finally {
+    screenWakeLockRequesting = false;
+  }
+}
+
+async function releaseScreenWakeLock() {
+  const sentinel = screenWakeLockSentinel;
+  screenWakeLockSentinel = null;
+  if (!sentinel || sentinel.released) return;
+  try {
+    await sentinel.release();
+  } catch (_) {
+    // Ignore release errors during unload
+  }
+}
+
+function initScreenWakeLock() {
+  if (typeof navigator === 'undefined' || !('wakeLock' in navigator)) return;
+  requestScreenWakeLock();
+
+  const onFirstUserGesture = () => {
+    requestScreenWakeLock();
+  };
+  window.addEventListener('pointerdown', onFirstUserGesture, { once: true, passive: true });
+  window.addEventListener('touchstart', onFirstUserGesture, { once: true, passive: true });
+  window.addEventListener('click', onFirstUserGesture, { once: true, passive: true });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      requestScreenWakeLock();
+    } else {
+      releaseScreenWakeLock();
+    }
+  });
+  window.addEventListener('pagehide', () => {
+    releaseScreenWakeLock();
+  });
+  window.addEventListener('beforeunload', () => {
+    releaseScreenWakeLock();
+  });
+}
+
 async function init() {
   // Clean up any legacy persisted transformation state from older builds
   try {
     window.localStorage?.removeItem('maskViewer.transformState.v1');
   } catch (_) { /* ignore storage errors */ }
 
+  initScreenWakeLock();
   updateCompanionUI();
   for (const btn of ui.companionBtns) {
     btn.addEventListener('click', (e) => {
