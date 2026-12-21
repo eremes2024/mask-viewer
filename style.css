@@ -454,33 +454,10 @@ body.aspect-framed #canvas-container canvas {
 
 .side-rail-left {
   left: max(10px, env(safe-area-inset-left));
-  align-items: flex-start;
 }
 
 .side-rail-right {
   right: max(10px, env(safe-area-inset-right));
-}
-
-.rail-pair-row {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 6px;
-}
-
-.rail-pair-row .rail-btn {
-  width: 48px;
-  min-height: 50px;
-  padding: 5px 3px;
-  border-radius: 14px;
-}
-
-.rail-pair-row .rail-btn-icon {
-  font-size: 1.12rem;
-}
-
-.rail-pair-row .rail-btn-label {
-  font-size: 0.6rem;
 }
 
 .rail-btn {
@@ -1035,6 +1012,106 @@ body.aspect-framed #canvas-container canvas {
   color: #fee2e2;
 }
 
+.callout-quick-btn.active {
+  background: rgba(56, 189, 248, 0.30);
+  border-color: rgba(125, 211, 252, 0.85);
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.28);
+}
+
+/* ======================================================
+   Floating Focus & Camera Angle Callout Layer (Clothing-Style)
+   ====================================================== */
+.inspect-callout-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 16;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.22s ease, visibility 0.22s ease;
+}
+
+.inspect-callout-layer.open {
+  opacity: 1;
+  visibility: visible;
+}
+
+.inspect-focus-pin.active,
+.inspect-angle-pin.active {
+  background: rgba(56, 189, 248, 0.34);
+  border-color: rgba(125, 211, 252, 0.95);
+  color: #ffffff;
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.36), 0 4px 14px rgba(0, 0, 0, 0.42);
+}
+
+.inspect-focus-pin.active .callout-pin-dot {
+  background: #38bdf8;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.9);
+}
+
+.inspect-focus-pin:not(.active) .callout-pin-dot {
+  background: #94a3b8;
+}
+
+.inspect-angle-pins {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.inspect-angle-pin {
+  padding: 5px 10px;
+  font-size: 0.72rem;
+}
+
+.inspect-angle-pin.is-reset {
+  border-color: rgba(251, 191, 36, 0.55);
+  color: #fef3c7;
+}
+
+.inspect-bottom-dock {
+  position: fixed;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  max-width: calc(100vw - 24px);
+}
+
+.inspect-tools-bar,
+.inspect-float-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: rgba(12, 16, 26, 0.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+}
+
+.inspect-tools-bar .callout-quick-btn {
+  padding: 5px 10px;
+  font-size: 0.72rem;
+}
+
+.inspect-orbit-btn.active {
+  background: rgba(239, 68, 68, 0.32);
+  border-color: rgba(248, 113, 113, 0.88);
+  color: #fee2e2;
+  box-shadow: 0 0 16px rgba(239, 68, 68, 0.34);
+}
+
 /* ======================================================
    Interactive X-Ray Skeleton & Joint Drag Overlay
    ====================================================== */
@@ -1340,6 +1417,7 @@ body.aspect-framed #canvas-container canvas {
 body.clothing-mode-active .speech-box-wrap,
 body.expression-mode-active .speech-box-wrap,
 body.pose-mode-active .speech-box-wrap,
+body.inspect-mode-active .speech-box-wrap,
 body.bone-mode-active .speech-box-wrap,
 body.ai-skeleton-active .speech-box-wrap {
   opacity: 0;

@@ -41,7 +41,6 @@ const state = {
   expression: 'normal',  // 'normal' | 'smile' | 'laugh' | 'tongue_tease' | 'tongue_hungry' | 'angry' | 'pout'
   mood: 50,
   inspectHideHair: false,
-  inspectHideEyes: false,
   inspectClayMode: false,
   inspectSkeleton: false,
   inspectAiSkeleton: false,
@@ -294,13 +293,18 @@ const CAM_ANGLES = {
 const CAPTURE_6_KEYS = ['front', 'angle', 'side', 'back', 'low', 'top'];
 
 const camPresetState = { angleKey: 'front', focusKey: 'full' };
-const inspectState = { drawerOpen: false, turntableActive: false, turntableSecPerRev: 12 };
+const inspectState = { drawerOpen: false, turntableActive: false, turntableSecPerRev: 14 };
 const drawerState = { outfitOpen: false, expressionOpen: false, poseOpen: false, aspectOpen: false };
 const camPresetAnim = { active: false, targetPos: new THREE.Vector3(), targetLook: new THREE.Vector3() };
+let isUserOrbitDragging = false;
 
 controls.addEventListener('start', () => {
   camPresetAnim.active = false;
-  stopInspectTurntable();
+  isUserOrbitDragging = true;
+});
+
+controls.addEventListener('end', () => {
+  isUserOrbitDragging = false;
 });
 
 const _tmpHeadPos = new THREE.Vector3();
@@ -377,7 +381,6 @@ function computeCameraPoseFromTarget(target, dist, azDeg, elevDeg) {
 function applyCameraPreset(focusKey = camPresetState.focusKey, angleKey = camPresetState.angleKey) {
   camPresetState.focusKey = focusKey;
   camPresetState.angleKey = angleKey;
-  stopInspectTurntable();
 
   const ang = CAM_ANGLES[angleKey] || CAM_ANGLES.front;
   const { target, dist } = getFocusTargetAndDist(focusKey);
@@ -410,8 +413,8 @@ function stopInspectTurntable() {
 }
 
 function updateInspectTurntable(dt) {
-  if (!inspectState.turntableActive || camPresetAnim.active) return;
-  const omega = (Math.PI * 2) / Math.max(4, inspectState.turntableSecPerRev);
+  if (!inspectState.turntableActive || camPresetAnim.active || isUserOrbitDragging) return;
+  const omega = (Math.PI * 2) / Math.max(6, inspectState.turntableSecPerRev);
   const dTheta = omega * dt;
   const cosT = Math.cos(dTheta);
   const sinT = Math.sin(dTheta);
@@ -488,10 +491,12 @@ const ui = {
   camFocusBtns: document.querySelectorAll('.cam-focus-btn'),
   btnInspectDrawer: document.getElementById('btn-inspect-drawer'),
   inspectDrawer: document.getElementById('inspect-drawer'),
+  inspectCalloutSvg: document.getElementById('inspect-callout-svg'),
+  inspectFocusPins: document.getElementById('inspect-focus-pins'),
+  inspectAnglePins: document.getElementById('inspect-angle-pins'),
+  btnInspectClose: document.getElementById('btn-inspect-close'),
   btnInspectTurntable: document.getElementById('btn-inspect-turntable'),
-  inspectSpeedBtns: document.querySelectorAll('.inspect-speed-btn'),
   btnInspectHideHair: document.getElementById('btn-inspect-hide-hair'),
-  btnInspectHideEyes: document.getElementById('btn-inspect-hide-eyes'),
   btnInspectClayMode: document.getElementById('btn-inspect-clay-mode'),
   btnInspectSkeleton: document.getElementById('btn-inspect-skeleton'),
   btnInspectAiSkeleton: document.getElementById('btn-inspect-ai-skeleton'),
@@ -1027,17 +1032,9 @@ function renderExpressionPills() {
   syncExpressionPillState();
 }
 
-function getSafeLeftForRowY(py, isCompact) {
-  const pairRect = document.getElementById('left-capture-pair')?.getBoundingClientRect();
-  const singleRect = document.getElementById('btn-capture-6')?.getBoundingClientRect();
+function getSafeLeftForRowY(_py, isCompact) {
   const leftRailRect = document.getElementById('left-capture-hud')?.getBoundingClientRect();
-  const baseSafe = singleRect
-    ? Math.ceil(singleRect.right) + 10
-    : (leftRailRect ? Math.ceil(leftRailRect.right) + 10 : (isCompact ? 74 : 90));
-  if (pairRect && py >= pairRect.top - 22 && py <= pairRect.bottom + 22) {
-    return Math.max(baseSafe, Math.ceil(pairRect.right) + 8);
-  }
-  return Math.max(isCompact ? 72 : 88, baseSafe);
+  return Math.max(isCompact ? 72 : 88, leftRailRect ? Math.ceil(leftRailRect.right) + 10 : (isCompact ? 74 : 90));
 }
 
 function updateExpressionFloatingPositions() {
@@ -1186,6 +1183,136 @@ function updatePoseFloatingPositions() {
   layoutPoseCol(rightBtns, false);
 }
 
+const inspectFocusLines = new Map();
+const _inspectAnchorWorld = new THREE.Vector3();
+
+function ensureInspectFocusLines() {
+  if (!ui.inspectCalloutSvg || !ui.camFocusBtns || inspectFocusLines.size > 0) return;
+  const svgNS = 'http://www.w3.org/2000/svg';
+  ui.camFocusBtns.forEach((btn) => {
+    const key = btn.dataset.focus;
+    if (!key) return;
+    const line = document.createElementNS(svgNS, 'polyline');
+    line.setAttribute('class', 'callout-line');
+    const dot = document.createElementNS(svgNS, 'circle');
+    dot.setAttribute('class', 'callout-dot');
+    dot.setAttribute('r', '3.5');
+    ui.inspectCalloutSvg.appendChild(line);
+    ui.inspectCalloutSvg.appendChild(dot);
+    inspectFocusLines.set(key, { btn, line, dot });
+  });
+}
+
+function getInspectFocusWorldAnchor(focusKey, out = new THREE.Vector3()) {
+  const formObj = getActiveFormObj();
+  const h = formObj?.totalHeight || 1.65;
+  const rx = formObj?.root?.position?.x || 0;
+  const rz = formObj?.root?.position?.z || 0;
+  switch (focusKey) {
+    case 'face':
+      return getRealHeadTarget(out);
+    case 'upper':
+      if (formObj?.rig?.bones?.spine02) {
+        formObj.rig.bones.spine02.updateWorldMatrix(true, false);
+        return formObj.rig.bones.spine02.getWorldPosition(out);
+      }
+      return out.set(rx, h * 0.72, rz);
+    case 'lower':
+      if (formObj?.rig?.bones?.upperLegL) {
+        formObj.rig.bones.upperLegL.updateWorldMatrix(true, false);
+        formObj.rig.bones.upperLegL.getWorldPosition(out);
+        out.y -= 0.14;
+        return out;
+      }
+      return out.set(rx, h * 0.38, rz);
+    case 'feet':
+      return out.set(rx, 0.06, rz);
+    case 'full':
+    default:
+      return getRealHipsTarget(out);
+  }
+}
+
+function updateInspectCallouts() {
+  if (!inspectState.drawerOpen) return;
+  ensureInspectFocusLines();
+
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const isCompact = vw <= 600;
+  const safeLeft = getSafeLeftForRowY(vh * 0.5, isCompact);
+  const rightRailRect = document.getElementById('right-action-hud')?.getBoundingClientRect();
+  const safeRight = Math.min(vw - (isCompact ? 74 : 90), rightRailRect ? Math.floor(rightRailRect.left) - 10 : (vw - 90));
+
+  const minY = 92;
+  const maxY = Math.max(minY + 80, vh - 116);
+  const minGap = isCompact ? 34 : 40;
+
+  // 1. Project Focus Points with SVG leader lines (left side of character, clothing-callout style)
+  const projected = [];
+  for (const [key, entry] of inspectFocusLines.entries()) {
+    const isAct = camPresetState.focusKey === key;
+    entry.line.setAttribute('class', `callout-line${isAct ? '' : ' is-off'}`);
+    entry.dot.setAttribute('class', `callout-dot${isAct ? '' : ' is-off'}`);
+    getInspectFocusWorldAnchor(key, _inspectAnchorWorld);
+    const p = projectWorldToScreen(_inspectAnchorWorld, vw, vh);
+    if (!p) {
+      entry.btn.style.display = 'none';
+      entry.line.style.display = 'none';
+      entry.dot.style.display = 'none';
+      continue;
+    }
+    entry.btn.style.display = 'inline-flex';
+    entry.line.style.display = '';
+    entry.dot.style.display = '';
+    projected.push({
+      entry,
+      ax: clamp(p.x, safeLeft + 18, safeRight - 18),
+      ay: clamp(p.y, minY - 10, maxY + 10),
+      py: p.y
+    });
+  }
+
+  projected.sort((a, b) => a.ay - b.ay);
+  resolveVerticalSpreads(projected, minY, maxY, minGap);
+
+  const spreadX = isCompact ? Math.min(96, vw * 0.24) : Math.min(156, vw * 0.22);
+  for (const p of projected) {
+    const pinW = p.entry.btn.offsetWidth || 86;
+    const minPx = safeLeft + pinW;
+    const maxPx = Math.max(minPx, vw * 0.44);
+    const px = clamp(p.ax - spreadX, minPx, maxPx);
+    const elbowX = px + Math.min(20, Math.max(8, (p.ax - px) * 0.35));
+    p.entry.btn.classList.add('side-left');
+    p.entry.btn.style.left = `${Math.round(px)}px`;
+    p.entry.btn.style.top = `${Math.round(p.py)}px`;
+    p.entry.line.setAttribute('points', `${p.ax.toFixed(1)},${p.ay.toFixed(1)} ${elbowX.toFixed(1)},${p.py.toFixed(1)} ${px.toFixed(1)},${p.py.toFixed(1)}`);
+    p.entry.dot.setAttribute('cx', p.ax.toFixed(1));
+    p.entry.dot.setAttribute('cy', p.ay.toFixed(1));
+  }
+
+  // 2. Float compact Camera Angle pills + Reset along right flank (unobstructed center character)
+  const angleBtns = ui.inspectAnglePins ? Array.from(ui.inspectAnglePins.querySelectorAll('.inspect-angle-pin')) : [];
+  if (angleBtns.length > 0) {
+    const n = angleBtns.length;
+    const angleGap = clamp(Math.floor((maxY - minY) / Math.max(1, n - 1)), isCompact ? 30 : 34, 42);
+    const totalH = (n - 1) * angleGap;
+    let startY = clamp((minY + maxY) * 0.5 - totalH * 0.5, minY, Math.max(minY, maxY - totalH));
+    for (let i = 0; i < n; i++) {
+      const btn = angleBtns[i];
+      const pinW = btn.offsetWidth || (isCompact ? 78 : 92);
+      const py = startY + i * angleGap;
+      const midOffset = Math.abs(i - (n - 1) * 0.5);
+      const arcExtra = Math.max(0, 1.0 - midOffset * 0.5) * (isCompact ? 4 : 10);
+      const maxLeftEdge = safeRight - pinW;
+      const minLeftEdge = Math.min(maxLeftEdge, vw * 0.56);
+      const px = clamp(vw * 0.5 + spreadX * 0.85 + arcExtra, minLeftEdge, maxLeftEdge);
+      btn.style.left = `${Math.round(px)}px`;
+      btn.style.top = `${Math.round(py)}px`;
+    }
+  }
+}
+
 function closeAllDrawers(except = null) {
   if (except !== 'inspect') setInspectDrawerOpen(false);
   if (except !== 'outfit') setOutfitDrawerOpen(false);
@@ -1196,12 +1323,19 @@ function closeAllDrawers(except = null) {
 
 function setInspectDrawerOpen(open) {
   inspectState.drawerOpen = !!open;
-  if (inspectState.drawerOpen) closeAllDrawers('inspect');
+  if (inspectState.drawerOpen) {
+    if (state.inspectSkeleton) setSkeletonMode(false);
+    closeAllDrawers('inspect');
+  }
+  document.body.classList.toggle('inspect-mode-active', inspectState.drawerOpen);
   ui.inspectDrawer?.classList.toggle('open', inspectState.drawerOpen);
   ui.inspectDrawer?.setAttribute('aria-hidden', inspectState.drawerOpen ? 'false' : 'true');
   ui.btnInspectDrawer?.classList.toggle('open', inspectState.drawerOpen);
   ui.btnInspectDrawer?.setAttribute('aria-expanded', inspectState.drawerOpen ? 'true' : 'false');
   updateInspectUI();
+  if (inspectState.drawerOpen) {
+    updateInspectCallouts();
+  }
 }
 
 function setOutfitDrawerOpen(open) {
@@ -1314,6 +1448,7 @@ function applyAspectRatioFrame(ratioKey = 'full') {
   if (drawerState.outfitOpen) updateClothingCallouts();
   if (drawerState.expressionOpen) updateExpressionFloatingPositions();
   if (drawerState.poseOpen) updatePoseFloatingPositions();
+  if (inspectState.drawerOpen) updateInspectCallouts();
   if (state.inspectSkeleton) boneManipulator.update();
 }
 
@@ -1323,32 +1458,27 @@ function updateInspectUI() {
   if (ui.btnInspectTurntable) {
     ui.btnInspectTurntable.classList.toggle('active', inspectState.turntableActive);
     ui.btnInspectTurntable.setAttribute('aria-pressed', inspectState.turntableActive ? 'true' : 'false');
+    ui.btnInspectTurntable.textContent = inspectState.turntableActive ? '⏹️ หยุดหมุน' : '🔄 หมุน 360°';
   }
-  ui.inspectSpeedBtns.forEach((b) => b.classList.toggle('active', Number(b.dataset.inspectSpeed) === inspectState.turntableSecPerRev));
   if (ui.btnInspectHideHair) {
     ui.btnInspectHideHair.classList.toggle('active', state.inspectHideHair);
     ui.btnInspectHideHair.setAttribute('aria-pressed', state.inspectHideHair ? 'true' : 'false');
-    ui.btnInspectHideHair.textContent = state.inspectHideHair ? '🙈 ซ่อนผม (เปิด)' : '💇 ซ่อนผม (ปิด)';
-  }
-  if (ui.btnInspectHideEyes) {
-    ui.btnInspectHideEyes.classList.toggle('active', state.inspectHideEyes);
-    ui.btnInspectHideEyes.setAttribute('aria-pressed', state.inspectHideEyes ? 'true' : 'false');
-    ui.btnInspectHideEyes.textContent = state.inspectHideEyes ? '👁️ ซ่อนตา (เปิด)' : '👁️ ซ่อนตา (ปิด)';
+    ui.btnInspectHideHair.textContent = state.inspectHideHair ? '🙈 ซ่อนผม' : '💇 ซ่อนผม';
   }
   if (ui.btnInspectClayMode) {
     ui.btnInspectClayMode.classList.toggle('active', state.inspectClayMode);
     ui.btnInspectClayMode.setAttribute('aria-pressed', state.inspectClayMode ? 'true' : 'false');
-    ui.btnInspectClayMode.textContent = state.inspectClayMode ? '🗿 ผิวปูน (เปิด)' : '🗿 ผิวปูน (ปิด)';
+    ui.btnInspectClayMode.textContent = '🗿 ผิวปูน';
   }
   if (ui.btnInspectSkeleton) {
     ui.btnInspectSkeleton.classList.toggle('active', state.inspectSkeleton);
     ui.btnInspectSkeleton.setAttribute('aria-pressed', state.inspectSkeleton ? 'true' : 'false');
-    ui.btnInspectSkeleton.textContent = state.inspectSkeleton ? '✋ ดึงจัดท่า (เปิด)' : '✋ ดึงจัดท่า (ปิด)';
+    ui.btnInspectSkeleton.textContent = '✋ ดึงจัดท่า';
   }
   if (ui.btnInspectAiSkeleton) {
     ui.btnInspectAiSkeleton.classList.toggle('active', state.inspectAiSkeleton);
     ui.btnInspectAiSkeleton.setAttribute('aria-pressed', state.inspectAiSkeleton ? 'true' : 'false');
-    ui.btnInspectAiSkeleton.textContent = state.inspectAiSkeleton ? '🦴 กระดูก AI (เปิด)' : '🦴 กระดูก AI (ปิด)';
+    ui.btnInspectAiSkeleton.textContent = '🦴 กระดูก AI';
   }
 }
 
@@ -1715,7 +1845,6 @@ function applyInspectMaterialToggles() {
   const formObj = getActiveFormObj();
   if (!formObj?.materials) return;
   formObj.materials.setHairHidden(state.inspectHideHair);
-  formObj.materials.setEyesHidden(state.inspectHideEyes);
   formObj.materials.setClayMode(state.inspectClayMode);
   syncSkeletonHelper();
 }
@@ -2051,10 +2180,13 @@ ui.camFocusBtns.forEach((btn) => {
 ui.btnCameraReset?.addEventListener('click', () => {
   camPresetState.angleKey = 'front';
   camPresetState.focusKey = 'full';
-  stopInspectTurntable();
   camPresetAnim.active = false;
   setInitialCameraFraming();
   updateInspectUI();
+});
+
+ui.btnInspectClose?.addEventListener('click', () => {
+  setInspectDrawerOpen(false);
 });
 
 ui.btnInspectTurntable?.addEventListener('click', () => {
@@ -2068,24 +2200,8 @@ ui.btnInspectTurntable?.addEventListener('click', () => {
   updateInspectUI();
 });
 
-ui.inspectSpeedBtns.forEach((btn) => {
-  btn.addEventListener('click', () => {
-    const sec = Number(btn.dataset.inspectSpeed);
-    if (sec > 0) {
-      inspectState.turntableSecPerRev = sec;
-      updateInspectUI();
-    }
-  });
-});
-
 ui.btnInspectHideHair?.addEventListener('click', () => {
   state.inspectHideHair = !state.inspectHideHair;
-  applyInspectMaterialToggles();
-  updateInspectUI();
-});
-
-ui.btnInspectHideEyes?.addEventListener('click', () => {
-  state.inspectHideEyes = !state.inspectHideEyes;
   applyInspectMaterialToggles();
   updateInspectUI();
 });
@@ -2621,6 +2737,9 @@ function animate() {
   }
   if (drawerState.poseOpen) {
     updatePoseFloatingPositions();
+  }
+  if (inspectState.drawerOpen) {
+    updateInspectCallouts();
   }
   if (state.inspectSkeleton) {
     boneManipulator.update();

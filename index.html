@@ -211,18 +211,16 @@
   <!-- ป้ายแจ้งสถานะสั้นๆ สำหรับแคปภาพ อัดวิดีโอ 360° และโหมดกระดูก -->
   <div id="hud-status-toast" class="hud-status-toast" role="status" aria-live="polite" aria-hidden="true"></div>
 
-  <!-- แถบปุ่มด้านซ้าย: คู่บน [แคปภาพ | อัดคลิป] + 6 มุม + 360° + กรอบจอ -->
+  <!-- แถบปุ่มด้านซ้าย: เรียงแนวตั้งแถวเดียว แคปภาพ -> อัดคลิป -> 6 มุม -> 360° -> กรอบจอ -->
   <aside id="left-capture-hud" class="side-rail side-rail-left" aria-label="บันทึกภาพและวิดีโอ">
-    <div id="left-capture-pair" class="rail-pair-row">
-      <button id="btn-capture-snap" type="button" class="rail-btn rail-btn-snap" aria-label="แคปหน้าจอภาพนิ่ง" title="แคปภาพนิ่งมุมปัจจุบัน (.png)">
-        <span class="rail-btn-icon">📷</span>
-        <span class="rail-btn-label" id="capture-snap-label">แคปภาพ</span>
-      </button>
-      <button id="btn-record-clip" type="button" class="rail-btn rail-btn-clip" aria-pressed="false" aria-label="อัดคลิปวิดีโอมุมกล้องปัจจุบัน" title="อัดคลิปวิดีโอมุมกล้องปัจจุบัน (ไม่หมุนกล้องอัตโนมัติ)">
-        <span class="rail-btn-icon" id="record-clip-icon">🎬</span>
-        <span class="rail-btn-label" id="record-clip-label">อัดคลิป</span>
-      </button>
-    </div>
+    <button id="btn-capture-snap" type="button" class="rail-btn rail-btn-snap" aria-label="แคปหน้าจอภาพนิ่ง" title="แคปภาพนิ่งมุมปัจจุบัน (.png)">
+      <span class="rail-btn-icon">📷</span>
+      <span class="rail-btn-label" id="capture-snap-label">แคปภาพ</span>
+    </button>
+    <button id="btn-record-clip" type="button" class="rail-btn rail-btn-clip" aria-pressed="false" aria-label="อัดคลิปวิดีโอมุมกล้องปัจจุบัน" title="อัดคลิปวิดีโอมุมกล้องปัจจุบัน (ไม่หมุนกล้องอัตโนมัติ)">
+      <span class="rail-btn-icon" id="record-clip-icon">🎬</span>
+      <span class="rail-btn-label" id="record-clip-label">อัดคลิป</span>
+    </button>
     <button id="btn-capture-6" type="button" class="rail-btn rail-btn-capture" aria-label="บันทึกภาพ 6 มุมอัตโนมัติ" title="บันทึกภาพ 6 มุมอัตโนมัติ (ตาราง 3×2)">
       <span class="rail-btn-icon">📸</span>
       <span class="rail-btn-label" id="capture-6-label">6 มุม</span>
@@ -263,52 +261,35 @@
     </button>
   </aside>
 
-  <!-- แผงรวม: ตรวจโมเดล & มุมกล้อง (รวมจุดโฟกัส + มุมกล้อง 7 มุมไม่ซ้ำ + หมุนช้า 360° + ตรวจวัสดุ/กระดูก) -->
-  <section id="inspect-drawer" class="side-drawer inspect-drawer" aria-hidden="true" aria-label="แผงตรวจโมเดลและมุมกล้อง">
-    <div class="inspect-section">
-      <div class="cam-section-label">จุดโฟกัส</div>
-      <div class="cam-focus-grid" role="group" aria-label="เลือกจุดโฟกัส">
-        <button type="button" class="cam-chip cam-focus-btn active" data-focus="full">เต็มตัว</button>
-        <button type="button" class="cam-chip cam-focus-btn" data-focus="face">ใบหน้า</button>
-        <button type="button" class="cam-chip cam-focus-btn" data-focus="upper">ช่วงบน</button>
-        <button type="button" class="cam-chip cam-focus-btn" data-focus="lower">ช่วงล่าง</button>
-        <button type="button" class="cam-chip cam-focus-btn" data-focus="feet">รองเท้า/พื้น</button>
-      </div>
+  <!-- เลเยอร์จุดโฟกัส + มุมกล้องแบบป้ายลอยพร้อมเส้นชี้ข้างตัวละคร (สไตล์เดียวกับโหมดเสื้อผ้า ไม่บังตัวละคร) -->
+  <section id="inspect-drawer" class="inspect-callout-layer" aria-hidden="true" aria-label="แผงตรวจโมเดลและมุมกล้อง">
+    <svg id="inspect-callout-svg" class="clothing-callout-svg" aria-hidden="true"></svg>
+    <div id="inspect-focus-pins" class="clothing-callout-pins" role="group" aria-label="เลือกจุดโฟกัส">
+      <button type="button" class="callout-pin inspect-focus-pin cam-focus-btn" data-focus="face"><span class="callout-pin-dot"></span><span>ใบหน้า</span></button>
+      <button type="button" class="callout-pin inspect-focus-pin cam-focus-btn" data-focus="upper"><span class="callout-pin-dot"></span><span>ลำตัว</span></button>
+      <button type="button" class="callout-pin inspect-focus-pin cam-focus-btn active" data-focus="full"><span class="callout-pin-dot"></span><span>เต็มตัว</span></button>
+      <button type="button" class="callout-pin inspect-focus-pin cam-focus-btn" data-focus="lower"><span class="callout-pin-dot"></span><span>ช่วงล่าง</span></button>
+      <button type="button" class="callout-pin inspect-focus-pin cam-focus-btn" data-focus="feet"><span class="callout-pin-dot"></span><span>รองเท้า/พื้น</span></button>
     </div>
-
-    <div class="inspect-section">
-      <div class="cam-section-label">มุมกล้อง</div>
-      <div class="cam-angle-row" role="group" aria-label="เลือกมุมกล้อง">
-        <button type="button" class="cam-chip cam-angle-btn active" data-angle="front">หน้า 0°</button>
-        <button type="button" class="cam-chip cam-angle-btn" data-angle="angle">เฉียง 45°</button>
-        <button type="button" class="cam-chip cam-angle-btn" data-angle="side">ข้าง 90°</button>
-        <button type="button" class="cam-chip cam-angle-btn" data-angle="backAngle">หลังเฉียง 135°</button>
-        <button type="button" class="cam-chip cam-angle-btn" data-angle="back">หลัง 180°</button>
-        <button type="button" class="cam-chip cam-angle-btn" data-angle="top">บน</button>
-        <button type="button" class="cam-chip cam-angle-btn" data-angle="low">เสยล่าง</button>
-      </div>
-      <button id="btn-camera-reset" type="button" class="cam-reset-btn">🔄 รีเซ็ตมุมเริ่มต้น</button>
+    <div id="inspect-angle-pins" class="inspect-angle-pins" role="group" aria-label="เลือกมุมกล้อง">
+      <button type="button" class="callout-pin inspect-angle-pin cam-angle-btn active" data-angle="front">หน้า 0°</button>
+      <button type="button" class="callout-pin inspect-angle-pin cam-angle-btn" data-angle="angle">เฉียง 45°</button>
+      <button type="button" class="callout-pin inspect-angle-pin cam-angle-btn" data-angle="side">ข้าง 90°</button>
+      <button type="button" class="callout-pin inspect-angle-pin cam-angle-btn" data-angle="backAngle">หลัง 135°</button>
+      <button type="button" class="callout-pin inspect-angle-pin cam-angle-btn" data-angle="back">หลัง 180°</button>
+      <button type="button" class="callout-pin inspect-angle-pin cam-angle-btn" data-angle="top">บน</button>
+      <button type="button" class="callout-pin inspect-angle-pin cam-angle-btn" data-angle="low">เสยล่าง</button>
+      <button id="btn-camera-reset" type="button" class="callout-pin inspect-angle-pin is-reset">🔄 รีเซ็ตมุม</button>
     </div>
-
-    <div class="inspect-section">
-      <div class="cam-section-label">หมุนช้าอัตโนมัติ (360° Orbit)</div>
-      <div class="inspect-turntable-row">
-        <button id="btn-inspect-turntable" type="button" class="cam-chip inspect-turntable-btn" aria-pressed="false">🔄 หมุนช้า 360°</button>
-        <div class="inspect-speed-group" role="group" aria-label="ความเร็วหมุนรอบตัว">
-          <button type="button" class="cam-chip inspect-speed-btn active" data-inspect-speed="12">12 วิ</button>
-          <button type="button" class="cam-chip inspect-speed-btn" data-inspect-speed="18">18 วิ</button>
-        </div>
+    <div class="inspect-bottom-dock">
+      <div class="inspect-tools-bar" role="group" aria-label="ตรวจวัสดุและกระดูก">
+        <button id="btn-inspect-hide-hair" type="button" class="callout-quick-btn" aria-pressed="false">💇 ซ่อนผม</button>
+        <button id="btn-inspect-clay-mode" type="button" class="callout-quick-btn" aria-pressed="false">🗿 ผิวปูน</button>
+        <button id="btn-inspect-ai-skeleton" type="button" class="callout-quick-btn" aria-pressed="false">🦴 กระดูก AI</button>
       </div>
-    </div>
-
-    <div class="inspect-section">
-      <div class="cam-section-label">ตรวจวัสดุ &amp; โครงกระดูก</div>
-      <div class="inspect-material-grid">
-        <button id="btn-inspect-hide-hair" type="button" class="cam-chip" aria-pressed="false">💇 ซ่อนผม (ปิด)</button>
-        <button id="btn-inspect-hide-eyes" type="button" class="cam-chip" aria-pressed="false">👁️ ซ่อนตา (ปิด)</button>
-        <button id="btn-inspect-clay-mode" type="button" class="cam-chip" aria-pressed="false" style="grid-column: span 2;">🗿 ผิวปูน (ปิด)</button>
-        <button id="btn-inspect-skeleton" type="button" class="cam-chip" aria-pressed="false">✋ ดึงจัดท่า (ปิด)</button>
-        <button id="btn-inspect-ai-skeleton" type="button" class="cam-chip" aria-pressed="false">🦴 กระดูก AI (ปิด)</button>
+      <div class="inspect-float-bar">
+        <button id="btn-inspect-turntable" type="button" class="callout-quick-btn inspect-orbit-btn" aria-pressed="false">🔄 หมุน 360°</button>
+        <button id="btn-inspect-close" type="button" class="callout-quick-btn is-close">✕ ปิด</button>
       </div>
     </div>
   </section>
@@ -326,6 +307,7 @@
     </div>
     <div class="pose-float-bar">
       <button id="btn-walk-mode" type="button" class="callout-quick-btn walk-mode-toggle" aria-pressed="false">🚶 เดินอิสระ</button>
+      <button id="btn-inspect-skeleton" type="button" class="callout-quick-btn" aria-pressed="false">✋ ดึงจัดท่า</button>
       <button id="btn-pose-close" type="button" class="callout-quick-btn is-close">✕ ปิด</button>
     </div>
   </section>
