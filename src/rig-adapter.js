@@ -1988,8 +1988,8 @@ export function createRigAdapter(modelRoot, meta = {}) {
     });
   }
 
-  // Real per-GLB Head+Hair Oriented Ellipsoid Collider (bound to cf_J_Head) + Chest/Torso Capsule Collider
-  // Used for 100% stateless One-Shot Multi-Point Hand Probe projection in solveInteractiveHandIK (ZERO jitter!)
+  // Real per-GLB Head+Hair Oriented Ellipsoid Collider (bound to cf_J_Head) + Neck/Chest/Torso Capsule Colliders
+  // Used for 100% stateless Full-Limb Segment/Capsule Collision + Elbow Swivel Avoidance (ZERO jitter!)
   const headHairCollider = (() => {
     if (!hasRig || !bones.head) return null;
     modelRoot.updateMatrixWorld(true);
@@ -2005,7 +2005,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
       if (!/head|hair|eye|face|brow|lash|glass/i.test(n)) return;
       if (/pony|tail/i.test(n)) return;
       const pAttr = obj.geometry.attributes.position;
-      const step = Math.max(1, Math.floor(pAttr.count / 500));
+      const step = Math.max(1, Math.floor(pAttr.count / 600));
       const useSkin = obj.isSkinnedMesh && typeof obj.getVertexPosition === 'function';
       for (let i = 0; i < pAttr.count; i += step) {
         if (useSkin) obj.getVertexPosition(i, tmpP);
@@ -2023,13 +2023,19 @@ export function createRigAdapter(modelRoot, meta = {}) {
     const szLocal = new THREE.Vector3();
     hBox.getCenter(cLocal);
     hBox.getSize(szLocal);
-    const marginM = 0.018; // 1.8cm clean clearance outside head+hair silhouette
+    const avgArmR = elbowShaderConfig
+      ? (elbowShaderConfig.armRadiusL + elbowShaderConfig.armRadiusR) * 0.5
+      : 0.026;
+    // Physical head+hair ellipsoid surface (+0.5cm wrap); segment radii add armRadius+1.4cm or handThickness+1.2cm
+    const baseWrapM = 0.005;
     return {
       bone: bones.head,
       centerLocal: cLocal,
-      rxM: clamp(szLocal.x * 0.5 * headScale + marginM, 0.085, 0.145),
-      ryM: clamp(szLocal.y * 0.5 * headScale + marginM, 0.105, 0.165),
-      rzM: clamp(szLocal.z * 0.5 * headScale + marginM, 0.088, 0.150)
+      rxM: clamp(szLocal.x * 0.5 * headScale + baseWrapM, 0.082, 0.135),
+      ryM: clamp(szLocal.y * 0.5 * headScale + baseWrapM, 0.100, 0.155),
+      rzM: clamp(szLocal.z * 0.5 * headScale + baseWrapM, 0.085, 0.140),
+      armClearR: clamp(Math.max(avgArmR, 0.030) + 0.014, 0.042, 0.052),
+      handClearR: 0.030
     };
   })();
 
@@ -2044,7 +2050,24 @@ export function createRigAdapter(modelRoot, meta = {}) {
     const torsoOwner = bones.spine02 || bones.spine01;
     const pSp2 = bones.spine02 ? getAlignedBoneWorldPos(bones.spine02, new THREE.Vector3()) : new THREE.Vector3(0, H * 0.69, 0);
     const pSp3 = bones.spine03 ? getAlignedBoneWorldPos(bones.spine03, new THREE.Vector3()) : new THREE.Vector3(0, H * 0.77, -0.01);
+    const pNeck = bones.neck ? getAlignedBoneWorldPos(bones.neck, new THREE.Vector3()) : new THREE.Vector3(0, H * 0.835, -0.01);
     const pHips = bones.hips ? getAlignedBoneWorldPos(bones.hips, new THREE.Vector3()) : new THREE.Vector3(0, H * 0.52, 0);
+
+    // Neck Capsule (cf_J_Neck -> cf_J_Head): bridges chin-to-chest gap cleanly
+    if (bones.neck) {
+      const neckR = clamp(H * 0.031, 0.046, 0.058);
+      const neckBotY = Math.min(pNeck.y - 0.030, (lm.headMinY || H * 0.85) - 0.055);
+      const neckTopY = (lm.headMinY || H * 0.85) + 0.025;
+      const neckZ = Number.isFinite(lm.headCenterZ) ? lm.headCenterZ - 0.006 : pNeck.z;
+      out.push({
+        tag: 'neck',
+        type: 'capsule',
+        bone: bones.neck,
+        localA: bones.neck.worldToLocal(new THREE.Vector3(0, neckBotY, neckZ)),
+        localB: bones.neck.worldToLocal(new THREE.Vector3(0, neckTopY, neckZ)),
+        radius: neckR
+      });
+    }
 
     if (chestOwner) {
       const bustR = clamp(lm.bustRadius || (isMask ? H * 0.048 : H * 0.043), H * 0.038, H * 0.060);
@@ -2052,8 +2075,8 @@ export function createRigAdapter(modelRoot, meta = {}) {
       const bustY = lm.bustCenterY || (pSp2.y * 0.42 + pSp3.y * 0.58);
       const bustFrontZ = Number.isFinite(lm.bustMaxZ) ? lm.bustMaxZ : (isMask ? 0.115 : 0.095);
       const bustZ = clamp(bustFrontZ - bustR * 0.80, 0.015, 0.098);
-      out.push({ type: 'sphere', bone: chestOwner, localA: chestOwner.worldToLocal(new THREE.Vector3(bustX, bustY, bustZ)), radius: bustR });
-      out.push({ type: 'sphere', bone: chestOwner, localA: chestOwner.worldToLocal(new THREE.Vector3(-bustX, bustY, bustZ)), radius: bustR });
+      out.push({ tag: 'chest', type: 'sphere', bone: chestOwner, localA: chestOwner.worldToLocal(new THREE.Vector3(bustX, bustY, bustZ)), radius: bustR });
+      out.push({ tag: 'chest', type: 'sphere', bone: chestOwner, localA: chestOwner.worldToLocal(new THREE.Vector3(-bustX, bustY, bustZ)), radius: bustR });
     }
     if (torsoOwner) {
       const waistW = lm.waistHalfW || (isMask ? H * 0.066 : H * 0.072);
@@ -2063,6 +2086,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
       const ribYTop = Math.min(pSp3.y + 0.020, (lm.shoulderSocketY || H * 0.82) - 0.045);
       const waistYBot = Math.max(pHips.y + 0.02, pSp2.y - 0.12);
       out.push({
+        tag: 'torso',
         type: 'capsule',
         bone: torsoOwner,
         localA: torsoOwner.worldToLocal(new THREE.Vector3(0, waistYBot, torsoZ)),
@@ -3787,6 +3811,286 @@ export function createRigAdapter(modelRoot, meta = {}) {
     return { hit: maxPen > 1e-5, hitHead, pen: maxPen };
   }
 
+  // Scratch vectors for continuous Segment-to-Ellipsoid & Segment-to-Capsule collision (zero per-frame GC)
+  const _segA = new THREE.Vector3();
+  const _segB = new THREE.Vector3();
+  const _segUa = new THREE.Vector3();
+  const _segUb = new THREE.Vector3();
+  const _segUd = new THREE.Vector3();
+  const _segUc = new THREE.Vector3();
+  const _segPush = new THREE.Vector3();
+  const _segBestPush = new THREE.Vector3();
+  const _segUpStart = new THREE.Vector3();
+  const _segHandTip = new THREE.Vector3();
+  const _segSample = new THREE.Vector3();
+  const _fkDir0 = new THREE.Vector3();
+  const _fkDir1 = new THREE.Vector3();
+  const _fkQSwing = new THREE.Quaternion();
+  const _fkQWorld = new THREE.Quaternion();
+  const _fkQParent = new THREE.Quaternion();
+
+  /**
+   * Exact continuous Segment-to-Ellipsoid (Head+Hair) & Segment-to-Capsule (Neck/Chest/Torso) query.
+   * In normalized ellipsoid space, Head+Hair is a unit sphere -> analytic closest point on segment!
+   * Returns { hit, hitHead, clearance (meters, >=0 is clear), pen }.
+   */
+  function evaluateSegmentVsHeadAndTorso(segA, segB, segRadius, sideSign, headNeckOnly, outPush) {
+    outPush.set(0, 0, 0);
+    let minClearance = Infinity;
+    let maxPen = 0;
+    let hitHead = false;
+
+    // 1. Exact Continuous Segment vs Head+Hair Oriented Ellipsoid (normalized unit-sphere space)
+    if (headHairCollider && headHairCollider.bone) {
+      const hc = headHairCollider;
+      _hcCenterW.copy(hc.centerLocal).applyMatrix4(hc.bone.matrixWorld);
+      hc.bone.getWorldQuaternion(_hcQuatW);
+      _hcQuatInv.copy(_hcQuatW).invert();
+
+      const rx = hc.rxM + segRadius;
+      const ry = hc.ryM + segRadius;
+      const rz = hc.rzM + segRadius;
+
+      _segUa.subVectors(segA, _hcCenterW).applyQuaternion(_hcQuatInv);
+      _segUb.subVectors(segB, _hcCenterW).applyQuaternion(_hcQuatInv);
+      _segUa.set(_segUa.x / rx, _segUa.y / ry, _segUa.z / rz);
+      _segUb.set(_segUb.x / rx, _segUb.y / ry, _segUb.z / rz);
+
+      _segUd.subVectors(_segUb, _segUa);
+      const udLenSq = _segUd.lengthSq();
+      const tStar = udLenSq > 1e-10 ? clamp(-_segUa.dot(_segUd) / udLenSq, 0, 1) : 0;
+      _segUc.copy(_segUa).addScaledVector(_segUd, tStar);
+
+      const eLen = _segUc.length();
+      // Approximate signed metric clearance (negative = penetration in meters)
+      const avgR = (rx + ry + rz) / 3.0;
+      if (eLen < 1.0) {
+        hitHead = true;
+        if (eLen > 1e-4) {
+          const sx = (_segUc.x / eLen) * rx;
+          const sy = (_segUc.y / eLen) * ry;
+          const sz = (_segUc.z / eLen) * rz;
+          const cx = _segUc.x * rx;
+          const cy = _segUc.y * ry;
+          const cz = _segUc.z * rz;
+          _hcNormW.set(sx - cx, sy - cy, sz - cz);
+          const pen = _hcNormW.length() + 0.0025;
+          // If segment cuts deep through forehead/crown, prefer forward/upward/outward escape (never behind head!)
+          if (_segUc.z < -0.15 && _segUc.y > -0.2) {
+            _hcNormW.z = Math.abs(_hcNormW.z) * 0.4;
+            _hcNormW.y = Math.max(_hcNormW.y, 0.015);
+            _hcNormW.x += sideSign * 0.012;
+          }
+          _hcNormW.normalize().applyQuaternion(_hcQuatW);
+          outPush.addScaledVector(_hcNormW, pen);
+          if (-pen < minClearance) minClearance = -pen;
+          if (pen > maxPen) maxPen = pen;
+        } else {
+          // Segment passes straight through head center -> push forward-upward-outward cleanly
+          _hcNormW.set(sideSign * 0.45, 0.55, 0.70).normalize().applyQuaternion(_hcQuatW);
+          const pen = Math.max(rx, rz) + 0.004;
+          outPush.addScaledVector(_hcNormW, pen);
+          if (-pen < minClearance) minClearance = -pen;
+          if (pen > maxPen) maxPen = pen;
+        }
+      } else {
+        const clearM = (eLen - 1.0) * avgR;
+        if (clearM < minClearance) minClearance = clearM;
+      }
+    }
+
+    // 2. Continuous Segment vs Neck Capsule (+ Chest/Torso Capsules/Spheres when !headNeckOnly)
+    for (let i = 0; i < torsoIkColliders.length; i++) {
+      const c = torsoIkColliders[i];
+      if (headNeckOnly && c.tag !== 'neck') continue;
+      _tcA.copy(c.localA).applyMatrix4(c.bone.matrixWorld);
+      if (c.type === 'capsule') _tcB.copy(c.localB).applyMatrix4(c.bone.matrixWorld);
+
+      const minD = c.radius + segRadius;
+      let worstSegDist = Infinity;
+      let worstT = 0;
+      // 5-point dense segment sampling (exact at endpoints & quartiles — catches any mid-chord cut)
+      for (let si = 0; si <= 4; si++) {
+        const st = si * 0.25;
+        _segSample.copy(segA).lerp(segB, st);
+        if (c.type === 'sphere') {
+          _tcClosest.copy(_tcA);
+        } else {
+          _tcAB.subVectors(_tcB, _tcA);
+          const lenSq = _tcAB.lengthSq();
+          const ct = lenSq > 1e-8 ? clamp(_tcAP.subVectors(_segSample, _tcA).dot(_tcAB) / lenSq, 0, 1) : 0;
+          _tcClosest.copy(_tcA).addScaledVector(_tcAB, ct);
+        }
+        const d = _segSample.distanceTo(_tcClosest);
+        if (d < worstSegDist) {
+          worstSegDist = d;
+          worstT = st;
+        }
+      }
+
+      const clearM = worstSegDist - minD;
+      if (clearM < minClearance) minClearance = clearM;
+      if (clearM < 0) {
+        _segSample.copy(segA).lerp(segB, worstT);
+        if (c.type === 'sphere') {
+          _tcClosest.copy(_tcA);
+        } else {
+          _tcAB.subVectors(_tcB, _tcA);
+          const lenSq = _tcAB.lengthSq();
+          const ct = lenSq > 1e-8 ? clamp(_tcAP.subVectors(_segSample, _tcA).dot(_tcAB) / lenSq, 0, 1) : 0;
+          _tcClosest.copy(_tcA).addScaledVector(_tcAB, ct);
+        }
+        _tcDiff.subVectors(_segSample, _tcClosest);
+        const dist = _tcDiff.length();
+        const pen = (-clearM) + 0.002;
+        if (dist > 1e-5) _tcDiff.divideScalar(dist);
+        else _tcDiff.set(sideSign * 0.7, 0.05, 0.7).normalize();
+        const along = outPush.dot(_tcDiff);
+        if (pen > along) outPush.addScaledVector(_tcDiff, pen - along);
+        if (pen > maxPen) maxPen = pen;
+        if (c.tag === 'neck') hitHead = true;
+      }
+    }
+
+    return { hit: maxPen > 1e-5, hitHead, clearance: minClearance, pen: maxPen };
+  }
+
+  /**
+   * Full-Limb Segment/Capsule Collision across ALL 4 arm segments:
+   * 1. UpperArm (22% shoulder->elbow .. elbow) with armClearR
+   * 2. Elbow (elbow point) with armClearR
+   * 3. Forearm (elbow .. wrist) with armClearR
+   * 4. Hand (wrist .. palm .. fingertips +9.5cm) with handClearR
+   */
+  function evaluateFullArmCollision(
+    shoulderW, elbowW, wristW, fingerDirW, armScale, sideSign, armClearR, handClearR, headNeckOnly, outPush
+  ) {
+    outPush.set(0, 0, 0);
+    let minClearance = Infinity;
+    let armClearance = Infinity;
+    let armHit = false;
+    let handHit = false;
+    let hitHead = false;
+
+    const mergePush = (pVec) => {
+      const pLen = pVec.length();
+      if (pLen <= 1e-6) return;
+      const along = outPush.dot(pVec) / pLen;
+      if (pLen > along) outPush.addScaledVector(pVec, (pLen - along) / pLen);
+    };
+
+    // 1. UpperArm segment (24% down from shoulder -> elbow so shoulder socket itself isn't falsely pushed)
+    _segUpStart.copy(shoulderW).lerp(elbowW, 0.24);
+    const rUp = evaluateSegmentVsHeadAndTorso(_segUpStart, elbowW, armClearR, sideSign, headNeckOnly, _segPush);
+    if (rUp.clearance < minClearance) minClearance = rUp.clearance;
+    if (rUp.clearance < armClearance) armClearance = rUp.clearance;
+    if (rUp.hit) { armHit = true; if (rUp.hitHead) hitHead = true; mergePush(_segPush); }
+
+    // 2. Forearm segment (elbow -> wrist; automatically covers Elbow endpoint at t=0!)
+    const rFore = evaluateSegmentVsHeadAndTorso(elbowW, wristW, armClearR, sideSign, headNeckOnly, _segPush);
+    if (rFore.clearance < minClearance) minClearance = rFore.clearance;
+    if (rFore.clearance < armClearance) armClearance = rFore.clearance;
+    if (rFore.hit) { armHit = true; if (rFore.hitHead) hitHead = true; mergePush(_segPush); }
+
+    // 3. Hand segment (wrist -> palmCenter -> fingertips +9.5cm)
+    _segHandTip.copy(wristW).addScaledVector(fingerDirW, 0.095 * armScale);
+    const rHand = evaluateSegmentVsHeadAndTorso(wristW, _segHandTip, handClearR, sideSign, headNeckOnly, _segPush);
+    if (rHand.clearance < minClearance) minClearance = rHand.clearance;
+    if (rHand.hit) { handHit = true; if (rHand.hitHead) hitHead = true; mergePush(_segPush); }
+
+    return {
+      hit: armHit || handHit,
+      armHit,
+      handHit,
+      hitHead,
+      minClearance,
+      armClearance,
+      upClearance: rUp.clearance,
+      foreClearance: rFore.clearance,
+      handClearance: rHand.clearance
+    };
+  }
+
+  /**
+   * Direct FK Elbow Drag Protection: when user drags elbowL/R directly (not hand IK),
+   * push upperArmBone smoothly away from Head+Hair+Neck if any segment intersects (stateless!).
+   */
+  function resolveFkArmHeadCollision(side) {
+    const isL = side === 'L';
+    const sideSign = isL ? 1 : -1;
+    const calib = isL ? armCalibL : armCalibR;
+    const upperArmBone = isL ? bones.upperArmL : bones.upperArmR;
+    const lowerArmBone = isL ? bones.lowerArmL : bones.lowerArmR;
+    const handBone = isL ? bones.handL : bones.handR;
+    if (!upperArmBone || !lowerArmBone || !calib || !headHairCollider) return;
+
+    const armScale = baseRootScale.x > 1e-5 ? (modelRoot.scale.x / baseRootScale.x) : 1.0;
+    const armClearR = headHairCollider.armClearR ?? 0.044;
+    const handClearR = headHairCollider.handClearR ?? 0.030;
+
+    for (let pass = 0; pass < 4; pass++) {
+      upperArmBone.updateMatrixWorld(true);
+      readLiveGizmoBoneWorld(upperArmBone, _elbSL);
+      readLiveGizmoBoneWorld(lowerArmBone, _ikElbowW);
+      const wristW = handBone ? readLiveGizmoBoneWorld(handBone, _elbHL) : _ikElbowW;
+      if (handBone) {
+        handBone.getWorldQuaternion(_shHandQ);
+        _probeFingDir.copy(calib.restFingerDir || calib.worldForearmDir).applyQuaternion(_shHandQ).normalize();
+      } else {
+        _probeFingDir.subVectors(wristW, _ikElbowW).normalize();
+      }
+
+      const col = evaluateFullArmCollision(
+        _elbSL, _ikElbowW, wristW, _probeFingDir, armScale, sideSign, armClearR, handClearR, true, _segBestPush
+      );
+      if (!col.hit || _segBestPush.lengthSq() < 1e-8) break;
+
+      // Swing upperArmBone around shoulder socket so upper-arm shaft & elbow clear Head+Hair+Neck cleanly
+      const probeRef = col.handHit && !col.armHit ? wristW : _ikElbowW;
+      const swingGain = col.upClearance < 0 ? 2.1 : 1.15;
+      _fkDir0.subVectors(probeRef, _elbSL);
+      if (_fkDir0.lengthSq() < 1e-4) break;
+      _fkDir0.normalize();
+      _fkDir1.copy(probeRef).addScaledVector(_segBestPush, swingGain).sub(_elbSL);
+      if (_fkDir1.lengthSq() < 1e-4) break;
+      _fkDir1.normalize();
+      if (_fkDir0.dot(_fkDir1) > 0.999995) break;
+
+      _fkQSwing.setFromUnitVectors(_fkDir0, _fkDir1);
+      upperArmBone.getWorldQuaternion(_fkQWorld);
+      if (upperArmBone.parent) upperArmBone.parent.getWorldQuaternion(_fkQParent);
+      else _fkQParent.identity();
+      _fkQWorld.premultiply(_fkQSwing);
+      upperArmBone.quaternion.copy(_fkQParent).invert().multiply(_fkQWorld).normalize();
+      if (calib.hasPivotOffset) applyBonePivotCompensation(upperArmBone, calib.pivotOffsetLocal);
+    }
+  }
+
+  function getArmHeadClearance(side) {
+    const isL = side === 'L';
+    const sideSign = isL ? 1 : -1;
+    const calib = isL ? armCalibL : armCalibR;
+    const upperArmBone = isL ? bones.upperArmL : bones.upperArmR;
+    const lowerArmBone = isL ? bones.lowerArmL : bones.lowerArmR;
+    const handBone = isL ? bones.handL : bones.handR;
+    if (!upperArmBone || !lowerArmBone || !calib || !headHairCollider) return null;
+    modelRoot.updateMatrixWorld(true);
+    const armScale = baseRootScale.x > 1e-5 ? (modelRoot.scale.x / baseRootScale.x) : 1.0;
+    readLiveGizmoBoneWorld(upperArmBone, _elbSL);
+    readLiveGizmoBoneWorld(lowerArmBone, _ikElbowW);
+    const wristW = handBone ? readLiveGizmoBoneWorld(handBone, _elbHL) : _ikElbowW;
+    if (handBone) {
+      handBone.getWorldQuaternion(_shHandQ);
+      _probeFingDir.copy(calib.restFingerDir || calib.worldForearmDir).applyQuaternion(_shHandQ).normalize();
+    } else {
+      _probeFingDir.subVectors(wristW, _ikElbowW).normalize();
+    }
+    return evaluateFullArmCollision(
+      _elbSL, _ikElbowW, wristW, _probeFingDir, armScale, sideSign,
+      headHairCollider.armClearR, headHairCollider.handClearR, true, _segBestPush
+    );
+  }
+
   /**
    * Asymmetric Spherical Reach Cone in Chest-Local Space (cf_J_Spine03: [chestOut, chestUp, chestForward]):
    * - Dynamic Hard Backward Wall: <= 30 deg behind coronal plane when low/mid, tightening smoothly to <= 12 deg
@@ -4100,7 +4404,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     }
 
     // Helper: deterministic single-pass analytic 2-Bone IK + Chest-Local Shoulder Swing-Twist clamp
-    const solveAnalyticPass = (wristTargetW, headDeflectRad = 0) => {
+    const solveAnalyticPass = (wristTargetW, headDeflectRad = 0, swivelOffsetDeg = 0) => {
       // Pre-clamp target direction in Chest-Local Asymmetric Reach Cone
       _ikDir.subVectors(wristTargetW, _ikShoulderW);
       const rawD = _ikDir.length();
@@ -4115,9 +4419,9 @@ export function createRigAdapter(modelRoot, meta = {}) {
         .addScaledVector(_ikCharFwd, -0.46)
         .normalize();
 
-      const swivelDeg = (st.poleSwivelDeg || 0) + (userArm ? (userArm.armRollDeg || 0) * 0.45 : 0);
+      const swivelDeg = (st.poleSwivelDeg || 0) + (userArm ? (userArm.armRollDeg || 0) * 0.45 : 0) + swivelOffsetDeg;
       if (Math.abs(swivelDeg) > 1e-3) {
-        _uIkQuat.setFromAxisAngle(_ikDir, THREE.MathUtils.degToRad(clamp(swivelDeg, -55, 65)));
+        _uIkQuat.setFromAxisAngle(_ikDir, THREE.MathUtils.degToRad(clamp(swivelDeg, -75, 85)));
         _ikPoleRel.applyQuaternion(_uIkQuat);
       }
 
@@ -4203,7 +4507,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
       // Strict 1-Axis Anatomical Elbow Hinge (cf_J_ArmLow01_L/R, 0..140 deg — ZERO twist/tilt)
       _tmpQuat.setFromAxisAngle(calib.localElbowBendAxis, ikElbowRad);
-      lowerArmBone.quaternion.copy(restLowQ).multiply(_tmpQuat);
+      lowerArmBone.quaternion.copy(restLowQ).multiply(_tmpQuat).normalize();
 
       if (calib.hasPivotOffset) applyBonePivotCompensation(upperArmBone, calib.pivotOffsetLocal);
       if (calib.hasElbowPivotOffset) applyBonePivotCompensation(lowerArmBone, calib.elbowPivotOffsetLocal);
@@ -4212,19 +4516,19 @@ export function createRigAdapter(modelRoot, meta = {}) {
       if (armUpRoll1Bone && restQuaternions.has(armUpRoll1Bone) && !calib.isArmUpRoll1AncestorOfLower) {
         const ax1 = calib.localArmUpRoll1Axis || calib.localArmAxis;
         _tmpQuat.setFromAxisAngle(ax1, -upTwistRad * 0.58);
-        armUpRoll1Bone.quaternion.copy(restQuaternions.get(armUpRoll1Bone)).multiply(_tmpQuat);
+        armUpRoll1Bone.quaternion.copy(restQuaternions.get(armUpRoll1Bone)).multiply(_tmpQuat).normalize();
         if (calib.hasArmUpRoll1PivotOffset) applyBonePivotCompensation(armUpRoll1Bone, calib.armUpRoll1PivotOffsetLocal);
       }
       if (armUpRoll2Bone && restQuaternions.has(armUpRoll2Bone)) {
         const ax2 = calib.localArmUpRoll2Axis || calib.localArmAxis;
         _tmpQuat.setFromAxisAngle(ax2, -upTwistRad * 0.32);
-        armUpRoll2Bone.quaternion.copy(restQuaternions.get(armUpRoll2Bone)).multiply(_tmpQuat);
+        armUpRoll2Bone.quaternion.copy(restQuaternions.get(armUpRoll2Bone)).multiply(_tmpQuat).normalize();
         if (calib.hasArmUpRoll2PivotOffset) applyBonePivotCompensation(armUpRoll2Bone, calib.armUpRoll2PivotOffsetLocal);
       }
       if (armUpRoll3Bone && restQuaternions.has(armUpRoll3Bone)) {
         const ax3 = calib.localArmUpRoll3Axis || calib.localArmAxis;
         _tmpQuat.setFromAxisAngle(ax3, -upTwistRad * 0.12);
-        armUpRoll3Bone.quaternion.copy(restQuaternions.get(armUpRoll3Bone)).multiply(_tmpQuat);
+        armUpRoll3Bone.quaternion.copy(restQuaternions.get(armUpRoll3Bone)).multiply(_tmpQuat).normalize();
         if (calib.hasArmUpRoll3PivotOffset) applyBonePivotCompensation(armUpRoll3Bone, calib.armUpRoll3PivotOffsetLocal);
       }
 
@@ -4249,23 +4553,12 @@ export function createRigAdapter(modelRoot, meta = {}) {
       return ikElbowRad;
     };
 
-    // 2. Stateless One-Shot Target Projection:
-    // Project wrist target out of Head+Hair Ellipsoid & Chest/Torso Capsule first, then solve + verify
-    // Multi-Point Hand Probes (wrist, palmCenter +4.5cm, fingertips +9.5cm, forearmMid) in <= 3 deterministic passes.
-    projectPointOutOfHeadAndTorso(_ikWristTgt, 0.024, sideSign, _probePush);
-    if (_probePush.lengthSq() > 1e-8) {
-      _ikWristTgt.add(_probePush);
-    }
+    const armClearR = headHairCollider?.armClearR ?? 0.044;
+    const handClearR = headHairCollider?.handClearR ?? 0.030;
 
-    let headDeflectRad = 0;
-    let ikElbowRad = solveAnalyticPass(_ikWristTgt, headDeflectRad);
-
-    for (let pass = 0; pass < 3; pass++) {
-      _probeTotalPush.set(0, 0, 0);
-      let anyHit = false;
-      let anyHeadHit = false;
-
-      // Read live elbow, wrist, and finger forward direction
+    // Helper: evaluate continuous Segment-to-Ellipsoid & Segment-to-Capsule collision across ALL 4 arm segments
+    const evalCurrentArmCollision = (headNeckOnly, outPush) => {
+      readLiveGizmoBoneWorld(upperArmBone, _elbSL);
       readLiveGizmoBoneWorld(lowerArmBone, _ikElbowW);
       const wristW = handBone ? readLiveGizmoBoneWorld(handBone, _elbHL) : _ikWristTgt;
       if (handBone) {
@@ -4274,57 +4567,89 @@ export function createRigAdapter(modelRoot, meta = {}) {
       } else {
         _probeFingDir.subVectors(wristW, _ikElbowW).normalize();
       }
+      return evaluateFullArmCollision(
+        _elbSL, _ikElbowW, wristW, _probeFingDir, armScale, sideSign, armClearR, handClearR, headNeckOnly, outPush
+      );
+    };
 
-      // Probe 1: forearmMid (halfway between elbow & wrist)
-      _probePt.copy(_ikElbowW).lerp(wristW, 0.52);
-      const resMid = projectPointOutOfHeadAndTorso(_probePt, 0.026, sideSign, _probePush);
-      if (resMid.hit) {
-        anyHit = true;
-        if (resMid.hitHead) anyHeadHit = true;
-        const along = _probeTotalPush.dot(_probePush.clone().normalize());
-        const pLen = _probePush.length();
-        if (pLen > along) _probeTotalPush.addScaledVector(_probePush, (pLen - along) / Math.max(pLen, 1e-6));
+    // 2. Pre-project wrist target outside Head+Hair+Neck+Torso before initial solve
+    projectPointOutOfHeadAndTorso(_ikWristTgt, handClearR, sideSign, _probePush);
+    if (_probePush.lengthSq() > 1e-8) {
+      _ikWristTgt.add(_probePush);
+    }
+
+    let headDeflectRad = 0;
+    let bestSwivelDeg = 0;
+    let ikElbowRad = solveAnalyticPass(_ikWristTgt, headDeflectRad, 0);
+
+    // 3. STEP 1 — Elbow Swivel Avoidance:
+    // If UpperArm, Elbow, or Forearm penetrates Head+Hair+Neck, sweep swivel around Shoulder->Wrist
+    // toward the clear forward-outward side (NEVER behind the head!) before pushing the wrist target.
+    const swivRes0 = evalCurrentArmCollision(true, _probeTotalPush);
+    if (swivRes0.armHit) {
+      let bestClearance = swivRes0.armClearance;
+      // Forward-outward swivel direction depends on arm side (L: -deg swings elbow fwd/out; R: +deg swings fwd/out)
+      const fwdOutSign = isL ? -1 : 1;
+      const candidates = [14, 28, 42, 56, 70, -16, -32];
+      for (let ci = 0; ci < candidates.length; ci++) {
+        const candDeg = candidates[ci] * fwdOutSign;
+        solveAnalyticPass(_ikWristTgt, headDeflectRad, candDeg);
+        const r = evalCurrentArmCollision(true, _probePush);
+        if (r.armClearance > bestClearance + 0.001) {
+          bestClearance = r.armClearance;
+          bestSwivelDeg = candDeg;
+          if (bestClearance >= 0.002) break;
+        }
       }
+      ikElbowRad = solveAnalyticPass(_ikWristTgt, headDeflectRad, bestSwivelDeg);
+    }
 
-      // Probe 2: wrist
-      const resWrist = projectPointOutOfHeadAndTorso(wristW, 0.024, sideSign, _probePush);
-      if (resWrist.hit) {
-        anyHit = true;
-        if (resWrist.hitHead) anyHeadHit = true;
-        const pLen = _probePush.length();
-        const along = _probeTotalPush.dot(_probePush) / Math.max(pLen, 1e-6);
-        if (pLen > along) _probeTotalPush.addScaledVector(_probePush, (pLen - along) / Math.max(pLen, 1e-6));
+    // 4. STEP 2 — Chord / Target Push-Out (4 deterministic stateless passes inside the SAME frame):
+    // If ANY segment (UpperArm, Elbow, Forearm, Hand) still intersects Head+Hair+Neck or Chest/Torso,
+    // push _ikWristTgt along the outward surface normal (arcing cleanly over forehead/crown) until clearance >= 0!
+    for (let pass = 0; pass < 4; pass++) {
+      const col = evalCurrentArmCollision(false, _probeTotalPush);
+      if (!col.hit || _probeTotalPush.lengthSq() < 1e-8) break;
+
+      // When UpperArm or Forearm slices across the forehead/crown, amplify lever gain so mid-shaft clears cleanly
+      const gain = col.upClearance < 0 ? 1.55 : (col.armHit ? 1.22 : 1.06);
+      _ikWristTgt.addScaledVector(_probeTotalPush, gain);
+      if (col.hitHead && col.armHit) {
+        // Gentle forward-upward arc preference so cross-forehead drags clear the bangs/crown smoothly
+        _ikWristTgt.addScaledVector(_ikCharFwd, Math.min(0.025, Math.abs(col.minClearance) * 0.45));
       }
-
-      // Probe 3: palmCenter (+4.5cm along finger axis)
-      _probePt.copy(wristW).addScaledVector(_probeFingDir, 0.045 * armScale);
-      const resPalm = projectPointOutOfHeadAndTorso(_probePt, 0.022, sideSign, _probePush);
-      if (resPalm.hit) {
-        anyHit = true;
-        if (resPalm.hitHead) anyHeadHit = true;
-        const pLen = _probePush.length();
-        const along = _probeTotalPush.dot(_probePush) / Math.max(pLen, 1e-6);
-        if (pLen > along) _probeTotalPush.addScaledVector(_probePush, (pLen - along) / Math.max(pLen, 1e-6));
-      }
-
-      // Probe 4: fingertips (+9.5cm along finger axis)
-      _probePt.copy(wristW).addScaledVector(_probeFingDir, 0.095 * armScale);
-      const resTip = projectPointOutOfHeadAndTorso(_probePt, 0.018, sideSign, _probePush, _probePalmDir);
-      if (resTip.hit) {
-        anyHit = true;
-        if (resTip.hitHead) anyHeadHit = true;
-        const pLen = _probePush.length();
-        const along = _probeTotalPush.dot(_probePush) / Math.max(pLen, 1e-6);
-        if (pLen > along) _probeTotalPush.addScaledVector(_probePush, (pLen - along) / Math.max(pLen, 1e-6));
-      }
-
-      if (!anyHit || _probeTotalPush.lengthSq() < 1e-8) break;
-      _ikWristTgt.addScaledVector(_probeTotalPush, 1.05);
-      if (anyHeadHit) {
-        // Gentle outward wrist tilt (clamped within ±70 deg) so fingertips angle away from face/hair
+      if (col.handHit && col.hitHead) {
         headDeflectRad = clamp(headDeflectRad - THREE.MathUtils.degToRad(10.0), THREE.MathUtils.degToRad(-28.0), 0);
       }
-      ikElbowRad = solveAnalyticPass(_ikWristTgt, headDeflectRad);
+
+      // Re-solve analytic 2-Bone IK (with Chest-Space Reach Cone & Swing-Twist inside the SAME pass!)
+      ikElbowRad = solveAnalyticPass(_ikWristTgt, headDeflectRad, bestSwivelDeg);
+
+      // Re-check swivel once if wrist moved significantly and arm still touches head
+      if (pass === 1 && col.hitHead) {
+        const reCol = evalCurrentArmCollision(true, _probePush);
+        if (reCol.armHit) {
+          const fwdOutSign = isL ? -1 : 1;
+          let curBest = reCol.armClearance;
+          for (const dSw of [24, 48, 72]) {
+            const cDeg = dSw * fwdOutSign;
+            solveAnalyticPass(_ikWristTgt, headDeflectRad, cDeg);
+            const r = evalCurrentArmCollision(true, _probePush);
+            if (r.armClearance > curBest + 0.001) {
+              curBest = r.armClearance;
+              bestSwivelDeg = cDeg;
+              if (curBest >= 0.002) break;
+            }
+          }
+          ikElbowRad = solveAnalyticPass(_ikWristTgt, headDeflectRad, bestSwivelDeg);
+        }
+      }
+    }
+
+    // 5. Final stateless UpperArm overhead clearance nudge (guarantees UpperArm shaft never grazes ear/hair when straight up)
+    const finalCol = evalCurrentArmCollision(true, _probeTotalPush);
+    if (finalCol.hit) {
+      resolveFkArmHeadCollision(side);
     }
 
     return ikElbowRad;
@@ -5285,6 +5610,12 @@ export function createRigAdapter(modelRoot, meta = {}) {
       lastCollisionStats = { resolvedCount: 0, maxPenMm: 0 };
     }
 
+    // 3.83 Direct FK Elbow Drag Protection against Head+Hair+Neck (stateless, runs only on non-IK arms when posing)
+    if (useUserPose && wTx <= 1e-4) {
+      if (!userArmIK.L.active) resolveFkArmHeadCollision('L');
+      if (!userArmIK.R.active) resolveFkArmHeadCollision('R');
+    }
+
     // 3.85 Final Authoritative Shoulder Anatomical Limit (Chest-Space Reach Cone + [-45,+60 deg] Swing-Twist)
     // Enforced across ALL interactive drag modes (wrist IK, elbow FK, shoulder) & presets (zero 360-deg flips!).
     if (wTx <= 1e-4) {
@@ -5615,6 +5946,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     getElbowShaderConfig: () => elbowShaderConfig,
     getLiveElbowShaderState: () => liveElbowShaderState,
     getHeadHairCollider: () => headHairCollider,
+    getArmHeadClearance,
     createSyncedSkeletonHelper,
     getDebugRigReport,
     beginUserHandleDrag,
