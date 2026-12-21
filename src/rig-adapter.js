@@ -3502,54 +3502,82 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
     let isPleatedSkirt = false;
     let isTightSkirt = false;
-    const pushUniforms = [];
-    const seenMats = new Set();
+    const skirtMeshes = [];
     modelRoot.traverse((obj) => {
       if (!obj.isMesh || !/skirt/i.test(obj.name || '')) return;
-      if (/skirt06|pleat/i.test(obj.name || '')) isPleatedSkirt = true;
-      if (/tsk3/i.test(obj.name || '')) isTightSkirt = true;
-      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-      for (const mat of mats) {
-        if (!mat || seenMats.has(mat)) continue;
-        seenMats.add(mat);
-        const uPush = { value: 0.0 };
-        pushUniforms.push(uPush);
-        if (!mat.userData) mat.userData = {};
-        if (!mat.userData.__kneelSkirtPushHooked) {
+      const objIsPleated = /skirt06|pleat/i.test(obj.name || '');
+      const objIsTight = /tsk3/i.test(obj.name || '');
+      if (objIsPleated) isPleatedSkirt = true;
+      if (objIsTight) isTightSkirt = true;
+
+      let cx = 0;
+      let cz = 0;
+      if (obj.geometry) {
+        if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
+        if (obj.geometry.boundingBox) {
+          cx = (obj.geometry.boundingBox.min.x + obj.geometry.boundingBox.max.x) * 0.5;
+          cz = (obj.geometry.boundingBox.min.z + obj.geometry.boundingBox.max.z) * 0.5;
+        }
+      }
+      skirtMeshes.push({ mesh: obj, cx, cz, isTight: objIsTight });
+    });
+
+    const pushUniforms = [];
+    const ensureSkirtMaterialsHooked = () => {
+      for (let mIdx = 0; mIdx < skirtMeshes.length; mIdx++) {
+        const entry = skirtMeshes[mIdx];
+        const mats = Array.isArray(entry.mesh.material) ? entry.mesh.material : [entry.mesh.material];
+        for (const mat of mats) {
+          if (!mat) continue;
+          if (!mat.userData) mat.userData = {};
+          if (mat.userData.__kneelSkirtPushHooked) continue;
           mat.userData.__kneelSkirtPushHooked = true;
+          const uPush = { value: 0.0 };
+          const uCenter = { value: new THREE.Vector2(entry.cx, entry.cz) };
+          const uMode = { value: entry.isTight ? 1.0 : 0.0 };
           mat.userData.__kneelSkirtPushUniform = uPush;
+          pushUniforms.push(uPush);
           const prevCompile = mat.onBeforeCompile;
           const prevKey = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : null;
-          mat.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|kneelSkirtPushV1`;
+          mat.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|kneelSkirtPushV2`;
           mat.onBeforeCompile = (shader, renderer) => {
             if (typeof prevCompile === 'function') prevCompile(shader, renderer);
             shader.uniforms.uKneelSkirtPush = uPush;
+            shader.uniforms.uKneelSkirtCenter = uCenter;
+            shader.uniforms.uKneelSkirtMode = uMode;
             if (!shader.vertexShader.includes('uniform float uKneelSkirtPush;')) {
-              shader.vertexShader = `uniform float uKneelSkirtPush;\n${shader.vertexShader}`;
+              shader.vertexShader = `uniform float uKneelSkirtPush;\nuniform vec2 uKneelSkirtCenter;\nuniform float uKneelSkirtMode;\n${shader.vertexShader}`;
             }
-            if (shader.vertexShader.includes('#include <begin_vertex>') && !shader.vertexShader.includes('uKneelSkirtPush > 1e-4')) {
+            if (shader.vertexShader.includes('#include <begin_vertex>') && !shader.vertexShader.includes('uKneelSkirtMode')) {
               shader.vertexShader = shader.vertexShader.replace(
                 '#include <begin_vertex>',
                 `#include <begin_vertex>
                 if (uKneelSkirtPush > 1e-4) {
-                  // Smooth rear & side buttocks/upper-thigh radial clearance during kneeling (0.0 in standing)
-                  float rearMask = smoothstep(0.35, -0.35, objectNormal.z);
-                  float sideMask = smoothstep(0.15, 0.85, abs(objectNormal.x)) * 0.55;
-                  float pushMask = clamp(max(rearMask, sideMask), 0.0, 1.0);
-                  transformed += normalize(objectNormal + vec3(0.0, 0.0, -0.25)) * (uKneelSkirtPush * pushMask);
+                  vec2 relXZ = transformed.xz - uKneelSkirtCenter;
+                  float rLen = length(relXZ);
+                  vec3 radialDir = rLen > 1e-5 ? vec3(relXZ.x / rLen, 0.0, relXZ.y / rLen) : vec3(0.0, 0.0, -1.0);
+                  if (uKneelSkirtMode > 0.5) {
+                    // Tight masked skirt: 360-degree radial shell clearance prevents side & center thigh/tights poke-through
+                    vec3 pushDir = normalize(mix(radialDir, objectNormal, 0.45));
+                    transformed += pushDir * uKneelSkirtPush;
+                  } else {
+                    // Pleated normal skirt: pleat-independent radial clearance over upper buttocks & sides
+                    float rearMask = smoothstep(0.30, -0.35, radialDir.z);
+                    float sideMask = smoothstep(0.20, 0.85, abs(radialDir.x)) * 0.72;
+                    float pushMask = clamp(max(rearMask, sideMask), 0.0, 1.0);
+                    vec3 pushDir = normalize(radialDir + vec3(0.0, 0.14, -0.28));
+                    transformed += pushDir * (uKneelSkirtPush * pushMask);
+                  }
                 }`
               );
             }
           };
           mat.needsUpdate = true;
-        } else if (mat.userData.__kneelSkirtPushUniform) {
-          pushUniforms.pop();
-          pushUniforms.push(mat.userData.__kneelSkirtPushUniform);
         }
       }
-    });
+    };
 
-    return { chains, isPleatedSkirt, isTightSkirt, pushUniforms };
+    return { chains, isPleatedSkirt, isTightSkirt, skirtMeshes, pushUniforms, ensureSkirtMaterialsHooked };
   })();
 
   // Discover scalp/hair root anchor bones + long ponytail / back-hair bone chains (e.g. hair_ponytail_01..08, hair_left_01..10, hair_right_01..10)
@@ -5821,6 +5849,9 @@ export function createRigAdapter(modelRoot, meta = {}) {
    */
   function applyPoseAwareSkirtCoverage() {
     if (!skirtRigState) return;
+    if (typeof skirtRigState.ensureSkirtMaterialsHooked === 'function') {
+      skirtRigState.ensureSkirtMaterialsHooked();
+    }
     const hasChains = skirtRigState.chains && skirtRigState.chains.length > 0;
     const hasUniforms = skirtRigState.pushUniforms && skirtRigState.pushUniforms.length > 0;
     if (!hasChains && !hasUniforms) return;
@@ -5845,7 +5876,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
     // Update skirt vertex-shader radial clearance uniform (converted from world meters to local mesh space)
     if (hasUniforms) {
-      const worldPushM = (skirtRigState.isPleatedSkirt ? 0.014 : 0.009) * kneelSkirtFactor;
+      const worldPushM = (skirtRigState.isTightSkirt ? 0.028 : 0.034) * kneelSkirtFactor;
       const localPush = worldPushM / Math.max(0.01, modelRoot.scale.x || 1.0);
       for (let u = 0; u < skirtRigState.pushUniforms.length; u++) {
         skirtRigState.pushUniforms[u].value = localPush;
@@ -5858,34 +5889,43 @@ export function createRigAdapter(modelRoot, meta = {}) {
     for (const ch of skirtRigState.chains) {
       for (let i = 0; i < ch.bones.length; i++) {
         const node = ch.bones[i];
-        if (ch.role === 'back') {
-          // Counter-pitch backward (+X axis rotates -Y hem toward -Z over buttocks) + radial expansion
-          const basePitch = isPleated
-            ? (i === 0 ? 28.0 : (i === 1 ? 16.0 : 8.0))
-            : (i === 0 ? 15.0 : (i === 1 ? 8.0 : 4.0));
-          const flareSide = (isPleated ? 6.5 : 3.5) * ch.sideSign * (i === 0 ? 1.0 : 0.55);
-          applyAdditiveAxisAngle(node.bone, node.right, THREE.MathUtils.degToRad(basePitch * kneelSkirtFactor));
-          applyAdditiveAxisAngle(node.bone, node.fwd, THREE.MathUtils.degToRad(flareSide * kneelSkirtFactor));
-          if (i <= 1) {
-            const radGrow = (isPleated ? (i === 0 ? 0.16 : 0.12) : (i === 0 ? 0.09 : 0.06)) * kneelSkirtFactor;
-            node.bone.scale.set(
-              node.restScale.x * (1 + radGrow * 0.85),
-              node.restScale.y * (1 + radGrow * 0.25),
-              node.restScale.z * (1 + radGrow)
-            );
+        if (isPleated) {
+          // Normal pleated skirt: gentle natural drape (no umbrella/parachute flare!) + radial expansion over hips
+          if (ch.role === 'back') {
+            const basePitch = (i === 0 ? 10.0 : (i === 1 ? 6.0 : 3.0)) * kneelSkirtFactor;
+            const flareSide = 3.5 * ch.sideSign * (i === 0 ? 1.0 : 0.5) * kneelSkirtFactor;
+            applyAdditiveAxisAngle(node.bone, node.right, THREE.MathUtils.degToRad(basePitch));
+            applyAdditiveAxisAngle(node.bone, node.fwd, THREE.MathUtils.degToRad(flareSide));
+            if (i <= 1) {
+              const radGrow = (i === 0 ? 0.14 : 0.08) * kneelSkirtFactor;
+              node.bone.scale.set(
+                node.restScale.x * (1 + radGrow * 0.85),
+                node.restScale.y * (1 + radGrow * 0.2),
+                node.restScale.z * (1 + radGrow)
+              );
+            }
+          } else if (ch.role === 'side') {
+            const outDeg = (i === 0 ? 7.0 : 3.5) * ch.sideSign * kneelSkirtFactor;
+            const backBias = (i === 0 ? 4.0 : 2.0) * kneelSkirtFactor;
+            applyAdditiveAxisAngle(node.bone, node.fwd, THREE.MathUtils.degToRad(outDeg));
+            applyAdditiveAxisAngle(node.bone, node.right, THREE.MathUtils.degToRad(backBias));
+            if (i === 0) {
+              const sideGrow = 0.09 * kneelSkirtFactor;
+              node.bone.scale.set(
+                node.restScale.x * (1 + sideGrow),
+                node.restScale.y,
+                node.restScale.z * (1 + sideGrow * 0.8)
+              );
+            }
           }
-        } else if (ch.role === 'side') {
-          // Gentle outward lateral flare for oblique 3/4 rear & side views
-          const outDeg = (isPleated ? (i === 0 ? 15.0 : 8.0) : (i === 0 ? 8.0 : 4.0)) * ch.sideSign * kneelSkirtFactor;
-          const backBias = (isPleated ? 9.0 : 5.0) * kneelSkirtFactor * (i === 0 ? 1.0 : 0.5);
-          applyAdditiveAxisAngle(node.bone, node.fwd, THREE.MathUtils.degToRad(outDeg));
-          applyAdditiveAxisAngle(node.bone, node.right, THREE.MathUtils.degToRad(backBias));
-          if (i === 0) {
-            const sideGrow = (isPleated ? 0.11 : 0.06) * kneelSkirtFactor;
+        } else {
+          // Masked tight skirt: keep bone rotation neutral (zero fold notches!) with subtle uniform radial expansion
+          if (i <= 1) {
+            const radGrow = (i === 0 ? 0.075 : 0.045) * kneelSkirtFactor;
             node.bone.scale.set(
-              node.restScale.x * (1 + sideGrow),
+              node.restScale.x * (1 + radGrow),
               node.restScale.y,
-              node.restScale.z * (1 + sideGrow * 0.8)
+              node.restScale.z * (1 + radGrow)
             );
           }
         }
@@ -5894,7 +5934,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     modelRoot.updateMatrixWorld(true);
   }
 
-  // Scratch math objects for zero-GC World-Space Gravity Hair Drape
+  // Scratch math objects for zero-GC Smooth Back-Drape Hair Solver
   const _hBoneW = new THREE.Vector3();
   const _hTipW = new THREE.Vector3();
   const _hCurDir = new THREE.Vector3();
@@ -5911,11 +5951,13 @@ export function createRigAdapter(modelRoot, meta = {}) {
   const _hTargetW = new THREE.Quaternion();
 
   /**
-   * World-Space Gravity Hair Drape (Masked Form Ponytail & Side Locks):
-   * - Locks scalp root bones (c_J_hairB_top, N_hair_Root, etc.) and every hair bone's position to restPosition
-   *   so the hair base NEVER detaches from the skull when kneeling or bending forward.
-   * - Computes world-space gravity (0, -1, 0) per segment, clamps outside the neck/back/torso capsule
-   *   and above the stage floor (STAGE_TOP_Y + 0.022), then converts shortest-arc rotation into local space.
+   * Smooth Spine-Aligned Back/Shoulder Hair Drape (Masked Form Ponytail & Side Locks):
+   * - Locks scalp root bones (c_J_hairB_top, N_hair_Root, etc.) and every hair bone's position 100% to rest
+   *   so hair NEVER detaches from the skull or explodes.
+   * - Main ponytail (sideHint === 0): aligns smoothly along the live upper-back/spine direction with a gentle
+   *   shoulder offset so it rests naturally along her back — ZERO chest/corset clipping, ZERO zig-zagging!
+   * - Side locks (sideHint !== 0): gentle, strictly monotonic single-curve sweep (ZERO reactive collision bounce,
+   *   ZERO lightning-bolt kinks!).
    */
   function applyPoseAwarePonytailDrape() {
     if (!ponytailChains || ponytailChains.length === 0) return;
@@ -5937,15 +5979,10 @@ export function createRigAdapter(modelRoot, meta = {}) {
       }
     }
 
-    // 2. Measure live torso & head forward pitch
+    // 2. Measure live torso forward pitch
     getBoneWorldBasis(bones.spine02 ? 'spine02' : 'hips', _pCharLeft, _pCharUp, _pCharFwd);
     const torsoPitchDeg = THREE.MathUtils.radToDeg(Math.acos(clamp(_pCharUp.y, -1, 1)));
-    let headPitchDeg = 0;
-    if (bones.head) {
-      getBoneWorldBasis('head', _hPush, _hCurDir, _hWantDir);
-      headPitchDeg = THREE.MathUtils.radToDeg(Math.acos(clamp(_hCurDir.y, -1, 1)));
-    }
-    const drapeFactor = smoothstep(22.0, 68.0, Math.max(torsoPitchDeg, headPitchDeg * 0.85));
+    const drapeFactor = smoothstep(25.0, 75.0, torsoPitchDeg);
     if (drapeFactor <= 1e-4) {
       for (const chain of ponytailChains) {
         for (let i = 0; i < chain.bones.length; i++) {
@@ -5957,19 +5994,50 @@ export function createRigAdapter(modelRoot, meta = {}) {
       return;
     }
 
-    // 3. Build live torso/neck keep-out capsule (hips -> neck) in World Space
+    // 3. Compute smooth upper-back spine direction (from spine03/neck toward hips, slightly lifted & shifted off-center)
+    //    so the high ponytail glides smoothly ALONG her back/shoulder instead of diving down into her chest/corset!
     if (bones.hips) getAlignedBoneWorldPos(bones.hips, _hCapsA);
     else _hCapsA.set(0, totalHeight * 0.50, 0);
-    if (bones.neck) getAlignedBoneWorldPos(bones.neck, _hCapsB);
-    else if (bones.spine03) getAlignedBoneWorldPos(bones.spine03, _hCapsB);
-    else _hCapsB.set(0, totalHeight * 0.80, 0);
-    _hCapsAB.subVectors(_hCapsB, _hCapsA);
-    const capsABSq = Math.max(1e-6, _hCapsAB.lengthSq());
-    const torsoKeepR = (trueSurfaceMetrics?.waistHalfW || 0.12) + 0.032;
-    const floorClearY = STAGE_TOP_Y + 0.022;
+    if (bones.spine03) getAlignedBoneWorldPos(bones.spine03, _hCapsB);
+    else if (bones.neck) getAlignedBoneWorldPos(bones.neck, _hCapsB);
+    else _hCapsB.set(0, totalHeight * 0.78, 0);
 
-    // 4. Solve each hair chain segment-by-segment in World Space -> convert back to Bone Local Space
+    // _hCapsAB points from upper-back (spine03) backward toward hips, lifted slightly above the back surface
+    _hCapsAB.subVectors(_hCapsA, _hCapsB);
+    if (_hCapsAB.lengthSq() > 1e-6) {
+      _hCapsAB.normalize();
+    } else {
+      _hCapsAB.set(0, 0.12, -0.99).normalize();
+    }
+    _hWantDir.copy(_hCapsAB)
+      .addScaledVector(_pCharLeft, -0.22)
+      .add(_hPush.set(0, 0.14, 0))
+      .normalize();
+
+    // 4. Apply smooth, cohesive curves per hair chain (ZERO reactive bounce, ZERO zig-zag!)
     for (const chain of ponytailChains) {
+      if (chain.sideHint !== 0) {
+        // Side locks (hair_left / hair_right): gentle, strictly monotonic outward-back curve (never zig-zags!)
+        for (let i = 0; i < chain.bones.length; i++) {
+          const node = chain.bones[i];
+          const b = node.bone;
+          const rq = restQuaternions.get(b);
+          const rp = restPositions.get(b);
+          if (!rq) continue;
+          b.quaternion.copy(rq);
+          if (rp) b.position.copy(rp);
+          if (i <= 4) {
+            const taper = 1.0 - i * 0.18;
+            const outDeg = chain.sideHint * 3.8 * taper * drapeFactor;
+            const backDeg = 3.2 * taper * drapeFactor;
+            applyAdditiveAxisAngle(b, node.fwd, THREE.MathUtils.degToRad(outDeg));
+            applyAdditiveAxisAngle(b, node.right, THREE.MathUtils.degToRad(backDeg));
+          }
+        }
+        continue;
+      }
+
+      // Main ponytail (hair_ponytail_01..08): smooth progressive alignment along upper back/shoulder
       for (let i = 0; i < chain.bones.length; i++) {
         const node = chain.bones[i];
         const b = node.bone;
@@ -5982,52 +6050,24 @@ export function createRigAdapter(modelRoot, meta = {}) {
         b.parent.updateWorldMatrix(true, false);
         b.updateMatrixWorld(false);
 
-        b.getWorldPosition(_hBoneW);
         b.parent.getWorldQuaternion(_hParentQ);
         _hRestW.copy(_hParentQ).multiply(rq).normalize();
         _hCurDir.copy(node.restDirLocal).applyQuaternion(_hRestW).normalize();
 
-        // Desired world-space gravity direction (straight down + subtle natural side/back clearance)
-        const rootBackBias = i <= 1 ? -0.18 : -0.06;
-        const sideBias = chain.sideHint !== 0 ? (chain.sideHint * (i <= 2 ? 0.22 : 0.12)) : 0.0;
-        _hWantDir.set(sideBias, -1.0, rootBackBias).normalize();
-
-        // Predicted segment tip position
-        _hTipW.copy(_hBoneW).addScaledVector(_hWantDir, node.segLen);
-
-        // Torso / neck / back capsule keep-out: deflect outward if hair would stab neck/back/chest
-        const tProj = clamp(_hPush.subVectors(_hTipW, _hCapsA).dot(_hCapsAB) / capsABSq, 0, 1);
-        _hProj.copy(_hCapsA).addScaledVector(_hCapsAB, tProj);
-        const localKeepR = THREE.MathUtils.lerp(torsoKeepR, 0.088, smoothstep(0.65, 1.0, tProj));
-        _hPush.subVectors(_hTipW, _hProj);
-        const distToTorso = _hPush.length();
-        if (distToTorso < localKeepR) {
-          if (distToTorso > 1e-5) {
-            _hPush.multiplyScalar(1.0 / distToTorso);
-          } else {
-            _hPush.set(chain.sideHint || 0.2, 0.2, -1.0).normalize();
-          }
-          const deflect = clamp((localKeepR - distToTorso) / Math.max(0.02, node.segLen), 0, 1.0);
-          _hWantDir.addScaledVector(_hPush, deflect * 1.15).normalize();
-          _hTipW.copy(_hBoneW).addScaledVector(_hWantDir, node.segLen);
+        // Smoothly taper tip slightly downward only on the very last segments once well clear of the back
+        _hTipW.copy(_hWantDir);
+        if (i >= 5) {
+          _hTipW.y -= (i - 4) * 0.08;
+          _hTipW.normalize();
         }
 
-        // Stage floor clearance: smoothly rest tips above stageTopY instead of sinking into floor
-        if (_hTipW.y < floorClearY) {
-          const floorFactor = clamp((floorClearY - _hTipW.y) / Math.max(0.02, node.segLen), 0, 1);
-          const horizX = chain.sideHint !== 0 ? chain.sideHint * 0.55 : (_hBoneW.x >= 0 ? 0.25 : -0.25);
-          _hPush.set(horizX, 0.06, -0.88).normalize();
-          _hWantDir.lerp(_hPush, clamp(floorFactor * 1.15, 0, 1)).normalize();
-        }
-
-        // Shortest-arc world rotation from rest direction -> gravity-draped target direction
-        const dotDir = clamp(_hCurDir.dot(_hWantDir), -1, 1);
+        const dotDir = clamp(_hCurDir.dot(_hTipW), -1, 1);
         const rawAngle = Math.acos(dotDir);
-        const maxJointRad = THREE.MathUtils.degToRad(i === 0 ? 16.0 : (i === 1 ? 26.0 : 30.0));
+        const maxJointRad = THREE.MathUtils.degToRad(i === 0 ? 15.0 : (i <= 3 ? 20.0 : 14.0));
         const clampedAngle = Math.min(rawAngle, maxJointRad) * drapeFactor;
 
         if (clampedAngle > 1e-4 && rawAngle > 1e-4) {
-          _hDeltaW.setFromUnitVectors(_hCurDir, _hWantDir);
+          _hDeltaW.setFromUnitVectors(_hCurDir, _hTipW);
           if (clampedAngle < rawAngle) {
             _tmpQuat.identity();
             _hDeltaW.slerpQuaternions(_tmpQuat, _hDeltaW, clampedAngle / rawAngle);
@@ -6249,47 +6289,56 @@ export function createRigAdapter(modelRoot, meta = {}) {
       );
     } else if (poseId === 'kneeling_arch') {
       // Pure Human Yoga / Fashion Model Forearm Puppy Back-Arch:
-      // - Knees, shins & insteps flush on stageTopY = 0.000
-      // - Hips elevated HIGH above vertical thighs; chest & shoulders pressed LOW below hips (S-curve lumbar arch)
-      // - Forearms, elbows & palms rest flat forward on stage floor
-      // - Neck (-36 deg) & Head (-48 deg) lifted +20 deg higher so face looks directly toward camera!
-      // - Auto sneaker vs high-heel ankle plantarflexion + Pose-Aware Ponytail Drape!
+      // - Knees, shins & shoe toes (both sneakers and high heels) flush on stageTopY
+      // - Hips elevated above vertical thighs; chest & shoulders lowered so elbows, forearms & palms lie flat on stage floor
+      // - Neck (-40 deg) & Head (-50 deg) lifted so face looks cleanly toward camera
       applyTorsoChain(
-        118.0, 0.0, 0.0,
-        -15.0, 0.0, 0.0,
+        122.0, 0.0, 0.0,
         -12.0, 0.0, 0.0,
-        4.0, 0.0, 0.0,
-        -36.0, 0.0, 0.0,
-        -48.0, 0.0, 0.0
+        -9.0, 0.0, 0.0,
+        6.0, 0.0, 0.0,
+        -40.0, 0.0, 0.0,
+        -50.0, 0.0, 0.0
       );
-      const kneelFootPitch = isHighHeels ? 22.0 : 56.0;
-      outKL = applyLegAnglesRaw('L', 114.0, 4.2, 0.0, 92.0, kneelFootPitch, 0.0, 0.0, true);
-      outKR = applyLegAnglesRaw('R', 114.0, 4.2, 0.0, 92.0, kneelFootPitch, 0.0, 0.0, true);
+      const kneelKneeDeg = isHighHeels ? 83.0 : 84.0;
+      const kneelFootPitch = isHighHeels ? 34.0 : 42.0;
+      outKL = applyLegAnglesRaw('L', 118.0, 4.0, 0.0, kneelKneeDeg, kneelFootPitch, 0.0, 0.0, true);
+      outKR = applyLegAnglesRaw('R', 118.0, 4.0, 0.0, kneelKneeDeg, kneelFootPitch, 0.0, 0.0, true);
 
-      // Pin exact lowest visible mesh contact (knees/shins/shoes) flush to stageTopY = 0.000 BEFORE forearm IK
+      // Pin exact lowest visible mesh contact (knees/shins/shoes) flush to STAGE_TOP_Y (+0.001) BEFORE forearm IK
       groundKneelingToFloor();
 
       if (bones.upperArmL && armCalibL && bones.upperArmL.parent) {
         bones.upperArmL.parent.updateWorldMatrix(true, false);
         _pShL.copy(armCalibL.shoulderSocketInParent).applyMatrix4(bones.upperArmL.parent.matrixWorld);
       } else {
-        _pShL.set(0.15, 0.28, 0.38);
+        _pShL.set(0.15, 0.24, 0.38);
       }
       if (bones.upperArmR && armCalibR && bones.upperArmR.parent) {
         bones.upperArmR.parent.updateWorldMatrix(true, false);
         _pShR.copy(armCalibR.shoulderSocketInParent).applyMatrix4(bones.upperArmR.parent.matrixWorld);
       } else {
-        _pShR.set(-0.15, 0.28, 0.38);
+        _pShR.set(-0.15, 0.24, 0.38);
       }
 
-      const handFloorY = 0.024;
-      const handSpreadX = Math.max(0.145, Math.abs(_pShL.x) * 1.02);
-      const handFwdZ = Math.max(_pShL.z, _pShR.z) + 0.28;
+      // Compute exact floor-resting elbow & palm positions from this GLB's real arm segment lengths
+      const armScale = baseRootScale.x > 1e-5 ? (modelRoot.scale.x / baseRootScale.x) : 1.0;
+      const upLenL = (armCalibL?.ikUpperArmLen || 0.25) * armScale;
+      const foreLenL = (armCalibL?.ikForearmLen || 0.23) * armScale;
+      const upLenR = (armCalibR?.ikUpperArmLen || 0.25) * armScale;
+      const foreLenR = (armCalibR?.ikForearmLen || 0.23) * armScale;
+      const elbowRestY = STAGE_TOP_Y + 0.021;
+      const handFloorY = STAGE_TOP_Y + 0.013;
+      const handSpreadX = Math.max(0.138, Math.abs(_pShL.x) * 0.98);
 
-      _pPalmL.set(handSpreadX, handFloorY, handFwdZ);
+      const dyL = Math.max(0.01, _pShL.y - elbowRestY);
+      const elbowFwdL = Math.sqrt(Math.max(0.0, upLenL * upLenL - dyL * dyL));
+      const handFwdZL = _pShL.z + elbowFwdL + foreLenL * 0.96;
+
+      _pPalmL.set(handSpreadX, handFloorY, handFwdZL);
       _pInL.set(0, -1, 0);
-      _pFingL.set(0.05, 0, 0.999).normalize();
-      _pPoleL.set(handSpreadX + 0.08, -0.18, _pShL.z + 0.02);
+      _pFingL.set(0.04, 0, 0.999).normalize();
+      _pPoleL.set(handSpreadX + 0.02, -0.35, _pShL.z + elbowFwdL * 0.6);
 
       outEL = solveTwoBoneArmIK(
         'L', bones.shoulderL, bones.upperArmL, bones.armUpRoll1L, bones.armUpRoll2L, bones.armUpRoll3L,
@@ -6297,10 +6346,14 @@ export function createRigAdapter(modelRoot, meta = {}) {
         _pPalmL, _pInL, _pFingL, _pPoleL, 1.0, outEL, 1 / 60, true
       );
 
-      _pPalmR.set(-handSpreadX, handFloorY, handFwdZ);
+      const dyR = Math.max(0.01, _pShR.y - elbowRestY);
+      const elbowFwdR = Math.sqrt(Math.max(0.0, upLenR * upLenR - dyR * dyR));
+      const handFwdZR = _pShR.z + elbowFwdR + foreLenR * 0.96;
+
+      _pPalmR.set(-handSpreadX, handFloorY, handFwdZR);
       _pInR.set(0, -1, 0);
-      _pFingR.set(-0.05, 0, 0.999).normalize();
-      _pPoleR.set(-handSpreadX - 0.08, -0.18, _pShR.z + 0.02);
+      _pFingR.set(-0.04, 0, 0.999).normalize();
+      _pPoleR.set(-handSpreadX - 0.02, -0.35, _pShR.z + elbowFwdR * 0.6);
 
       outER = solveTwoBoneArmIK(
         'R', bones.shoulderR, bones.upperArmR, bones.armUpRoll1R, bones.armUpRoll2R, bones.armUpRoll3R,
@@ -6308,13 +6361,23 @@ export function createRigAdapter(modelRoot, meta = {}) {
         _pPalmR, _pInR, _pFingR, _pPoleR, 1.0, outER, 1 / 60, true
       );
 
-      // Pose-Aware Skirt Coverage & World-Space Gravity Ponytail Drape
+      // Pose-Aware Skirt Coverage & Smooth Back-Drape Hair
       applyPoseAwareSkirtCoverage();
       applyPoseAwarePonytailDrape();
     }
 
     return { elbowAngleL: outEL, elbowAngleR: outER, kneeAngleL: outKL, kneeAngleR: outKR };
   }
+
+  const _qBezA = new THREE.Quaternion();
+  const _qBezB = new THREE.Quaternion();
+  const _armCorridorSet = new Set([
+    bones.upperArmL, bones.upperArmR,
+    bones.lowerArmL, bones.lowerArmR,
+    bones.armLow02L, bones.armLow02R,
+    bones.wristRollL, bones.wristRollR,
+    bones.handL, bones.handR
+  ].filter(Boolean));
 
   const _arcPalmL = new THREE.Vector3();
   const _arcPalmR = new THREE.Vector3();
@@ -6515,6 +6578,12 @@ export function createRigAdapter(modelRoot, meta = {}) {
       outQuat.copy(fromQ).slerp(_tmpQuatB, t).normalize();
     };
 
+    const slerpBezierThroughMid = (outQuat, fromQ, midQ, toQ, t) => {
+      slerpShortestArc(_qBezA, fromQ, midQ, t);
+      slerpShortestArc(_qBezB, midQ, toQ, t);
+      slerpShortestArc(outQuat, _qBezA, _qBezB, t);
+    };
+
     const applyContinuousPoseBlendAndSnapshot = (curEL, curER, curKL, curKR, allowShoulderLift) => {
       let outEL = curEL;
       let outER = curER;
@@ -6536,14 +6605,34 @@ export function createRigAdapter(modelRoot, meta = {}) {
           ? (poseBlendState.kneelDir > 0 ? easeInOutQuint(clamp((rawT - 0.22) / 0.78, 0, 1)) : easeInOutQuint(clamp(rawT / 0.72, 0, 1)))
           : alpha;
 
-        // Pure Shortest-Arc Quaternion Slerp on ALL bones (arms, shoulders, elbows, wrists, spine, hips, legs, head)
-        // Guarantees zero wide lateral arm swing, zero reverse elbow flip, and zero gimbal lock!
+        // Detect large/overhead arm rotations (e.g. cycling from kneeling/shy/hips into model_stretch):
+        // Route arms through untwisted lateral rest corridor via De Casteljau Quaternion Bezier so arms NEVER twist or break!
+        const isOverheadTransition = (poseMode === 'model_stretch' || poseBlendState.fromPoseMode === 'model_stretch');
+        const checkLargeArmArc = (upBone) => {
+          if (!upBone) return false;
+          const fq = poseBlendState.fromQuats.get(upBone);
+          if (!fq) return false;
+          const absDot = Math.min(1, Math.abs(fq.dot(upBone.quaternion)));
+          return (2 * Math.acos(absDot)) > THREE.MathUtils.degToRad(78.0);
+        };
+        const useCorridorL = isOverheadTransition || checkLargeArmArc(bones.upperArmL);
+        const useCorridorR = isOverheadTransition || checkLargeArmArc(bones.upperArmR);
+
+        // Shortest-Arc Quaternion Slerp (with De Casteljau untwisted corridor for large/overhead arm swings)
         for (const bone of restQuaternions.keys()) {
           const bAlpha = _legBoneSet.has(bone) ? alphaLegs : alphaBody;
           const fq = poseBlendState.fromQuats.get(bone);
           if (fq) {
             _tmpQuat.copy(bone.quaternion);
-            slerpShortestArc(bone.quaternion, fq, _tmpQuat, bAlpha);
+            const isLeftArmBone = (bone === bones.upperArmL || bone === bones.lowerArmL || bone === bones.armLow02L || bone === bones.wristRollL || bone === bones.handL);
+            const isRightArmBone = (bone === bones.upperArmR || bone === bones.lowerArmR || bone === bones.armLow02R || bone === bones.wristRollR || bone === bones.handR);
+            const useBez = _armCorridorSet.has(bone) && ((isLeftArmBone && useCorridorL) || (isRightArmBone && useCorridorR));
+            if (useBez) {
+              const rq = restQuaternions.get(bone);
+              slerpBezierThroughMid(bone.quaternion, fq, rq || fq, _tmpQuat, bAlpha);
+            } else {
+              slerpShortestArc(bone.quaternion, fq, _tmpQuat, bAlpha);
+            }
           }
           const fp = poseBlendState.fromPositions.get(bone);
           if (fp) {
@@ -6561,28 +6650,11 @@ export function createRigAdapter(modelRoot, meta = {}) {
         applyKneeCorrectives('R', outKR);
         modelRoot.updateMatrixWorld(true);
 
-        // Lightweight collision-only clearance during mid-transition (only nudges if an arm actually penetrates torso/head)
-        if (rawT > 0.02 && rawT < 0.98 && poseMode !== 'rest' && poseBlendState.fromPoseMode !== 'rest') {
-          const isOverheadTransition = (poseMode === 'model_stretch' || poseBlendState.fromPoseMode === 'model_stretch');
+        // Enforce anatomical shoulder limits & re-sync ArmUpRoll1/2/3 twist bones cleanly from live upperArm twist
+        // (zero out-of-sync roll-bone wringing, zero jarring mid-transition collision shoves!)
+        if (poseMode !== 'rest' && poseBlendState.fromPoseMode !== 'rest') {
           enforceShoulderAnatomicalLimit('L', isOverheadTransition);
           enforceShoulderAnatomicalLimit('R', isOverheadTransition);
-          if (selfCollision) {
-            if (selfCollision.setHeadColliderEnabled) selfCollision.setHeadColliderEnabled(true);
-            const colRes = selfCollision.resolveLimbCollisions({
-              modelRoot,
-              armCalibL,
-              armCalibR,
-              restQuaternions,
-              elbowAngles: { L: outEL, R: outER },
-              bonePivots,
-              applyBonePivotCompensation,
-              skipArms: { L: false, R: false }
-            });
-            if (colRes?.elbowAngles) {
-              outEL = colRes.elbowAngles.L;
-              outER = colRes.elbowAngles.R;
-            }
-          }
         }
 
         applyElbowCorrectives('L', outEL);

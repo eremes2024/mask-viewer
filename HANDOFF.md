@@ -1,7 +1,7 @@
 # HANDOFF — eremes2024/mask-viewer
 
 ## 1. Last Commit & What Changed
-- Fixed pose-transition arm rotation (pure shortest-arc Quaternion slerp + collision-only clearance), smooth accurate ground contact (`stageTopY + 0.001`), kneeling skirt coverage/seam preservation (normal buttocks wrap + masked back-seam tear fix), masked kneeling world-space gravity hair drape, and automatic Screen Wake Lock.
+- Calibrated `kneeling_arch` torso/knee/ankle & dynamic forearm IK so knees, shins, shoes, elbows, forearms, and palms all rest flush on `stageTopY + 0.001` in both forms; fixed lazy `uKneelSkirtPush` radial-direction shader hook (surviving `tuneModelMaterials()`) for pleated buttocks coverage & tight-skirt 360° zero-notch clearance; replaced reactive hair bounce with smooth spine-aligned back ponytail drape & monotonic side locks; added De Casteljau untwisted arm corridor slerp for overhead (`model_stretch`) transitions.
 
 ## 2. Active `[LOCKED: TAG]` List
 - `src/material-tuner.js`: `// [LOCKED: ELBOW_STANDARD]` (Hybrid DQS-LBS ~0.55–0.60, Anatomical Elbow Sculpting, Crease Micro-AO)
