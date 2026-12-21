@@ -203,26 +203,26 @@ floor.position.y = -0.032;
 floor.receiveShadow = true;
 scene.add(floor);
 
-// Soft Contact Shadow at y = 0.0012
+// Crisp Contact Shadow right under shoe soles at y = 0.0008 (prevents visual hovering)
 const contactShadowCanvas = document.createElement('canvas');
 contactShadowCanvas.width = 256;
 contactShadowCanvas.height = 256;
 const csCtx = contactShadowCanvas.getContext('2d');
-const csGrad = csCtx.createRadialGradient(128, 128, 10, 128, 128, 128);
-csGrad.addColorStop(0.00, 'rgba(8, 6, 8, 0.68)');
-csGrad.addColorStop(0.32, 'rgba(12, 9, 10, 0.44)');
-csGrad.addColorStop(0.68, 'rgba(16, 12, 14, 0.14)');
+const csGrad = csCtx.createRadialGradient(128, 128, 6, 128, 128, 128);
+csGrad.addColorStop(0.00, 'rgba(4, 3, 5, 0.86)');
+csGrad.addColorStop(0.28, 'rgba(8, 6, 8, 0.62)');
+csGrad.addColorStop(0.58, 'rgba(14, 10, 12, 0.22)');
 csGrad.addColorStop(1.00, 'rgba(20, 16, 18, 0.00)');
 csCtx.fillStyle = csGrad;
 csCtx.fillRect(0, 0, 256, 256);
 
 const contactShadowTex = new THREE.CanvasTexture(contactShadowCanvas);
 const contactShadowMesh = new THREE.Mesh(
-  new THREE.PlaneGeometry(0.88, 0.88),
-  new THREE.MeshBasicMaterial({ map: contactShadowTex, transparent: true, opacity: 0.74, depthWrite: false })
+  new THREE.PlaneGeometry(0.76, 0.76),
+  new THREE.MeshBasicMaterial({ map: contactShadowTex, transparent: true, opacity: 0.88, depthWrite: false })
 );
 contactShadowMesh.rotation.x = -Math.PI / 2;
-contactShadowMesh.position.y = 0.0012;
+contactShadowMesh.position.y = 0.0008;
 contactShadowMesh.renderOrder = 1;
 scene.add(contactShadowMesh);
 
@@ -263,7 +263,7 @@ controls.maxDistance = 7.2;
 controls.maxPolarAngle = Math.PI * 0.72;
 
 function getInitialCameraFraming() {
-  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  const aspect = camera.aspect || (window.innerWidth / Math.max(1, window.innerHeight));
   if (aspect < 0.75) {
     return { pos: new THREE.Vector3(0, 0.92, 5.10), target: new THREE.Vector3(0, 0.84, 0), dist: 5.10 };
   }
@@ -295,7 +295,7 @@ const CAPTURE_6_KEYS = ['front', 'angle', 'side', 'back', 'low', 'top'];
 
 const camPresetState = { angleKey: 'front', focusKey: 'full' };
 const inspectState = { drawerOpen: false, turntableActive: false, turntableSecPerRev: 12 };
-const drawerState = { outfitOpen: false, expressionOpen: false, poseOpen: false };
+const drawerState = { outfitOpen: false, expressionOpen: false, poseOpen: false, aspectOpen: false };
 const camPresetAnim = { active: false, targetPos: new THREE.Vector3(), targetLook: new THREE.Vector3() };
 
 controls.addEventListener('start', () => {
@@ -326,7 +326,7 @@ function getRealHipsTarget(out = new THREE.Vector3()) {
 }
 
 function getFocusTargetAndDist(focusKey = camPresetState.focusKey) {
-  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  const aspect = camera.aspect || (window.innerWidth / Math.max(1, window.innerHeight));
   const narrowScale = aspect < 0.75 ? 1.12 : 1.0;
   const initFrame = getInitialCameraFraming();
   const h = getActiveFormObj()?.totalHeight || 1.65;
@@ -463,6 +463,7 @@ const ui = {
   btnPoseDrawer: document.getElementById('btn-pose-drawer'),
   poseDrawer: document.getElementById('pose-drawer'),
   poseModeBtns: document.querySelectorAll('.pose-mode-btn'),
+  btnPoseClose: document.getElementById('btn-pose-close'),
   btnWalkMode: document.getElementById('btn-walk-mode'),
   btnWalkCenter: document.getElementById('btn-walk-center'),
   walkModeHint: document.getElementById('walk-mode-hint'),
@@ -477,6 +478,10 @@ const ui = {
   btnRecordClip: document.getElementById('btn-record-clip'),
   recordClipIcon: document.getElementById('record-clip-icon'),
   recordClipLabel: document.getElementById('record-clip-label'),
+  btnAspectRatio: document.getElementById('btn-aspect-ratio'),
+  aspectRatioLabel: document.getElementById('aspect-ratio-label'),
+  aspectRatioPopover: document.getElementById('aspect-ratio-popover'),
+  aspectRatioBtns: document.querySelectorAll('.aspect-ratio-btn'),
   hudStatusToast: document.getElementById('hud-status-toast'),
   btnCameraReset: document.getElementById('btn-camera-reset'),
   camAngleBtns: document.querySelectorAll('.cam-angle-btn'),
@@ -1108,6 +1113,7 @@ function closeAllDrawers(except = null) {
   if (except !== 'outfit') setOutfitDrawerOpen(false);
   if (except !== 'expression') setExpressionDrawerOpen(false);
   if (except !== 'pose') setPoseDrawerOpen(false);
+  if (except !== 'aspect') setAspectPopoverOpen(false);
 }
 
 function setInspectDrawerOpen(open) {
@@ -1159,11 +1165,102 @@ function setExpressionDrawerOpen(open) {
 
 function setPoseDrawerOpen(open) {
   drawerState.poseOpen = !!open;
-  if (drawerState.poseOpen) closeAllDrawers('pose');
+  if (drawerState.poseOpen) {
+    if (state.inspectSkeleton) setSkeletonMode(false);
+    if (state.inspectAiSkeleton) setAiSkeletonMode(false);
+    closeAllDrawers('pose');
+    // Auto zoom-out smoothly to Full-Body framing so entire pose (head to shoes) is visible
+    applyCameraPreset('full', camPresetState.angleKey);
+  }
+  document.body.classList.toggle('pose-mode-active', drawerState.poseOpen);
   ui.poseDrawer?.classList.toggle('open', drawerState.poseOpen);
   ui.poseDrawer?.setAttribute('aria-hidden', drawerState.poseOpen ? 'false' : 'true');
   ui.btnPoseDrawer?.classList.toggle('open', drawerState.poseOpen);
   ui.btnPoseDrawer?.setAttribute('aria-expanded', drawerState.poseOpen ? 'true' : 'false');
+}
+
+const ASPECT_RATIO_MAP = {
+  full: null,
+  '16:9': 16 / 9,
+  '9:16': 9 / 16,
+  '4:3': 4 / 3,
+  '1:1': 1
+};
+
+function setAspectPopoverOpen(open) {
+  drawerState.aspectOpen = !!open;
+  if (drawerState.aspectOpen) closeAllDrawers('aspect');
+  ui.aspectRatioPopover?.classList.toggle('open', drawerState.aspectOpen);
+  ui.aspectRatioPopover?.setAttribute('aria-hidden', drawerState.aspectOpen ? 'false' : 'true');
+  ui.btnAspectRatio?.classList.toggle('open', drawerState.aspectOpen);
+  ui.btnAspectRatio?.setAttribute('aria-expanded', drawerState.aspectOpen ? 'true' : 'false');
+}
+
+function tryResizeStandalonePwaWindow(ratioKey) {
+  const targetRatio = ASPECT_RATIO_MAP[ratioKey];
+  if (!targetRatio) return;
+  const isStandalone = (typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches)
+    || window.navigator?.standalone === true;
+  if (!isStandalone || typeof window.resizeTo !== 'function') return;
+  try {
+    const maxW = Math.max(360, (window.screen?.availWidth || window.innerWidth) - 24);
+    const maxH = Math.max(480, (window.screen?.availHeight || window.innerHeight) - 48);
+    const chromeW = Math.max(0, window.outerWidth - window.innerWidth);
+    const chromeH = Math.max(0, window.outerHeight - window.innerHeight);
+    let innerH = Math.min(window.innerHeight, maxH - chromeH);
+    let innerW = Math.round(innerH * targetRatio);
+    if (innerW + chromeW > maxW) {
+      innerW = maxW - chromeW;
+      innerH = Math.round(innerW / targetRatio);
+    }
+    const targetW = clamp(Math.round(innerW + chromeW), 360, maxW);
+    const targetH = clamp(Math.round(innerH + chromeH), 480, maxH);
+    window.resizeTo(targetW, targetH);
+  } catch (_) { /* browser disallows window.resizeTo — inner viewport framing handles it */ }
+}
+
+function applyAspectRatioFrame(ratioKey = 'full', { tryWindowResize = false } = {}) {
+  const key = Object.prototype.hasOwnProperty.call(ASPECT_RATIO_MAP, ratioKey) ? ratioKey : 'full';
+  state.aspectRatio = key;
+  const targetRatio = ASPECT_RATIO_MAP[key];
+
+  if (tryWindowResize && targetRatio) {
+    tryResizeStandalonePwaWindow(key);
+  }
+
+  const maxW = Math.max(1, window.innerWidth);
+  const maxH = Math.max(1, window.innerHeight);
+  let vpW = maxW;
+  let vpH = maxH;
+
+  if (targetRatio) {
+    const winRatio = maxW / maxH;
+    if (winRatio > targetRatio) {
+      vpH = maxH;
+      vpW = Math.max(1, Math.round(vpH * targetRatio));
+    } else {
+      vpW = maxW;
+      vpH = Math.max(1, Math.round(vpW / targetRatio));
+    }
+  }
+
+  camera.aspect = vpW / Math.max(1, vpH);
+  camera.updateProjectionMatrix();
+  renderer.setSize(vpW, vpH);
+
+  const isFramed = key !== 'full';
+  document.body.classList.toggle('aspect-framed', isFramed);
+  ui.btnAspectRatio?.classList.toggle('is-framed', isFramed);
+  if (ui.aspectRatioLabel) {
+    ui.aspectRatioLabel.textContent = isFramed ? key : 'กรอบจอ';
+  }
+  ui.aspectRatioBtns?.forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.aspect === key);
+  });
+
+  if (drawerState.outfitOpen) updateClothingCallouts();
+  if (drawerState.expressionOpen) updateExpressionFloatingPositions();
+  if (state.inspectSkeleton) boneManipulator.update();
 }
 
 function updateInspectUI() {
@@ -1690,7 +1787,8 @@ async function loadAndActivateCharacter(charId) {
 
   state.loading = true;
   hideMaskConfirmChoices();
-  transformCtrl.cancel();
+  const isInitialLoad = !state.bundle;
+  transformCtrl.cancel({ clearStorage: !isInitialLoad });
   setLoadingOverlay(true, 0, `กำลังโหลด ${charConfig.label || charConfig.id}...`);
 
   // Cleanly remove previous GLB models before loading new one
@@ -1729,6 +1827,9 @@ async function loadAndActivateCharacter(charId) {
     setInitialCameraFraming();
     state.loading = false;
     setLoadingOverlay(false, 100, 'พร้อมใช้งาน');
+    if (isInitialLoad) {
+      transformCtrl.restorePersistedTransform(charConfig.id, charConfig);
+    }
     updateHUD();
   } catch (err) {
     console.error('[glb-loader] Failed to load character:', err);
@@ -1752,7 +1853,7 @@ function startUnifiedMaskTransform() {
   }
   getActiveFormObj()?.rig?.resetUserPose?.();
   setManualExpression('normal');
-  transformCtrl.start(1, getActiveCharConfig(), state.mood);
+  transformCtrl.start(1, getActiveCharConfig(), state.mood, state.activeCharId);
 }
 
 ui.btnMask?.addEventListener('click', () => {
@@ -1782,7 +1883,7 @@ ui.btnMask?.addEventListener('click', () => {
   }
   getActiveFormObj()?.rig?.resetUserPose?.();
   setManualExpression('normal');
-  transformCtrl.start(-1, getActiveCharConfig(), state.mood);
+  transformCtrl.start(-1, getActiveCharConfig(), state.mood, state.activeCharId);
 });
 
 ui.btnMaskConfirm?.addEventListener('click', (e) => {
@@ -1806,7 +1907,21 @@ ui.btnExpressionReset?.addEventListener('click', () => {
 });
 ui.btnExpressionClose?.addEventListener('click', () => setExpressionDrawerOpen(false));
 ui.btnPoseDrawer?.addEventListener('click', () => setPoseDrawerOpen(!drawerState.poseOpen));
+ui.btnPoseClose?.addEventListener('click', () => setPoseDrawerOpen(false));
 ui.btnInspectDrawer?.addEventListener('click', () => setInspectDrawerOpen(!inspectState.drawerOpen));
+ui.btnAspectRatio?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setAspectPopoverOpen(!drawerState.aspectOpen);
+});
+ui.aspectRatioBtns?.forEach((btn) => {
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const ratio = btn.dataset.aspect || 'full';
+    applyAspectRatioFrame(ratio, { tryWindowResize: true });
+    setAspectPopoverOpen(false);
+    showHudStatusToast(ratio === 'full' ? '🖥️ กรอบหน้าจอ: เต็มจอ' : `📐 กรอบหน้าจอ: ${ratio}`, 'info', 1800);
+  });
+});
 
 ui.btnSpeechHide?.addEventListener('click', () => {
   ui.speechBoxWrap?.classList.add('is-collapsed');
@@ -2067,10 +2182,19 @@ if (ui.moodTrack) {
   });
 }
 
-// Pointer tracking & Real GLB Mesh Raycaster
+// Pointer tracking & Real GLB Mesh Raycaster (canvas-rect aware for Aspect Ratio Frame Switcher)
+function getCanvasNDCFromEvent(e, out = new THREE.Vector2()) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  const w = Math.max(1, rect.width);
+  const h = Math.max(1, rect.height);
+  return out.set(
+    ((e.clientX - rect.left) / w) * 2 - 1,
+    -((e.clientY - rect.top) / h) * 2 + 1
+  );
+}
+
 window.addEventListener('pointermove', (e) => {
-  state.mouseNDC.x = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
-  state.mouseNDC.y = -(e.clientY / Math.max(1, window.innerHeight)) * 2 + 1;
+  getCanvasNDCFromEvent(e, state.mouseNDC);
 });
 
 const raycaster = new THREE.Raycaster();
@@ -2088,10 +2212,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const formObj = getActiveFormObj();
   if (!formObj) return;
 
-  const tapNDC = new THREE.Vector2(
-    (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1,
-    -(e.clientY / Math.max(1, window.innerHeight)) * 2 + 1
-  );
+  const tapNDC = getCanvasNDCFromEvent(e, new THREE.Vector2());
   raycaster.setFromCamera(tapNDC, camera);
   const visibleTargets = formObj.hitMeshes.filter((m) => m.visible);
   const hits = raycaster.intersectObjects(visibleTargets, false);
@@ -2117,13 +2238,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 });
 
 window.addEventListener('resize', () => {
-  const w = Math.max(1, window.innerWidth);
-  const h = Math.max(1, window.innerHeight);
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
-  renderer.setSize(w, h);
-  if (drawerState.outfitOpen) updateClothingCallouts();
-  if (state.inspectSkeleton) boneManipulator.update();
+  applyAspectRatioFrame(state.aspectRatio || 'full');
 });
 
 // ======================================================
@@ -2337,7 +2452,6 @@ const auto360Recorder = createAuto360Recorder({
   canvas: renderer.domElement,
   camera,
   controls,
-  wakeLock: null,
   onNotice: (msg, variant) => showHudStatusToast(msg, variant),
   onStateChange: ({ active, paused, progress }) => {
     if (ui.btnRecord360) {
@@ -2359,7 +2473,6 @@ const auto360Recorder = createAuto360Recorder({
 
 const freeClipRecorder = createFreeCameraRecorder({
   canvas: renderer.domElement,
-  wakeLock: null,
   onNotice: (msg, variant) => showHudStatusToast(msg, variant),
   onStateChange: ({ active, paused, timeText }) => {
     if (ui.btnRecordClip) {
@@ -2398,6 +2511,11 @@ ui.btnRecordClip?.addEventListener('click', () => {
 const clock = new THREE.Clock();
 let elapsedSec = 0;
 
+function handleAppResumeSync() {
+  clock.getDelta();
+  transformCtrl.syncFromWallClock(getActiveCharConfig());
+}
+
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     if (auto360Recorder.isActive()) {
@@ -2407,14 +2525,19 @@ document.addEventListener('visibilitychange', () => {
       freeClipRecorder.pauseForHiddenTab();
     }
   } else {
-    // Reset delta clock on tab return to prevent large time-jump spikes
-    clock.getDelta();
+    handleAppResumeSync();
     if (auto360Recorder.isActive()) {
       auto360Recorder.resumeFromVisibleTab();
     }
     if (freeClipRecorder.isActive()) {
       freeClipRecorder.resumeFromVisibleTab();
     }
+  }
+});
+
+window.addEventListener('focus', () => {
+  if (!document.hidden) {
+    handleAppResumeSync();
   }
 });
 

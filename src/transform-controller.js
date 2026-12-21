@@ -579,8 +579,46 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     eyeRedMix: 0,
     ponytailFade: 1,
     glassesAlpha: 1,
-    eyelashAlpha: 1
+    eyelashAlpha: 1,
+    startTimestamp: 0,
+    durationMs: 0,
+    characterId: ''
   };
+
+  const TX_STORAGE_KEY = 'maskViewer.transformState.v1';
+
+  function saveTxState() {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    try {
+      window.localStorage.setItem(TX_STORAGE_KEY, JSON.stringify({
+        active: true,
+        direction: tx.dir,
+        startTimestamp: tx.startTimestamp,
+        durationMs: tx.durationMs,
+        mood: tx.mood,
+        characterId: tx.characterId
+      }));
+    } catch (_) { /* ignore quota/private mode */ }
+  }
+
+  function loadTxState() {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    try {
+      const raw = window.localStorage.getItem(TX_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function clearTxState() {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    try {
+      window.localStorage.removeItem(TX_STORAGE_KEY);
+    } catch (_) {}
+  }
 
   const overlay = {
     weight: 0,
@@ -674,7 +712,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     tx.eyelashAlpha = 1;
   }
 
-  function start(dir, charConfig, mood = 50) {
+  function start(dir, charConfig, mood = 50, charId = '') {
     if (tx.active) return false;
     tx.active = true;
     tx.dir = dir >= 0 ? 1 : -1;
@@ -684,9 +722,13 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     tx.duration = tx.dir === 1
       ? 18.65
       : Math.max(3.8, charConfig?.rigTuning?.transformDurationSec || 4.6);
+    tx.startTimestamp = Date.now();
+    tx.durationMs = Math.round(tx.duration * 1000);
+    tx.characterId = charId || charConfig?.id || '';
     tx.swapped = false;
     tx.beatStep = 0;
     resetOverlay();
+    saveTxState();
 
     const beats = { ...(charConfig?.transformBeats || {}), ...(callbacks.getBeats?.() || {}) };
     const sfx = charConfig?.transformSfx || {};
@@ -709,7 +751,12 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
       return;
     }
 
-    tx.elapsed += dt;
+    // Wall-clock elapsed time so minimizing, locking screen, or tab switching never stalls transformation
+    if (tx.startTimestamp > 0) {
+      tx.elapsed = Math.max(0, (Date.now() - tx.startTimestamp) / 1000);
+    } else {
+      tx.elapsed += dt;
+    }
     const t = tx.elapsed;
     const p = clamp01(t / tx.duration);
     const beats = { ...(charConfig?.transformBeats || {}), ...(callbacks.getBeats?.() || {}) };
@@ -1419,6 +1466,8 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     if (p >= 1.0) {
       const finalForm = tx.dir === 1 ? 'mask' : 'normal';
       tx.active = false;
+      tx.startTimestamp = 0;
+      clearTxState();
       resetOverlay();
       callbacks.onComplete?.(finalForm);
     }
@@ -1524,8 +1573,66 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     return tx.active;
   }
 
-  function cancel() {
+  function syncFromWallClock(charConfig) {
+    if (!tx.active) return false;
+    stepPose(0, charConfig);
+    return true;
+  }
+
+  function restorePersistedTransform(charId, charConfig) {
+    const saved = loadTxState();
+    if (!saved || !saved.active) return false;
+    if (saved.characterId && charId && saved.characterId !== charId) return false;
+
+    const startTs = Number(saved.startTimestamp) || 0;
+    const durationMs = Math.max(1000, Number(saved.durationMs) || 4600);
+    if (startTs <= 0) {
+      clearTxState();
+      return false;
+    }
+
+    const elapsedMs = Math.max(0, Date.now() - startTs);
+    const progress = clamp01(elapsedMs / durationMs);
+    const dir = saved.direction >= 0 ? 1 : -1;
+
+    if (progress >= 1.0) {
+      clearTxState();
+      const finalForm = dir === 1 ? 'mask' : 'normal';
+      tx.active = false;
+      tx.startTimestamp = 0;
+      resetOverlay();
+      callbacks.onComplete?.(finalForm);
+      return true;
+    }
+
+    tx.active = true;
+    tx.dir = dir;
+    tx.mood = Number.isFinite(saved.mood) ? saved.mood : 50;
+    tx.moodTier = tx.mood <= 30 ? 'low' : (tx.mood >= 80 ? 'high' : 'mid');
+    tx.duration = durationMs / 1000;
+    tx.durationMs = durationMs;
+    tx.startTimestamp = startTs;
+    tx.elapsed = elapsedMs / 1000;
+    tx.characterId = saved.characterId || charId || '';
+    tx.swapped = false;
+    tx.beatStep = 0;
+    resetOverlay();
+
+    // Ensure starting form matches current pre-swap phase when resuming mid-transform
+    if (tx.dir === -1 && progress < 0.62) {
+      callbacks.onSwapForm?.('mask');
+    } else if (tx.dir === 1 && tx.elapsed < 16.20) {
+      callbacks.onSwapForm?.('normal');
+    }
+    stepPose(0, charConfig);
+    callbacks.onStateChange?.();
+    return true;
+  }
+
+  function cancel({ clearStorage = true } = {}) {
     tx.active = false;
+    tx.startTimestamp = 0;
+    if (clearStorage) clearTxState();
     resetOverlay();
     woodenMask.group.visible = false;
     vortex.group.visible = false;
@@ -1539,6 +1646,8 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     syncVisuals,
     getPoseOverlay,
     isTransforming,
+    syncFromWallClock,
+    restorePersistedTransform,
     cancel
   };
 }

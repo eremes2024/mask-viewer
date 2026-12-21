@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // ======================================================
 // 360° Auto Video Recorder (MediaRecorder + captureStream)
-// + Screen Wake Lock API + visibilitychange Pause/Resume
+// + visibilitychange Pause/Resume
 // ======================================================
 // 100% client-side, zero backend, zero paid API.
 
@@ -27,91 +27,7 @@ function pickSupportedMimeType() {
   return { mimeType: '', ext: 'webm' };
 }
 
-export function createWakeLockManager(onStatus) {
-  let sentinel = null;
-  let userEnabled = false;
-  let recordingActive = false;
-
-  const isSupported = typeof navigator !== 'undefined' && 'wakeLock' in navigator && typeof navigator.wakeLock?.request === 'function';
-
-  async function requestLock(silent = false) {
-    if (!isSupported) {
-      if (!silent) onStatus?.('เบราว์เซอร์ไม่รองรับกันพักจอ', 'warn');
-      return false;
-    }
-    if (document.hidden) return false;
-    if (sentinel && !sentinel.released) return true;
-    try {
-      sentinel = await navigator.wakeLock.request('screen');
-      sentinel.addEventListener('release', () => {
-        sentinel = null;
-        onStatus?.(null, 'sync');
-      });
-      if (!silent) onStatus?.('☀️ เปิดกันพักจอแล้ว', 'ok');
-      else onStatus?.(null, 'sync');
-      return true;
-    } catch (err) {
-      sentinel = null;
-      if (!silent) onStatus?.('ขอสิทธิ์กันพักจอไม่สำเร็จ', 'warn');
-      else onStatus?.(null, 'sync');
-      return false;
-    }
-  }
-
-  async function releaseLock(silent = false) {
-    if (sentinel) {
-      try { await sentinel.release(); } catch (_) {}
-      sentinel = null;
-    }
-    if (!silent) onStatus?.('🌙 ปิดกันพักจอแล้ว', 'info');
-    else onStatus?.(null, 'sync');
-  }
-
-  async function toggleUserLock() {
-    if (!isSupported) {
-      onStatus?.('เบราว์เซอร์ไม่รองรับกันพักจอ', 'warn');
-      return false;
-    }
-    userEnabled = !userEnabled;
-    if (userEnabled) {
-      const ok = await requestLock(false);
-      if (!ok) userEnabled = false;
-      return ok;
-    } else if (!recordingActive) {
-      await releaseLock(false);
-      return false;
-    } else {
-      onStatus?.('กำลังอัด 360° (เปิดกันพักจออัตโนมัติ)', 'info');
-      return true;
-    }
-  }
-
-  async function setRecordingLock(active) {
-    recordingActive = !!active;
-    if (recordingActive) {
-      await requestLock(true);
-    } else if (!userEnabled) {
-      await releaseLock(true);
-    }
-  }
-
-  async function handleVisibilityVisible() {
-    if (userEnabled || recordingActive) {
-      await requestLock(true);
-    }
-  }
-
-  return {
-    isSupported,
-    isActive: () => !!(sentinel && !sentinel.released),
-    isUserEnabled: () => userEnabled,
-    toggleUserLock,
-    setRecordingLock,
-    handleVisibilityVisible
-  };
-}
-
-export function createAuto360Recorder({ canvas, camera, controls, wakeLock, onStateChange, onNotice }) {
+export function createAuto360Recorder({ canvas, camera, controls, onStateChange, onNotice }) {
   let mediaRecorder = null;
   let stream = null;
   let chunks = [];
@@ -183,7 +99,6 @@ export function createAuto360Recorder({ canvas, camera, controls, wakeLock, onSt
       cleanupStream();
       active = false;
       paused = false;
-      wakeLock?.setRecordingLock(false);
       onStateChange?.({ active: false, paused: false, progress: 0 });
       if (blob.size > 0) {
         triggerDownload(blob);
@@ -193,14 +108,12 @@ export function createAuto360Recorder({ canvas, camera, controls, wakeLock, onSt
 
     startOffset.copy(camera.position).sub(controls.target);
     active = true;
-    await wakeLock?.setRecordingLock(true);
 
     try {
       mediaRecorder.start(250);
     } catch (_) {
       active = false;
       cleanupStream();
-      await wakeLock?.setRecordingLock(false);
       onNotice?.('ไม่สามารถเริ่ม MediaRecorder ได้', 'warn');
       return false;
     }
@@ -218,7 +131,6 @@ export function createAuto360Recorder({ canvas, camera, controls, wakeLock, onSt
       active = false;
       paused = false;
       cleanupStream();
-      wakeLock?.setRecordingLock(false);
       onStateChange?.({ active: false, paused: false, progress: 0 });
     }
   }
@@ -282,7 +194,7 @@ export function createAuto360Recorder({ canvas, camera, controls, wakeLock, onSt
  * Records the user's current camera angle without auto-orbiting; user remains free to orbit,
  * zoom, trigger mask transformations, or change expressions while recording.
  */
-export function createFreeCameraRecorder({ canvas, wakeLock, onStateChange, onNotice }) {
+export function createFreeCameraRecorder({ canvas, onStateChange, onNotice }) {
   let mediaRecorder = null;
   let stream = null;
   let chunks = [];
@@ -403,7 +315,6 @@ export function createFreeCameraRecorder({ canvas, wakeLock, onStateChange, onNo
       active = false;
       paused = false;
       lastShownSec = -1;
-      wakeLock?.setRecordingLock(false);
       onStateChange?.({ active: false, paused: false, elapsedSec: 0, timeText: '00:00' });
       if (blob.size > 0) {
         triggerDownload(blob);
@@ -412,14 +323,12 @@ export function createFreeCameraRecorder({ canvas, wakeLock, onStateChange, onNo
     };
 
     active = true;
-    await wakeLock?.setRecordingLock(true);
 
     try {
       mediaRecorder.start(250);
     } catch (_) {
       active = false;
       cleanupStream();
-      await wakeLock?.setRecordingLock(false);
       onNotice?.('ไม่สามารถเริ่ม MediaRecorder ได้', 'warn');
       return false;
     }
@@ -438,7 +347,6 @@ export function createFreeCameraRecorder({ canvas, wakeLock, onStateChange, onNo
       paused = false;
       lastShownSec = -1;
       cleanupStream();
-      wakeLock?.setRecordingLock(false);
       onStateChange?.({ active: false, paused: false, elapsedSec: 0, timeText: '00:00' });
     }
   }
