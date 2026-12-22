@@ -12,7 +12,7 @@
 - When the user confirms a fix looks good, wrap that section with `// [LOCKED: TAG]` and a 1-line reason.
 
 ## 3. 3D Character, Rig & Mask Standards (Mode A — Draco GLB <= 25 MB)
-- **Mandatory Skill Load:** Before editing `src/rig-adapter.js`, `src/material-tuner.js`, `src/self-collision.js`, `src/bone-manipulator.js`, `src/transform-controller.js`, or any pose/scene/prop logic, read `.agent/skills/mask-viewer-anatomy-rig/SKILL.md` first.
+- **Mandatory Skill Load:** Before editing `src/rig-adapter.js`, `src/material-tuner.js`, `src/self-collision.js`, `src/bone-manipulator.js`, `src/transform-controller.js`, or any pose/scene/prop logic, read `.agents/skills/mask-viewer-anatomy-rig/SKILL.md` first.
 - Keep `boneMap`, `restQuaternion`, and `restPosition` strictly isolated per `.glb` file.
 - Lock `cf_J_Shoulder_L/R` and all finger bones at `restQuaternion`. Lower arms from T-pose via verified axes on `cf_J_ArmUp00_L/R` only.
 - Ground models at `y = 0` using multi-point contact probes (`heel/toe/knee` L/R + `pelvis` when seated) with 2-Bone Leg IK and foot-plane alignment (static `Box3` min Y is initial fallback only; see skill).

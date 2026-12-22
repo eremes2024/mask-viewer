@@ -1,7 +1,7 @@
 # HANDOFF — eremes2024/mask-viewer
 
 ## 1. Last Commit & What Changed
-- Installed `.agent/skills/mask-viewer-anatomy-rig/SKILL.md` (3D anatomy, HS2 rigging, skinning, collision-vs-touch, multi-point grounding, scene/prop readiness, headless verification) and updated `GEMINI.md` Sections 3–4 to require loading the skill, multi-point grounding, and headless Node verification. No app code touched.
+- Moved workspace skill from `.agent/skills/mask-viewer-anatomy-rig/SKILL.md` to `.agents/skills/mask-viewer-anatomy-rig/SKILL.md` (removed empty `.agent/`) for canonical Antigravity slash-command discovery and updated the path in `GEMINI.md` Section 3. No app code touched.
 
 ## 2. Active `[LOCKED: TAG]` List
 - `src/material-tuner.js`: `// [LOCKED: ELBOW_STANDARD]` (Hybrid DQS-LBS ~0.55–0.60, Anatomical Elbow Sculpting, Crease Micro-AO)
