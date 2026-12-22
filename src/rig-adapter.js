@@ -2760,13 +2760,19 @@ export function createRigAdapter(modelRoot, meta = {}) {
   // Ironclad Clavicle Safety Rule: max +10.0 deg upward auto-elevation ONLY when lifting arm high, 0 deg when arm is lowered!
   const MAX_SHOULDER_LIFT_RAD = THREE.MathUtils.degToRad(ANATOMICAL_JOINT_LIMITS.clavicleLift[1]);
 
-  // 5 Anatomical Pose Presets (pure stateless targets, blended smoothly via poseBlendState)
+  // Anatomical Pose Presets (pure stateless targets, blended smoothly via poseBlendState)
   const POSE_IDS = Object.freeze([
     'idle',
     'shy_cover',
     'confident_hips',
     'model_stretch',
     'kneeling_arch',
+    'lab_skeptic',
+    'lab_phone',
+    'lab_tease',
+    'mask_shock',
+    'mask_reveal',
+    'flash_startled',
     'walk_loop',
     'rest'
   ]);
@@ -2775,6 +2781,12 @@ export function createRigAdapter(modelRoot, meta = {}) {
     confident_hips: { id: 'confident_hips', type: 'static_ik', blendDur: 0.96 },
     model_stretch:  { id: 'model_stretch',  type: 'static_ik', blendDur: 1.00 },
     kneeling_arch:  { id: 'kneeling_arch',  type: 'kneel_ik',  blendDur: 1.35 },
+    lab_skeptic:    { id: 'lab_skeptic',    type: 'static_ik', blendDur: 0.90 },
+    lab_phone:      { id: 'lab_phone',      type: 'static_ik', blendDur: 0.92 },
+    lab_tease:      { id: 'lab_tease',      type: 'static_ik', blendDur: 0.90 },
+    mask_shock:     { id: 'mask_shock',     type: 'static_ik', blendDur: 0.72 },
+    mask_reveal:    { id: 'mask_reveal',    type: 'static_ik', blendDur: 0.96 },
+    flash_startled: { id: 'flash_startled', type: 'static_ik', blendDur: 0.65 },
     walk_loop:      { id: 'walk_loop',      type: 'walk_loop', blendDur: 0.85 }
   };
   const activePoseBlend = {
@@ -6419,6 +6431,318 @@ export function createRigAdapter(modelRoot, meta = {}) {
       // Pose-Aware Skirt Coverage & Smooth Back-Drape Hair
       applyPoseAwareSkirtCoverage();
       applyPoseAwarePonytailDrape();
+    } else if (poseId === 'lab_skeptic') {
+      // Loose crossed arms, slight skeptical head tilt & subtle weight shift
+      applyTorsoChain(
+        -1.2, 3.0, -2.4,
+        -0.8, -1.5, 1.4,
+        -0.8, -1.5, 1.0,
+        -0.6, -1.0, 0.8,
+        1.5, -2.5, 3.2,
+        2.0, -4.5, 6.8
+      );
+      outKL = applyLegAnglesRaw('L', 3.5, 3.0, 4.0, 6.0, 0, 2.5, 0, false);
+      outKR = applyLegAnglesRaw('R', -1.0, -1.5, -2.5, 2.0, 0, -1.5, 0, false);
+      modelRoot.updateMatrixWorld(true);
+      clampLowestContactToFloor(true);
+
+      const hScale = H / 1.65;
+      getBoneWorldBasis(bones.spine03 ? 'spine03' : 'spine02', _pCharLeft, _pCharUp, _pCharFwd);
+      if (bones.spine02) getAlignedBoneWorldPos(bones.spine02, _pOrigin);
+      else _pOrigin.set(0, H * 0.70, 0);
+      const bustClearFwd = Math.max(0.068, sm.bustFrontZ - _pOrigin.z) + 0.046;
+
+      // Right forearm loosely crossed below bust toward left ribcage
+      _pPalmR.copy(_pOrigin)
+        .addScaledVector(_pCharLeft, 0.095 * hScale)
+        .addScaledVector(_pCharUp, (sm.bustY - _pOrigin.y) - 0.072 * hScale)
+        .addScaledVector(_pCharFwd, bustClearFwd);
+      _pInR.copy(_pCharFwd).multiplyScalar(-0.92).addScaledVector(_pCharUp, -0.38).normalize();
+      _pFingR.copy(_pCharLeft).multiplyScalar(0.92).addScaledVector(_pCharUp, 0.24).addScaledVector(_pCharFwd, -0.30).normalize();
+      _pPoleR.copy(_pPalmR).addScaledVector(_pCharLeft, -0.38).addScaledVector(_pCharUp, -0.24).addScaledVector(_pCharFwd, 0.14);
+
+      outER = solveTwoBoneArmIK(
+        'R', bones.shoulderR, bones.upperArmR, bones.armUpRoll1R, bones.armUpRoll2R, bones.armUpRoll3R,
+        bones.lowerArmR, bones.armLow02R, bones.wristRollR, bones.handR, armCalibR,
+        _pPalmR, _pInR, _pFingR, _pPoleR, 1.0, outER, 1 / 60, true
+      );
+
+      // Left forearm loosely layered slightly forward of right arm toward right elbow/rib
+      _pPalmL.copy(_pOrigin)
+        .addScaledVector(_pCharLeft, -0.095 * hScale)
+        .addScaledVector(_pCharUp, (sm.bustY - _pOrigin.y) - 0.048 * hScale)
+        .addScaledVector(_pCharFwd, bustClearFwd + 0.028);
+      _pInL.copy(_pCharFwd).multiplyScalar(-0.92).addScaledVector(_pCharUp, -0.38).normalize();
+      _pFingL.copy(_pCharLeft).multiplyScalar(-0.92).addScaledVector(_pCharUp, 0.20).addScaledVector(_pCharFwd, -0.30).normalize();
+      _pPoleL.copy(_pPalmL).addScaledVector(_pCharLeft, 0.38).addScaledVector(_pCharUp, -0.22).addScaledVector(_pCharFwd, 0.16);
+
+      outEL = solveTwoBoneArmIK(
+        'L', bones.shoulderL, bones.upperArmL, bones.armUpRoll1L, bones.armUpRoll2L, bones.armUpRoll3L,
+        bones.lowerArmL, bones.armLow02L, bones.wristRollL, bones.handL, armCalibL,
+        _pPalmL, _pInL, _pFingL, _pPoleL, 1.0, outEL, 1 / 60, true
+      );
+    } else if (poseId === 'lab_phone') {
+      // Gentle warm stance: right hand raised beside right ear as if holding a phone, left arm relaxed
+      applyTorsoChain(
+        -0.8, -2.5, 1.8,
+        -0.5, 1.2, -1.0,
+        -0.5, 1.2, -0.8,
+        -0.4, 1.0, -0.6,
+        1.5, 2.0, -2.5,
+        2.5, 3.5, -5.5
+      );
+      outKL = applyLegAnglesRaw('L', 2.5, 2.0, 3.0, 5.0, 0, 2.0, 0, false);
+      outKR = applyLegAnglesRaw('R', 1.0, -1.5, -2.0, 3.0, 0, -1.5, 0, false);
+      modelRoot.updateMatrixWorld(true);
+      clampLowestContactToFloor(true);
+
+      const hScale = H / 1.65;
+      getBoneWorldBasis(bones.spine03 ? 'spine03' : 'spine02', _pCharLeft, _pCharUp, _pCharFwd);
+      if (bones.head) getAlignedBoneWorldPos(bones.head, _pHeadW);
+      else _pHeadW.set(0, H * 0.89, 0);
+      const headClearSide = (headHairCollider?.rx || lm.headRadiusX || (H * 0.058)) + 0.044;
+
+      // Right hand raised beside right ear (clear of hair & cheek)
+      _pPalmR.copy(_pHeadW)
+        .addScaledVector(_pCharLeft, -headClearSide)
+        .addScaledVector(_pCharUp, -0.022 * hScale)
+        .addScaledVector(_pCharFwd, 0.036 * hScale);
+      _pInR.copy(_pCharLeft).multiplyScalar(0.92).addScaledVector(_pCharFwd, -0.35).normalize();
+      _pFingR.copy(_pCharUp).multiplyScalar(0.86).addScaledVector(_pCharFwd, 0.42).addScaledVector(_pCharLeft, 0.26).normalize();
+      _pPoleR.copy(_pPalmR).addScaledVector(_pCharLeft, -0.26).addScaledVector(_pCharUp, -0.40).addScaledVector(_pCharFwd, 0.24);
+
+      outER = solveTwoBoneArmIK(
+        'R', bones.shoulderR, bones.upperArmR, bones.armUpRoll1R, bones.armUpRoll2R, bones.armUpRoll3R,
+        bones.lowerArmR, bones.armLow02R, bones.wristRollR, bones.handR, armCalibR,
+        _pPalmR, _pInR, _pFingR, _pPoleR, 1.0, outER, 1 / 60, true
+      );
+
+      // Left arm softly relaxed beside left hip/thigh
+      getBoneWorldBasis('hips', _pCharLeft, _pCharUp, _pCharFwd);
+      if (bones.hips) getAlignedBoneWorldPos(bones.hips, _pOrigin);
+      else _pOrigin.set(0, H * 0.52, 0);
+      _pPalmL.copy(_pOrigin)
+        .addScaledVector(_pCharLeft, sm.waistHalfW + 0.088)
+        .addScaledVector(_pCharUp, -0.115 * hScale)
+        .addScaledVector(_pCharFwd, 0.048 * hScale);
+      _pInL.copy(_pCharLeft).multiplyScalar(-0.92).addScaledVector(_pCharFwd, -0.28).normalize();
+      _pFingL.copy(_pCharUp).multiplyScalar(-0.92).addScaledVector(_pCharFwd, 0.34).normalize();
+      _pPoleL.copy(_pPalmL).addScaledVector(_pCharLeft, 0.26).addScaledVector(_pCharUp, 0.16).addScaledVector(_pCharFwd, -0.24);
+
+      outEL = solveTwoBoneArmIK(
+        'L', bones.shoulderL, bones.upperArmL, bones.armUpRoll1L, bones.armUpRoll2L, bones.armUpRoll3L,
+        bones.lowerArmL, bones.armLow02L, bones.wristRollL, bones.handL, armCalibL,
+        _pPalmL, _pInL, _pFingL, _pPoleL, 1.0, outEL, 1 / 60, true
+      );
+    } else if (poseId === 'lab_tease') {
+      // Playful one-hand-on-hip pose with weight shifted to right leg & knowing tilt
+      applyTorsoChain(
+        -1.8, 4.5, -5.0,
+        -1.4, -2.0, 2.6,
+        -1.8, -2.0, 1.8,
+        -1.4, -1.5, 1.0,
+        -1.2, 2.0, -2.2,
+        -2.0, 4.2, -5.2
+      );
+      outKL = applyLegAnglesRaw('L', 7.5, 5.0, 6.5, 13.0, -3.5, 4.5, 0, false);
+      outKR = applyLegAnglesRaw('R', -1.5, -2.0, -3.0, 2.0, 0, -2.0, 0, false);
+      modelRoot.updateMatrixWorld(true);
+      clampLowestContactToFloor(true);
+
+      const hScale = H / 1.65;
+      getBoneWorldBasis(bones.spine01 ? 'spine01' : 'hips', _pCharLeft, _pCharUp, _pCharFwd);
+      if (bones.spine01) getAlignedBoneWorldPos(bones.spine01, _pOrigin);
+      else if (bones.hips) getAlignedBoneWorldPos(bones.hips, _pOrigin);
+      else _pOrigin.set(0, H * 0.62, 0);
+
+      // Left hand on waist/hip
+      _pPalmL.copy(_pOrigin)
+        .addScaledVector(_pCharLeft, sm.waistHalfW + 0.047)
+        .addScaledVector(_pCharUp, -0.022 * hScale)
+        .addScaledVector(_pCharFwd, 0.014 * hScale);
+      _pInL.copy(_pCharLeft).multiplyScalar(-0.96).addScaledVector(_pCharUp, -0.26).normalize();
+      _pFingL.copy(_pCharLeft).multiplyScalar(-0.34).addScaledVector(_pCharUp, -0.52).addScaledVector(_pCharFwd, 0.78).normalize();
+      _pPoleL.copy(_pPalmL).addScaledVector(_pCharLeft, 0.44).addScaledVector(_pCharUp, -0.22).addScaledVector(_pCharFwd, -0.22);
+
+      outEL = solveTwoBoneArmIK(
+        'L', bones.shoulderL, bones.upperArmL, bones.armUpRoll1L, bones.armUpRoll2L, bones.armUpRoll3L,
+        bones.lowerArmL, bones.armLow02L, bones.wristRollL, bones.handL, armCalibL,
+        _pPalmL, _pInL, _pFingL, _pPoleL, 1.0, outEL, 1 / 60, true
+      );
+
+      // Right arm relaxed gracefully by right thigh
+      getBoneWorldBasis('hips', _pCharLeft, _pCharUp, _pCharFwd);
+      if (bones.hips) getAlignedBoneWorldPos(bones.hips, _pOrigin);
+      else _pOrigin.set(0, H * 0.52, 0);
+      _pPalmR.copy(_pOrigin)
+        .addScaledVector(_pCharLeft, -(sm.waistHalfW + 0.088))
+        .addScaledVector(_pCharUp, -0.115 * hScale)
+        .addScaledVector(_pCharFwd, 0.042 * hScale);
+      _pInR.copy(_pCharLeft).multiplyScalar(0.92).addScaledVector(_pCharFwd, -0.28).normalize();
+      _pFingR.copy(_pCharUp).multiplyScalar(-0.92).addScaledVector(_pCharFwd, 0.34).normalize();
+      _pPoleR.copy(_pPalmR).addScaledVector(_pCharLeft, -0.26).addScaledVector(_pCharUp, 0.16).addScaledVector(_pCharFwd, -0.24);
+
+      outER = solveTwoBoneArmIK(
+        'R', bones.shoulderR, bones.upperArmR, bones.armUpRoll1R, bones.armUpRoll2R, bones.armUpRoll3R,
+        bones.lowerArmR, bones.armLow02R, bones.wristRollR, bones.handR, armCalibR,
+        _pPalmR, _pInR, _pFingR, _pPoleR, 1.0, outER, 1 / 60, true
+      );
+    } else if (poseId === 'mask_shock') {
+      // Shocked recoil: both hands raised beside face/cheeks with generous clearance (zero mask/face penetration)
+      applyTorsoChain(
+        -1.5, 0.0, 0.0,
+        -2.0, 0.0, 0.0,
+        -2.2, 0.0, 0.0,
+        -1.8, 0.0, 0.0,
+        -3.0, 1.5, 0.0,
+        -2.0, 2.0, -1.8
+      );
+      outKL = applyLegAnglesRaw('L', 5.0, 4.5, 5.0, 10.0, 0, 2.5, 0, false);
+      outKR = applyLegAnglesRaw('R', 4.5, 4.5, -5.0, 9.0, 0, -2.5, 0, false);
+      modelRoot.updateMatrixWorld(true);
+      clampLowestContactToFloor(true);
+
+      const hScale = H / 1.65;
+      getBoneWorldBasis(bones.spine03 ? 'spine03' : 'spine02', _pCharLeft, _pCharUp, _pCharFwd);
+      if (bones.head) getAlignedBoneWorldPos(bones.head, _pHeadW);
+      else _pHeadW.set(0, H * 0.89, 0);
+      const headClearSide = (headHairCollider?.rx || lm.headRadiusX || (H * 0.058)) + 0.072;
+      const headClearFwd = (headHairCollider?.rz || lm.headRadiusZ || (H * 0.068)) + 0.052;
+
+      // Left hand raised beside left cheek/jaw with safe clearance
+      _pPalmL.copy(_pHeadW)
+        .addScaledVector(_pCharLeft, headClearSide)
+        .addScaledVector(_pCharUp, -0.025 * hScale)
+        .addScaledVector(_pCharFwd, headClearFwd);
+      _pInL.copy(_pCharLeft).multiplyScalar(-0.76).addScaledVector(_pCharFwd, -0.62).normalize();
+      _pFingL.copy(_pCharUp).multiplyScalar(0.92).addScaledVector(_pCharLeft, -0.24).addScaledVector(_pCharFwd, 0.28).normalize();
+      _pPoleL.copy(_pPalmL).addScaledVector(_pCharLeft, 0.30).addScaledVector(_pCharUp, -0.38).addScaledVector(_pCharFwd, 0.22);
+
+      outEL = solveTwoBoneArmIK(
+        'L', bones.shoulderL, bones.upperArmL, bones.armUpRoll1L, bones.armUpRoll2L, bones.armUpRoll3L,
+        bones.lowerArmL, bones.armLow02L, bones.wristRollL, bones.handL, armCalibL,
+        _pPalmL, _pInL, _pFingL, _pPoleL, 1.0, outEL, 1 / 60, true
+      );
+
+      // Right hand raised beside right cheek/jaw with safe clearance
+      _pPalmR.copy(_pHeadW)
+        .addScaledVector(_pCharLeft, -headClearSide)
+        .addScaledVector(_pCharUp, -0.025 * hScale)
+        .addScaledVector(_pCharFwd, headClearFwd);
+      _pInR.copy(_pCharLeft).multiplyScalar(0.76).addScaledVector(_pCharFwd, -0.62).normalize();
+      _pFingR.copy(_pCharUp).multiplyScalar(0.92).addScaledVector(_pCharLeft, 0.24).addScaledVector(_pCharFwd, 0.28).normalize();
+      _pPoleR.copy(_pPalmR).addScaledVector(_pCharLeft, -0.30).addScaledVector(_pCharUp, -0.38).addScaledVector(_pCharFwd, 0.22);
+
+      outER = solveTwoBoneArmIK(
+        'R', bones.shoulderR, bones.upperArmR, bones.armUpRoll1R, bones.armUpRoll2R, bones.armUpRoll3R,
+        bones.lowerArmR, bones.armLow02R, bones.wristRollR, bones.handR, armCalibR,
+        _pPalmR, _pInR, _pFingR, _pPoleR, 1.0, outER, 1 / 60, true
+      );
+    } else if (poseId === 'mask_reveal') {
+      // Confident reveal: lifted chin, popped hip, left hand on slim waist, right hand lightly near cheek/neck
+      applyTorsoChain(
+        -2.2, 5.5, -5.8,
+        -1.8, -2.5, 3.0,
+        -2.2, -2.2, 2.2,
+        -1.8, -1.8, 1.2,
+        -3.2, -2.5, 2.0,
+        -5.2, -4.8, 4.2
+      );
+      outKL = applyLegAnglesRaw('L', 9.0, 5.5, 8.0, 14.5, -4.0, 5.0, 0, false);
+      outKR = applyLegAnglesRaw('R', -2.0, -2.0, -3.5, 2.0, 0, -2.0, 0, false);
+      modelRoot.updateMatrixWorld(true);
+      clampLowestContactToFloor(true);
+
+      const hScale = H / 1.65;
+      getBoneWorldBasis(bones.spine01 ? 'spine01' : 'hips', _pCharLeft, _pCharUp, _pCharFwd);
+      if (bones.spine01) getAlignedBoneWorldPos(bones.spine01, _pOrigin);
+      else if (bones.hips) getAlignedBoneWorldPos(bones.hips, _pOrigin);
+      else _pOrigin.set(0, H * 0.62, 0);
+
+      // Left hand resting on slim waist
+      _pPalmL.copy(_pOrigin)
+        .addScaledVector(_pCharLeft, sm.waistHalfW + 0.047)
+        .addScaledVector(_pCharUp, -0.022 * hScale)
+        .addScaledVector(_pCharFwd, 0.014 * hScale);
+      _pInL.copy(_pCharLeft).multiplyScalar(-0.96).addScaledVector(_pCharUp, -0.26).normalize();
+      _pFingL.copy(_pCharLeft).multiplyScalar(-0.34).addScaledVector(_pCharUp, -0.52).addScaledVector(_pCharFwd, 0.78).normalize();
+      _pPoleL.copy(_pPalmL).addScaledVector(_pCharLeft, 0.44).addScaledVector(_pCharUp, -0.22).addScaledVector(_pCharFwd, -0.22);
+
+      outEL = solveTwoBoneArmIK(
+        'L', bones.shoulderL, bones.upperArmL, bones.armUpRoll1L, bones.armUpRoll2L, bones.armUpRoll3L,
+        bones.lowerArmL, bones.armLow02L, bones.wristRollL, bones.handL, armCalibL,
+        _pPalmL, _pInL, _pFingL, _pPoleL, 1.0, outEL, 1 / 60, true
+      );
+
+      // Right hand delicately near right cheek/neck line (safe clearance, no clipping)
+      getBoneWorldBasis(bones.spine03 ? 'spine03' : 'spine02', _pCharLeft, _pCharUp, _pCharFwd);
+      if (bones.head) getAlignedBoneWorldPos(bones.head, _pHeadW);
+      else _pHeadW.set(0, H * 0.89, 0);
+      const headClearSide = (headHairCollider?.rx || lm.headRadiusX || (H * 0.058)) + 0.046;
+      const headClearFwd = (headHairCollider?.rz || lm.headRadiusZ || (H * 0.068)) + 0.036;
+      _pPalmR.copy(_pHeadW)
+        .addScaledVector(_pCharLeft, -headClearSide)
+        .addScaledVector(_pCharUp, -0.062 * hScale)
+        .addScaledVector(_pCharFwd, headClearFwd);
+      _pInR.copy(_pCharLeft).multiplyScalar(0.84).addScaledVector(_pCharFwd, -0.50).normalize();
+      _pFingR.copy(_pCharUp).multiplyScalar(0.76).addScaledVector(_pCharLeft, 0.54).addScaledVector(_pCharFwd, -0.22).normalize();
+      _pPoleR.copy(_pPalmR).addScaledVector(_pCharLeft, -0.34).addScaledVector(_pCharUp, -0.34).addScaledVector(_pCharFwd, 0.22);
+
+      outER = solveTwoBoneArmIK(
+        'R', bones.shoulderR, bones.upperArmR, bones.armUpRoll1R, bones.armUpRoll2R, bones.armUpRoll3R,
+        bones.lowerArmR, bones.armLow02R, bones.wristRollR, bones.handR, armCalibR,
+        _pPalmR, _pInR, _pFingR, _pPoleR, 1.0, outER, 1 / 60, true
+      );
+    } else if (poseId === 'flash_startled') {
+      // Camera flash startle: slight shy recoil with both arms shielding upper chest
+      applyTorsoChain(
+        2.0, -5.5, -2.5,
+        1.8, -2.2, 1.6,
+        2.0, -2.2, 1.2,
+        1.8, -1.6, 0.8,
+        3.0, 5.0, -3.2,
+        4.5, 7.5, -5.8
+      );
+      outKL = applyLegAnglesRaw('L', 5.0, -3.5, -5.0, 10.0, 0, 3.0, 0, false);
+      outKR = applyLegAnglesRaw('R', 6.0, -3.5, 5.0, 11.5, 0, -3.0, 0, false);
+      modelRoot.updateMatrixWorld(true);
+      clampLowestContactToFloor(true);
+
+      const hScale = H / 1.65;
+      getBoneWorldBasis(bones.spine03 ? 'spine03' : 'spine02', _pCharLeft, _pCharUp, _pCharFwd);
+      if (bones.spine02) getAlignedBoneWorldPos(bones.spine02, _pOrigin);
+      else _pOrigin.set(0, H * 0.72, 0);
+      const bustClearFwd = Math.max(0.068, sm.bustFrontZ - _pOrigin.z) + 0.042;
+
+      // Right arm shielding upper chest
+      _pPalmR.copy(_pOrigin)
+        .addScaledVector(_pCharLeft, 0.055 * hScale)
+        .addScaledVector(_pCharUp, (sm.bustY - _pOrigin.y) + 0.022 * hScale)
+        .addScaledVector(_pCharFwd, bustClearFwd);
+      _pInR.copy(_pCharFwd).multiplyScalar(-0.96).addScaledVector(_pCharUp, -0.22).normalize();
+      _pFingR.copy(_pCharLeft).multiplyScalar(0.84).addScaledVector(_pCharUp, 0.50).addScaledVector(_pCharFwd, -0.18).normalize();
+      _pPoleR.copy(_pPalmR).addScaledVector(_pCharLeft, -0.34).addScaledVector(_pCharUp, -0.26).addScaledVector(_pCharFwd, 0.14);
+
+      outER = solveTwoBoneArmIK(
+        'R', bones.shoulderR, bones.upperArmR, bones.armUpRoll1R, bones.armUpRoll2R, bones.armUpRoll3R,
+        bones.lowerArmR, bones.armLow02R, bones.wristRollR, bones.handR, armCalibR,
+        _pPalmR, _pInR, _pFingR, _pPoleR, 1.0, outER, 1 / 60, true
+      );
+
+      // Left arm crossed slightly lower & forward in front of chest
+      _pPalmL.copy(_pOrigin)
+        .addScaledVector(_pCharLeft, -0.055 * hScale)
+        .addScaledVector(_pCharUp, (sm.bustY - _pOrigin.y) - 0.026 * hScale)
+        .addScaledVector(_pCharFwd, bustClearFwd + 0.032);
+      _pInL.copy(_pCharFwd).multiplyScalar(-0.96).addScaledVector(_pCharUp, -0.22).normalize();
+      _pFingL.copy(_pCharLeft).multiplyScalar(-0.84).addScaledVector(_pCharUp, 0.44).addScaledVector(_pCharFwd, -0.22).normalize();
+      _pPoleL.copy(_pPalmL).addScaledVector(_pCharLeft, 0.34).addScaledVector(_pCharUp, -0.26).addScaledVector(_pCharFwd, 0.16);
+
+      outEL = solveTwoBoneArmIK(
+        'L', bones.shoulderL, bones.upperArmL, bones.armUpRoll1L, bones.armUpRoll2L, bones.armUpRoll3L,
+        bones.lowerArmL, bones.armLow02L, bones.wristRollL, bones.handL, armCalibL,
+        _pPalmL, _pInL, _pFingL, _pPoleL, 1.0, outEL, 1 / 60, true
+      );
     }
 
     return { elbowAngleL: outEL, elbowAngleR: outER, kneeAngleL: outKL, kneeAngleR: outKR };

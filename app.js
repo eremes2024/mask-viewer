@@ -17,6 +17,8 @@ import { createBoneManipulator } from './src/bone-manipulator.js';
 import { createRomInspector } from './src/rom-inspector.js';
 import { computeAccurateMeshWorldBox } from './src/rig-adapter.js';
 import { EXPRESSION_OPTIONS } from './src/expression-controller.js';
+import { createNightLabController } from './src/night-lab-scene.js';
+import { createStoryPlayer } from './src/story-scenes.js';
 
 // ======================================================
 // 1. Application State
@@ -142,7 +144,8 @@ container.appendChild(renderer.domElement);
 })();
 
 // Three-Point Studio Lights + Kicker + Magic Green Light
-scene.add(new THREE.AmbientLight(0xfff1e4, 0.36));
+const ambientLight = new THREE.AmbientLight(0xfff1e4, 0.36);
+scene.add(ambientLight);
 
 const keyLight = new THREE.DirectionalLight(0xfff1de, 1.44);
 keyLight.position.set(2.2, 4.1, 3.1);
@@ -202,6 +205,21 @@ const floor = new THREE.Mesh(
 floor.position.y = -0.032;
 floor.receiveShadow = true;
 scene.add(floor);
+
+// Night Lab Scene Preset & 1-Shot Camera Flash Controller (Studio remains default)
+const nightLabCtrl = createNightLabController({
+  scene,
+  renderer,
+  studioFloor: floor,
+  studioLights: {
+    ambient: ambientLight,
+    key: keyLight,
+    fill: fillLight,
+    rim: rimLight,
+    kicker: sideKickerLight
+  },
+  flashOverlayEl: document.getElementById('camera-flash-overlay')
+});
 
 // Crisp Contact Shadow right under shoe soles at y = 0.0008 (prevents visual hovering)
 const contactShadowCanvas = document.createElement('canvas');
@@ -1144,13 +1162,15 @@ function updatePoseFloatingPositions() {
     else leftBtns.push(btn);
   });
 
-  const topLimit = 112;
+  const topLimit = 104;
   const bottomLimit = vh - 86;
-  const gapY = clamp(Math.round(vh * 0.072), isCompact ? 40 : 46, 56);
+  const baseGapY = clamp(Math.round(vh * 0.068), isCompact ? 36 : 42, 52);
 
   const layoutPoseCol = (group, isLeft) => {
     const n = group.length;
     if (n === 0) return;
+    const maxSpan = Math.max(120, bottomLimit - topLimit);
+    const gapY = n > 1 ? Math.min(baseGapY, Math.floor(maxSpan / (n - 1))) : baseGapY;
     const totalH = (n - 1) * gapY;
     let startY = centerY - totalH * 0.5;
     if (startY < topLimit) startY = topLimit;
@@ -1320,6 +1340,7 @@ function closeAllDrawers(except = null) {
   if (except !== 'expression') setExpressionDrawerOpen(false);
   if (except !== 'pose') setPoseDrawerOpen(false);
   if (except !== 'aspect') setAspectPopoverOpen(false);
+  if (except !== 'story' && typeof storyPlayer !== 'undefined') storyPlayer?.setOpen(false);
 }
 
 function setInspectDrawerOpen(open) {
@@ -1328,6 +1349,7 @@ function setInspectDrawerOpen(open) {
     if (state.inspectSkeleton) setSkeletonMode(false);
     closeAllDrawers('inspect');
   }
+  nightLabCtrl.setInspectMode(inspectState.drawerOpen);
   document.body.classList.toggle('inspect-mode-active', inspectState.drawerOpen);
   ui.inspectDrawer?.classList.toggle('open', inspectState.drawerOpen);
   ui.inspectDrawer?.setAttribute('aria-hidden', inspectState.drawerOpen ? 'false' : 'true');
@@ -1919,7 +1941,9 @@ const transformCtrl = createTransformController(scene, magicLight, {
     resetAllTransformVisuals();
     setActiveForm(finalForm);
     groundActiveModelToFloor();
-    triggerInteraction(finalForm === 'mask' ? 'transform_on' : 'transform_off', finalForm);
+    if (!storyPlayer?.handleTransformComplete?.(finalForm)) {
+      triggerInteraction(finalForm === 'mask' ? 'transform_on' : 'transform_off', finalForm);
+    }
   }
 });
 
@@ -2083,6 +2107,85 @@ ui.btnExpressionClose?.addEventListener('click', () => setExpressionDrawerOpen(f
 ui.btnPoseDrawer?.addEventListener('click', () => setPoseDrawerOpen(!drawerState.poseOpen));
 ui.btnPoseClose?.addEventListener('click', () => setPoseDrawerOpen(false));
 ui.btnInspectDrawer?.addEventListener('click', () => setInspectDrawerOpen(!inspectState.drawerOpen));
+
+const btnStoryDrawer = document.getElementById('btn-story-drawer');
+const storyPlayer = createStoryPlayer({
+  panelEl: document.getElementById('story-panel'),
+  toggleBtnEl: btnStoryDrawer,
+  closeBtnEl: document.getElementById('btn-story-close'),
+  sceneTabsEl: document.getElementById('story-scene-tabs'),
+  subStepsEl: document.getElementById('story-substeps'),
+  titleEl: document.getElementById('story-scene-title'),
+  resetBtnEl: document.getElementById('btn-story-reset'),
+  sceneToggleBtnEl: document.getElementById('btn-scene-toggle'),
+  flashBtnEl: document.getElementById('btn-camera-flash'),
+  api: {
+    ensureCharacter: async (charId) => {
+      if (state.activeCharId !== charId) {
+        await loadAndActivateCharacter(charId);
+      }
+    },
+    getScenePreset: () => nightLabCtrl.getPreset(),
+    setScenePreset: (preset, opts) => nightLabCtrl.setPreset(preset, opts),
+    getForm: () => state.form,
+    setForm: (formKey) => {
+      if (formKey !== state.form) {
+        resetAllTransformVisuals();
+        setActiveForm(formKey);
+        groundActiveModelToFloor();
+      }
+    },
+    getActiveFormObj,
+    refreshClothingUI: () => {
+      if (drawerState.outfitOpen) renderClothingMenu();
+    },
+    setPose: (poseId) => {
+      if (state.walkMode || walkCtrl.returningCenter) {
+        setWalkMode(false, { walkBackToCenter: false });
+      }
+      state.poseMode = poseId;
+      getActiveFormObj()?.rig?.resetUserPose?.();
+      updatePoseUI();
+    },
+    setExpression: (exprId) => {
+      setManualExpression(exprId || 'normal');
+    },
+    showDialogue: (text, formKey) => {
+      ui.speechBoxWrap?.classList.remove('is-collapsed');
+      showFloatingSpeech('', text, formKey);
+    },
+    spawnSfx: (sfxText, variant) => spawnFloatingSFX(sfxText, variant),
+    triggerCameraFlash: () => nightLabCtrl.triggerCameraFlash(),
+    isTransforming: () => transformCtrl.isTransforming(),
+    cancelTransform: () => {
+      transformCtrl.cancel();
+      resetAllTransformVisuals();
+    },
+    startMaskTransform: () => {
+      if (!state.loading && !transformCtrl.isTransforming() && state.form === 'normal') {
+        startUnifiedMaskTransform();
+      }
+    },
+    resetCamera: () => {
+      camPresetState.angleKey = 'front';
+      camPresetState.focusKey = 'full';
+      camPresetAnim.active = false;
+      setInitialCameraFraming();
+      updateInspectUI();
+    },
+    showToast: (msg, kind, ms) => showHudStatusToast(msg, kind, ms)
+  }
+});
+
+btnStoryDrawer?.addEventListener('click', () => {
+  const nextOpen = !storyPlayer.isOpen();
+  if (nextOpen) {
+    if (state.inspectSkeleton) setSkeletonMode(false);
+    if (state.inspectAiSkeleton) setAiSkeletonMode(false);
+    closeAllDrawers('story');
+  }
+  storyPlayer.setOpen(nextOpen);
+});
 ui.btnAspectRatio?.addEventListener('click', (e) => {
   e.stopPropagation();
   setAspectPopoverOpen(!drawerState.aspectOpen);
@@ -2726,6 +2829,7 @@ function animate() {
 
   // 3. Sync wooden mask prop, shader uniforms, roaming tornado & lightning bolts AFTER rig update (zero lag)
   transformCtrl.syncVisuals(formObj, state.bundle);
+  nightLabCtrl.update(dt);
 
   if (auto360Recorder.isActive()) {
     auto360Recorder.update(dt);

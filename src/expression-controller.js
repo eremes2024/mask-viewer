@@ -99,7 +99,24 @@ const PRESETS = {
   tx_suction:     { e05_damage: 0.85, g07_damage: 0.78, k06_damage_op: 0.62 },
   tx_mask_awaken: { e12_wink_half: 0.32, g01_warai1: 0.45, k07_rightup: 0.68, k01_warai1: 0.30 },
   tx_takeoff_pull:{ e05_damage: 0.65, g07_damage: 0.60, k06_damage: 0.52 },
-  tx_relief:      { e04_warai: 0.30, g05_kanasimi1: 0.32, k09_open1: 0.22 }
+  tx_relief:      { e04_warai: 0.30, g05_kanasimi1: 0.32, k09_open1: 0.22 },
+
+  // Story & Night Lab pose facial presets
+  expr_skeptic:         { e12_wink_half: 0.24, g03_ikari1: 0.36, g05_kanasimi1: 0.16, k05_fukure: 0.18 },
+  expr_gentle_smile:    { e04_warai: 0.24, g01_warai1: 0.30, k01_warai1: 0.44 },
+  expr_tease_smile:     { e12_wink_half: 0.22, e04_warai: 0.20, g01_warai1: 0.36, k07_rightup: 0.52, k01_warai1: 0.26 },
+  expr_shock:           { e08_odoroki: 0.85, g08_up: 0.82, k09_open1: 0.58, k06_damage_op: 0.22 },
+  expr_confident_smirk: { e12_wink_half: 0.34, g01_warai1: 0.38, k07_rightup: 0.58, k02_warai2: 0.34 },
+  expr_flustered:       { e08_odoroki: 0.50, e12_wink_half: 0.20, g08_up: 0.46, g05_kanasimi1: 0.28, k09_open1: 0.30, k05_fukure: 0.22 }
+};
+
+const POSE_DEFAULT_EXPRESSION = {
+  lab_skeptic:    'expr_skeptic',
+  lab_phone:      'expr_gentle_smile',
+  lab_tease:      'expr_tease_smile',
+  mask_shock:     'expr_shock',
+  mask_reveal:    'expr_confident_smirk',
+  flash_startled: 'expr_flustered'
 };
 
 // Cross-mesh semantic mapping because HS2 GLBs number o_head, o_tang, and o_tooth morphs differently:
@@ -292,6 +309,8 @@ export function createExpressionController(modelRoot, formKey = 'normal') {
           : null;
         if (manualPresetName && PRESETS[manualPresetName]) {
           addPreset(manualPresetName, baseWeight);
+        } else if (POSE_DEFAULT_EXPRESSION[poseMode] && PRESETS[POSE_DEFAULT_EXPRESSION[poseMode]]) {
+          addPreset(POSE_DEFAULT_EXPRESSION[poseMode], baseWeight);
         } else {
           addPreset(getMoodBasePreset(mood), baseWeight);
         }

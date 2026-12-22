@@ -42,6 +42,9 @@
   <!-- เลเยอร์เสียงประกอบลอยด้านข้างตัวละคร -->
   <div id="sfx-layer" class="sfx-layer" aria-hidden="true"></div>
 
+  <!-- เลเยอร์แฟลชกล้อง 1 จังหวะ (Camera Flash Overlay) -->
+  <div id="camera-flash-overlay" class="camera-flash-overlay" aria-hidden="true"></div>
+
   <!-- เลเยอร์โหมดเสื้อผ้าแบบชี้ไปที่ตัวละคร (3D Callout Pins + เส้นชี้) -->
   <div id="clothing-callout-layer" class="clothing-callout-layer" aria-hidden="true">
     <svg id="clothing-callout-svg" class="clothing-callout-svg" aria-hidden="true"></svg>
@@ -259,6 +262,10 @@
       <span class="rail-btn-icon">🔬</span>
       <span class="rail-btn-label">ตรวจ/มุม</span>
     </button>
+    <button id="btn-story-drawer" type="button" class="rail-btn rail-btn-story" aria-expanded="false" aria-controls="story-panel" aria-label="เนื้อเรื่องและฉาก Night Lab" title="Story Mode &amp; ฉาก Night Lab">
+      <span class="rail-btn-icon">📖</span>
+      <span class="rail-btn-label">เนื้อเรื่อง</span>
+    </button>
   </aside>
 
   <!-- เลเยอร์จุดโฟกัส + มุมกล้องแบบป้ายลอยพร้อมเส้นชี้ข้างตัวละคร (สไตล์เดียวกับโหมดเสื้อผ้า ไม่บังตัวละคร) -->
@@ -294,15 +301,21 @@
     </div>
   </section>
 
-  <!-- เลเยอร์ปุ่มลอย 7 ท่าทางขนาบซ้าย-ขวา (สไตล์เดียวกับโหมดสีหน้า ไม่บังตัวละคร คง ID เดิม) -->
+  <!-- เลเยอร์ปุ่มลอยท่าทางขนาบซ้าย-ขวา (สไตล์เดียวกับโหมดสีหน้า ไม่บังตัวละคร คง ID เดิม) -->
   <section id="pose-drawer" class="pose-float-layer" aria-hidden="true" aria-label="ท่าทางและโครงกระดูก">
     <div id="pose-float-pins" class="pose-float-pins" role="group" aria-label="เลือกโหมดท่าทาง">
       <button type="button" class="pose-pill pose-mode-btn side-left active" data-pose-mode="idle" data-pose-side="left"><span class="pose-pill-icon" aria-hidden="true">🧍</span><span>ยืนปกติ</span></button>
       <button type="button" class="pose-pill pose-mode-btn side-left" data-pose-mode="shy_cover" data-pose-side="left"><span class="pose-pill-icon" aria-hidden="true">🙈</span><span>เขินอาย</span></button>
       <button type="button" class="pose-pill pose-mode-btn side-left" data-pose-mode="confident_hips" data-pose-side="left"><span class="pose-pill-icon" aria-hidden="true">💃</span><span>ท้าวสะเอว</span></button>
       <button type="button" class="pose-pill pose-mode-btn side-left" data-pose-mode="model_stretch" data-pose-side="left"><span class="pose-pill-icon" aria-hidden="true">✨</span><span>บิดขี้เกียจ</span></button>
+      <button type="button" class="pose-pill pose-mode-btn side-left" data-pose-mode="lab_skeptic" data-pose-side="left"><span class="pose-pill-icon" aria-hidden="true">🤨</span><span>กอดอกสงสัย</span></button>
+      <button type="button" class="pose-pill pose-mode-btn side-left" data-pose-mode="lab_phone" data-pose-side="left"><span class="pose-pill-icon" aria-hidden="true">📞</span><span>คุยโทรศัพท์</span></button>
+      <button type="button" class="pose-pill pose-mode-btn side-left" data-pose-mode="lab_tease" data-pose-side="left"><span class="pose-pill-icon" aria-hidden="true">😏</span><span>เท้าเอวขี้เล่น</span></button>
       <button type="button" class="pose-pill pose-mode-btn side-right" data-pose-mode="kneeling_arch" data-pose-side="right"><span class="pose-pill-icon" aria-hidden="true">🧘</span><span>คุกเข่า</span></button>
       <button type="button" class="pose-pill pose-mode-btn side-right" data-pose-mode="walk_loop" data-pose-side="right"><span class="pose-pill-icon" aria-hidden="true">🚶</span><span>เดินวน</span></button>
+      <button type="button" class="pose-pill pose-mode-btn side-right" data-pose-mode="mask_shock" data-pose-side="right"><span class="pose-pill-icon" aria-hidden="true">😱</span><span>ตกใจหน้ากาก</span></button>
+      <button type="button" class="pose-pill pose-mode-btn side-right" data-pose-mode="mask_reveal" data-pose-side="right"><span class="pose-pill-icon" aria-hidden="true">💚</span><span>เชิดคางเผยโฉม</span></button>
+      <button type="button" class="pose-pill pose-mode-btn side-right" data-pose-mode="flash_startled" data-pose-side="right"><span class="pose-pill-icon" aria-hidden="true">⚡</span><span>สะดุ้งแฟลช</span></button>
       <button type="button" class="pose-pill pose-mode-btn side-right" data-pose-mode="rest" data-pose-side="right"><span class="pose-pill-icon" aria-hidden="true">✝️</span><span>T-Pose</span></button>
     </div>
     <div class="pose-float-bar">
@@ -329,6 +342,28 @@
         <button id="btn-rom-reset-joint" type="button" class="rom-action-btn">↺ ข้อนี้</button>
         <button id="btn-rom-reset-all" type="button" class="rom-action-btn">🔄 ทั้งหมด</button>
       </div>
+    </div>
+  </aside>
+
+  <!-- แผงพับเก็บได้: Story Mode (4 ฉาก) + ฉาก Night Lab + ยิงแฟลชกล้อง -->
+  <aside id="story-panel" class="story-panel" aria-hidden="true" aria-label="แผง Story Mode และฉากห้องแล็บยามวิกาล">
+    <div class="story-panel-header">
+      <span class="story-panel-heading">📖 Night Lab Story</span>
+      <button id="btn-story-close" type="button" class="rom-close-btn" aria-label="ปิดแผงเนื้อเรื่อง">✕</button>
+    </div>
+    <div class="story-panel-body">
+      <div class="story-env-row">
+        <button id="btn-scene-toggle" type="button" class="story-env-btn" aria-pressed="false">
+          <span>🌙</span><span class="story-scene-mode-label">ฉาก: Studio</span>
+        </button>
+        <button id="btn-camera-flash" type="button" class="story-env-btn is-flash" title="ยิงแฟลชกล้อง 1 จังหวะ">
+          <span>⚡</span><span>ยิงแฟลช</span>
+        </button>
+      </div>
+      <div id="story-scene-tabs" class="story-scene-tabs" role="group" aria-label="เลือกฉากเนื้อเรื่อง 4 ฉาก"></div>
+      <div id="story-scene-title" class="story-scene-title">เลือกฉากเนื้อเรื่อง (Night Lab)</div>
+      <div id="story-substeps" class="story-substeps" role="group" aria-label="จังหวะย่อยของฉาก" hidden></div>
+      <button id="btn-story-reset" type="button" class="story-reset-btn">🔄 กลับฉากสตูดิโอ / รีเซ็ต</button>
     </div>
   </aside>
 
