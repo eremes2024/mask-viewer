@@ -7,6 +7,7 @@ import {
   clampAllUserPoseAngles
 } from './joint-limits.js';
 import { sharpenBodyJointSkinWeights } from './joint-skinning.js';
+import { createCompliantPushSystem } from './compliant-push.js';
 export { ANATOMICAL_JOINT_LIMITS, ROM_JOINT_CATALOG };
 
 // ======================================================
@@ -2136,6 +2137,64 @@ export function createRigAdapter(modelRoot, meta = {}) {
         radius: torsoR
       });
     }
+
+    // Full Pelvis, Buttocks, Groin & Upper Thigh Colliders for 2-Bone Hand IK (fixes hand-through-groin clipping!)
+    const pelvisOwner = bones.kosi01 || bones.hips;
+    const pLegUpL = bones.upperLegL ? getAlignedBoneWorldPos(bones.upperLegL, new THREE.Vector3()) : new THREE.Vector3(H * 0.052, H * 0.50, -0.01);
+    const pLegUpR = bones.upperLegR ? getAlignedBoneWorldPos(bones.upperLegR, new THREE.Vector3()) : new THREE.Vector3(-H * 0.052, H * 0.50, -0.01);
+    const pKneeL = bones.lowerLegL ? getAlignedBoneWorldPos(bones.lowerLegL, new THREE.Vector3()) : new THREE.Vector3(H * 0.052, H * 0.27, -0.01);
+    const pKneeR = bones.lowerLegR ? getAlignedBoneWorldPos(bones.lowerLegR, new THREE.Vector3()) : new THREE.Vector3(-H * 0.052, H * 0.27, -0.01);
+    if (pelvisOwner) {
+      const hipW = lm.hipHalfW || (isMask ? H * 0.088 : H * 0.092);
+      const hipD = lm.hipHalfD || (isMask ? H * 0.062 : H * 0.064);
+      const hipZ = Number.isFinite(lm.hipCenterZ) ? lm.hipCenterZ : pHips.z;
+      const pelvisR = clamp(hipD * 0.88, H * 0.045, H * 0.072);
+      const pelvisSpanX = clamp(hipW - pelvisR, H * 0.010, H * 0.050);
+      const pelvisY = pHips.y * 0.55 + (pLegUpL.y + pLegUpR.y) * 0.225;
+      out.push({
+        tag: 'pelvis',
+        type: 'capsule',
+        bone: pelvisOwner,
+        localA: pelvisOwner.worldToLocal(new THREE.Vector3(-pelvisSpanX, pelvisY, hipZ)),
+        localB: pelvisOwner.worldToLocal(new THREE.Vector3(pelvisSpanX, pelvisY, hipZ)),
+        radius: pelvisR
+      });
+      const gluteR = clamp(hipD * 0.74, H * 0.036, H * 0.058);
+      const gluteX = clamp(hipW * 0.44, 0.034, 0.062);
+      const gluteY = pelvisY - 0.022;
+      const gluteZ = hipZ - hipD * 0.34;
+      out.push({ tag: 'pelvis', type: 'sphere', bone: pelvisOwner, localA: pelvisOwner.worldToLocal(new THREE.Vector3(gluteX, gluteY, gluteZ)), radius: gluteR });
+      out.push({ tag: 'pelvis', type: 'sphere', bone: pelvisOwner, localA: pelvisOwner.worldToLocal(new THREE.Vector3(-gluteX, gluteY, gluteZ)), radius: gluteR });
+      out.push({
+        tag: 'pelvis',
+        type: 'capsule',
+        bone: pelvisOwner,
+        localA: pelvisOwner.worldToLocal(new THREE.Vector3(0, pelvisY + 0.015, hipZ)),
+        localB: pelvisOwner.worldToLocal(new THREE.Vector3(0, pelvisY - 0.062, hipZ)),
+        radius: clamp(hipD * 0.76, H * 0.038, H * 0.058)
+      });
+    }
+    const thighR = clamp((lm.thighRadius || (isMask ? H * 0.040 : H * 0.042)) * 0.92, H * 0.032, H * 0.050);
+    if (bones.upperLegL) {
+      out.push({
+        tag: 'legL',
+        type: 'capsule',
+        bone: bones.upperLegL,
+        localA: bones.upperLegL.worldToLocal(new THREE.Vector3(pLegUpL.x, pLegUpL.y - 0.015, pLegUpL.z)),
+        localB: bones.upperLegL.worldToLocal(new THREE.Vector3(pKneeL.x, pKneeL.y + 0.02, pKneeL.z)),
+        radius: thighR
+      });
+    }
+    if (bones.upperLegR) {
+      out.push({
+        tag: 'legR',
+        type: 'capsule',
+        bone: bones.upperLegR,
+        localA: bones.upperLegR.worldToLocal(new THREE.Vector3(pLegUpR.x, pLegUpR.y - 0.015, pLegUpR.z)),
+        localB: bones.upperLegR.worldToLocal(new THREE.Vector3(pKneeR.x, pKneeR.y + 0.02, pKneeR.z)),
+        radius: thighR
+      });
+    }
     return out;
   })();
 
@@ -2359,6 +2418,15 @@ export function createRigAdapter(modelRoot, meta = {}) {
         getAlignedBoneWorldPos
       })
     : null;
+  const compliantPush = hasRig
+    ? createCompliantPushSystem({
+        bones,
+        getAlignedBoneWorldPos,
+        restLandmarks,
+        totalHeight
+      })
+    : null;
+  let activeDragHandleId = null;
   let lastCollisionStats = { resolvedCount: 0, maxPenMm: 0, minClearanceMm: 999, hitPair: 'none' };
 
   // Interactive Bone-Drag & ROM Inspector Pose State synced with shared Natural Flexible limits (src/joint-limits.js)
@@ -2400,6 +2468,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
   }
 
   function beginUserHandleDrag(handleId, opts = {}) {
+    activeDragHandleId = handleId || null;
     if (!hasRig || opts?.twistMode) return;
     if (handleId === 'handL') ensureUserArmIKInitialized('L');
     else if (handleId === 'handR') ensureUserArmIKInitialized('R');
@@ -2450,6 +2519,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
   }
 
   function resetUserPose() {
+    activeDragHandleId = null;
     for (const k of Object.keys(USER_POSE_LIMITS)) userPose[k] = 0;
     userArmIK.L.active = false;
     userArmIK.L.poleSwivelDeg = 0;
@@ -2461,11 +2531,22 @@ export function createRigAdapter(modelRoot, meta = {}) {
     return { ...userPose };
   }
 
-  function setUserPoseValue(key, deg) {
+  function inferHandleFromKey(key) {
+    if (/^(arm|elbow|wrist).*L$/.test(key)) return 'handL';
+    if (/^(arm|elbow|wrist).*R$/.test(key)) return 'handR';
+    if (/^(leg|knee|foot).*L$/.test(key)) return 'kneeL';
+    if (/^(leg|knee|foot).*R$/.test(key)) return 'kneeR';
+    return null;
+  }
+
+  function setUserPoseValue(key, deg, opts = null) {
     if (!Object.prototype.hasOwnProperty.call(USER_POSE_LIMITS, key)) return;
     // Direct FK arm slider overrides active 2-Bone Hand IK on that side for deterministic ROM sweeps
     if (/^(armDrop|armFwd|armRoll|elbow)L$/.test(key)) userArmIK.L.active = false;
     if (/^(armDrop|armFwd|armRoll|elbow)R$/.test(key)) userArmIK.R.active = false;
+    if (!opts?.fromPush) {
+      activeDragHandleId = inferHandleFromKey(key);
+    }
     setUserPoseKey(key, Number(deg) || 0);
     clampAllUserPoseAngles(userPose, USER_POSE_LIMITS);
   }
@@ -2491,6 +2572,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
    * strictly clamped to ANATOMICAL_JOINT_LIMITS with collision-aware inward drag dampening.
    */
   function adjustUserPose(handleId, dxNorm, dyNorm, facingSign = 1, opts = {}) {
+    activeDragHandleId = handleId || null;
     const sx = dxNorm * facingSign;
     const sy = dyNorm;
     const degScale = 140;
@@ -7302,8 +7384,22 @@ export function createRigAdapter(modelRoot, meta = {}) {
       resetIkDampState();
     }
 
-    // 3.8 Tight 0-2 mm Hard-Stop Self-Collision Push-Out across ALL modes (Drag-Pose, ROM Inspector, AND Preset Poses)
-    // Preserves strict 1-axis elbow/knee hinges; skipped only in raw T-Pose ('rest') or active mask transformation suction.
+    // 3.79 Persistent Compliant Push (Limbs & Head):
+    // When dragging a limb into opposite arm, head, or opposite leg, gently push the contacted part
+    // aside within its anatomical ROM (persists in userPose; torso & pelvis remain Solid Core).
+    if (useUserPose && compliantPush && activeDragHandleId && poseMode !== 'rest' && wTx <= 1e-4) {
+      compliantPush.applyCompliantPush({
+        activeHandleId: activeDragHandleId,
+        userPose,
+        setUserPoseValue: (k, v) => setUserPoseValue(k, v, { fromPush: true }),
+        modelRoot,
+        armCalibL,
+        armCalibR
+      });
+    }
+
+    // 3.8 Tight 0-2 mm Hard-Stop Surface-Slide Self-Collision across ALL modes (Preset, Drag-Pose, ROM, AND 2-Bone Hand IK!)
+    // Never skips active IK arms so hands dragged behind the back or near hips NEVER pierce pelvis/groin!
     if (selfCollision?.setHeadColliderEnabled) {
       selfCollision.setHeadColliderEnabled(!(wTx > 1e-4));
     }
@@ -7316,10 +7412,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
         elbowAngles: { L: elbowAngleL, R: elbowAngleR },
         bonePivots,
         applyBonePivotCompensation,
-        skipArms: {
-          L: useUserPose && userArmIK.L.active,
-          R: useUserPose && userArmIK.R.active
-        }
+        skipArms: null
       });
       if (lastCollisionStats?.elbowAngles) {
         elbowAngleL = lastCollisionStats.elbowAngles.L;
@@ -7349,9 +7442,8 @@ export function createRigAdapter(modelRoot, meta = {}) {
     // 4. Enforce lock on all fingers, all *_s_* deltoid/shoulder scale helpers
     lockProtectedBones(wEff > 1e-4 || useUserPose);
 
-    // 4.5 Mandatory Per-Frame World-Space Skinned Sole Ground-Lock:
-    // Calls updateMatrixWorld(true), measures real lowest shoe sole vertex across BOTH feet, and pins minShoeWorldY == 0.000!
-    if ((poseMode !== 'rest' || wTx > 1e-4) && !useUserPose) {
+    // 4.5 Mandatory Per-Frame World-Space Skinned Ground-Lock (includes custom Drag-Pose & ROM Inspector -> zero mid-air floating!)
+    if (poseMode !== 'rest' || wTx > 1e-4) {
       groundModelToFloor();
     }
 

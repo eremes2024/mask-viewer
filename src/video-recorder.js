@@ -80,7 +80,7 @@ export function createAuto360Recorder({ canvas, camera, controls, onStateChange,
 
     try {
       stream = canvas.captureStream(30);
-      const opts = mimeType ? { mimeType, videoBitsPerSecond: 4_500_000 } : { videoBitsPerSecond: 4_500_000 };
+      const opts = mimeType ? { mimeType, videoBitsPerSecond: 1_500_000 } : { videoBitsPerSecond: 1_500_000 };
       mediaRecorder = new MediaRecorder(stream, opts);
     } catch (err) {
       cleanupStream();
@@ -295,7 +295,7 @@ export function createFreeCameraRecorder({ canvas, onStateChange, onNotice }) {
 
     try {
       stream = captureTarget.captureStream(30);
-      const opts = mimeType ? { mimeType, videoBitsPerSecond: 4_500_000 } : { videoBitsPerSecond: 4_500_000 };
+      const opts = mimeType ? { mimeType, videoBitsPerSecond: 1_500_000 } : { videoBitsPerSecond: 1_500_000 };
       mediaRecorder = new MediaRecorder(stream, opts);
     } catch (err) {
       cleanupStream();

@@ -25,6 +25,12 @@ function smoothstep(edge0, edge1, x) {
   return t * t * (3 - 2 * t);
 }
 
+// C2 Quintic smootherstep (zero 1st & 2nd derivative at endpoints -> eliminates deltoid & hip/groin crease dents)
+function smootherstep(edge0, edge1, x) {
+  const t = clamp((x - edge0) / Math.max(1e-6, edge1 - edge0), 0, 1);
+  return t * t * t * (t * (t * 6 - 15) + 10);
+}
+
 /**
  * Sharpen a single hinge joint pair (proximal <-> distal, with optional corrective bone group)
  * along the true anatomical bone axis in bind/rest space.
@@ -43,7 +49,8 @@ function sharpenHingeZoneOnMesh(mesh, {
   cCorr,
   domProx,
   domDist,
-  corrKeepMax = 0.22
+  corrKeepMax = 0.22,
+  useQuintic = false
 }) {
   const geom = mesh.geometry;
   const posAttr = geom?.attributes?.position;
@@ -86,8 +93,8 @@ function sharpenHingeZoneOnMesh(mesh, {
     if (wJoint < 0.25) continue;
     if ((wProx < 0.02 || wDist < 0.02) && wCorr < 0.02) continue;
 
-    // Crisp S-curve transition centered at s = 0 (hinge plane)
-    const tDist = smoothstep(-halfBandM, halfBandM, s);
+    // Crisp S-curve or C2 Quintic smootherstep transition centered at s = 0 (hinge plane)
+    const tDist = useQuintic ? smootherstep(-halfBandM, halfBandM, s) : smoothstep(-halfBandM, halfBandM, s);
     // Keep corrective bone contribution bell-shaped right at the hinge center (zero away from hinge)
     const corrBell = Math.exp(-Math.pow(s / Math.max(halfBandM * 0.72, 1e-4), 2));
     const wCorrNew = cCorr !== 0 ? Math.min(wCorr, wJoint * corrKeepMax * corrBell) : 0;
@@ -241,7 +248,55 @@ export function sharpenBodyJointSkinWeights(modelRoot, {
     buildWristDef('R', bones.lowerArmR, bones.handR)
   ].filter(Boolean);
 
-  const stats = { knee: 0, ankle: 0, wrist: 0 };
+  // Shoulder / Deltoid Cap C2 Quintic Smoothing (prevents acromion dent on overhead lift & posterior deltoid crease)
+  const buildShoulderDef = (side, shB, upArmB, lowArmB) => {
+    if (!upArmB || !lowArmB) return null;
+    const pUp = getAlignedBoneWorldPos(upArmB, new THREE.Vector3());
+    const pLow = getAlignedBoneWorldPos(lowArmB, new THREE.Vector3());
+    if (pUp.distanceTo(pLow) < 0.08) return null;
+    const axisW = pLow.clone().sub(pUp).normalize();
+    const shR = clamp(wristR * 1.45, 0.032, 0.048);
+    return {
+      side,
+      pivotWorld: pUp,
+      axisWorld: axisW,
+      radiusM: shR,
+      halfBandM: shR * 0.72, // ~2.6-3.2cm half-band -> smooth C2 ~5.5cm deltoid cap arc
+      maxSM: shR * 2.4,
+      maxRM: shR * 2.6
+    };
+  };
+
+  const shoulderDefs = [
+    buildShoulderDef('L', bones.shoulderL, bones.upperArmL, bones.lowerArmL),
+    buildShoulderDef('R', bones.shoulderR, bones.upperArmR, bones.lowerArmR)
+  ].filter(Boolean);
+
+  // Hip / Groin / Outer-Thigh C2 Quintic Balancing (tames 17cm HS2 outer-hip DQS flare & sharp groin crease)
+  const buildHipDef = (side, hipB, upLegB, lowLegB) => {
+    if (!upLegB || !lowLegB) return null;
+    const pUp = getAlignedBoneWorldPos(upLegB, new THREE.Vector3());
+    const pLow = getAlignedBoneWorldPos(lowLegB, new THREE.Vector3());
+    if (pUp.distanceTo(pLow) < 0.12) return null;
+    const axisW = pLow.clone().sub(pUp).normalize();
+    const hipR = clamp(lm.thighRadius || H * 0.042, 0.034, 0.056);
+    return {
+      side,
+      pivotWorld: pUp,
+      axisWorld: axisW,
+      radiusM: hipR,
+      halfBandM: hipR * 0.96, // ~4.2cm half-band -> ~8.4cm balanced C2 hip/groin zone (down from 17.4cm!)
+      maxSM: hipR * 2.8,
+      maxRM: hipR * 3.0
+    };
+  };
+
+  const hipDefs = [
+    buildHipDef('L', bones.hips, bones.upperLegL, bones.lowerLegL),
+    buildHipDef('R', bones.hips, bones.upperLegR, bones.lowerLegR)
+  ].filter(Boolean);
+
+  const stats = { knee: 0, ankle: 0, wrist: 0, shoulder: 0, hip: 0 };
 
   modelRoot.traverse((mesh) => {
     if (!mesh.isSkinnedMesh || !mesh.skeleton) return;
@@ -268,27 +323,37 @@ export function sharpenBodyJointSkinWeights(modelRoot, {
       return b.sub(a).normalize();
     };
 
-    // Classify skeleton bones for Knee, Ankle, Wrist
-    const kneeCls = new Int8Array(skelBones.length);  // ±1=LegUp, ±2=LegLow, ±3=LegKnee
-    const ankleCls = new Int8Array(skelBones.length); // ±1=LegLow, ±2=Foot/Toes
-    const wristCls = new Int8Array(skelBones.length); // ±1=ArmLow, ±2=Hand/Fingers, ±3=Wrist_dam
+    // Classify skeleton bones for Knee, Ankle, Wrist, Shoulder, Hip
+    const kneeCls = new Int8Array(skelBones.length);     // ±1=LegUp, ±2=LegLow, ±3=LegKnee
+    const ankleCls = new Int8Array(skelBones.length);    // ±1=LegLow, ±2=Foot/Toes
+    const wristCls = new Int8Array(skelBones.length);    // ±1=ArmLow, ±2=Hand/Fingers, ±3=Wrist_dam
+    const shoulderCls = new Int8Array(skelBones.length); // ±1=Shoulder/Spine03, ±2=ArmUp
+    const hipCls = new Int8Array(skelBones.length);      // 10=Pelvis/Hips/Kosi, ±2=LegUp
 
     let domLegUpL = -1, domLegLowL = -1, domLegUpR = -1, domLegLowR = -1;
     let domFootL = -1, domFootR = -1;
     let domArmLowL = -1, domHandL = -1, domArmLowR = -1, domHandR = -1;
+    let domShL = -1, domArmUpL = -1, domShR = -1, domArmUpR = -1;
+    let domPelvis = -1;
 
     for (let i = 0; i < skelBones.length; i++) {
       const bn = skelBones[i]?.name || '';
+      if (/Kosi01|Kosi02|cf_J_Hips$/i.test(bn)) {
+        hipCls[i] = 10;
+        if (/Kosi02|Kosi01/i.test(bn) || domPelvis < 0) domPelvis = i;
+      }
+
       const isL = /_L($|_)/i.test(bn);
       const isR = /_R($|_)/i.test(bn);
       if (!isL && !isR) continue;
       const sgn = isL ? 1 : -1;
 
-      // Knee classes
+      // Knee & Hip classes
       if (/LegKnee/i.test(bn)) {
         kneeCls[i] = 3 * sgn;
       } else if (/LegUp/i.test(bn)) {
         kneeCls[i] = 1 * sgn;
+        hipCls[i] = 2 * sgn;
         if (/LegUp03_s|LegUp00/i.test(bn) || (isL ? domLegUpL < 0 : domLegUpR < 0)) {
           if (isL) domLegUpL = i; else domLegUpR = i;
         }
@@ -302,6 +367,17 @@ export function sharpenBodyJointSkinWeights(modelRoot, {
         ankleCls[i] = 2 * sgn;
         if (/Foot01/i.test(bn) || (isL ? domFootL < 0 : domFootR < 0)) {
           if (isL) domFootL = i; else domFootR = i;
+        }
+      }
+
+      // Shoulder classes
+      if (/cf_J_Shoulder_/i.test(bn)) {
+        shoulderCls[i] = 1 * sgn;
+        if (isL) domShL = i; else domShR = i;
+      } else if (/ArmUp/i.test(bn)) {
+        shoulderCls[i] = 2 * sgn;
+        if (/ArmUp01_s|ArmUp00/i.test(bn) || (isL ? domArmUpL < 0 : domArmUpR < 0)) {
+          if (isL) domArmUpL = i; else domArmUpR = i;
         }
       }
 
@@ -385,6 +461,50 @@ export function sharpenBodyJointSkinWeights(modelRoot, {
         corrKeepMax: 0.28
       });
       stats.wrist += m;
+      meshMod += m;
+    }
+
+    for (const sd of shoulderDefs) {
+      const sgn = sd.side === 'L' ? 1 : -1;
+      const m = sharpenHingeZoneOnMesh(mesh, {
+        pivotBind: toMeshBind(sd.pivotWorld),
+        axisBind: dirToMeshBind(sd.pivotWorld, sd.axisWorld),
+        radiusM: sd.radiusM,
+        halfBandM: sd.halfBandM,
+        maxSM: sd.maxSM,
+        maxRM: sd.maxRM,
+        bindUnitsPerMeter: meshBindUnitsPerM,
+        boneClass: shoulderCls,
+        cProx: 1 * sgn,
+        cDist: 2 * sgn,
+        cCorr: 0,
+        domProx: sgn > 0 ? domShL : domShR,
+        domDist: sgn > 0 ? domArmUpL : domArmUpR,
+        useQuintic: true
+      });
+      stats.shoulder += m;
+      meshMod += m;
+    }
+
+    for (const hd of hipDefs) {
+      const sgn = hd.side === 'L' ? 1 : -1;
+      const m = sharpenHingeZoneOnMesh(mesh, {
+        pivotBind: toMeshBind(hd.pivotWorld),
+        axisBind: dirToMeshBind(hd.pivotWorld, hd.axisWorld),
+        radiusM: hd.radiusM,
+        halfBandM: hd.halfBandM,
+        maxSM: hd.maxSM,
+        maxRM: hd.maxRM,
+        bindUnitsPerMeter: meshBindUnitsPerM,
+        boneClass: hipCls,
+        cProx: 10,
+        cDist: 2 * sgn,
+        cCorr: 0,
+        domProx: domPelvis,
+        domDist: sgn > 0 ? domLegUpL : domLegUpR,
+        useQuintic: true
+      });
+      stats.hip += m;
       meshMod += m;
     }
 

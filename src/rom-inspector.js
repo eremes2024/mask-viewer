@@ -145,10 +145,10 @@ export function createRomInspector({
     }
     const mm = Number.isFinite(st.minClearanceMm) ? st.minClearanceMm : 999;
     const pair = st.hitPair && st.hitPair !== 'none' ? ` (${st.hitPair})` : '';
-    if (st.resolvedCount > 0 || mm <= 0.5) {
+    if (mm <= 1.5) {
       collisionStatusEl.textContent = `🛑 Hard-Stop: ${mm.toFixed(1)} มม.${pair}`;
       collisionStatusEl.dataset.state = 'hit';
-    } else if (mm <= 4.0) {
+    } else if (mm <= 6.0) {
       collisionStatusEl.textContent = `🟡 ชิดผิว: ${mm.toFixed(1)} มม.${pair}`;
       collisionStatusEl.dataset.state = 'close';
     } else {

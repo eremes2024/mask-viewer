@@ -167,49 +167,62 @@ export function createSelfCollisionSystem({
     addSphere('chestR', 'chest', chestOwner, -bustX, bustY, bustZ, bustR);
   }
 
-  // 5. Torso / Waist / Ribcage capsules (bound to cf_J_Spine02 — outer edge matches exact waistHalfW + 1mm)
+  // 5. Torso / Waist / Ribcage capsules (bound to cf_J_Spine02 — clears armpit so Arm Fwd=135 deg never jams)
   const torsoOwner = bones.spine02 || bones.spine01;
   if (torsoOwner) {
     const waistW = lm.waistHalfW || (isMask ? H * 0.062 : H * 0.068);
     const waistD = lm.waistHalfD || (isMask ? H * 0.050 : H * 0.054);
     const torsoZ = Number.isFinite(lm.waistCenterZ) ? lm.waistCenterZ : pSpine02.z;
-    const torsoR = clamp(Math.min(waistW, waistD) * 0.84 + SURFACE_MARGIN_M, H * 0.038, H * 0.058);
-    const ribYTop = Math.min(pSpine03.y + 0.008, (lm.shoulderSocketY || H * 0.82) - 0.068);
-    const waistYBot = Math.max(pHips.y + 0.018, pSpine01.y - 0.015);
+    const torsoR = clamp(Math.min(waistW, waistD) * 0.82 + SURFACE_MARGIN_M, H * 0.036, H * 0.055);
+    const ribYTop = Math.min(pSpine03.y - 0.005, (lm.shoulderSocketY || H * 0.82) - 0.088);
+    const waistYBot = Math.max(pHips.y + 0.015, pSpine01.y - 0.018);
     addCapsule('torso', 'torso', torsoOwner, 0, waistYBot, torsoZ, 0, ribYTop, torsoZ, torsoR);
 
-    // Side ribcage capsules: outer surface = sideOffsetX + ribR === waistW + 1mm (never sticks into armpit!)
-    const ribR = clamp(waistD * 0.66 + SURFACE_MARGIN_M, H * 0.030, H * 0.048);
-    const sideOffsetX = Math.max(0, waistW - ribR);
+    // Side ribcage capsules: outer surface = sideOffsetX + ribR === waistW + 1mm (never jams armpit in idle/fwd raise!)
+    const ribR = clamp(waistD * 0.62 + SURFACE_MARGIN_M, H * 0.028, H * 0.044);
+    const sideOffsetX = Math.max(0, waistW - ribR - 0.004);
     if (sideOffsetX > 0.006) {
-      addCapsule('ribL', 'torso', torsoOwner, sideOffsetX, waistYBot + 0.018, torsoZ, sideOffsetX * 1.02, ribYTop, torsoZ, ribR);
-      addCapsule('ribR', 'torso', torsoOwner, -sideOffsetX, waistYBot + 0.018, torsoZ, -sideOffsetX * 1.02, ribYTop, torsoZ, ribR);
+      addCapsule('ribL', 'torso', torsoOwner, sideOffsetX, waistYBot + 0.016, torsoZ, sideOffsetX * 0.96, ribYTop - 0.012, torsoZ, ribR);
+      addCapsule('ribR', 'torso', torsoOwner, -sideOffsetX, waistYBot + 0.016, torsoZ, -sideOffsetX * 0.96, ribYTop - 0.012, torsoZ, ribR);
     }
   }
 
-  // 6. Pelvis / Hips lateral capsule (outer edge matches exact hipHalfW + 1mm)
+  // 6. Full Solid-Core Pelvis + Buttocks + Groin Bridge (bound to cf_J_Kosi01 or cf_J_Hips)
+  // Eliminates any gap where a behind-the-back hand could pierce through the pelvis or poke out the groin!
   const pelvisOwner = bones.kosi01 || bones.hips;
   if (pelvisOwner) {
     const hipW = lm.hipHalfW || (isMask ? H * 0.088 : H * 0.092);
     const hipD = lm.hipHalfD || (isMask ? H * 0.062 : H * 0.064);
     const hipZ = Number.isFinite(lm.hipCenterZ) ? lm.hipCenterZ : pHips.z;
-    const pelvisR = clamp(hipD * 0.84 + SURFACE_MARGIN_M, H * 0.044, H * 0.068);
+    const pelvisR = clamp(hipD * 0.86 + SURFACE_MARGIN_M, H * 0.045, H * 0.070);
     const pelvisSpanX = clamp(hipW - pelvisR, H * 0.010, H * 0.050);
     const pelvisY = pHips.y * 0.55 + (pLegUpL.y + pLegUpR.y) * 0.225;
     addCapsule('pelvis', 'pelvis', pelvisOwner, -pelvisSpanX, pelvisY, hipZ, pelvisSpanX, pelvisY, hipZ, pelvisR);
+
+    // Rear buttocks spheres (gluteL / gluteR) so behind-the-back hands glide cleanly over the rear contour
+    const gluteR = clamp(hipD * 0.72 + SURFACE_MARGIN_M, H * 0.036, H * 0.056);
+    const gluteX = clamp(hipW * 0.44, 0.034, 0.062);
+    const gluteY = pelvisY - 0.022;
+    const gluteZ = hipZ - hipD * 0.34;
+    addSphere('gluteL', 'pelvis', pelvisOwner, gluteX, gluteY, gluteZ, gluteR);
+    addSphere('gluteR', 'pelvis', pelvisOwner, -gluteX, gluteY, gluteZ, gluteR);
+
+    // Vertical lower-pelvis / groin bridge capsule blocking under-pelvis front poke-through
+    const groinR = clamp(hipD * 0.76 + SURFACE_MARGIN_M, H * 0.038, H * 0.058);
+    addCapsule('groinCore', 'pelvis', pelvisOwner, 0, pelvisY + 0.015, hipZ, 0, pelvisY - 0.062, hipZ, groinR);
   }
 
-  // 7 & 8. Left & Right Thigh capsules (tight skin-matched radius)
-  const thighR = clamp((lm.thighRadius || (isMask ? H * 0.040 : H * 0.042)) * 0.88 + SURFACE_MARGIN_M, H * 0.030, H * 0.048);
+  // 7 & 8. Left & Right Thigh capsules (tight skin-matched radius allowing 0-1 mm flush thigh press)
+  const thighR = clamp((lm.thighRadius || (isMask ? H * 0.040 : H * 0.042)) * 0.92 + SURFACE_MARGIN_M, H * 0.032, H * 0.050);
   if (bones.upperLegL) {
-    addCapsule('thighL', 'legL', bones.upperLegL, pLegUpL.x, pLegUpL.y - 0.022, pLegUpL.z, pKneeL.x, pKneeL.y + 0.020, pKneeL.z, thighR);
+    addCapsule('thighL', 'legL', bones.upperLegL, pLegUpL.x, pLegUpL.y - 0.018, pLegUpL.z, pKneeL.x, pKneeL.y + 0.018, pKneeL.z, thighR);
   }
   if (bones.upperLegR) {
-    addCapsule('thighR', 'legR', bones.upperLegR, pLegUpR.x, pLegUpR.y - 0.022, pLegUpR.z, pKneeR.x, pKneeR.y + 0.020, pKneeR.z, thighR);
+    addCapsule('thighR', 'legR', bones.upperLegR, pLegUpR.x, pLegUpR.y - 0.018, pLegUpR.z, pKneeR.x, pKneeR.y + 0.018, pKneeR.z, thighR);
   }
 
   // 9 & 10. Left & Right Calf / Shin capsules
-  const calfR = clamp((lm.calfRadius || (isMask ? H * 0.028 : H * 0.030)) * 0.88 + SURFACE_MARGIN_M, H * 0.022, H * 0.036);
+  const calfR = clamp((lm.calfRadius || (isMask ? H * 0.028 : H * 0.030)) * 0.90 + SURFACE_MARGIN_M, H * 0.023, H * 0.037);
   if (bones.lowerLegL) {
     addCapsule('calfL', 'legL', bones.lowerLegL, pKneeL.x, pKneeL.y - 0.018, pKneeL.z, pFootL.x, pFootL.y + 0.018, pFootL.z, calfR);
   }
@@ -242,11 +255,15 @@ export function createSelfCollisionSystem({
     }
   }
 
+  const _charFwd = new THREE.Vector3(0, 0, 1);
+
   /**
    * Compute combined push-out vector along collider surface normals for a sphere probe.
    * Also tracks closest surface clearance (positive = gap in m, negative = penetration) and closest collider id.
+   * Uses Hemisphere-Safe Surface-Slide Routing for torso/pelvis so behind-the-back hands glide
+   * around the back/side waist and NEVER pop forward through the groin!
    */
-  function computeProbePushOut(probeWorld, probeRadius, allowTags, fallbackDir, outPush, outInfo = null) {
+  function computeProbePushOut(probeWorld, probeRadius, allowTags, fallbackDir, outPush, outInfo = null, preferRearSlide = false) {
     outPush.set(0, 0, 0);
     let maxPen = 0;
     let minClear = Infinity;
@@ -288,7 +305,20 @@ export function createSelfCollisionSystem({
         } else if (fallbackDir && fallbackDir.lengthSq() > 1e-5) {
           _vPush.copy(fallbackDir).normalize();
         } else {
-          _vPush.set(0, 0, 1);
+          _vPush.copy(_charFwd);
+        }
+        // Hemisphere-Safe Surface-Slide Routing: if hand/forearm approached torso/pelvis from behind,
+        // NEVER push forward (+_charFwd) through the body — route smoothly around the back/side!
+        if (preferRearSlide && (c.tag === 'pelvis' || c.tag === 'torso')) {
+          const fwdDot = _vPush.dot(_charFwd);
+          if (fwdDot > -0.05) {
+            _vPush.addScaledVector(_charFwd, -(fwdDot + 0.35));
+            if (fallbackDir && fallbackDir.lengthSq() > 1e-5) {
+              _vPush.addScaledVector(fallbackDir, 0.25);
+            }
+            if (_vPush.lengthSq() > 1e-6) _vPush.normalize();
+            else _vPush.copy(_charFwd).negate();
+          }
         }
         const existingAlong = outPush.dot(_vPush);
         if (pen > existingAlong) {
@@ -430,6 +460,7 @@ export function createSelfCollisionSystem({
     }
 
     modelRoot.updateMatrixWorld(true);
+    _charFwd.set(0, 0, 1).applyQuaternion(modelRoot.quaternion).normalize();
     updateWorldColliders();
 
     let resolvedCount = 0;
@@ -443,6 +474,10 @@ export function createSelfCollisionSystem({
         hitPair = _probeInfo.closestId ? `${probeLabel} ↔ ${_probeInfo.closestId}` : 'none';
       }
     };
+
+    const pelvisRefW = bones.hips
+      ? getAlignedBoneWorldPos(bones.hips, new THREE.Vector3())
+      : new THREE.Vector3(0, H * 0.52, 0);
 
     const armConfigs = [
       {
@@ -473,15 +508,17 @@ export function createSelfCollisionSystem({
       for (const arm of armConfigs) {
         if (!arm.upper || !arm.lower) continue;
         if (skipArms?.[arm.key]) continue;
-        _vFallback.set(arm.sideSign * 0.7, 0.1, 0.7).normalize();
+        getAlignedBoneWorldPos(arm.lower, _vProbe2);
+        const elbowBehindTorso = _vDiff.subVectors(_vProbe2, pelvisRefW).dot(_charFwd) < -0.025;
+        _vFallback.set(arm.sideSign * 0.72, 0.08, elbowBehindTorso ? -0.68 : 0.68).normalize();
         const restLowQ = restQuaternions?.get(arm.lower) || null;
 
-        // A0. Upper-arm shaft probes (mid-bicep & lower-bicep)
-        for (const tShaft of [0.46, 0.74]) {
+        // A0. Upper-arm shaft probes (mid-to-lower bicep — clears armpit for idle & Arm Fwd=135 deg)
+        for (const tShaft of [0.60, 0.82]) {
           getAlignedBoneWorldPos(arm.upper, _vPivot);
           getAlignedBoneWorldPos(arm.lower, _vProbe2);
           _vProbe.copy(_vPivot).lerp(_vProbe2, tShaft);
-          const penShaft = computeProbePushOut(_vProbe, armProbeUpperR, arm.tags, _vFallback, _vTotalPush, _probeInfo);
+          const penShaft = computeProbePushOut(_vProbe, armProbeUpperR, arm.tags, _vFallback, _vTotalPush, _probeInfo, elbowBehindTorso);
           recordProbeTelemetry(`armUp${arm.key}`);
           if (penShaft > PENETRATION_EPS_M) {
             if (penShaft * 1000 > maxPenMm) maxPenMm = penShaft * 1000;
@@ -504,7 +541,7 @@ export function createSelfCollisionSystem({
         // A. Elbow probe
         getAlignedBoneWorldPos(arm.upper, _vPivot);
         getAlignedBoneWorldPos(arm.lower, _vProbe);
-        const penElbow = computeProbePushOut(_vProbe, armProbeElbowR, arm.tags, _vFallback, _vTotalPush, _probeInfo);
+        const penElbow = computeProbePushOut(_vProbe, armProbeElbowR, arm.tags, _vFallback, _vTotalPush, _probeInfo, elbowBehindTorso);
         recordProbeTelemetry(`elbow${arm.key}`);
         if (penElbow > PENETRATION_EPS_M) {
           if (penElbow * 1000 > maxPenMm) maxPenMm = penElbow * 1000;
@@ -528,7 +565,7 @@ export function createSelfCollisionSystem({
           getAlignedBoneWorldPos(arm.lower, _vProbe);
           getAlignedBoneWorldPos(arm.hand, _vProbe2);
           _vProbe.lerp(_vProbe2, 0.52);
-          const penMid = computeProbePushOut(_vProbe, armProbeMidR, arm.tags, _vFallback, _vTotalPush, _probeInfo);
+          const penMid = computeProbePushOut(_vProbe, armProbeMidR, arm.tags, _vFallback, _vTotalPush, _probeInfo, elbowBehindTorso);
           recordProbeTelemetry(`forearm${arm.key}`);
           if (penMid > PENETRATION_EPS_M) {
             if (penMid * 1000 > maxPenMm) maxPenMm = penMid * 1000;
@@ -549,7 +586,7 @@ export function createSelfCollisionSystem({
             getAlignedBoneWorldPos(arm.lower, _vPivot);
             getAlignedBoneWorldPos(arm.hand, _vProbe2);
             _vProbe.copy(_vPivot).lerp(_vProbe2, 0.52);
-            const penMid2 = computeProbePushOut(_vProbe, armProbeMidR, arm.tags, _vFallback, _vTotalPush);
+            const penMid2 = computeProbePushOut(_vProbe, armProbeMidR, arm.tags, _vFallback, _vTotalPush, null, elbowBehindTorso);
             if (penMid2 > PENETRATION_EPS_M) {
               const hingeRes = applyHingePushOut(
                 arm.lower,
@@ -572,14 +609,13 @@ export function createSelfCollisionSystem({
             }
           }
 
-          // C. Hand/Palm + Fingertip probes (0-2mm flush hard-stop against waist/hip/chest/head/legs)
+          // C. Hand/Palm + Fingertip probes (0-2mm flush surface-slide against waist/pelvis/groin/chest/head/legs)
           getAlignedBoneWorldPos(arm.hand, _vProbe2);
           if (arm.calib?.palmLocalAnchor) {
             _vProbe.copy(arm.calib.palmLocalAnchor).applyMatrix4(arm.hand.matrixWorld);
           } else {
             _vProbe.copy(_vProbe2);
           }
-          // Fingertip probe extends +4.2cm past palm along wrist->palm direction
           _vProbe3.subVectors(_vProbe, _vProbe2);
           if (_vProbe3.lengthSq() > 1e-6) {
             _vProbe3.normalize().multiplyScalar(0.042).add(_vProbe);
@@ -592,7 +628,7 @@ export function createSelfCollisionSystem({
             { pt: _vProbe3, r: armProbeFingerR, lbl: `fingers${arm.key}` }
           ];
           for (const hp of handProbes) {
-            const penHand = computeProbePushOut(hp.pt, hp.r, arm.tags, _vFallback, _vTotalPush, _probeInfo);
+            const penHand = computeProbePushOut(hp.pt, hp.r, arm.tags, _vFallback, _vTotalPush, _probeInfo, elbowBehindTorso);
             recordProbeTelemetry(hp.lbl);
             if (penHand > PENETRATION_EPS_M) {
               if (penHand * 1000 > maxPenMm) maxPenMm = penHand * 1000;
@@ -615,7 +651,6 @@ export function createSelfCollisionSystem({
                 anyMoved = true;
                 resolvedCount++;
               }
-              // Re-evaluate probe after hinge adjustment and finish with 3-DOF upperArm
               getAlignedBoneWorldPos(arm.hand, _vProbe2);
               if (arm.calib?.palmLocalAnchor) {
                 _vProbe.copy(arm.calib.palmLocalAnchor).applyMatrix4(arm.hand.matrixWorld);
@@ -626,7 +661,7 @@ export function createSelfCollisionSystem({
               if (_vProbe3.lengthSq() > 1e-6) _vProbe3.normalize().multiplyScalar(0.042).add(_vProbe);
               else _vProbe3.copy(_vProbe);
 
-              const penHand2 = computeProbePushOut(hp.pt, hp.r, arm.tags, _vFallback, _vTotalPush);
+              const penHand2 = computeProbePushOut(hp.pt, hp.r, arm.tags, _vFallback, _vTotalPush, null, elbowBehindTorso);
               if (penHand2 > PENETRATION_EPS_M) {
                 getAlignedBoneWorldPos(arm.upper, _vPivot);
                 if (applySwingPushOut(
@@ -651,7 +686,8 @@ export function createSelfCollisionSystem({
       if (!anyMoved) break;
     }
 
-    // 2. Resolve Leg-vs-Opposite-Leg & Thigh/Knee-vs-Torso/Chest penetrations (3 passes)
+    // 2. Resolve Leg-vs-Opposite-Leg (Mid-Thigh + Knee + Foot) & Thigh/Knee-vs-Torso/Chest (4 passes)
+    // Allows 0-1 mm flush thigh press while completely blocking X-shape thigh/knee interpenetration!
     const legConfigs = [
       {
         key: 'L',
@@ -675,7 +711,9 @@ export function createSelfCollisionSystem({
       }
     ];
 
-    for (let iter = 0; iter < 3; iter++) {
+    const legProbeThighR = clamp(thighR * 0.96, 0.030, 0.047);
+
+    for (let iter = 0; iter < 4; iter++) {
       let anyLegMoved = false;
       updateWorldColliders();
 
@@ -683,7 +721,32 @@ export function createSelfCollisionSystem({
         if (!leg.upper || !leg.lower) continue;
         _vFallback.set(leg.sideSign, 0, 0.25).normalize();
 
-        // Mid-thigh & Knee probes vs opposite leg + torso/chest (prevents high-knee clipping into belly/bust)
+        // Mid-thigh shaft probes (t = 0.48, 0.74) -> stops X-shape inner thigh interpenetration while allowing 0-1mm press!
+        for (const tThigh of [0.48, 0.74]) {
+          getAlignedBoneWorldPos(leg.upper, _vPivot);
+          getAlignedBoneWorldPos(leg.lower, _vProbe2);
+          _vProbe.copy(_vPivot).lerp(_vProbe2, tThigh);
+          const penThigh = computeProbePushOut(_vProbe, legProbeThighR, leg.tags, _vFallback, _vTotalPush, _probeInfo);
+          recordProbeTelemetry(`thigh${leg.key}`);
+          if (penThigh > PENETRATION_EPS_M) {
+            if (penThigh * 1000 > maxPenMm) maxPenMm = penThigh * 1000;
+            if (applySwingPushOut(
+              leg.upper,
+              _vPivot,
+              _vProbe,
+              _vTotalPush,
+              bonePivots?.[leg.upKey] || null,
+              applyBonePivotCompensation,
+              1.04,
+              0.38
+            )) {
+              anyLegMoved = true;
+              resolvedCount++;
+            }
+          }
+        }
+
+        // Knee probe vs opposite leg + torso/chest
         getAlignedBoneWorldPos(leg.upper, _vPivot);
         getAlignedBoneWorldPos(leg.lower, _vProbe);
         const penKnee = computeProbePushOut(_vProbe, legProbeKneeR, leg.tags, _vFallback, _vTotalPush, _probeInfo);
