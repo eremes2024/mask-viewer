@@ -308,9 +308,29 @@
     <div class="pose-float-bar">
       <button id="btn-walk-mode" type="button" class="callout-quick-btn walk-mode-toggle" aria-pressed="false">🚶 เดินอิสระ</button>
       <button id="btn-inspect-skeleton" type="button" class="callout-quick-btn" aria-pressed="false">✋ ดึงจัดท่า</button>
+      <button id="btn-rom-inspector" type="button" class="callout-quick-btn" aria-expanded="false" aria-controls="rom-inspector-panel">📐 ทดสอบ ROM</button>
       <button id="btn-pose-close" type="button" class="callout-quick-btn is-close">✕ ปิด</button>
     </div>
   </section>
+
+  <!-- แผงพับเก็บได้: ทดสอบองศาข้อต่อทุกส่วน (ROM / Joint Sweep Inspector) -->
+  <aside id="rom-inspector-panel" class="rom-inspector-panel" aria-hidden="true" aria-label="แผงทดสอบองศาข้อต่อ ROM">
+    <div class="rom-inspector-header">
+      <span class="rom-inspector-title">📐 ROM / Joint Test</span>
+      <button id="btn-rom-close" type="button" class="rom-close-btn" aria-label="ปิดแผงทดสอบ ROM">✕</button>
+    </div>
+    <div class="rom-inspector-body">
+      <label class="rom-select-label" for="rom-joint-select">เลือกข้อต่อ</label>
+      <select id="rom-joint-select" class="rom-joint-select"></select>
+      <div id="rom-axes-container" class="rom-axes-container"></div>
+      <div id="rom-collision-status" class="rom-collision-badge" data-state="clear">🟢 ปกติ: —</div>
+      <div class="rom-actions-row">
+        <button id="btn-rom-sweep" type="button" class="rom-action-btn is-primary" aria-pressed="false">▶ Auto-Sweep</button>
+        <button id="btn-rom-reset-joint" type="button" class="rom-action-btn">↺ ข้อนี้</button>
+        <button id="btn-rom-reset-all" type="button" class="rom-action-btn">🔄 ทั้งหมด</button>
+      </div>
+    </div>
+  </aside>
 
   <!-- กรอบคำพูดด้านล่างพื้นกึ่งโปร่งแสง (แสดงประโยคล่าสุดค้างไว้ ไม่มีชื่อ/ร่าง กดซ่อนได้) -->
   <div id="speech-box-wrap" class="speech-box-wrap" aria-live="polite">

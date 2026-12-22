@@ -1,5 +1,13 @@
 import * as THREE from 'three';
 import { createSelfCollisionSystem } from './self-collision.js';
+import {
+  ANATOMICAL_JOINT_LIMITS,
+  ROM_JOINT_CATALOG,
+  buildUserPoseLimits,
+  clampAllUserPoseAngles
+} from './joint-limits.js';
+import { sharpenBodyJointSkinWeights } from './joint-skinning.js';
+export { ANATOMICAL_JOINT_LIMITS, ROM_JOINT_CATALOG };
 
 // ======================================================
 // Isolated Per-GLB Skeleton & Safe Pose Adapter
@@ -108,43 +116,7 @@ const FORM_ARM_PROFILES = {
   }
 };
 
-// Master Human Anatomical Joint Limits (degrees) enforced across BOTH interactive Pose Dragging (IK/FK) & animations:
-// - Elbows (cf_J_ArmLow01_L/R): strict 1-DOF hinge [0, 140] (zero hyperextension <0, zero twist, zero sideways tilt)
-// - Knees  (cf_J_LegLow01_L/R): strict 1-DOF hinge [0, 138] (zero hyperextension <0, zero twist, zero sideways tilt)
-// - Wrists (cf_J_Hand_L/R): flexion/extension [-70, 70], radial/ulnar deviation [-25, 25], forearm twist [-85, 85]
-// - Clavicles (cf_J_Shoulder_L/R): upward elevation [0, 10] ONLY when lifting arm high (0 when lowered, NEVER downward dip)
-export const ANATOMICAL_JOINT_LIMITS = Object.freeze({
-  elbowHinge: [0.0, 140.0],
-  elbowUserDragMax: 135.0,
-  kneeHinge: [0.0, 138.0],
-  kneeUserDragMax: 135.0,
-  wristFlex: [-70.0, 70.0],
-  wristUlnar: [-25.0, 25.0],
-  forearmTwist: [-85.0, 85.0],
-  clavicleLift: [0.0, 10.0],
-  clavicleFwd: [-5.0, 6.0],
-  upperArmDropFromTPose: [-32.0, 74.0],
-  upperArmFwd: [-32.0, 105.0],
-  upperArmRoll: [-78.0, 78.0],
-  neckPitch: [-18.0, 20.0],
-  neckYaw: [-22.0, 22.0],
-  neckRoll: [-14.0, 14.0],
-  headPitch: [-22.0, 24.0],
-  headYaw: [-36.0, 36.0],
-  headRoll: [-16.0, 16.0],
-  torsoPitch: [-14.0, 16.0],
-  torsoYaw: [-24.0, 24.0],
-  torsoRoll: [-12.0, 12.0],
-  hipPitch: [-12.0, 14.0],
-  hipYaw: [-22.0, 22.0],
-  hipRoll: [-12.0, 12.0],
-  legPitch: [-28.0, 52.0],
-  legRoll: [-10.0, 28.0],
-  legYaw: [-24.0, 24.0],
-  footPitch: [-35.0, 42.0],
-  footYaw: [-30.0, 30.0],
-  footRoll: [-18.0, 18.0]
-});
+// Master Human Anatomical Joint Limits (Natural Flexible) are imported and re-exported from ./joint-limits.js
 
 const _tmpEuler = new THREE.Euler(0, 0, 0, 'XYZ');
 const _tmpQuat = new THREE.Quaternion();
@@ -2046,6 +2018,18 @@ export function createRigAdapter(modelRoot, meta = {}) {
     });
   }
 
+  // Sharpen wide HS2 Knee (~10.9cm), Ankle (~11.5cm), and Wrist (~6.4-11.2cm) skinWeight blend zones
+  // across body + clothing/stockings/gloves/shoes (mirrors ELBOW_STANDARD quality without modifying locked elbow code)
+  if (hasRig && bodyMesh) {
+    sharpenBodyJointSkinWeights(modelRoot, {
+      bones,
+      bodyMesh,
+      getAlignedBoneWorldPos,
+      restLandmarks,
+      totalHeight
+    });
+  }
+
   // Real per-GLB Head+Hair Oriented Ellipsoid Collider (bound to cf_J_Head) + Neck/Chest/Torso Capsule Colliders
   // Used for 100% stateless Full-Limb Segment/Capsule Collision + Elbow Swivel Avoidance (ZERO jitter!)
   const headHairCollider = (() => {
@@ -2083,17 +2067,17 @@ export function createRigAdapter(modelRoot, meta = {}) {
     hBox.getSize(szLocal);
     const avgArmR = elbowShaderConfig
       ? (elbowShaderConfig.armRadiusL + elbowShaderConfig.armRadiusR) * 0.5
-      : 0.026;
-    // Physical head+hair ellipsoid surface (+0.5cm wrap); segment radii add armRadius+1.4cm or handThickness+1.2cm
-    const baseWrapM = 0.005;
+      : 0.025;
+    // Tight 0-2 mm hard-stop head/hair ellipsoid wrap (zero wide invisible gap)
+    const baseWrapM = 0.0015;
     return {
       bone: bones.head,
       centerLocal: cLocal,
-      rxM: clamp(szLocal.x * 0.5 * headScale + baseWrapM, 0.082, 0.135),
-      ryM: clamp(szLocal.y * 0.5 * headScale + baseWrapM, 0.100, 0.155),
-      rzM: clamp(szLocal.z * 0.5 * headScale + baseWrapM, 0.085, 0.140),
-      armClearR: clamp(Math.max(avgArmR, 0.030) + 0.014, 0.042, 0.052),
-      handClearR: 0.030
+      rxM: clamp(szLocal.x * 0.5 * headScale + baseWrapM, 0.072, 0.125),
+      ryM: clamp(szLocal.y * 0.5 * headScale + baseWrapM, 0.092, 0.145),
+      rzM: clamp(szLocal.z * 0.5 * headScale + baseWrapM, 0.075, 0.130),
+      armClearR: clamp(avgArmR + 0.0015, 0.022, 0.030),
+      handClearR: 0.017
     };
   })();
 
@@ -2375,53 +2359,10 @@ export function createRigAdapter(modelRoot, meta = {}) {
         getAlignedBoneWorldPos
       })
     : null;
-  let lastCollisionStats = { resolvedCount: 0, maxPenMm: 0 };
+  let lastCollisionStats = { resolvedCount: 0, maxPenMm: 0, minClearanceMm: 999, hitPair: 'none' };
 
-  // Interactive Bone-Drag Pose State synced with ANATOMICAL_JOINT_LIMITS:
-  // Prevents concave mesh folds, shoulder depression/collapse, elbow/knee hyperextension (<0 deg),
-  // wrist candy-wrapper twist, and neck seam distortion.
-  const USER_POSE_LIMITS = {
-    headYaw: [...ANATOMICAL_JOINT_LIMITS.headYaw],
-    headPitch: [...ANATOMICAL_JOINT_LIMITS.headPitch],
-    headRoll: [...ANATOMICAL_JOINT_LIMITS.headRoll],
-    neckYaw: [...ANATOMICAL_JOINT_LIMITS.neckYaw],
-    neckPitch: [...ANATOMICAL_JOINT_LIMITS.neckPitch],
-    neckRoll: [...ANATOMICAL_JOINT_LIMITS.neckRoll],
-    torsoYaw: [...ANATOMICAL_JOINT_LIMITS.torsoYaw],
-    torsoPitch: [...ANATOMICAL_JOINT_LIMITS.torsoPitch],
-    torsoRoll: [...ANATOMICAL_JOINT_LIMITS.torsoRoll],
-    hipYaw: [...ANATOMICAL_JOINT_LIMITS.hipYaw],
-    hipPitch: [...ANATOMICAL_JOINT_LIMITS.hipPitch],
-    hipRoll: [...ANATOMICAL_JOINT_LIMITS.hipRoll],
-    // Clavicle rule: NEVER depress shoulder below neutral (<0 deg); allow gentle 0..10 deg upward shrug only
-    shoulderShrugL: [...ANATOMICAL_JOINT_LIMITS.clavicleLift],
-    shoulderFwdL: [...ANATOMICAL_JOINT_LIMITS.clavicleFwd],
-    shoulderShrugR: [...ANATOMICAL_JOINT_LIMITS.clavicleLift],
-    shoulderFwdR: [...ANATOMICAL_JOINT_LIMITS.clavicleFwd],
-    // FK upper-arm + elbow delta (idle elbow is 16 deg -> [-16, 119] spans 0..135 deg user range, hard-clamped 0..140 deg!)
-    armDropL: [-85, 12], armFwdL: [-32, 95], armRollL: [-68, 68], elbowL: [-16, 119],
-    wristRollL: [...ANATOMICAL_JOINT_LIMITS.forearmTwist],
-    wristFlexL: [...ANATOMICAL_JOINT_LIMITS.wristFlex],
-    wristUlnarL: [...ANATOMICAL_JOINT_LIMITS.wristUlnar],
-    armDropR: [-85, 12], armFwdR: [-32, 95], armRollR: [-68, 68], elbowR: [-16, 119],
-    wristRollR: [...ANATOMICAL_JOINT_LIMITS.forearmTwist],
-    wristFlexR: [...ANATOMICAL_JOINT_LIMITS.wristFlex],
-    wristUlnarR: [...ANATOMICAL_JOINT_LIMITS.wristUlnar],
-    legPitchL: [...ANATOMICAL_JOINT_LIMITS.legPitch],
-    legRollL: [...ANATOMICAL_JOINT_LIMITS.legRoll],
-    legYawL: [...ANATOMICAL_JOINT_LIMITS.legYaw],
-    kneeL: [0, ANATOMICAL_JOINT_LIMITS.kneeUserDragMax],
-    footPitchL: [...ANATOMICAL_JOINT_LIMITS.footPitch],
-    footYawL: [...ANATOMICAL_JOINT_LIMITS.footYaw],
-    footRollL: [...ANATOMICAL_JOINT_LIMITS.footRoll],
-    legPitchR: [...ANATOMICAL_JOINT_LIMITS.legPitch],
-    legRollR: [...ANATOMICAL_JOINT_LIMITS.legRoll],
-    legYawR: [...ANATOMICAL_JOINT_LIMITS.legYaw],
-    kneeR: [0, ANATOMICAL_JOINT_LIMITS.kneeUserDragMax],
-    footPitchR: [...ANATOMICAL_JOINT_LIMITS.footPitch],
-    footYawR: [...ANATOMICAL_JOINT_LIMITS.footYaw],
-    footRollR: [...ANATOMICAL_JOINT_LIMITS.footRoll]
-  };
+  // Interactive Bone-Drag & ROM Inspector Pose State synced with shared Natural Flexible limits (src/joint-limits.js)
+  const USER_POSE_LIMITS = buildUserPoseLimits();
   const userPose = {};
   for (const k of Object.keys(USER_POSE_LIMITS)) userPose[k] = 0;
 
@@ -2514,6 +2455,34 @@ export function createRigAdapter(modelRoot, meta = {}) {
     userArmIK.L.poleSwivelDeg = 0;
     userArmIK.R.active = false;
     userArmIK.R.poleSwivelDeg = 0;
+  }
+
+  function getUserPoseValues() {
+    return { ...userPose };
+  }
+
+  function setUserPoseValue(key, deg) {
+    if (!Object.prototype.hasOwnProperty.call(USER_POSE_LIMITS, key)) return;
+    // Direct FK arm slider overrides active 2-Bone Hand IK on that side for deterministic ROM sweeps
+    if (/^(armDrop|armFwd|armRoll|elbow)L$/.test(key)) userArmIK.L.active = false;
+    if (/^(armDrop|armFwd|armRoll|elbow)R$/.test(key)) userArmIK.R.active = false;
+    setUserPoseKey(key, Number(deg) || 0);
+    clampAllUserPoseAngles(userPose, USER_POSE_LIMITS);
+  }
+
+  function resetJointGroup(jointId) {
+    const entry = ROM_JOINT_CATALOG.find((j) => j.id === jointId);
+    if (!entry) return;
+    for (const ax of entry.axes) {
+      userPose[ax.key] = 0;
+    }
+    if (jointId === 'upperArmL' || jointId === 'elbowL' || jointId === 'wristL') {
+      userArmIK.L.active = false;
+      userArmIK.L.poleSwivelDeg = 0;
+    } else if (jointId === 'upperArmR' || jointId === 'elbowR' || jointId === 'wristR') {
+      userArmIK.R.active = false;
+      userArmIK.R.poleSwivelDeg = 0;
+    }
   }
 
   /**
@@ -6880,6 +6849,25 @@ export function createRigAdapter(modelRoot, meta = {}) {
       const pKL = presetRes.kneeAngleL;
       const pKR = presetRes.kneeAngleR;
 
+      // Tight 0-2 mm Hard-Stop Self-Collision on ALL Preset Poses (zero hip/waist/chest/leg penetration!)
+      if (selfCollision) {
+        selfCollision.setHeadColliderEnabled(true);
+        lastCollisionStats = selfCollision.resolveLimbCollisions({
+          modelRoot,
+          armCalibL,
+          armCalibR,
+          restQuaternions,
+          elbowAngles: { L: pEL, R: pER },
+          bonePivots,
+          applyBonePivotCompensation,
+          skipArms: null
+        });
+        if (lastCollisionStats?.elbowAngles) {
+          pEL = lastCollisionStats.elbowAngles.L;
+          pER = lastCollisionStats.elbowAngles.R;
+        }
+      }
+
       // Authoritative Shoulder Anatomical Limit (expanded 168-deg overhead Reach Cone + anatomical Swing-Twist)
       const isOverheadPose = poseMode === 'model_stretch';
       enforceShoulderAnatomicalLimit('L', isOverheadPose);
@@ -7314,12 +7302,12 @@ export function createRigAdapter(modelRoot, meta = {}) {
       resetIkDampState();
     }
 
-    // 3.8 Invisible Capsule/Sphere Self-Collision Push-Out (only during interactive Pose Dragging — preserves strict 1-axis elbow/knee hinges!)
-    // Temporarily bypass Head Collider during mask transformation so hands press flush onto the mask, then restore immediately
+    // 3.8 Tight 0-2 mm Hard-Stop Self-Collision Push-Out across ALL modes (Drag-Pose, ROM Inspector, AND Preset Poses)
+    // Preserves strict 1-axis elbow/knee hinges; skipped only in raw T-Pose ('rest') or active mask transformation suction.
     if (selfCollision?.setHeadColliderEnabled) {
       selfCollision.setHeadColliderEnabled(!(wTx > 1e-4));
     }
-    if (useUserPose && selfCollision) {
+    if (selfCollision && poseMode !== 'rest' && wTx <= 1e-4) {
       lastCollisionStats = selfCollision.resolveLimbCollisions({
         modelRoot,
         armCalibL,
@@ -7328,14 +7316,17 @@ export function createRigAdapter(modelRoot, meta = {}) {
         elbowAngles: { L: elbowAngleL, R: elbowAngleR },
         bonePivots,
         applyBonePivotCompensation,
-        skipArms: { L: userArmIK.L.active, R: userArmIK.R.active }
+        skipArms: {
+          L: useUserPose && userArmIK.L.active,
+          R: useUserPose && userArmIK.R.active
+        }
       });
       if (lastCollisionStats?.elbowAngles) {
         elbowAngleL = lastCollisionStats.elbowAngles.L;
         elbowAngleR = lastCollisionStats.elbowAngles.R;
       }
     } else {
-      lastCollisionStats = { resolvedCount: 0, maxPenMm: 0 };
+      lastCollisionStats = { resolvedCount: 0, maxPenMm: 0, minClearanceMm: 999, hitPair: 'none' };
     }
 
     // 3.83 Direct FK Elbow Drag Protection against Head+Hair+Neck (stateless, runs only on non-IK arms when posing)
@@ -7661,6 +7652,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     totalHeight,
     restHeadWorldPos,
     ANATOMICAL_JOINT_LIMITS,
+    ROM_JOINT_CATALOG,
     resetToRestPose,
     groundModelToFloor,
     triggerReaction,
@@ -7684,6 +7676,11 @@ export function createRigAdapter(modelRoot, meta = {}) {
     beginUserHandleDrag,
     adjustUserPose,
     resetUserPose,
-    hasUserPose
+    hasUserPose,
+    getUserPoseValues,
+    setUserPoseValue,
+    resetJointGroup,
+    getLastCollisionStats: () => ({ ...lastCollisionStats }),
+    getColliderDebugSummary: () => (selfCollision ? selfCollision.getColliderDebugSummary() : [])
   };
 }

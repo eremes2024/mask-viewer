@@ -14,6 +14,7 @@ import {
 import { createTransformController } from './src/transform-controller.js';
 import { createAuto360Recorder, createFreeCameraRecorder } from './src/video-recorder.js';
 import { createBoneManipulator } from './src/bone-manipulator.js';
+import { createRomInspector } from './src/rom-inspector.js';
 import { computeAccurateMeshWorldBox } from './src/rig-adapter.js';
 import { EXPRESSION_OPTIONS } from './src/expression-controller.js';
 
@@ -1757,6 +1758,20 @@ const boneManipulator = createBoneManipulator({
   isTransforming: () => transformCtrl.isTransforming()
 });
 
+const romInspector = createRomInspector({
+  panelEl: document.getElementById('rom-inspector-panel'),
+  toggleBtnEl: document.getElementById('btn-rom-inspector'),
+  closeBtnEl: document.getElementById('btn-rom-close'),
+  jointSelectEl: document.getElementById('rom-joint-select'),
+  axesContainerEl: document.getElementById('rom-axes-container'),
+  sweepBtnEl: document.getElementById('btn-rom-sweep'),
+  resetJointBtnEl: document.getElementById('btn-rom-reset-joint'),
+  resetAllBtnEl: document.getElementById('btn-rom-reset-all'),
+  collisionStatusEl: document.getElementById('rom-collision-status'),
+  getActiveFormObj,
+  isTransforming: () => transformCtrl.isTransforming()
+});
+
 let activeAiSkeletonHelper = null;
 
 function disposeAiSkeletonHelper() {
@@ -2744,6 +2759,7 @@ function animate() {
   if (state.inspectSkeleton) {
     boneManipulator.update();
   }
+  romInspector.update(dt);
 }
 
 // Automatic Screen Wake Lock (prevents mobile screen dimming/sleep during 3D viewing, 360° orbit, or clip recording)
