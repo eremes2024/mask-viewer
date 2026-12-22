@@ -244,6 +244,11 @@ function createWoodenMaskProp() {
 
   const sharedWood = getSharedWoodenMaskTextures();
   const maskGeo = buildSculptedWoodenMaskGeometry();
+  const rubberToWoodUniforms = {
+    uRubberToWood: { value: 1.0 },
+    uRubberGreen: { value: new THREE.Color('#6fa64a') }
+  };
+
   const woodMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: sharedWood.diffuseMap,
@@ -258,6 +263,34 @@ function createWoodenMaskProp() {
     side: THREE.FrontSide
   });
   if (!sharedWood.diffuseMap) woodMat.color.setHex(0x556448);
+
+  woodMat.customProgramCacheKey = () => 'transform-wooden-mask-rubber-morph-v1';
+  woodMat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, rubberToWoodUniforms);
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uRubberToWood;
+        uniform vec3 uRubberGreen;`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        if (uRubberToWood < 0.999) {
+          float wLuma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+          vec3 rubberCol = uRubberGreen * mix(0.92, 1.10, clamp(wLuma, 0.0, 1.0));
+          diffuseColor.rgb = mix(rubberCol, diffuseColor.rgb, uRubberToWood);
+        }`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+        if (uRubberToWood < 0.999) {
+          roughnessFactor = mix(0.28, roughnessFactor, uRubberToWood);
+        }`
+      );
+  };
 
   const shell = new THREE.Mesh(maskGeo, woodMat);
   shell.castShadow = true;
@@ -287,7 +320,254 @@ function createWoodenMaskProp() {
     woodMat.depthWrite = a > 0.65;
   }
 
-  return { group, woodMat, eyeGlowMat, setFade };
+  function setRubberToWood(mixVal) {
+    const m = clamp01(mixVal);
+    rubberToWoodUniforms.uRubberToWood.value = m;
+    const relief = 0.15 + 0.85 * m;
+    woodMat.normalScale.set(1.15 * relief, 1.15 * relief);
+    woodMat.bumpScale = 0.0024 * relief;
+  }
+
+  return { group, woodMat, eyeGlowMat, setFade, setRubberToWood };
+}
+
+/**
+ * Dynamic Vertex-Deformed Dual-Flap Rubber Peel Shell (Left & Right halves) for Take-Off Phase 2-4.
+ * Attached to live cf_J_Head pose; each flap's peeled tip stays glued to the live fingertip/palm socket.
+ */
+function createDualRubberPeelProp() {
+  const group = new THREE.Group();
+  group.name = 'TransformDualRubberPeel';
+  group.visible = false;
+
+  const cols = 14; // u: 0 = attached edge on skull -> 1 = pulled tip at fingertips
+  const rows = 14; // v: -1 (lower jaw/nape) -> +1 (upper crown/brow)
+  const stride = cols + 1;
+  const vertCount = (cols + 1) * (rows + 1);
+
+  const makeFlapGeo = () => {
+    const positions = new Float32Array(vertCount * 3);
+    const uvs = new Float32Array(vertCount * 2);
+    const indices = [];
+    for (let r = 0; r <= rows; r++) {
+      for (let c = 0; c <= cols; c++) {
+        const i = r * stride + c;
+        uvs[i * 2] = c / cols;
+        uvs[i * 2 + 1] = r / rows;
+      }
+    }
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const i00 = r * stride + c;
+        const i10 = i00 + 1;
+        const i01 = i00 + stride;
+        const i11 = i01 + 1;
+        indices.push(i00, i10, i11, i00, i11, i01);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    return geo;
+  };
+
+  const flapMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color('#6fa64a'),
+    roughness: 0.30,
+    metalness: 0.0,
+    clearcoat: 0.30,
+    clearcoatRoughness: 0.28,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 1.0
+  });
+
+  const geoL = makeFlapGeo();
+  const geoR = makeFlapGeo();
+  const meshL = new THREE.Mesh(geoL, flapMat);
+  const meshR = new THREE.Mesh(geoR, flapMat);
+  meshL.castShadow = true;
+  meshR.castShadow = true;
+  group.add(meshL, meshR);
+
+  const _invHeadQ = new THREE.Quaternion();
+  const _tipLocal = new THREE.Vector3();
+  const _palmLocal = new THREE.Vector3();
+  const _p0 = new THREE.Vector3();
+  const _p1 = new THREE.Vector3();
+  const _p2 = new THREE.Vector3();
+  const _p3 = new THREE.Vector3();
+
+  function updateOneFlap(geo, sideSign, peelP, mergeT, rx, ry, rz, palmWorld, tipWorld, headPos, invHeadQ) {
+    const pos = geo.attributes.position.array;
+    _palmLocal.copy(palmWorld).sub(headPos).applyQuaternion(invHeadQ);
+    _tipLocal.copy(tipWorld).sub(headPos).applyQuaternion(invHeadQ);
+
+    // Attached hinge azimuth on the skull sweeps from back nape (PI) -> front face (0.14*PI)
+    const azimAttach = THREE.MathUtils.lerp(Math.PI * 0.96, Math.PI * 0.14, clamp01(peelP));
+    const peelSpan = clamp01(peelP) * (1.0 - 0.55 * clamp01(mergeT));
+    const curlLift = (0.018 + 0.036 * Math.sin(clamp01(peelP) * Math.PI)) * (1.0 - 0.45 * clamp01(mergeT));
+    const shellR = 0.004;
+
+    for (let r = 0; r <= rows; r++) {
+      const vn = (r / rows) * 2 - 1; // -1 (bottom) .. +1 (top)
+      const elev = THREE.MathUtils.lerp(-0.62, 0.72, (vn + 1) * 0.5);
+      const cosE = Math.cos(elev);
+      const sinE = Math.sin(elev);
+      // Taper flap width gently at top & bottom like an orange peel slice
+      const vTaper = Math.pow(Math.max(0.18, 1.0 - 0.72 * vn * vn), 0.65);
+
+      // P0: attached edge on the head ellipsoid (moves forward with mergeT as flaps detach into front sheet)
+      const sinA = Math.sin(azimAttach);
+      const cosA = Math.cos(azimAttach);
+      const attachX = sideSign * (rx + shellR) * sinA * cosE * (1.0 - 0.55 * mergeT);
+      const attachY = (ry + shellR) * sinE * (0.95 - 0.15 * mergeT);
+      const attachZ = THREE.MathUtils.lerp((rz + shellR) * cosA * cosE, rz + 0.045, mergeT);
+      _p0.set(attachX, attachY, attachZ);
+
+      // Outward surface normal at P0
+      const nx = sideSign * sinA * cosE;
+      const ny = sinE;
+      const nz = cosA * cosE;
+
+      // P3: pulled free tip pinned tightly to the live fingertip/palm position!
+      const tipBlendY = _palmLocal.y * 0.55 + _tipLocal.y * 0.45 + vn * 0.052 * vTaper;
+      const tipX = THREE.MathUtils.lerp(attachX, _palmLocal.x * 0.45 + _tipLocal.x * 0.55, 0.35 + 0.65 * vTaper);
+      const tipZ = THREE.MathUtils.lerp(attachZ, _palmLocal.z * 0.45 + _tipLocal.z * 0.55, 0.35 + 0.65 * vTaper);
+      _p3.set(tipX, tipBlendY, tipZ);
+
+      // Cubic Bezier control points for smooth orange-peel curl outward from skull into fingers
+      _p1.copy(_p0).lerp(_p3, 0.33);
+      _p1.x += nx * curlLift * (0.5 + 0.5 * peelSpan);
+      _p1.y += ny * curlLift * 0.35;
+      _p1.z += nz * curlLift * (0.5 + 0.5 * peelSpan);
+
+      _p2.copy(_p0).lerp(_p3, 0.72);
+      _p2.x += nx * curlLift * 0.55;
+      _p2.z += nz * curlLift * 0.55;
+
+      for (let c = 0; c <= cols; c++) {
+        const u = c / cols;
+        const mu = 1 - u;
+        const b0 = mu * mu * mu;
+        const b1 = 3 * mu * mu * u;
+        const b2 = 3 * mu * u * u;
+        const b3 = u * u * u;
+
+        const idx = (r * stride + c) * 3;
+        pos[idx] = b0 * _p0.x + b1 * _p1.x + b2 * _p2.x + b3 * _p3.x;
+        pos[idx + 1] = b0 * _p0.y + b1 * _p1.y + b2 * _p2.y + b3 * _p3.y;
+        pos[idx + 2] = b0 * _p0.z + b1 * _p1.z + b2 * _p2.z + b3 * _p3.z;
+      }
+    }
+
+    geo.attributes.position.needsUpdate = true;
+    geo.computeVertexNormals();
+  }
+
+  function update(peelHands, peelL, peelR, mergeT, alpha) {
+    const a = clamp01(alpha);
+    if (!peelHands || a <= 0.01 || (peelL <= 0.005 && peelR <= 0.005)) {
+      group.visible = false;
+      return;
+    }
+    group.visible = true;
+    group.position.copy(peelHands.headPos);
+    group.quaternion.copy(peelHands.headQuat);
+    _invHeadQ.copy(peelHands.headQuat).invert();
+
+    flapMat.opacity = a;
+    flapMat.depthWrite = a > 0.6;
+
+    updateOneFlap(geoL, 1, peelL, mergeT, peelHands.headRx, peelHands.headRy, peelHands.headRz, peelHands.palmL, peelHands.tipL, peelHands.headPos, _invHeadQ);
+    updateOneFlap(geoR, -1, peelR, mergeT, peelHands.headRx, peelHands.headRy, peelHands.headRz, peelHands.palmR, peelHands.tipR, peelHands.headPos, _invHeadQ);
+  }
+
+  return { group, update };
+}
+
+/**
+ * Gentle Sparkle & Soft Luminous Aura Effect for Take-Off Revert (NO spin, NO tornado, NO lightning).
+ */
+function createGentleSparkleEffect() {
+  const group = new THREE.Group();
+  group.name = 'TransformGentleSparkle';
+  group.visible = false;
+
+  const count = 140;
+  const positions = new Float32Array(count * 3);
+  const baseAngles = new Float32Array(count);
+  const baseHeights = new Float32Array(count);
+  const baseRadii = new Float32Array(count);
+  const driftSpeeds = new Float32Array(count);
+  const phases = new Float32Array(count);
+
+  for (let i = 0; i < count; i++) {
+    baseAngles[i] = Math.random() * Math.PI * 2;
+    baseHeights[i] = 0.08 + Math.random() * 1.72;
+    baseRadii[i] = 0.24 + Math.random() * 0.42;
+    driftSpeeds[i] = 0.35 + Math.random() * 0.55;
+    phases[i] = Math.random() * Math.PI * 2;
+    positions[i * 3] = Math.cos(baseAngles[i]) * baseRadii[i];
+    positions[i * 3 + 1] = baseHeights[i];
+    positions[i * 3 + 2] = Math.sin(baseAngles[i]) * baseRadii[i];
+  }
+
+  const ptGeo = new THREE.BufferGeometry();
+  ptGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const ptMat = new THREE.PointsMaterial({
+    color: 0xd8ffcf,
+    size: 0.036,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const points = new THREE.Points(ptGeo, ptMat);
+  group.add(points);
+
+  // Soft rising floor aura ring (delicate glow, no harsh vortex)
+  const auraRingMat = new THREE.MeshBasicMaterial({
+    color: 0xb6ff9e,
+    transparent: true,
+    opacity: 0,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const auraRing = new THREE.Mesh(new THREE.RingGeometry(0.20, 0.52, 48), auraRingMat);
+  auraRing.rotation.x = -Math.PI * 0.5;
+  auraRing.position.y = 0.022;
+  group.add(auraRing);
+
+  function update(elapsed, strength, centerX = 0, centerZ = 0) {
+    const s = clamp01(strength);
+    const active = s > 0.008;
+    group.visible = active;
+    if (!active) return;
+
+    group.position.set(centerX, 0, centerZ);
+    const pos = ptGeo.attributes.position.array;
+    for (let i = 0; i < count; i++) {
+      const ang = baseAngles[i] + elapsed * driftSpeeds[i] * 0.65;
+      const y = ((baseHeights[i] + elapsed * (0.28 + 0.18 * driftSpeeds[i])) % 1.82 + 1.82) % 1.82;
+      const breathe = 0.90 + 0.14 * Math.sin(elapsed * 2.4 + phases[i]);
+      const r = baseRadii[i] * breathe;
+      pos[i * 3] = Math.cos(ang) * r;
+      pos[i * 3 + 1] = y;
+      pos[i * 3 + 2] = Math.sin(ang) * r;
+    }
+    ptGeo.attributes.position.needsUpdate = true;
+
+    const twinkle = 0.80 + 0.20 * Math.sin(elapsed * 7.5);
+    ptMat.opacity = clamp01(s * 0.85 * twinkle);
+    auraRingMat.opacity = clamp01(s * 0.30);
+    const ringS = 0.88 + 0.20 * s;
+    auraRing.scale.set(ringS, ringS, 1);
+  }
+
+  return { group, update };
 }
 
 /**
@@ -550,11 +830,15 @@ function createGreenVortexEffect() {
 
 export function createTransformController(scene, magicLight, callbacks = {}) {
   const woodenMask = createWoodenMaskProp();
+  const dualPeel = createDualRubberPeelProp();
   const vortex = createGreenVortexEffect();
   const lightning = createLightningBoltsEffect();
+  const sparkle = createGentleSparkleEffect();
   scene.add(woodenMask.group);
+  scene.add(dualPeel.group);
   scene.add(vortex.group);
   scene.add(lightning.group);
+  scene.add(sparkle.group);
 
   const tx = {
     active: false,
@@ -562,24 +846,31 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     mood: 50,
     moodTier: 'mid', // 'low' (0-30), 'mid' (30-80), 'high' (80-100)
     elapsed: 0,
-    duration: 11.55,
+    duration: 18.65,
     swapped: false,
     beatStep: 0,
     vortexIntensity: 0,
     tornadoStrength: 0,
     lightningStrength: 0,
+    sparkleIntensity: 0,
     maskMode: 'hidden', // 'hidden' | 'hand' | 'suction'
     suctionT: 0,
     maskAlpha: 1,
     maskScale: 1,
     maskScaleZ: 1,
+    rubberToWood: 1,
     eyeGlow: 0,
     wrapProgress: 0,
     woodToRubber: 0,
     eyeRedMix: 0,
     ponytailFade: 1,
     glassesAlpha: 1,
-    eyelashAlpha: 1
+    eyelashAlpha: 1,
+    peelProgressL: 0,
+    peelProgressR: 0,
+    dualPeelAlpha: 0,
+    dualPeelMergeT: 0,
+    eyeRevertMix: 0
   };
 
   const overlay = {
@@ -660,11 +951,13 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     tx.vortexIntensity = 0;
     tx.tornadoStrength = 0;
     tx.lightningStrength = 0;
+    tx.sparkleIntensity = 0;
     tx.maskMode = 'hidden';
     tx.suctionT = 0;
     tx.maskAlpha = 1;
     tx.maskScale = 1;
     tx.maskScaleZ = 1;
+    tx.rubberToWood = 1;
     tx.eyeGlow = 0;
     tx.wrapProgress = 0;
     tx.woodToRubber = 0;
@@ -672,6 +965,11 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     tx.ponytailFade = 1;
     tx.glassesAlpha = 1;
     tx.eyelashAlpha = 1;
+    tx.peelProgressL = 0;
+    tx.peelProgressR = 0;
+    tx.dualPeelAlpha = 0;
+    tx.dualPeelMergeT = 0;
+    tx.eyeRevertMix = 0;
   }
 
   function start(dir, charConfig, mood = 50) {
@@ -681,9 +979,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     tx.mood = mood;
     tx.moodTier = mood <= 30 ? 'low' : (mood >= 80 ? 'high' : 'mid');
     tx.elapsed = 0;
-    tx.duration = tx.dir === 1
-      ? 18.65
-      : Math.max(3.8, charConfig?.rigTuning?.transformDurationSec || 4.6);
+    tx.duration = tx.dir === 1 ? 18.65 : 10.50;
     tx.swapped = false;
     tx.beatStep = 0;
     resetOverlay();
@@ -696,8 +992,8 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
       callbacks.onSpeech?.('', willing ? beats.liftWilling : beats.liftResist, 'normal');
       callbacks.onSfx?.(sfx.lift || 'วูบบบ~ ✨', '');
     } else {
-      callbacks.onSpeech?.('', beats.peelStart || 'คืนร่างเดิมก่อนดีกว่า~', 'mask');
-      callbacks.onSfx?.(sfx.peelStart || 'หมับ! กึก~', 'sfx-mask');
+      callbacks.onSpeech?.('', 'จับขอบด้านหลังได้แล้ว... ค่อยๆ ลอกออกนะ~', 'mask');
+      callbacks.onSfx?.('หมับ! แกะขอบท้ายทอย~', 'sfx-mask');
     }
     callbacks.onStateChange?.();
     return true;
@@ -870,6 +1166,10 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
           overlay.struggleTugL = tugL;
           overlay.struggleTugR = tugR;
 
+          const suctionPryEnv = smoothstep01((t - 1.72) / 0.25) * (1.0 - smoothstep01((t - 3.05) / 0.30));
+          const suctionPryOscL = Math.max(0, Math.sin(t * 9.5)) * suctionPryEnv * (0.45 + 0.55 * lightTest2);
+          const suctionPryOscR = Math.max(0, Math.sin(t * 9.5 + Math.PI)) * suctionPryEnv * (0.45 + 0.55 * lightTest1);
+
           overlay.armIK = {
             mode: 'suction',
             weightL: 1.0,
@@ -878,7 +1178,9 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
             suctionT: 1.0,
             sinkT: flattenT,
             tugL,
-            tugR
+            tugR,
+            pryOscL: suctionPryOscL,
+            pryOscR: suctionPryOscR
           };
           overlay.expressionPreset = midPreset;
           overlay.expressionWeight = 1.0;
@@ -1081,6 +1383,17 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
         overlay.struggleTugL = tugL;
         overlay.struggleTugR = tugR;
 
+        // Prying Rhythm (alternating short outward pry micro-oscillation 0.008-0.014m then snapping back flush to edge)
+        const pryOscEnv = smoothstep01((t - 3.65) / 0.35) * (1.0 - smoothstep01((t - 12.65) / 0.40));
+        const pryOscL = Math.max(0, Math.sin(t * 8.6)) * pryOscEnv * (0.35 + 0.65 * clamp01(pryL + tugL * 0.4));
+        const pryOscR = Math.max(0, Math.sin(t * 8.6 + Math.PI * 0.92)) * pryOscEnv * (0.35 + 0.65 * clamp01(pryR + tugR * 0.4));
+
+        // Chasing Expanding Mask behind ears -> occiput (2 deliberate reach pulses as wood creeps past ears!)
+        const chasePulse1 = pullHoldPulse(t, 9.85, 10.35, 11.10, 11.55);
+        const chasePulse2 = pullHoldPulse(t, 11.75, 12.15, 12.75, 13.05);
+        const chaseBackL = clamp01(0.82 * chasePulse1 + 0.95 * chasePulse2);
+        const chaseBackR = clamp01(0.76 * chasePulse1 + 0.92 * chasePulse2);
+
         overlay.armIK = {
           mode: 'creep',
           weightL: 1.0,
@@ -1092,6 +1405,10 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
           tugR,
           pryL,
           pryR,
+          pryOscL,
+          pryOscR,
+          chaseBackL,
+          chaseBackR,
           showPropOverlap: propOverlapAlpha > 0.01,
           sinkT: flattenT
         };
@@ -1335,84 +1652,218 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
         }
       }
     } else {
-      // === TAKE OFF (~4.6s, Right-Hand 2-Bone Arm IK Grab & Peel) ===
-      const reachIn = smootherstep01(p / 0.26);
-      const reachOut = 1.0 - smootherstep01((p - 0.72) / 0.24);
-      const peelT = smootherstep01((p - 0.28) / 0.36);
-      const settleOut = 1.0 - smoothstep01((p - 0.78) / 0.22);
-
-      overlay.weight = settleOut;
+      // ================================================================
+      // TAKE OFF — 5-PHASE ORANGE-PEEL DUAL-FLAP SEQUENCE (10.50s, ZERO SPIN):
+      //   Phase 1 (0.00 - 1.60s): Reach behind nape (wooden mask hidden, surface-tangent contact)
+      //   Phase 2-3 (1.60 - 5.20s): Organic Asymmetric Dual-Flap Orange-Peel back-to-front +
+      //                             normal skin & eye reveal + After-hair back-to-front fade
+      //   Phase 4 (5.20 - 7.00s): Dual flaps shrink & merge in front of face into single rubber mask sheet
+      //   Phase 5 (7.00 - 10.50s): Rubber-to-Wood shader morph + Gentle Sparkle Aura revert (After -> Before, NO spin)
+      //                            -> lower hands, hide wooden mask, smooth ease-out to Before Idle
+      // ================================================================
       overlay.armMode = 'mask';
-      overlay.rightArmLift = reachIn * (1.0 - smoothstep01((p - 0.30) / 0.22));
+      overlay.rightArmLift = 0;
       overlay.leftArmLift = 0;
-      overlay.rightArmPull = peelT;
+      overlay.rightArmPull = 0;
       overlay.leftArmPull = 0;
-      overlay.armBringClose = reachIn * 0.6;
+      overlay.armBringClose = 0;
       overlay.armReachHigh = 0;
       overlay.armReachBack = 0;
       overlay.struggleTugL = 0;
       overlay.struggleTugR = 0;
       overlay.armSpread = 0;
-      overlay.armIK = (reachIn * reachOut) > 0.01
-        ? {
-            mode: 'peel',
-            weightL: 0,
-            weightR: reachIn * reachOut,
-            peelT
-          }
-        : null;
       overlay.groundedSteps = null;
-      overlay.spineArch = peelT * 0.38 * (1.0 - smoothstep01((p - 0.64) / 0.20));
-      overlay.headPitchRad = THREE.MathUtils.degToRad(4.5 * reachIn * (1.0 - peelT) - 7.0 * peelT * (1.0 - smoothstep01((p - 0.66) / 0.20)));
-      overlay.headYawRad = THREE.MathUtils.degToRad(-6.0 * peelT * (1.0 - smoothstep01((p - 0.66) / 0.20)));
-      overlay.headRollRad = 0;
-      overlay.bodyMorph = 0;
-      overlay.spinYawRad = 0;
+      overlay.staggerLegL = null;
+      overlay.staggerLegR = null;
       overlay.rootOffsetX = 0;
       overlay.rootOffsetZ = 0;
       overlay.hipDropY = 0;
-      overlay.staggerLegL = null;
-      overlay.staggerLegR = null;
+      overlay.bodyMorph = 0;
+      overlay.spinYawRad = 0; // Strictly NO spin during Take-Off!
 
+      tx.vortexIntensity = 0;
       tx.tornadoStrength = 0;
       tx.lightningStrength = 0;
+      tx.eyeGlow = 0;
 
-      if (p < 0.28) {
-        tx.maskMode = 'hidden';
-        tx.maskAlpha = 0;
-        tx.eyeGlow = 0;
+      if (t < 1.60) {
+        // PHASE 1 (0.00 - 1.60s): Reach behind nape (wooden mask strictly hidden)
+        const reachT = smootherstep01(t / 1.45);
+        const ikIn = smootherstep01(t / 0.45);
+        overlay.weight = 1.0;
+        overlay.spineArch = 0.08 * reachT;
+        overlay.spinePitchRad = THREE.MathUtils.degToRad(4.5 * reachT);
+        overlay.spineRollRad = 0;
+        overlay.spineYawRad = 0;
+        overlay.hipRollRad = 0;
+        overlay.hipPitchRad = 0;
+        overlay.hipYawRad = 0;
+        overlay.headPitchRad = THREE.MathUtils.degToRad(6.5 * reachT);
+        overlay.headYawRad = 0;
+        overlay.headRollRad = 0;
+        overlay.armIK = {
+          mode: 'peel_nape',
+          weightL: ikIn,
+          weightR: ikIn,
+          reachT
+        };
         overlay.expressionPreset = 'tx_takeoff_pull';
-        overlay.expressionWeight = reachIn * 0.65;
-      } else if (p < 0.80) {
-        tx.maskMode = 'hand';
-        const fadeOut = 1.0 - smoothstep01((p - 0.64) / 0.16);
-        tx.maskAlpha = fadeOut;
-        tx.maskScale = 0.78 + 0.22 * fadeOut;
-        tx.maskScaleZ = 1.0;
-        tx.eyeGlow = (1.0 - smoothstep01((p - 0.32) / 0.28)) * 0.85;
-        overlay.expressionPreset = p < 0.62 ? 'tx_takeoff_pull' : 'tx_relief';
-        overlay.expressionWeight = p < 0.62 ? 0.90 : settleOut;
-      } else {
+        overlay.expressionWeight = 0.45 * reachT;
+
         tx.maskMode = 'hidden';
         tx.maskAlpha = 0;
-        tx.eyeGlow = 0;
+        tx.rubberToWood = 0;
+        tx.peelProgressL = 0;
+        tx.peelProgressR = 0;
+        tx.dualPeelAlpha = 0;
+        tx.dualPeelMergeT = 0;
+        tx.eyeRevertMix = 0;
+        tx.sparkleIntensity = 0;
+      } else if (t < 5.20) {
+        // PHASE 2-3 (1.60 - 5.20s): Organic Asymmetric Orange-Peel Dual-Flap + Back-to-Front Hair Fade
+        const uPeel = clamp01((t - 1.60) / 3.60);
+        const basePeel = smootherstep01(uPeel);
+        // Organic alternating L/R lead (~5.5% stagger so it feels human, not robotic!)
+        const leadWave = Math.sin(uPeel * Math.PI * 2.5) * Math.sin(uPeel * Math.PI);
+        const peelL = clamp01(basePeel + 0.055 * leadWave);
+        const peelR = clamp01(basePeel - 0.055 * leadWave);
+        const tugOscL = Math.max(0, Math.sin(t * 7.2)) * Math.sin(uPeel * Math.PI);
+        const tugOscR = Math.max(0, Math.sin(t * 7.2 + Math.PI * 0.9)) * Math.sin(uPeel * Math.PI);
+        const lrSway = peelL - peelR;
+
+        overlay.weight = 1.0;
+        overlay.spineArch = 0.14 + 0.18 * Math.sin(uPeel * Math.PI);
+        overlay.spinePitchRad = THREE.MathUtils.degToRad(4.5 * (1.0 - basePeel) - 3.0 * Math.sin(uPeel * Math.PI));
+        overlay.spineRollRad = THREE.MathUtils.degToRad(22.0 * lrSway);
+        overlay.spineYawRad = THREE.MathUtils.degToRad(-28.0 * lrSway);
+        overlay.hipRollRad = THREE.MathUtils.degToRad(-8.0 * lrSway);
+        overlay.hipPitchRad = THREE.MathUtils.degToRad(2.0 * Math.sin(uPeel * Math.PI));
+        overlay.hipYawRad = THREE.MathUtils.degToRad(10.0 * lrSway);
+        overlay.headPitchRad = THREE.MathUtils.degToRad(6.5 * (1.0 - basePeel) - 5.5 * Math.sin(uPeel * Math.PI));
+        overlay.headYawRad = THREE.MathUtils.degToRad(34.0 * lrSway);
+        overlay.headRollRad = THREE.MathUtils.degToRad(18.0 * lrSway);
+        overlay.armIK = {
+          mode: 'peel_dual',
+          weightL: 1.0,
+          weightR: 1.0,
+          peelL,
+          peelR,
+          tugOscL,
+          tugOscR
+        };
+        overlay.expressionPreset = 'tx_takeoff_pull';
+        overlay.expressionWeight = 0.65 + 0.35 * Math.sin(uPeel * Math.PI);
+
+        tx.maskMode = 'hidden';
+        tx.maskAlpha = 0;
+        tx.rubberToWood = 0;
+        tx.peelProgressL = peelL;
+        tx.peelProgressR = peelR;
+        tx.dualPeelAlpha = smoothstep01(uPeel / 0.10);
+        tx.dualPeelMergeT = 0;
+        tx.eyeRevertMix = smoothstep01((uPeel - 0.62) / 0.34);
+        tx.sparkleIntensity = 0;
+
+        if (t >= 1.90 && tx.beatStep < 1) {
+          tx.beatStep = 1;
+          callbacks.onSpeech?.('', 'อื้อ~ ลอกออกทีละฝั่งแบบนี้สิ... เย็นหน้าจังเลย!', 'mask');
+          callbacks.onSfx?.('ฟึ่บ~ ลอกปอกเปลือก! 💚', 'sfx-mask');
+        }
+      } else if (t < 7.00) {
+        // PHASE 4 (5.20 - 7.00s): Dual flaps shrink & merge in front of face into a single rubber mask sheet
+        const uMerge = clamp01((t - 5.20) / 1.80);
+        const mergeT = smootherstep01(uMerge);
+        const crossT = smootherstep01((uMerge - 0.20) / 0.45);
+
+        overlay.weight = 1.0;
+        overlay.spineArch = 0.12 * (1.0 - mergeT);
+        overlay.spinePitchRad = THREE.MathUtils.degToRad(-2.5 * (1.0 - mergeT));
+        overlay.spineRollRad = 0;
+        overlay.spineYawRad = 0;
+        overlay.hipRollRad = 0;
+        overlay.hipPitchRad = 0;
+        overlay.hipYawRad = 0;
+        overlay.headPitchRad = THREE.MathUtils.degToRad(-4.0 * (1.0 - mergeT) + 2.0 * mergeT);
+        overlay.headYawRad = 0;
+        overlay.headRollRad = 0;
+        overlay.armIK = {
+          mode: 'peel_merge',
+          weightL: 1.0,
+          weightR: 1.0,
+          mergeT,
+          lowerT: 0
+        };
+        overlay.expressionPreset = uMerge < 0.55 ? 'tx_takeoff_pull' : 'tx_relief';
+        overlay.expressionWeight = 0.85;
+
+        tx.maskMode = crossT > 0.01 ? 'hand' : 'hidden';
+        tx.maskAlpha = crossT;
+        tx.maskScale = 0.88 + 0.12 * crossT;
+        tx.maskScaleZ = 1.0;
+        tx.rubberToWood = 0; // Pure glossy lime-green rubber sheet right after detach!
+        tx.peelProgressL = 1.0;
+        tx.peelProgressR = 1.0;
+        tx.dualPeelAlpha = 1.0 - crossT;
+        tx.dualPeelMergeT = mergeT;
+        tx.eyeRevertMix = 1.0;
+        tx.sparkleIntensity = 0;
+
+        if (t >= 5.50 && tx.beatStep < 2) {
+          tx.beatStep = 2;
+          callbacks.onSpeech?.('', 'หลุดพ้นหน้าแล้ว! รวบออกมาเป็นแผ่นเดียวเลย~', 'mask');
+          callbacks.onSfx?.('ป๊อก! หลุดออกแล้ว~ ✨', 'sfx-mask');
+        }
+      } else {
+        // PHASE 5 (7.00 - 10.50s): Rubber-to-Wood Morph + Simultaneous Gentle Sparkle Revert (NO SPIN) -> Lower Hands & Idle
+        const morphT = smootherstep01((t - 7.00) / 2.00);
+        const lowerT = smootherstep01((t - 8.85) / 1.35);
+        const ikFadeOut = 1.0 - smootherstep01((t - 9.35) / 1.05);
+        const settleOut = 1.0 - smootherstep01((t - 9.45) / 1.05);
+        const maskFadeOut = 1.0 - smootherstep01((t - 9.10) / 0.85);
+        const sparkleU = clamp01((t - 7.00) / 2.35);
+        const sparkleBell = Math.sin(sparkleU * Math.PI);
+
+        overlay.weight = settleOut;
+        overlay.spineArch = 0;
+        overlay.spinePitchRad = 0;
+        overlay.spineRollRad = 0;
+        overlay.spineYawRad = 0;
+        overlay.hipRollRad = 0;
+        overlay.hipPitchRad = 0;
+        overlay.hipYawRad = 0;
+        overlay.headPitchRad = THREE.MathUtils.degToRad(2.0 * (1.0 - lowerT));
+        overlay.headYawRad = 0;
+        overlay.headRollRad = THREE.MathUtils.degToRad(2.5 * Math.sin(lowerT * Math.PI));
+        overlay.armIK = ikFadeOut > 0.01
+          ? {
+              mode: 'peel_merge',
+              weightL: ikFadeOut,
+              weightR: ikFadeOut,
+              mergeT: 1.0,
+              lowerT
+            }
+          : null;
         overlay.expressionPreset = 'tx_relief';
-        overlay.expressionWeight = settleOut;
-      }
+        overlay.expressionWeight = settleOut * 0.90;
 
-      tx.vortexIntensity = p < 0.26
-        ? 0
-        : (p < 0.62 ? smoothstep01((p - 0.26) / 0.28) : 1.0 - smoothstep01((p - 0.62) / 0.34));
+        tx.maskMode = maskFadeOut > 0.01 ? 'hand' : 'hidden';
+        tx.maskAlpha = maskFadeOut;
+        tx.maskScale = 0.88 + 0.12 * maskFadeOut;
+        tx.maskScaleZ = 1.0;
+        tx.rubberToWood = morphT; // Smoothly morphs rubber -> carved wood simultaneously with gentle sparkles!
+        tx.peelProgressL = 1.0;
+        tx.peelProgressR = 1.0;
+        tx.dualPeelAlpha = 0;
+        tx.dualPeelMergeT = 1.0;
+        tx.eyeRevertMix = 1.0;
+        tx.sparkleIntensity = t < 9.35 ? sparkleBell : 0;
 
-      if (p >= 0.32 && tx.beatStep < 1) {
-        tx.beatStep = 1;
-        callbacks.onSpeech?.('', beats.peelPull || 'ยอมออกดีๆ นะจ๊ะ!', 'mask');
-        callbacks.onSfx?.(sfx.peelPull || 'ยืดดดด~!!', 'sfx-mask');
-      }
-      if (p >= 0.62 && !tx.swapped) {
-        tx.swapped = true;
-        callbacks.onSwapForm?.('normal');
-        callbacks.onSfx?.(sfx.snapOff || 'เพี๊ยะ!! 💥', '');
+        if (t >= 8.15 && !tx.swapped) {
+          tx.swapped = true;
+          callbacks.onSwapForm?.('normal');
+          callbacks.onSpeech?.('', 'ฟู่วว~ คืนร่างเดิมแล้ว โล่งสบายตัวจังเลยค่ะ', 'normal');
+          callbacks.onSfx?.('วิ้งง~ คืนร่างเดิม ✨', '');
+        }
       }
     }
 
@@ -1427,8 +1878,10 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
   function syncVisuals(activeFormObj, bundle = null) {
     if (!tx.active) {
       woodenMask.group.visible = false;
+      dualPeel.group.visible = false;
       vortex.group.visible = false;
       lightning.group.visible = false;
+      sparkle.group.visible = false;
       if (magicLight) magicLight.intensity = 0;
       return;
     }
@@ -1436,7 +1889,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     const rootX = activeFormObj?.root?.position?.x || 0;
     const rootZ = activeFormObj?.root?.position?.z || 0;
 
-    // Push live shader parameters to normal form (100% opaque single-form rendering — ZERO ghosting!)
+    // Push live shader parameters to normal form (Put-On) or mask form (Take-Off)
     if (bundle?.forms && tx.dir === 1 && !tx.swapped) {
       const normalForm = bundle.forms.normal;
       if (normalForm?.materials?.setTransformState) {
@@ -1449,6 +1902,23 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
           eyelashAlpha: tx.eyelashAlpha
         });
       }
+    } else if (bundle?.forms && tx.dir === -1 && !tx.swapped) {
+      const maskForm = bundle.forms.mask;
+      if (maskForm?.materials?.setTransformState) {
+        maskForm.materials.setTransformState({
+          peelProgressL: tx.peelProgressL,
+          peelProgressR: tx.peelProgressR,
+          eyeRevertMix: tx.eyeRevertMix
+        });
+      }
+    }
+
+    // Update Dynamic Vertex-Deformed Dual-Flap Rubber Peel mesh during Take-Off Phase 2-4
+    const solvedPeelHands = activeFormObj?.rig?.getSolvedPeelHands?.() || null;
+    if (tx.dir === -1 && tx.dualPeelAlpha > 0.01 && solvedPeelHands) {
+      dualPeel.update(solvedPeelHands, tx.peelProgressL, tx.peelProgressR, tx.dualPeelMergeT, tx.dualPeelAlpha);
+    } else {
+      dualPeel.group.visible = false;
     }
 
     const solvedMaskPose = activeFormObj?.rig?.getSolvedMaskPose?.() || null;
@@ -1485,7 +1955,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
           } else {
             _handRWorld.set(_headWorld.x - 0.14, _headWorld.y - 0.12, _headWorld.z + 0.16);
           }
-          if (tx.dir === 1 && activeFormObj?.rig?.getLeftHandWorldPosition) {
+          if (activeFormObj?.rig?.getLeftHandWorldPosition) {
             activeFormObj.rig.getLeftHandWorldPosition(_handLWorld);
             _handsMidWorld.copy(_handRWorld).lerp(_handLWorld, 0.5);
             woodenMask.group.position.copy(_handsMidWorld);
@@ -1501,6 +1971,7 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
       }
       woodenMask.group.scale.set(tx.maskScale, tx.maskScale, tx.maskScale * (tx.maskScaleZ ?? 1));
       woodenMask.setFade(tx.maskAlpha);
+      woodenMask.setRubberToWood(tx.dir === 1 ? 1.0 : tx.rubberToWood);
       woodenMask.eyeGlowMat.opacity = tx.eyeGlow * tx.maskAlpha;
     } else {
       woodenMask.group.visible = false;
@@ -1508,11 +1979,16 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
 
     vortex.update(tx.elapsed, tx.vortexIntensity, tx.dir, tx.tornadoStrength, rootX, rootZ);
     lightning.update(tx.elapsed, tx.lightningStrength, rootX, rootZ);
+    sparkle.update(tx.elapsed, tx.sparkleIntensity, rootX, rootZ);
 
     if (magicLight) {
       magicLight.position.set(rootX, 1.05, rootZ + 0.65);
-      const lightAmp = tx.tornadoStrength > 0.05 ? 11.5 : (tx.dir === 1 ? 6.5 : 6.0);
-      magicLight.intensity = Math.max(tx.vortexIntensity, tx.tornadoStrength) * lightAmp;
+      if (tx.dir === -1) {
+        magicLight.intensity = tx.sparkleIntensity * 3.8;
+      } else {
+        const lightAmp = tx.tornadoStrength > 0.05 ? 11.5 : 6.5;
+        magicLight.intensity = Math.max(tx.vortexIntensity, tx.tornadoStrength) * lightAmp;
+      }
     }
   }
 
@@ -1528,8 +2004,10 @@ export function createTransformController(scene, magicLight, callbacks = {}) {
     tx.active = false;
     resetOverlay();
     woodenMask.group.visible = false;
+    dualPeel.group.visible = false;
     vortex.group.visible = false;
     lightning.group.visible = false;
+    sparkle.group.visible = false;
     if (magicLight) magicLight.intensity = 0;
   }
 

@@ -3778,6 +3778,28 @@ export function createRigAdapter(modelRoot, meta = {}) {
     position: new THREE.Vector3(),
     quaternion: new THREE.Quaternion()
   };
+  // Live dual-flap peel hand/fingertip sockets solved in the SAME pass as 2-Bone Arm IK
+  const lastSolvedPeelHands = {
+    valid: false,
+    palmL: new THREE.Vector3(),
+    palmR: new THREE.Vector3(),
+    tipL: new THREE.Vector3(),
+    tipR: new THREE.Vector3(),
+    headPos: new THREE.Vector3(),
+    headQuat: new THREE.Quaternion(),
+    headRx: 0.082,
+    headRy: 0.104,
+    headRz: 0.090
+  };
+  const _ikSurfPt = new THREE.Vector3();
+  const _ikSurfN = new THREE.Vector3();
+  const _ikSurfTan = new THREE.Vector3();
+  const _ikProbePt = new THREE.Vector3();
+  const _ikRelHead = new THREE.Vector3();
+  const _ikPryQuat = new THREE.Quaternion();
+  const _ikHandPosTmp = new THREE.Vector3();
+  const _ikHandQuatTmp = new THREE.Quaternion();
+  const _ikHandFingTmp = new THREE.Vector3();
   const _ikHeadPos = new THREE.Vector3();
   const _ikHeadQuat = new THREE.Quaternion();
   const _ikHeadLeft = new THREE.Vector3();
@@ -3865,13 +3887,16 @@ export function createRigAdapter(modelRoot, meta = {}) {
     ikWeight,
     fkElbowRad,
     dt = 1 / 60,
-    stateless = false
+    stateless = false,
+    ikOpts = null
   ) {
     if (!upperArmBone || !lowerArmBone || !calib || ikWeight <= 1e-4) return fkElbowRad;
     const w = clamp(ikWeight, 0, 1);
     const restLowQ = restQuaternions.get(lowerArmBone);
     const restUpQ = restQuaternions.get(upperArmBone);
     if (!restLowQ || !restUpQ) return fkElbowRad;
+    const lockShoulder = Boolean(ikOpts?.lockShoulder);
+    const enforceReachCone = Boolean(ikOpts?.enforceReachCone);
 
     // Save FK pose so smooth blending (0 -> 1 -> 0) never snaps
     _ikQFkUp.copy(upperArmBone.quaternion);
@@ -3901,37 +3926,44 @@ export function createRigAdapter(modelRoot, meta = {}) {
       .addScaledVector(_ikHandN, -offN)
       .addScaledVector(_ikHandT, -offT);
 
-    // 2. Clavicle / Shoulder Tendon & Muscle Coupling (cf_J_Shoulder_L/R):
-    // When arm elevates past 55 deg from hanging rest, couple 22.5% smoothly into clavicle elevation
-    // + natural forward protraction so BOTH L and R hands press flush onto cheeks/temples without strain!
-    if (shoulderBone && calib.localShoulderDropAxis) {
+    // 2. Clavicle / Shoulder Handling (cf_J_Shoulder_L/R):
+    // When lockShoulder is true (transform Put-On/Take-Off), keep cf_J_Shoulder_L/R strictly locked at restQuaternion
+    // so shoulders NEVER collapse or pinch during behind-ear/nape reaches.
+    if (shoulderBone) {
       const restShQ = restQuaternions.get(shoulderBone);
       if (restShQ) {
-        if (upperArmBone.parent) {
-          upperArmBone.parent.updateWorldMatrix(true, false);
-          _ikShoulderW.copy(calib.shoulderSocketInParent).applyMatrix4(upperArmBone.parent.matrixWorld);
-        } else {
-          upperArmBone.getWorldPosition(_ikShoulderW);
-        }
-        _ikEstDir.subVectors(_ikWristTgt, _ikShoulderW);
-        if (_ikEstDir.lengthSq() > 1e-6) _ikEstDir.normalize();
-        else _ikEstDir.set(0, 0, 1);
-        const armElevRad = Math.acos(clamp(-_ikEstDir.y, -1, 1));
-        const elevExcess = Math.max(0, armElevRad - THREE.MathUtils.degToRad(55.0));
-        const autoClavLift = clamp(elevExcess * 0.225, 0, MAX_SHOULDER_LIFT_RAD);
-        const baseShare = calib.shoulderShareRad || 0;
-        const shLiftRad = clamp(((stateless ? 0 : THREE.MathUtils.degToRad(4.0)) + autoClavLift) * w, 0, MAX_SHOULDER_LIFT_RAD);
-        const netShDrop = clamp(baseShare - shLiftRad, -MAX_SHOULDER_LIFT_RAD, baseShare);
-        const netShFwd = stateless ? 0 : clamp(THREE.MathUtils.degToRad(10.0) * w, THREE.MathUtils.degToRad(-4.0), THREE.MathUtils.degToRad(10.0));
-        _tmpQuat.setFromAxisAngle(calib.localShoulderDropAxis, netShDrop);
-        if (calib.localShoulderFwdAxis && Math.abs(netShFwd) > 1e-5) {
-          _tmpQuatB.setFromAxisAngle(calib.localShoulderFwdAxis, netShFwd);
-          _tmpQuat.premultiply(_tmpQuatB);
-        }
-        _ikQTarget.copy(restShQ).multiply(_tmpQuat);
-        shoulderBone.quaternion.slerp(_ikQTarget, w);
-        if (calib.hasShoulderPivotOffset) {
-          applyBonePivotCompensation(shoulderBone, calib.shoulderPivotOffsetLocal);
+        if (lockShoulder) {
+          shoulderBone.quaternion.copy(restShQ);
+          if (calib.hasShoulderPivotOffset) {
+            applyBonePivotCompensation(shoulderBone, calib.shoulderPivotOffsetLocal);
+          }
+        } else if (calib.localShoulderDropAxis) {
+          if (upperArmBone.parent) {
+            upperArmBone.parent.updateWorldMatrix(true, false);
+            _ikShoulderW.copy(calib.shoulderSocketInParent).applyMatrix4(upperArmBone.parent.matrixWorld);
+          } else {
+            upperArmBone.getWorldPosition(_ikShoulderW);
+          }
+          _ikEstDir.subVectors(_ikWristTgt, _ikShoulderW);
+          if (_ikEstDir.lengthSq() > 1e-6) _ikEstDir.normalize();
+          else _ikEstDir.set(0, 0, 1);
+          const armElevRad = Math.acos(clamp(-_ikEstDir.y, -1, 1));
+          const elevExcess = Math.max(0, armElevRad - THREE.MathUtils.degToRad(55.0));
+          const autoClavLift = clamp(elevExcess * 0.225, 0, MAX_SHOULDER_LIFT_RAD);
+          const baseShare = calib.shoulderShareRad || 0;
+          const shLiftRad = clamp(((stateless ? 0 : THREE.MathUtils.degToRad(4.0)) + autoClavLift) * w, 0, MAX_SHOULDER_LIFT_RAD);
+          const netShDrop = clamp(baseShare - shLiftRad, -MAX_SHOULDER_LIFT_RAD, baseShare);
+          const netShFwd = stateless ? 0 : clamp(THREE.MathUtils.degToRad(10.0) * w, THREE.MathUtils.degToRad(-4.0), THREE.MathUtils.degToRad(10.0));
+          _tmpQuat.setFromAxisAngle(calib.localShoulderDropAxis, netShDrop);
+          if (calib.localShoulderFwdAxis && Math.abs(netShFwd) > 1e-5) {
+            _tmpQuatB.setFromAxisAngle(calib.localShoulderFwdAxis, netShFwd);
+            _tmpQuat.premultiply(_tmpQuatB);
+          }
+          _ikQTarget.copy(restShQ).multiply(_tmpQuat);
+          shoulderBone.quaternion.slerp(_ikQTarget, w);
+          if (calib.hasShoulderPivotOffset) {
+            applyBonePivotCompensation(shoulderBone, calib.shoulderPivotOffsetLocal);
+          }
         }
       }
     }
@@ -3982,7 +4014,21 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
     // 4. Solve exact upper-arm quaternion aligning upper-arm axis + strict 1-axis elbow hinge plane
     _ikU1.subVectors(_ikElbowW, _ikShoulderW).normalize();
-    _ikV1.copy(_ikShoulderW).addScaledVector(_ikDir, d).sub(_ikElbowW).normalize();
+    let finalElbowRad = ikElbowRad;
+    if (enforceReachCone) {
+      clampArmDirInChestLocal(_ikU1, side === 'L' ? 1 : -1, _ikCharLeft, _ikCharUp, _ikCharFwd);
+      _ikElbowW.copy(_ikShoulderW).addScaledVector(_ikU1, L1);
+      _ikV1.subVectors(_ikWristTgt, _ikElbowW);
+      if (_ikV1.lengthSq() > 1e-6) {
+        _ikV1.normalize();
+        const rawClampElbow = Math.acos(clamp(_ikU1.dot(_ikV1), -1, 1));
+        finalElbowRad = clamp(rawClampElbow, minElbowRad, maxElbowRad);
+      } else {
+        _ikV1.copy(_ikShoulderW).addScaledVector(_ikDir, d).sub(_ikElbowW).normalize();
+      }
+    } else {
+      _ikV1.copy(_ikShoulderW).addScaledVector(_ikDir, d).sub(_ikElbowW).normalize();
+    }
     _ikB1.crossVectors(_ikU1, _ikV1);
     if (_ikB1.lengthSq() < 1e-6) _ikB1.crossVectors(_ikBendDir, _ikU1);
     _ikB1.normalize();
@@ -4003,8 +4049,8 @@ export function createRigAdapter(modelRoot, meta = {}) {
     _ikQTarget.copy(_ikQParent).invert().multiply(_ikQDelta).multiply(calib.upperArmRestWorldQuat);
     upperArmBone.quaternion.copy(_ikQFkUp).slerp(_ikQTarget, w);
 
-    // 5. Strict 1-Axis Anatomical Elbow Hinge (cf_J_ArmLow01, 0 - 146 deg)
-    _tmpQuat.setFromAxisAngle(calib.localElbowBendAxis, ikElbowRad);
+    // 5. Strict 1-Axis Anatomical Elbow Hinge (cf_J_ArmLow01, 0 - 140 deg)
+    _tmpQuat.setFromAxisAngle(calib.localElbowBendAxis, finalElbowRad);
     _ikQTarget.copy(restLowQ).multiply(_tmpQuat);
     lowerArmBone.quaternion.copy(_ikQFkLow).slerp(_ikQTarget, w);
 
@@ -5141,6 +5187,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
    */
   function applyTransformArmIK(armIK, wTx, elbowAngleL, elbowAngleR, dt = 1 / 60) {
     lastSolvedMaskPose.valid = false;
+    lastSolvedPeelHands.valid = false;
     if (!armIK || wTx <= 1e-4) {
       resetIkDampState();
       return { elbowAngleL, elbowAngleR };
@@ -5167,7 +5214,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     _ikHeadUp.set(0, 1, 0).applyQuaternion(_ikHeadQuat).normalize();
     _ikHeadFwd.set(0, 0, 1).applyQuaternion(_ikHeadQuat).normalize();
 
-    // Live torso orientation for natural forward-down elbow pole vectors
+    // Live torso orientation for natural forward-down elbow pole vectors & Reach Cone
     if (bones.spine03) {
       bones.spine03.getWorldQuaternion(_ikCharQuat);
     } else {
@@ -5179,12 +5226,116 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
     const headScaleX = baseRootScale.x > 1e-5 ? (modelRoot.scale.x / baseRootScale.x) : 1.0;
     const headScaleY = baseRootScale.y > 1e-5 ? (modelRoot.scale.y / baseRootScale.y) : 1.0;
-    // Measure actual face half-width from o_head bounds (excluding ear protrusion -> ~0.075-0.080m!)
-    const rawHeadHalfW = (restLandmarks.headRadiusX || 0.090) * headScaleX;
-    const faceHalfW = clamp(rawHeadHalfW * 0.82, 0.068 * headScaleX, 0.082 * headScaleX);
+    // Live measured head ellipsoid radii in world space (calibrated per-GLB from restLandmarks)
+    const headRx = clamp((restLandmarks.headRadiusX || 0.088) * headScaleX, 0.072 * headScaleX, 0.095 * headScaleX);
+    const headRy = clamp(((restLandmarks.headHeight || 0.215) * 0.48) * headScaleY, 0.086 * headScaleY, 0.114 * headScaleY);
+    const headRz = clamp((restLandmarks.headRadiusZ || 0.090) * headScaleX, 0.076 * headScaleX, 0.104 * headScaleX);
+    const faceHalfW = clamp(headRx * 0.86, 0.068 * headScaleX, 0.084 * headScaleX);
     // Exact outer rim of the face-fitted sculpted wooden mask prop (halfW = 0.069 * 0.95 = 0.066m)
     const maskHalfW = clamp(faceHalfW * 0.88, 0.064 * headScaleX, 0.072 * headScaleX);
+    // Palm/finger thickness clearance strictly in 0.012-0.018m band (scales with character)
+    const palmClearance = 0.0155 * headScaleX;
     const mode = armIK.mode || 'hold';
+
+    /**
+     * Evaluate Dynamic Surface-Tangent Contact on the live head ellipsoid + mask shell thickness:
+     * - azimRad: 0 = front nose (+Z), PI/2 = ear/side (±X), PI = back nape (-Z)
+     * - elevRad: vertical elevation angle (-PI/3..+PI/3)
+     * - shellThick: active mask shell thickness (wood ~0.006m, rubber ~0.003m)
+     * - clearance: palm/finger thickness offset (0.012-0.018m)
+     * - normalPull: outward prying/pulling travel along surface normal (>= 0, never negative!)
+     * - fingerTiltRad: tangent pitch tilt along the azimuth direction
+     * - pryRollRad: subtle wrist micro-rocking oscillation during prying
+     * Includes 3-point wrist/palm/fingertip ellipsoid non-penetration verification.
+     */
+    const evalEllipsoidTangentContact = (
+      sideSign,
+      azimRad,
+      elevRad,
+      shellThick,
+      clearance,
+      normalPull,
+      fingerTiltRad,
+      pryRollRad,
+      outPalm,
+      outNorm,
+      outFing
+    ) => {
+      const rx = headRx + shellThick;
+      const ry = headRy + shellThick;
+      const rz = headRz + shellThick;
+
+      const sinA = Math.sin(azimRad);
+      const cosA = Math.cos(azimRad);
+      const sinE = Math.sin(elevRad);
+      const cosE = Math.cos(elevRad);
+
+      const lx = sideSign * rx * sinA * cosE;
+      const ly = ry * sinE;
+      const lz = rz * cosA * cosE;
+
+      // Exact outward surface normal of the ellipsoid at (lx, ly, lz)
+      let nx = (sideSign * sinA * cosE) / Math.max(1e-4, rx);
+      let ny = sinE / Math.max(1e-4, ry);
+      let nz = (cosA * cosE) / Math.max(1e-4, rz);
+      const nLen = Math.hypot(nx, ny, nz) || 1;
+      nx /= nLen; ny /= nLen; nz /= nLen;
+
+      _ikSurfPt.copy(_ikHeadPos)
+        .addScaledVector(_ikHeadLeft, lx)
+        .addScaledVector(_ikHeadUp, ly)
+        .addScaledVector(_ikHeadFwd, lz);
+
+      _ikSurfN.copy(_ikHeadLeft).multiplyScalar(nx)
+        .addScaledVector(_ikHeadUp, ny)
+        .addScaledVector(_ikHeadFwd, nz)
+        .normalize();
+
+      // Place palm center strictly outside surface by clearance + non-negative normal pull
+      const totalOffset = Math.max(0.012 * headScaleX, clearance) + Math.max(0, normalPull);
+      outPalm.copy(_ikSurfPt).addScaledVector(_ikSurfN, totalOffset);
+
+      // Azimuthal tangent pointing toward the back of the head around the skull
+      _ikSurfTan.copy(_ikHeadLeft).multiplyScalar(sideSign * cosA)
+        .addScaledVector(_ikHeadFwd, -sinA)
+        .normalize();
+
+      // Base finger direction lies strictly in the ellipsoid tangent plane (headUp tilted along azimuth tangent)
+      outFing.copy(_ikHeadUp).multiplyScalar(Math.cos(fingerTiltRad))
+        .addScaledVector(_ikSurfTan, Math.sin(fingerTiltRad));
+      outFing.addScaledVector(_ikSurfN, -outFing.dot(_ikSurfN));
+      if (outFing.lengthSq() < 1e-6) outFing.copy(_ikHeadUp);
+      outFing.normalize();
+
+      // Palm faces strictly inward along -surfaceNormal (flush tangent contact!)
+      outNorm.copy(_ikSurfN).negate();
+
+      // Apply subtle wrist prying micro-rocking around the finger/tangent axis (clamped safe)
+      if (Math.abs(pryRollRad) > 1e-4) {
+        _ikPryQuat.setFromAxisAngle(outFing, clamp(pryRollRad, -0.24, 0.24));
+        outNorm.applyQuaternion(_ikPryQuat).normalize();
+      }
+
+      // 3-Point Non-Penetration Verification (wrist, palm, fingertip) against head+shell ellipsoid
+      const safeRx = rx + 0.008 * headScaleX;
+      const safeRy = ry + 0.008 * headScaleY;
+      const safeRz = rz + 0.008 * headScaleX;
+      const probeOffsets = [-0.054 * headScaleX, 0.0, 0.054 * headScaleX];
+      let minEllipR = 999;
+      for (let pi = 0; pi < probeOffsets.length; pi++) {
+        _ikProbePt.copy(outPalm).addScaledVector(outFing, probeOffsets[pi]);
+        _ikRelHead.subVectors(_ikProbePt, _ikHeadPos);
+        const px = _ikRelHead.dot(_ikHeadLeft) / safeRx;
+        const py = _ikRelHead.dot(_ikHeadUp) / safeRy;
+        const pz = _ikRelHead.dot(_ikHeadFwd) / safeRz;
+        const er = Math.sqrt(px * px + py * py + pz * pz);
+        if (er < minEllipR) minEllipR = er;
+      }
+      if (minEllipR < 1.025) {
+        const pushM = (1.025 - minEllipR) * Math.max(safeRx, safeRz) + 0.003 * headScaleX;
+        outPalm.addScaledVector(_ikSurfN, pushM);
+      }
+    };
 
     let poleOutL = 0.25;
     let poleDownL = -0.46;
@@ -5199,6 +5350,8 @@ export function createRigAdapter(modelRoot, meta = {}) {
       const sinkT = clamp(armIK.sinkT ?? 0, 0, 1);
       const tugL = mode === 'suction' ? clamp(armIK.tugL ?? 0, -1, 1) : 0;
       const tugR = mode === 'suction' ? clamp(armIK.tugR ?? 0, -1, 1) : 0;
+      const pryOscL = mode === 'suction' ? clamp(armIK.pryOscL ?? 0, -1, 1) : 0;
+      const pryOscR = mode === 'suction' ? clamp(armIK.pryOscR ?? 0, -1, 1) : 0;
 
       if (mode === 'hold') {
         poleOutL = poleOutR = 0.28;
@@ -5243,31 +5396,33 @@ export function createRigAdapter(modelRoot, meta = {}) {
       _ikMaskUp.set(0, 1, 0).applyQuaternion(_ikMaskQuat).normalize();
       _ikMaskFwd.set(0, 0, 1).applyQuaternion(_ikMaskQuat).normalize();
 
-      // Symmetric (+x, -x) palm-surface sockets directly on the left & right wooden mask rims
-      const rimZ = 0.005 * headScaleX;
+      // Symmetric (+x, -x) palm-surface sockets directly on the outer wooden mask rims with 0.0155m finger clearance
+      // Ensure palms & wrists NEVER sink inside headRx + palmClearance during suction flush!
+      const rimClearX = Math.max(maskHalfW + 0.0145 * headScaleX, (headRx + 0.010 * headScaleX + palmClearance) * (mode === 'suction' ? suctionT : 0));
+      const rimZ = (0.008 + 0.006 * (1 - sinkT)) * headScaleX;
       const rimY = -0.008 * headScaleY;
-      const pullOutL = 0.006 * Math.max(-0.15, tugL) * headScaleX;
-      const pullOutR = 0.006 * Math.max(-0.15, tugR) * headScaleX;
-      const pullFwdL = 0.010 * Math.max(0, tugL) * headScaleX;
-      const pullFwdR = 0.010 * Math.max(0, tugR) * headScaleX;
+      const pullOutL = (0.006 * Math.max(0, tugL) + 0.009 * Math.max(0, pryOscL)) * headScaleX;
+      const pullOutR = (0.006 * Math.max(0, tugR) + 0.009 * Math.max(0, pryOscR)) * headScaleX;
+      const pullFwdL = (0.010 * Math.max(0, tugL) + 0.005 * Math.max(0, pryOscL)) * headScaleX;
+      const pullFwdR = (0.010 * Math.max(0, tugR) + 0.005 * Math.max(0, pryOscR)) * headScaleX;
 
       _ikPalmL.copy(_ikMaskPos)
-        .addScaledVector(_ikMaskLeft, maskHalfW + pullOutL)
+        .addScaledVector(_ikMaskLeft, rimClearX + pullOutL)
         .addScaledVector(_ikMaskUp, rimY)
         .addScaledVector(_ikMaskFwd, rimZ + pullFwdL);
       _ikPalmR.copy(_ikMaskPos)
-        .addScaledVector(_ikMaskLeft, -(maskHalfW + pullOutR))
+        .addScaledVector(_ikMaskLeft, -(rimClearX + pullOutR))
         .addScaledVector(_ikMaskUp, rimY)
         .addScaledVector(_ikMaskFwd, rimZ + pullFwdR);
 
-      // Palms face strictly inward against the wooden mask rims (back of hand faces outward)
-      _ikNormL.copy(_ikMaskLeft).multiplyScalar(-0.94).addScaledVector(_ikMaskFwd, -0.34).normalize();
-      _ikNormR.copy(_ikMaskLeft).multiplyScalar(0.94).addScaledVector(_ikMaskFwd, -0.34).normalize();
-      _ikFingL.copy(_ikMaskUp).addScaledVector(_ikMaskFwd, -0.18).normalize();
-      _ikFingR.copy(_ikMaskUp).addScaledVector(_ikMaskFwd, -0.18).normalize();
+      // Palms face strictly tangent against the wooden mask rims with subtle pry rock
+      _ikNormL.copy(_ikMaskLeft).multiplyScalar(-0.92).addScaledVector(_ikMaskFwd, -0.39 + 0.10 * pryOscL).normalize();
+      _ikNormR.copy(_ikMaskLeft).multiplyScalar(0.92).addScaledVector(_ikMaskFwd, -0.39 + 0.10 * pryOscR).normalize();
+      _ikFingL.copy(_ikMaskUp).addScaledVector(_ikMaskFwd, -0.14).normalize();
+      _ikFingR.copy(_ikMaskUp).addScaledVector(_ikMaskFwd, -0.14).normalize();
     } else if (mode === 'creep') {
-      // Symmetric face-surface sockets in cf_J_Head local space (+x / -x exact) with asymmetric organic climbing!
-      // 100% Head Collider bypass — ZERO outward bounce so both inner palms stay flush on the wood & rubber mask!
+      // Dynamic Surface-Tangent Contact on live head ellipsoid + wood shell thickness
+      // Includes Prying Rhythm (micro-oscillation + 0.008-0.014m normal pull) & 1-2 Behind-Ear/Nape Chase Reaches!
       const wp = clamp(armIK.wrapProgress ?? 0.20, 0, 1);
       const climbL = clamp(armIK.climbL ?? wp, 0, 1);
       const climbR = clamp(armIK.climbR ?? wp, 0, 1);
@@ -5275,16 +5430,20 @@ export function createRigAdapter(modelRoot, meta = {}) {
       const tugR = clamp(armIK.tugR ?? 0, -1, 1);
       const pryL = clamp(armIK.pryL ?? 0, -1, 1);
       const pryR = clamp(armIK.pryR ?? 0, -1, 1);
+      const pryOscL = clamp(armIK.pryOscL ?? 0, -1, 1);
+      const pryOscR = clamp(armIK.pryOscR ?? 0, -1, 1);
+      const chaseBackL = clamp(armIK.chaseBackL ?? 0, 0, 1);
+      const chaseBackR = clamp(armIK.chaseBackR ?? 0, 0, 1);
 
-      // Dynamic non-robotic elbow heights follow each hand's independent climb (high pry vs low jaw pull)
-      poleOutL = 0.24 + 0.11 * climbL;
-      poleDownL = -0.48 + 0.16 * climbL;
-      poleFwdL = 0.35 - 0.07 * climbL;
-      poleOutR = 0.24 + 0.11 * climbR;
-      poleDownR = -0.48 + 0.16 * climbR;
-      poleFwdR = 0.35 - 0.07 * climbR;
+      // Dynamic elbow poles widen cleanly as hands chase behind ears so forearms NEVER clip temples/cheeks
+      poleOutL = 0.26 + 0.12 * climbL + 0.14 * chaseBackL;
+      poleDownL = -0.46 + 0.16 * climbL + 0.12 * chaseBackL;
+      poleFwdL = 0.34 - 0.08 * climbL - 0.14 * chaseBackL;
+      poleOutR = 0.26 + 0.12 * climbR + 0.14 * chaseBackR;
+      poleDownR = -0.46 + 0.16 * climbR + 0.12 * chaseBackR;
+      poleFwdR = 0.34 - 0.08 * climbR - 0.14 * chaseBackR;
 
-      // Keep sculpted prop smoothly flattening & melting into o_head during the 0.55s Zero-Pop Square-to-Curve overlap
+      // Keep sculpted prop smoothly flattening & melting into o_head during the 0.55s Zero-Pop overlap
       if (armIK.showPropOverlap) {
         const sinkT = clamp(armIK.sinkT ?? 1, 0, 1);
         const flushDistFwd = (0.061 - 0.010 * sinkT) * headScaleX;
@@ -5298,45 +5457,151 @@ export function createRigAdapter(modelRoot, meta = {}) {
         lastSolvedMaskPose.valid = true;
       }
 
-      const evalRimSocket = (sideSign, climbU, tug, pry, outPalm, outNorm, outFing) => {
-        // 0.00-0.38: lower cheek/jaw grab | 0.38-0.74: upper temple/forehead pry | 0.74-1.00: sides/ears/rubber morph grip
+      const woodShellThick = (0.0055 * (1.0 - 0.35 * smoothstep(0.80, 1.0, wp))) * headScaleX;
+
+      const evalCreepTangent = (sideSign, climbU, tug, pry, pryOsc, chaseBack, outPalm, outNorm, outFing) => {
         const tMid = smootherstep(0.28, 0.70, climbU);
         const tHigh = smootherstep(0.68, 0.98, climbU);
 
-        // Exact symmetric mask/head surface coordinates (+x and -x identical in cf_J_Head local space!)
-        const baseX = faceHalfW * (0.94 + 0.05 * tMid + 0.04 * tHigh);
-        const baseY = ((-0.024) * (1 - tMid) + 0.036 * tMid) * (1 - tHigh) + 0.046 * tHigh;
-        const baseZ = ((0.060) * (1 - tMid) + 0.032 * tMid) * (1 - tHigh) + (0.002) * tHigh;
+        // Azimuth sweeps from lower cheek/jaw (~48 deg) -> temple (~72 deg) -> ear (~92 deg) -> behind-ear/occiput chase (~130 deg)
+        const baseAzimDeg = 48.0 * (1 - tMid) + 74.0 * tMid * (1 - tHigh) + 94.0 * tHigh;
+        const azimRad = THREE.MathUtils.degToRad(clamp(baseAzimDeg + 38.0 * chaseBack, 42.0, 134.0));
 
-        // Compact muscular strain travel (keeps inner palms visibly pressed against mask surface while pulling!)
-        const pullOut = 0.008 * Math.max(-0.15, tug) + 0.004 * pry;
-        const pullFwd = (0.012 * Math.max(0, tug) + 0.005 * pry) * (1 - tHigh * 0.45);
-        const pullVert = 0.006 * pry * (0.4 + 0.6 * tMid);
+        // Elevation climbs from lower cheek (-14 deg) -> temple (+18 deg) -> behind-ear/back-head (+6 deg)
+        const baseElevDeg = ((-14.0) * (1 - tMid) + 18.0 * tMid) * (1 - tHigh) + (12.0 - 10.0 * chaseBack) * tHigh;
+        const elevRad = THREE.MathUtils.degToRad(baseElevDeg);
 
-        outPalm.copy(_ikHeadPos)
-          .addScaledVector(_ikHeadLeft, sideSign * (baseX + pullOut))
-          .addScaledVector(_ikHeadUp, (baseY + pullVert) * headScaleY)
-          .addScaledVector(_ikHeadFwd, (baseZ + pullFwd) * headScaleX);
+        // Prying normal pull: 0.008-0.015m outward micro-oscillation then snaps back flush onto mask edge!
+        const pryNormalPull = (0.006 * Math.max(0, tug) + 0.004 * Math.max(0, pry) + 0.011 * Math.max(0, pryOsc)) * headScaleX;
+        const fingerTiltRad = THREE.MathUtils.degToRad(14.0 + 18.0 * tHigh + 26.0 * chaseBack);
+        const pryRollRad = sideSign * (0.14 * pryOsc + 0.06 * pry);
 
-        // Inner palms ALWAYS face strictly inward toward cheeks/temples/mask sides
-        const normBack = -0.38 * (1 - tMid) - 0.24 * tMid - 0.14 * tHigh;
-        const normDown = -0.10 * tHigh;
-        outNorm.copy(_ikHeadLeft).multiplyScalar(-sideSign * 0.94)
-          .addScaledVector(_ikHeadFwd, normBack)
-          .addScaledVector(_ikHeadUp, normDown)
-          .normalize();
-
-        const fingTiltIn = -sideSign * (0.08 + 0.12 * tHigh);
-        outFing.copy(_ikHeadUp).multiplyScalar(0.93)
-          .addScaledVector(_ikHeadFwd, -0.26 - 0.06 * tHigh)
-          .addScaledVector(_ikHeadLeft, fingTiltIn)
-          .normalize();
+        evalEllipsoidTangentContact(
+          sideSign,
+          azimRad,
+          elevRad,
+          woodShellThick,
+          palmClearance,
+          pryNormalPull,
+          fingerTiltRad,
+          pryRollRad,
+          outPalm,
+          outNorm,
+          outFing
+        );
       };
 
-      evalRimSocket(1, climbL, tugL, pryL, _ikPalmL, _ikNormL, _ikFingL);
-      evalRimSocket(-1, climbR, tugR, pryR, _ikPalmR, _ikNormR, _ikFingR);
+      evalCreepTangent(1, climbL, tugL, pryL, pryOscL, chaseBackL, _ikPalmL, _ikNormL, _ikFingL);
+      evalCreepTangent(-1, climbR, tugR, pryR, pryOscR, chaseBackR, _ikPalmR, _ikNormR, _ikFingR);
+    } else if (mode === 'peel_nape') {
+      // Take-Off Phase 1: Both hands arc cleanly around the sides of the head to grip the back nape rubber seam
+      const reachT = clamp(armIK.reachT ?? 0, 0, 1);
+      const azimRad = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(66.0, 136.0, reachT));
+      const elevRad = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(-10.0, -18.0, reachT));
+      const rubberShellThick = 0.0032 * headScaleX;
+      const approachOut = (0.020 * Math.sin(reachT * Math.PI)) * headScaleX;
+
+      // Forward-outward elbow pole keeps upper arm strictly inside Chest-Space Reach Cone while forearm reaches nape!
+      poleOutL = poleOutR = THREE.MathUtils.lerp(0.32, 0.44, reachT);
+      poleDownL = poleDownR = THREE.MathUtils.lerp(-0.42, -0.32, reachT);
+      poleFwdL = poleFwdR = THREE.MathUtils.lerp(0.28, 0.24, reachT);
+
+      const fingerTiltRad = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(16.0, 42.0, reachT));
+      evalEllipsoidTangentContact(1, azimRad, elevRad, rubberShellThick, palmClearance, approachOut, fingerTiltRad, 0, _ikPalmL, _ikNormL, _ikFingL);
+      evalEllipsoidTangentContact(-1, azimRad, elevRad, rubberShellThick, palmClearance, approachOut, fingerTiltRad, 0, _ikPalmR, _ikNormR, _ikFingR);
+    } else if (mode === 'peel_dual') {
+      // Take-Off Phase 2-3: Orange-Peel Dual-Flap Pull (nape 136 deg -> ears 90 deg -> cheeks 45 deg -> front 26 deg)
+      const peelL = clamp(armIK.peelL ?? 0, 0, 1);
+      const peelR = clamp(armIK.peelR ?? 0, 0, 1);
+      const tugOscL = clamp(armIK.tugOscL ?? 0, -1, 1);
+      const tugOscR = clamp(armIK.tugOscR ?? 0, -1, 1);
+      const rubberShellThick = 0.0032 * headScaleX;
+
+      const evalPeelSide = (sideSign, peelU, tugOsc, outPalm, outNorm, outFing) => {
+        const azimRad = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(136.0, 26.0, peelU));
+        const elevRad = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(-18.0, -3.0, smootherstep(0.0, 0.85, peelU)));
+        // Radial peel flare: pulls rubber flap outward away from skull while sweeping forward!
+        const peelFlare = (0.008 + 0.036 * Math.sin(peelU * Math.PI * 0.92) + 0.018 * smootherstep(0.68, 1.0, peelU) + 0.006 * Math.max(0, tugOsc)) * headScaleX;
+        const fingerTiltRad = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(42.0, 10.0, peelU));
+        const pryRollRad = sideSign * (0.12 * Math.sin(peelU * Math.PI) + 0.08 * tugOsc);
+
+        evalEllipsoidTangentContact(
+          sideSign,
+          azimRad,
+          elevRad,
+          rubberShellThick,
+          palmClearance,
+          peelFlare,
+          fingerTiltRad,
+          pryRollRad,
+          outPalm,
+          outNorm,
+          outFing
+        );
+      };
+
+      poleOutL = THREE.MathUtils.lerp(0.44, 0.30, peelL);
+      poleDownL = THREE.MathUtils.lerp(-0.32, -0.44, peelL);
+      poleFwdL = THREE.MathUtils.lerp(0.24, 0.30, peelL);
+      poleOutR = THREE.MathUtils.lerp(0.44, 0.30, peelR);
+      poleDownR = THREE.MathUtils.lerp(-0.32, -0.44, peelR);
+      poleFwdR = THREE.MathUtils.lerp(0.24, 0.30, peelR);
+
+      evalPeelSide(1, peelL, tugOscL, _ikPalmL, _ikNormL, _ikFingL);
+      evalPeelSide(-1, peelR, tugOscR, _ikPalmR, _ikNormR, _ikFingR);
+    } else if (mode === 'peel_merge') {
+      // Take-Off Phase 4-5: Dual rubber flaps shrink & merge into a single mask sheet held in front of face -> morph -> lower
+      const mergeT = clamp(armIK.mergeT ?? 0, 0, 1);
+      const lowerT = clamp(armIK.lowerT ?? 0, 0, 1);
+
+      poleOutL = poleOutR = 0.28;
+      poleDownL = poleDownR = -0.48;
+      poleFwdL = poleFwdR = 0.26;
+
+      // Mask pulls cleanly forward from face (0.125m -> 0.235m) and drops gently during lowerT
+      const fwdDist = THREE.MathUtils.lerp(0.125, 0.235, mergeT) * headScaleX;
+      const dropDist = (THREE.MathUtils.lerp(0.008, 0.055, mergeT) + 0.145 * lowerT) * headScaleY;
+
+      _ikMaskPos.copy(_ikHeadPos)
+        .addScaledVector(_ikHeadFwd, fwdDist)
+        .addScaledVector(_ikHeadUp, -dropDist);
+
+      _ikTiltEuler.set(
+        THREE.MathUtils.degToRad(-8.0 * mergeT - 14.0 * lowerT),
+        0,
+        0
+      );
+      _ikTiltQuat.setFromEuler(_ikTiltEuler);
+      _ikMaskQuat.copy(_ikHeadQuat).multiply(_ikTiltQuat);
+
+      lastSolvedMaskPose.position.copy(_ikMaskPos);
+      lastSolvedMaskPose.quaternion.copy(_ikMaskQuat);
+      lastSolvedMaskPose.valid = true;
+
+      _ikMaskLeft.set(1, 0, 0).applyQuaternion(_ikMaskQuat).normalize();
+      _ikMaskUp.set(0, 1, 0).applyQuaternion(_ikMaskQuat).normalize();
+      _ikMaskFwd.set(0, 0, 1).applyQuaternion(_ikMaskQuat).normalize();
+
+      // Both hands grip left & right outer rims of the single mask sheet with exact 0.014m finger clearance
+      const rimX = maskHalfW + 0.0135 * headScaleX + 0.018 * (1.0 - mergeT) * headScaleX;
+      const rimY = -0.008 * headScaleY;
+      const rimZ = 0.006 * headScaleX;
+
+      _ikPalmL.copy(_ikMaskPos)
+        .addScaledVector(_ikMaskLeft, rimX)
+        .addScaledVector(_ikMaskUp, rimY)
+        .addScaledVector(_ikMaskFwd, rimZ);
+      _ikPalmR.copy(_ikMaskPos)
+        .addScaledVector(_ikMaskLeft, -rimX)
+        .addScaledVector(_ikMaskUp, rimY)
+        .addScaledVector(_ikMaskFwd, rimZ);
+
+      _ikNormL.copy(_ikMaskLeft).multiplyScalar(-0.94).addScaledVector(_ikMaskFwd, -0.34).normalize();
+      _ikNormR.copy(_ikMaskLeft).multiplyScalar(0.94).addScaledVector(_ikMaskFwd, -0.34).normalize();
+      _ikFingL.copy(_ikMaskUp).addScaledVector(_ikMaskFwd, -0.16).normalize();
+      _ikFingR.copy(_ikMaskUp).addScaledVector(_ikMaskFwd, -0.16).normalize();
     } else if (mode === 'peel') {
-      // Take-Off: Right hand grabs right cheek edge and peels wooden mask outward-forward cleanly
+      // Legacy single-hand fallback
       const peelT = clamp(armIK.peelT ?? 0, 0, 1);
       const peelOut = (faceHalfW * 0.94 + 0.165 * peelT);
       const peelFwd = (0.062 + 0.215 * peelT) * headScaleX;
@@ -5350,7 +5615,6 @@ export function createRigAdapter(modelRoot, meta = {}) {
       _ikNormR.copy(_ikHeadLeft).multiplyScalar(0.92).addScaledVector(_ikHeadFwd, -0.38).normalize();
       _ikFingR.copy(_ikHeadUp).multiplyScalar(0.94).addScaledVector(_ikHeadFwd, -0.24).normalize();
 
-      // Place wooden mask glued right inside the peeling right palm
       _ikTiltEuler.set(THREE.MathUtils.degToRad(-12 * peelT), THREE.MathUtils.degToRad(28 * peelT), THREE.MathUtils.degToRad(-8 * peelT));
       _ikTiltQuat.setFromEuler(_ikTiltEuler);
       _ikMaskQuat.copy(_ikHeadQuat).multiply(_ikTiltQuat);
@@ -5407,11 +5671,35 @@ export function createRigAdapter(modelRoot, meta = {}) {
       ikDampState.poleR.lerp(_ikPoleR, aPos);
     }
 
+    // Post-damp ellipsoid surface guard: prevents linear lerp chords from ever cutting into head/cheeks during rapid twists!
+    if (mode === 'creep' || mode === 'peel_nape' || mode === 'peel_dual') {
+      const guardRx = headRx + 0.006 * headScaleX + palmClearance;
+      const guardRy = headRy + 0.006 * headScaleY + palmClearance;
+      const guardRz = headRz + 0.006 * headScaleX + palmClearance;
+      const guardPalm = (pt) => {
+        _ikRelHead.subVectors(pt, _ikHeadPos);
+        const gx = _ikRelHead.dot(_ikHeadLeft);
+        const gy = _ikRelHead.dot(_ikHeadUp);
+        const gz = _ikRelHead.dot(_ikHeadFwd);
+        const er = Math.sqrt((gx / guardRx) ** 2 + (gy / guardRy) ** 2 + (gz / guardRz) ** 2);
+        if (er < 1.02 && er > 1e-4) {
+          const scaleOut = 1.02 / er;
+          pt.copy(_ikHeadPos)
+            .addScaledVector(_ikHeadLeft, gx * scaleOut)
+            .addScaledVector(_ikHeadUp, gy * scaleOut)
+            .addScaledVector(_ikHeadFwd, gz * scaleOut);
+        }
+      };
+      guardPalm(ikDampState.palmL);
+      guardPalm(ikDampState.palmR);
+    }
+
+    const txIkOpts = { lockShoulder: true, enforceReachCone: true };
     if (weightL > 1e-4 && bones.upperArmL && armCalibL) {
       elbowAngleL = solveTwoBoneArmIK(
         'L', bones.shoulderL, bones.upperArmL, bones.armUpRoll1L, bones.armUpRoll2L, bones.armUpRoll3L,
         bones.lowerArmL, bones.armLow02L, bones.wristRollL, bones.handL, armCalibL,
-        ikDampState.palmL, ikDampState.normL, ikDampState.fingL, ikDampState.poleL, weightL, elbowAngleL, safeDt
+        ikDampState.palmL, ikDampState.normL, ikDampState.fingL, ikDampState.poleL, weightL, elbowAngleL, safeDt, false, txIkOpts
       );
     }
 
@@ -5419,8 +5707,34 @@ export function createRigAdapter(modelRoot, meta = {}) {
       elbowAngleR = solveTwoBoneArmIK(
         'R', bones.shoulderR, bones.upperArmR, bones.armUpRoll1R, bones.armUpRoll2R, bones.armUpRoll3R,
         bones.lowerArmR, bones.armLow02R, bones.wristRollR, bones.handR, armCalibR,
-        ikDampState.palmR, ikDampState.normR, ikDampState.fingR, ikDampState.poleR, weightR, elbowAngleR, safeDt
+        ikDampState.palmR, ikDampState.normR, ikDampState.fingR, ikDampState.poleR, weightR, elbowAngleR, safeDt, false, txIkOpts
       );
+    }
+
+    // Export exact live solved fingertip/palm world sockets for Dual-Flap Rubber Peel attachment (0.000mm lag!)
+    if (mode === 'peel_nape' || mode === 'peel_dual' || mode === 'peel_merge') {
+      modelRoot.updateMatrixWorld(true);
+      const readSolvedTip = (handBone, calib, fallbackPalm, fallbackFing, outPalm, outTip) => {
+        if (handBone && calib) {
+          handBone.getWorldPosition(_ikHandPosTmp);
+          handBone.getWorldQuaternion(_ikHandQuatTmp);
+          _ikHandFingTmp.copy(calib.restFingerDir || calib.worldForearmDir).applyQuaternion(_ikHandQuatTmp).normalize();
+          const palmDist = (calib.wristToPalmF ?? 0.056) * headScaleX;
+          outPalm.copy(_ikHandPosTmp).addScaledVector(_ikHandFingTmp, palmDist);
+          outTip.copy(_ikHandPosTmp).addScaledVector(_ikHandFingTmp, palmDist + 0.044 * headScaleX);
+        } else {
+          outPalm.copy(fallbackPalm);
+          outTip.copy(fallbackPalm).addScaledVector(fallbackFing, 0.044 * headScaleX);
+        }
+      };
+      readSolvedTip(bones.handL, armCalibL, ikDampState.palmL, ikDampState.fingL, lastSolvedPeelHands.palmL, lastSolvedPeelHands.tipL);
+      readSolvedTip(bones.handR, armCalibR, ikDampState.palmR, ikDampState.fingR, lastSolvedPeelHands.palmR, lastSolvedPeelHands.tipR);
+      lastSolvedPeelHands.headPos.copy(_ikHeadPos);
+      lastSolvedPeelHands.headQuat.copy(_ikHeadQuat);
+      lastSolvedPeelHands.headRx = headRx;
+      lastSolvedPeelHands.headRy = headRy;
+      lastSolvedPeelHands.headRz = headRz;
+      lastSolvedPeelHands.valid = true;
     }
 
     return { elbowAngleL, elbowAngleR };
@@ -5485,6 +5799,10 @@ export function createRigAdapter(modelRoot, meta = {}) {
     return lastSolvedMaskPose.valid ? lastSolvedMaskPose : null;
   }
 
+  function getSolvedPeelHands() {
+    return lastSolvedPeelHands.valid ? lastSolvedPeelHands : null;
+  }
+
   function resetToRestPose() {
     for (const [bone, q] of restQuaternions.entries()) {
       bone.quaternion.copy(q);
@@ -5502,6 +5820,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     modelRoot.scale.copy(baseRootScale);
     modelRoot.position.copy(baseRootPosition);
     lastSolvedMaskPose.valid = false;
+    lastSolvedPeelHands.valid = false;
     liveElbowShaderState.bendL = 0;
     liveElbowShaderState.bendR = 0;
   }
@@ -7705,6 +8024,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
       elbowAngleR = ikRes.elbowAngleR;
     } else {
       lastSolvedMaskPose.valid = false;
+      lastSolvedPeelHands.valid = false;
       resetIkDampState();
     }
 
@@ -8077,6 +8397,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
     getRightHandWorldPosition,
     getLeftHandWorldPosition,
     getSolvedMaskPose,
+    getSolvedPeelHands,
     getHipsWorldPosition,
     getSkeletonJoints,
     getElbowShaderConfig: () => elbowShaderConfig,

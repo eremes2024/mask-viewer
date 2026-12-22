@@ -841,11 +841,13 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds, bodyNeckRef = null) {
     uChinY: { value: jawCut.chinY ?? 0.008 },
     uEarUnderY: { value: jawCut.earUnderY ?? 0.195 },
     uNapeY: { value: jawCut.napeY ?? 0.268 },
-    uEdgeSoft: { value: jawCut.edgeSoftness ?? 0.0075 }
+    uEdgeSoft: { value: jawCut.edgeSoftness ?? 0.0075 },
+    uPeelProgressL: { value: 0.0 },
+    uPeelProgressR: { value: 0.0 }
   };
 
   physMat.userData.maskShaderUniforms = uniforms;
-  physMat.customProgramCacheKey = () => 'glb-green-rubber-mask-jawcut-v12';
+  physMat.customProgramCacheKey = () => 'glb-green-rubber-mask-jawcut-v13';
 
   physMat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -907,10 +909,12 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds, bodyNeckRef = null) {
         uniform float uEarUnderY;
         uniform float uNapeY;
         uniform float uEdgeSoft;
+        uniform float uPeelProgressL;
+        uniform float uPeelProgressR;
         varying vec3 vMaskWorldRestPos;
         varying vec3 vBodyNeckColor;
 
-        float evalGreenMaskFactor(vec3 p) {
+        float evalBaseJawMask(vec3 p) {
           float ny = (p.y - uHeadMinY) / uHeadHeight;
           float nx = abs(p.x - uHeadCenterX) / uHeadHalfW;
           float nz = (p.z - uHeadCenterZ) / uHeadHalfD;
@@ -940,6 +944,23 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds, bodyNeckRef = null) {
           return smoothstep(jawCutY - uEdgeSoft, jawCutY + uEdgeSoft, ny);
         }
 
+        float evalGreenMaskFactor(vec3 p) {
+          float baseMask = evalBaseJawMask(p);
+          float maxPeel = max(uPeelProgressL, uPeelProgressR);
+          if (maxPeel <= 0.001) return baseMask;
+          float ny = (p.y - uHeadMinY) / uHeadHeight;
+          float sx = (p.x - uHeadCenterX) / uHeadHalfW;
+          float nz = (p.z - uHeadCenterZ) / uHeadHalfD;
+          float sideBlend = smoothstep(-0.08, 0.08, sx);
+          float peelP = mix(uPeelProgressR, uPeelProgressL, sideBlend);
+          // Back-to-front azimuth coordinate: 0.0 at nape (-Z) -> 0.5 at ears -> 1.0 at nose (+Z)
+          float azimNorm = atan(abs(sx), -nz) / 3.14159265;
+          float b2f = clamp(azimNorm + (ny - 0.35) * 0.09, 0.0, 1.0);
+          float peelFront = peelP * 1.18 - 0.06;
+          float peelKeep = smoothstep(peelFront - 0.055, peelFront + 0.025, b2f);
+          return baseMask * peelKeep;
+        }
+
         // Sealed back-of-head vertical seam (The Mask 1994):
         // returns vec2(seamDepth, seamSlope) for darker-green crease + subtle normal micro-bump
         vec2 evalBackSeam(vec3 p) {
@@ -965,6 +986,7 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds, bodyNeckRef = null) {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+        float baseJawF = evalBaseJawMask(vMaskWorldRestPos);
         float maskF = evalGreenMaskFactor(vMaskWorldRestPos);
         vec2 backSeamCol = evalBackSeam(vMaskWorldRestPos);
         float luma = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
@@ -972,10 +994,12 @@ function buildMaskHeadMaterial(origMat, cfg, headBounds, bodyNeckRef = null) {
         vec3 greenRubberRgb = uMaskGreen * detail;
         // Tightly sealed darker-green vertical crease on back of head (never exposes skin)
         greenRubberRgb *= (1.0 - backSeamCol.x * 0.30);
-        // Unmasked neck skin uses 100% per-vertex Linear body neck color sampled around the 360-deg seam
+        // Unmasked neck skin uses 100% per-vertex Linear body neck color sampled around the 360-deg seam;
+        // peeled face area reveals natural skin tone (original head map or warm neck skin match)
         vec3 fallbackHeadSkin = mix(uBodyNeckColor, diffuseColor.rgb, uHasHeadMap);
         vec3 neckSkinRgb = mix(fallbackHeadSkin, vBodyNeckColor, uHasSampledBodyNeck);
-        diffuseColor.rgb = mix(neckSkinRgb, greenRubberRgb, maskF);`
+        vec3 revealedSkinRgb = mix(neckSkinRgb, fallbackHeadSkin, baseJawF);
+        diffuseColor.rgb = mix(revealedSkinRgb, greenRubberRgb, maskF);`
       )
       .replace(
         '#include <roughnessmap_fragment>',
@@ -1699,6 +1723,129 @@ function applyNormalHairTransformShader(mat, headBounds, isPonytail) {
 }
 
 /**
+ * Back-to-Front Dual-Side Hair Fade Shader for Mask-Form Hair during Take-Off Phase 2-3.
+ * Fades hair progressively along left/right peel progress (nape -> ears -> face) without popping.
+ */
+function applyMaskHairPeelShader(mat, headBounds) {
+  const uniforms = {
+    uHeadDeltaInv: { value: new THREE.Matrix4() },
+    uHeadMinY: { value: headBounds.minY },
+    uHeadHeight: { value: Math.max(0.05, headBounds.height) },
+    uHeadCenterX: { value: headBounds.centerX },
+    uHeadHalfW: { value: Math.max(0.03, headBounds.halfW) },
+    uHeadCenterZ: { value: headBounds.centerZ },
+    uHeadHalfD: { value: Math.max(0.03, headBounds.halfD) },
+    uPeelProgressL: { value: 0.0 },
+    uPeelProgressR: { value: 0.0 }
+  };
+
+  mat.userData.maskHairPeelUniforms = uniforms;
+  mat.customProgramCacheKey = () => 'glb-mask-hair-peel-v1';
+
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform mat4 uHeadDeltaInv;
+        varying vec3 vMaskHairRestPos;`
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        vec4 mhWp = vec4(position, 1.0);
+        #ifdef USE_SKINNING
+          vec4 mhSkinV = bindMatrix * mhWp;
+          vec4 mhSkinned = vec4(0.0);
+          mhSkinned += boneMatX * mhSkinV * skinWeight.x;
+          mhSkinned += boneMatY * mhSkinV * skinWeight.y;
+          mhSkinned += boneMatZ * mhSkinV * skinWeight.z;
+          mhSkinned += boneMatW * mhSkinV * skinWeight.w;
+          mhWp = bindMatrixInverse * mhSkinned;
+        #endif
+        #ifdef USE_INSTANCING
+          mhWp = instanceMatrix * mhWp;
+        #endif
+        mhWp = modelMatrix * mhWp;
+        vMaskHairRestPos = (uHeadDeltaInv * mhWp).xyz;`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uHeadMinY;
+        uniform float uHeadHeight;
+        uniform float uHeadCenterX;
+        uniform float uHeadHalfW;
+        uniform float uHeadCenterZ;
+        uniform float uHeadHalfD;
+        uniform float uPeelProgressL;
+        uniform float uPeelProgressR;
+        varying vec3 vMaskHairRestPos;`
+      )
+      .replace(
+        '#include <alphatest_fragment>',
+        `float maxHairPeel = max(uPeelProgressL, uPeelProgressR);
+        if (maxHairPeel > 0.002) {
+          float hNy = (vMaskHairRestPos.y - uHeadMinY) / uHeadHeight;
+          float hSx = (vMaskHairRestPos.x - uHeadCenterX) / uHeadHalfW;
+          float hNz = (vMaskHairRestPos.z - uHeadCenterZ) / uHeadHalfD;
+          float hSideBlend = smoothstep(-0.10, 0.10, hSx);
+          float hPeelP = mix(uPeelProgressR, uPeelProgressL, hSideBlend);
+          // Back-to-front coordinate: 0.0 at back nape (-Z) -> 0.5 at ears -> 1.0 at front (+Z)
+          float hAzim = atan(abs(hSx), -hNz) / 3.14159265;
+          float hB2F = clamp(hAzim + (hNy - 0.40) * 0.08, 0.0, 1.0);
+          float hFront = hPeelP * 1.24 - 0.08;
+          float hKeep = smoothstep(hFront - 0.14, hFront + 0.06, hB2F);
+          hKeep *= (1.0 - smoothstep(0.94, 1.0, hPeelP));
+          diffuseColor.a *= hKeep;
+          if (hKeep < 0.03) discard;
+        }
+        #include <alphatest_fragment>`
+      );
+  };
+
+  mat.needsUpdate = true;
+  return uniforms;
+}
+
+/**
+ * Lightweight eye iris revert shader for Mask form during Take-Off:
+ * smoothly shifts red iris pixels back to natural warm dark-brown without tinting white sclera.
+ */
+function applyMaskEyeRevertShader(mat) {
+  const uniforms = {
+    uEyeRevertMix: { value: 0.0 }
+  };
+  mat.userData.maskEyeRevertUniforms = uniforms;
+  mat.customProgramCacheKey = () => 'glb-mask-eye-revert-v1';
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uEyeRevertMix;`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        if (uEyeRevertMix > 0.002) {
+          // Isolate saturated red iris pixels (high R vs G/B), keeping white sclera untouched
+          float redness = clamp((diffuseColor.r - max(diffuseColor.g, diffuseColor.b)) * 2.2, 0.0, 1.0);
+          vec3 naturalBrown = vec3(0.24, 0.13, 0.08) * (0.55 + 0.65 * diffuseColor.r);
+          diffuseColor.rgb = mix(diffuseColor.rgb, naturalBrown, redness * uEyeRevertMix);
+        }`
+      );
+  };
+  mat.needsUpdate = true;
+  return uniforms;
+}
+
+/**
  * Tune all materials on a loaded GLB form ('normal' or 'mask').
  * Returns a controller object for per-frame shader head-matrix updates, transform shaders & Inspect toggles.
  */
@@ -1716,6 +1863,8 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
   let normalHeadTxShader = null;
   const normalHairTxShaders = [];
   const normalEyeShaders = [];
+  const maskHairPeelShaders = [];
+  const maskEyeShaders = [];
 
   modelRoot.updateMatrixWorld(true);
 
@@ -1810,6 +1959,9 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
         if (formKey === 'normal') {
           const hUni = applyNormalHairTransformShader(cloned, headBounds, isPonytailHairMesh(meshName));
           normalHairTxShaders.push({ mesh: obj, mat: cloned, uniforms: hUni, isPonytail: isPonytailHairMesh(meshName) });
+        } else if (formKey === 'mask') {
+          const mhUni = applyMaskHairPeelShader(cloned, headBounds);
+          maskHairPeelShaders.push({ mesh: obj, mat: cloned, uniforms: mhUni });
         }
         cloned.needsUpdate = true;
         return cloned;
@@ -1857,6 +2009,8 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
           cloned.transparent = false;
           cloned.depthWrite = true;
           obj.renderOrder = 1;
+          const mEyeUni = applyMaskEyeRevertShader(cloned);
+          maskEyeShaders.push(mEyeUni);
         } else if (lowerEye.includes('lacrimal')) {
           // Tear-line highlight only — never obscure iris/pupil behind it
           cloned.transparent = true;
@@ -2059,10 +2213,10 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
       elbowSculptUniforms.uElbowLiveTanDirR.value.copy(liveElbow.liveTanDirR);
     }
 
-    if (!maskHeadShader && !normalHeadTxShader && normalEyeShaders.length === 0 && normalHairTxShaders.length === 0) return;
+    if (!maskHeadShader && !normalHeadTxShader && normalEyeShaders.length === 0 && normalHairTxShaders.length === 0 && maskHairPeelShaders.length === 0) return;
     if (headBone) {
       modelRoot.updateMatrixWorld(true);
-      if (maskHeadShader) {
+      if (maskHeadShader || maskHairPeelShaders.length > 0) {
         headBone.getWorldPosition(_headPos);
         headBone.getWorldQuaternion(_headQuat);
         // Locked kead_after mask head delta (translation + rotation inverse)
@@ -2071,7 +2225,10 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
         _tmpMatB.makeRotationFromQuaternion(_deltaQuat.invert());
         _invDeltaMatrix.makeTranslation(restHeadBonePos.x, restHeadBonePos.y, restHeadBonePos.z);
         _invDeltaMatrix.multiply(_tmpMatB).multiply(_tmpMatA);
-        maskHeadShader.uHeadDeltaInv.value.copy(_invDeltaMatrix);
+        if (maskHeadShader) maskHeadShader.uHeadDeltaInv.value.copy(_invDeltaMatrix);
+        for (const mhE of maskHairPeelShaders) {
+          mhE.uniforms.uHeadDeltaInv.value.copy(_invDeltaMatrix);
+        }
       }
       if (normalHeadTxShader || normalEyeShaders.length > 0 || normalHairTxShaders.length > 0) {
         // Full scale-safe inverse matrix (restHeadWorld * inv(liveHeadWorld)) so height growth (1.06x) never shifts wood wrap or hair cut!
@@ -2087,6 +2244,7 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
       }
     } else {
       if (maskHeadShader) maskHeadShader.uHeadDeltaInv.value.identity();
+      for (const mhE of maskHairPeelShaders) mhE.uniforms.uHeadDeltaInv.value.identity();
       if (normalHeadTxShader) normalHeadTxShader.uHeadDeltaInv.value.identity();
       for (const eyeU of normalEyeShaders) eyeU.uHeadDeltaInv.value.identity();
       for (const hairE of normalHairTxShaders) hairE.uniforms.uHeadDeltaInv.value.identity();
@@ -2132,8 +2290,8 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
   }
 
   /**
-   * Drive transformation visual effects (wood growth wrap, wood->rubber, red eyes,
-   * full-hair engulfed clip + ponytail smooth fade, glasses/eyelash hide). Whole-body meshes stay 100% opaque!
+   * Drive transformation visual effects (Put-On wood growth wrap, wood->rubber, red eyes,
+   * hair clip/fade, glasses/eyelash hide; AND Take-Off back-to-front L/R peel reveal + hair fade + eye revert).
    */
   function setTransformState({
     wrapProgress = 0,
@@ -2141,7 +2299,10 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
     eyeRedMix = 0,
     ponytailFade = 1,
     glassesAlpha = 1,
-    eyelashAlpha = 1
+    eyelashAlpha = 1,
+    peelProgressL = 0,
+    peelProgressR = 0,
+    eyeRevertMix = 0
   } = {}) {
     if (normalHeadTxShader) {
       normalHeadTxShader.uWrapProgress.value = wrapProgress;
@@ -2168,6 +2329,34 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
       if (!inspectHideHairFlag) {
         const shouldHide = (hairE.isPonytail && ponytailFade <= 0.015) || (!hairE.isPonytail && wrapProgress >= 0.992);
         hairE.mesh.visible = !shouldHide;
+      }
+    }
+
+    // Mask-form Take-Off Orange-Peel skin reveal, back-to-front hair fade & red->brown eye revert
+    if (maskHeadShader) {
+      maskHeadShader.uPeelProgressL.value = peelProgressL;
+      maskHeadShader.uPeelProgressR.value = peelProgressR;
+    }
+    for (const mEyeU of maskEyeShaders) {
+      mEyeU.uEyeRevertMix.value = eyeRevertMix;
+    }
+    const maxHairPeel = Math.max(peelProgressL, peelProgressR);
+    for (const mhE of maskHairPeelShaders) {
+      mhE.uniforms.uPeelProgressL.value = peelProgressL;
+      mhE.uniforms.uPeelProgressR.value = peelProgressR;
+      const base = baseMatFlags.get(mhE.mat);
+      if (maxHairPeel > 0.005) {
+        mhE.mat.transparent = true;
+        mhE.mat.depthWrite = false;
+        mhE.mat.alphaTest = 0.02;
+      } else if (base) {
+        mhE.mat.transparent = base.transparent;
+        mhE.mat.depthWrite = base.depthWrite;
+        mhE.mat.alphaTest = base.alphaTest;
+      }
+      if (!inspectHideHairFlag) {
+        const fullyPeeled = peelProgressL >= 0.985 && peelProgressR >= 0.985;
+        mhE.mesh.visible = !fullyPeeled;
       }
     }
 
@@ -2210,6 +2399,25 @@ export function tuneModelMaterials(modelRoot, rigAdapter, formKey, charConfig) {
         hairE.mat.alphaTest = base.alphaTest;
       }
       hairE.mesh.visible = !inspectHideHairFlag;
+    }
+    if (maskHeadShader) {
+      maskHeadShader.uPeelProgressL.value = 0;
+      maskHeadShader.uPeelProgressR.value = 0;
+    }
+    for (const mEyeU of maskEyeShaders) {
+      mEyeU.uEyeRevertMix.value = 0;
+    }
+    for (const mhE of maskHairPeelShaders) {
+      mhE.uniforms.uPeelProgressL.value = 0;
+      mhE.uniforms.uPeelProgressR.value = 0;
+      const base = baseMatFlags.get(mhE.mat);
+      if (base) {
+        mhE.mat.transparent = base.transparent;
+        mhE.mat.depthWrite = base.depthWrite;
+        mhE.mat.opacity = base.opacity;
+        mhE.mat.alphaTest = base.alphaTest;
+      }
+      mhE.mesh.visible = !inspectHideHairFlag;
     }
     for (const gm of glassesMeshes) {
       if (gm.userData._txGlassesSavedVis !== undefined) {
