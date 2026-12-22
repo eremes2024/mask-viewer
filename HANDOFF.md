@@ -1,7 +1,7 @@
 # HANDOFF — eremes2024/mask-viewer
 
 ## 1. Last Commit & What Changed
-- Calibrated `kneeling_arch` torso/knee/ankle & dynamic forearm IK so knees, shins, shoes, elbows, forearms, and palms all rest flush on `stageTopY + 0.001` in both forms; fixed lazy `uKneelSkirtPush` radial-direction shader hook (surviving `tuneModelMaterials()`) for pleated buttocks coverage & tight-skirt 360° zero-notch clearance; replaced reactive hair bounce with smooth spine-aligned back ponytail drape & monotonic side locks; added De Casteljau untwisted arm corridor slerp for overhead (`model_stretch`) transitions.
+- Restored elbow-synced `useArmArcIK` (`solveTwoBoneArmIK` returning exact `outEL`/`outER` to preserve `[LOCKED: ELBOW_STANDARD]` elbow shape) with singularity-free 3D unit-vector Torso/Head Keep-Out Corridor (fixes abnormal elbow tip, body clipping, warp/snap, and `atan2` wraparound) plus clean lateral-down elbow pole in `kneeling_arch`.
 
 ## 2. Active `[LOCKED: TAG]` List
 - `src/material-tuner.js`: `// [LOCKED: ELBOW_STANDARD]` (Hybrid DQS-LBS ~0.55–0.60, Anatomical Elbow Sculpting, Crease Micro-AO)

@@ -6338,7 +6338,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
       _pPalmL.set(handSpreadX, handFloorY, handFwdZL);
       _pInL.set(0, -1, 0);
       _pFingL.set(0.04, 0, 0.999).normalize();
-      _pPoleL.set(handSpreadX + 0.02, -0.35, _pShL.z + elbowFwdL * 0.6);
+      _pPoleL.set(handSpreadX + 0.08, -0.22, _pShL.z - 0.02);
 
       outEL = solveTwoBoneArmIK(
         'L', bones.shoulderL, bones.upperArmL, bones.armUpRoll1L, bones.armUpRoll2L, bones.armUpRoll3L,
@@ -6353,7 +6353,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
       _pPalmR.set(-handSpreadX, handFloorY, handFwdZR);
       _pInR.set(0, -1, 0);
       _pFingR.set(-0.04, 0, 0.999).normalize();
-      _pPoleR.set(-handSpreadX - 0.02, -0.35, _pShR.z + elbowFwdR * 0.6);
+      _pPoleR.set(-handSpreadX - 0.08, -0.22, _pShR.z - 0.02);
 
       outER = solveTwoBoneArmIK(
         'R', bones.shoulderR, bones.upperArmR, bones.armUpRoll1R, bones.armUpRoll2R, bones.armUpRoll3R,
@@ -6368,16 +6368,6 @@ export function createRigAdapter(modelRoot, meta = {}) {
 
     return { elbowAngleL: outEL, elbowAngleR: outER, kneeAngleL: outKL, kneeAngleR: outKR };
   }
-
-  const _qBezA = new THREE.Quaternion();
-  const _qBezB = new THREE.Quaternion();
-  const _armCorridorSet = new Set([
-    bones.upperArmL, bones.upperArmR,
-    bones.lowerArmL, bones.lowerArmR,
-    bones.armLow02L, bones.armLow02R,
-    bones.wristRollL, bones.wristRollR,
-    bones.handL, bones.handR
-  ].filter(Boolean));
 
   const _arcPalmL = new THREE.Vector3();
   const _arcPalmR = new THREE.Vector3();
@@ -6514,7 +6504,7 @@ export function createRigAdapter(modelRoot, meta = {}) {
           const involvesKneel = (poseMode === 'kneeling_arch' || poseBlendState.lastPoseMode === 'kneeling_arch');
           poseBlendState.isStandKneel = involvesKneel && poseMode !== 'rest' && poseBlendState.lastPoseMode !== 'rest';
           poseBlendState.kneelDir = poseMode === 'kneeling_arch' ? 1 : (poseBlendState.lastPoseMode === 'kneeling_arch' ? -1 : 0);
-          poseBlendState.useArmArcIK = false;
+          poseBlendState.useArmArcIK = (poseMode !== 'rest' && poseBlendState.lastPoseMode !== 'rest');
           poseBlendState.duration = involvesKneel ? 1.35 : (posePreset?.blendDur || 0.85);
           poseBlendState.elapsed = 0;
           poseBlendState.active = true;
@@ -6578,12 +6568,6 @@ export function createRigAdapter(modelRoot, meta = {}) {
       outQuat.copy(fromQ).slerp(_tmpQuatB, t).normalize();
     };
 
-    const slerpBezierThroughMid = (outQuat, fromQ, midQ, toQ, t) => {
-      slerpShortestArc(_qBezA, fromQ, midQ, t);
-      slerpShortestArc(_qBezB, midQ, toQ, t);
-      slerpShortestArc(outQuat, _qBezA, _qBezB, t);
-    };
-
     const applyContinuousPoseBlendAndSnapshot = (curEL, curER, curKL, curKR, allowShoulderLift) => {
       let outEL = curEL;
       let outER = curER;
@@ -6595,6 +6579,11 @@ export function createRigAdapter(modelRoot, meta = {}) {
         const rawT = clamp(poseBlendState.elapsed / Math.max(0.05, poseBlendState.duration), 0, 1);
         const alpha = smoothstep(0, 1, rawT);
 
+        // Capture exact target world-space arm IK vectors BEFORE overwriting bones with blended torso/legs
+        if (poseBlendState.useArmArcIK) {
+          captureArmWorldVectors(_toPalmL, _toPalmR, _toElbowPosL, _toElbowPosR, _toHandInL, _toHandInR, _toHandFingL, _toHandFingR);
+        }
+
         // 2-Phase Stand <-> Kneel timing:
         // Going down (+1): legs bend into squat first (Phase 1), then pelvis/torso pitch & arch into kneel (Phase 2)
         // Standing up (-1): torso/pelvis rises into squat first (Phase 1), then legs straighten to standing (Phase 2)
@@ -6605,34 +6594,13 @@ export function createRigAdapter(modelRoot, meta = {}) {
           ? (poseBlendState.kneelDir > 0 ? easeInOutQuint(clamp((rawT - 0.22) / 0.78, 0, 1)) : easeInOutQuint(clamp(rawT / 0.72, 0, 1)))
           : alpha;
 
-        // Detect large/overhead arm rotations (e.g. cycling from kneeling/shy/hips into model_stretch):
-        // Route arms through untwisted lateral rest corridor via De Casteljau Quaternion Bezier so arms NEVER twist or break!
-        const isOverheadTransition = (poseMode === 'model_stretch' || poseBlendState.fromPoseMode === 'model_stretch');
-        const checkLargeArmArc = (upBone) => {
-          if (!upBone) return false;
-          const fq = poseBlendState.fromQuats.get(upBone);
-          if (!fq) return false;
-          const absDot = Math.min(1, Math.abs(fq.dot(upBone.quaternion)));
-          return (2 * Math.acos(absDot)) > THREE.MathUtils.degToRad(78.0);
-        };
-        const useCorridorL = isOverheadTransition || checkLargeArmArc(bones.upperArmL);
-        const useCorridorR = isOverheadTransition || checkLargeArmArc(bones.upperArmR);
-
-        // Shortest-Arc Quaternion Slerp (with De Casteljau untwisted corridor for large/overhead arm swings)
+        // Pure Shortest-Arc Quaternion Slerp on all bones (preserves exact elbow hinge sync!)
         for (const bone of restQuaternions.keys()) {
           const bAlpha = _legBoneSet.has(bone) ? alphaLegs : alphaBody;
           const fq = poseBlendState.fromQuats.get(bone);
           if (fq) {
             _tmpQuat.copy(bone.quaternion);
-            const isLeftArmBone = (bone === bones.upperArmL || bone === bones.lowerArmL || bone === bones.armLow02L || bone === bones.wristRollL || bone === bones.handL);
-            const isRightArmBone = (bone === bones.upperArmR || bone === bones.lowerArmR || bone === bones.armLow02R || bone === bones.wristRollR || bone === bones.handR);
-            const useBez = _armCorridorSet.has(bone) && ((isLeftArmBone && useCorridorL) || (isRightArmBone && useCorridorR));
-            if (useBez) {
-              const rq = restQuaternions.get(bone);
-              slerpBezierThroughMid(bone.quaternion, fq, rq || fq, _tmpQuat, bAlpha);
-            } else {
-              slerpShortestArc(bone.quaternion, fq, _tmpQuat, bAlpha);
-            }
+            slerpShortestArc(bone.quaternion, fq, _tmpQuat, bAlpha);
           }
           const fp = poseBlendState.fromPositions.get(bone);
           if (fp) {
@@ -6650,11 +6618,152 @@ export function createRigAdapter(modelRoot, meta = {}) {
         applyKneeCorrectives('R', outKR);
         modelRoot.updateMatrixWorld(true);
 
-        // Enforce anatomical shoulder limits & re-sync ArmUpRoll1/2/3 twist bones cleanly from live upperArm twist
-        // (zero out-of-sync roll-bone wringing, zero jarring mid-transition collision shoves!)
-        if (poseMode !== 'rest' && poseBlendState.fromPoseMode !== 'rest') {
-          enforceShoulderAnatomicalLimit('L', isOverheadTransition);
-          enforceShoulderAnatomicalLimit('R', isOverheadTransition);
+        // Pin lowest visible contact BEFORE Arm Corridor IK
+        clampLowestContactToFloor(false, dt);
+
+        // Singularity-Free 3D Unit-Vector Corridor Arm Transition Engine:
+        // - Uses 3D unit-vector interpolation in chest frame (ZERO atan2 210-deg wraparound, ZERO overhead gimbal pole!)
+        // - Smooth Torso Capsule + Head+Hair Keep-Out Corridor (ZERO body clipping, ZERO warp/snap!)
+        // - Returns exact live outEL/outER from solveTwoBoneArmIK so [LOCKED: ELBOW_STANDARD] elbow sculpting stays 100% normal!
+        if (poseBlendState.useArmArcIK && rawT > 0.004 && rawT < 0.996) {
+          getBoneWorldBasis(bones.spine03 ? 'spine03' : 'spine02', _pCharLeft, _pCharUp, _pCharFwd);
+          const hcCapA = _pOrigin;
+          const hcCapB = _pHeadW;
+          if (bones.hips) getAlignedBoneWorldPos(bones.hips, hcCapA);
+          else hcCapA.set(0, totalHeight * 0.52, 0);
+          if (bones.spine03) getAlignedBoneWorldPos(bones.spine03, _pPalmL);
+          else _pPalmL.set(0, totalHeight * 0.76, 0);
+          if (bones.head) getAlignedBoneWorldPos(bones.head, hcCapB);
+          else hcCapB.set(0, totalHeight * 0.89, 0);
+          const torsoKeepOutR = (trueSurfaceMetrics?.waistHalfW || 0.13) + 0.060;
+          const headKeepOutR = Math.max(headHairCollider?.rx || 0.10, headHairCollider?.rz || 0.11, totalHeight * 0.068) + 0.068;
+          const torsoAB = _pPalmR.subVectors(_pPalmL, hcCapA);
+          const torsoABSq = Math.max(1e-6, torsoAB.lengthSq());
+
+          const solveCorridorSide = (side, fromP, toP, fromIn, toIn, fromF, toF, curElb) => {
+            const isL = side === 'L';
+            const sideSign = isL ? 1 : -1;
+            const calib = isL ? armCalibL : armCalibR;
+            const upper = isL ? bones.upperArmL : bones.upperArmR;
+            const lower = isL ? bones.lowerArmL : bones.lowerArmR;
+            const hand = isL ? bones.handL : bones.handR;
+            if (!upper || !lower || !calib) return curElb;
+
+            const shW = isL ? _pShL : _pShR;
+            if (upper.parent) {
+              upper.parent.updateWorldMatrix(true, false);
+              shW.copy(calib.shoulderSocketInParent).applyMatrix4(upper.parent.matrixWorld);
+            } else {
+              upper.getWorldPosition(shW);
+            }
+            const armScale = baseRootScale.x > 1e-5 ? (modelRoot.scale.x / baseRootScale.x) : 1.0;
+            const armLen = (calib.ikUpperArmLen + calib.ikForearmLen) * armScale;
+            const midArc = Math.sin(alpha * Math.PI);
+
+            // Express start & end shoulder->palm vectors in chest-local orthonormal basis (out, up, fwd)
+            _pTmp.subVectors(fromP, shW);
+            const r0 = Math.max(0.08, _pTmp.length());
+            const o0 = _pTmp.dot(_pCharLeft) * sideSign / r0;
+            const u0 = _pTmp.dot(_pCharUp) / r0;
+            const f0 = _pTmp.dot(_pCharFwd) / r0;
+
+            _pTmp.subVectors(toP, shW);
+            const r1 = Math.max(0.08, _pTmp.length());
+            const o1 = _pTmp.dot(_pCharLeft) * sideSign / r1;
+            const u1 = _pTmp.dot(_pCharUp) / r1;
+            const f1 = _pTmp.dot(_pCharFwd) / r1;
+
+            // Smooth 3D unit-vector blend with gentle lateral-outward arc (zero atan2 wrap, zero overhead gimbal pole!)
+            const dirDot = clamp(o0 * o1 + u0 * u1 + f0 * f1, -1, 1);
+            const wideSwing = smoothstep(0.25, -0.65, dirDot);
+            const crossesMid = (f0 * f1 < 0) || (Math.min(o0, o1) < 0.08);
+            const lateralBoost = (0.14 + (crossesMid ? 0.22 : 0.0) + wideSwing * 0.34) * midArc;
+            const fwdBoost = wideSwing * 0.14 * midArc;
+
+            let dOut = THREE.MathUtils.lerp(o0, o1, alpha) + lateralBoost;
+            let dUp = THREE.MathUtils.lerp(u0, u1, alpha);
+            let dFwd = THREE.MathUtils.lerp(f0, f1, alpha) + fwdBoost;
+            const dLen = Math.hypot(dOut, dUp, dFwd);
+            if (dLen > 1e-5) {
+              dOut /= dLen; dUp /= dLen; dFwd /= dLen;
+            } else {
+              dOut = 1; dUp = 0; dFwd = 0;
+            }
+
+            // Natural elbow flex during travel (never straight stiff airplane wings!)
+            const rawR = THREE.MathUtils.lerp(r0, r1, alpha);
+            const naturalFlexR = clamp(rawR, armLen * 0.72, armLen * 0.84);
+            const r = clamp(THREE.MathUtils.lerp(rawR, naturalFlexR, midArc * 0.82), 0.16, armLen * 0.94);
+
+            const outPalm = isL ? _arcPalmL : _arcPalmR;
+            outPalm.copy(shW)
+              .addScaledVector(_pCharLeft, dOut * sideSign * r)
+              .addScaledVector(_pCharUp, dUp * r)
+              .addScaledVector(_pCharFwd, dFwd * r);
+
+            const outIn = (isL ? _arcInL : _arcInR).lerpVectors(fromIn, toIn, alpha).normalize();
+            const outF = (isL ? _arcFingL : _arcFingR).lerpVectors(fromF, toF, alpha).normalize();
+
+            // Smooth Torso Capsule + Head+Hair Keep-Out Corridor (prevents body clipping without sudden warps!)
+            if (midArc > 0.02) {
+              const tProj = clamp(_pTmp.subVectors(outPalm, hcCapA).dot(torsoAB) / torsoABSq, 0, 1);
+              _pTmp.copy(hcCapA).addScaledVector(torsoAB, tProj);
+              const dTorso = outPalm.distanceTo(_pTmp);
+              if (dTorso < torsoKeepOutR) {
+                const push = (torsoKeepOutR - dTorso) * smoothstep(0.02, 0.22, midArc);
+                outPalm.addScaledVector(_pCharLeft, sideSign * push * 0.92).addScaledVector(_pCharFwd, push * 0.35);
+              }
+              const dHead = outPalm.distanceTo(hcCapB);
+              if (dHead < headKeepOutR) {
+                const push = (headKeepOutR - dHead) * smoothstep(0.02, 0.22, midArc);
+                outPalm.addScaledVector(_pCharLeft, sideSign * push * 0.95).addScaledVector(_pCharUp, push * 0.25);
+              }
+              const w2p = (calib.wristToPalmF || 0.056) * armScale;
+              _pTmp.copy(outPalm).addScaledVector(outF, -w2p).sub(shW);
+              const wristDist = _pTmp.length();
+              const maxWristTravelR = THREE.MathUtils.lerp(armLen * 0.88, armLen * 0.78, midArc);
+              if (wristDist > maxWristTravelR && wristDist > 1e-5) {
+                outPalm.copy(shW).addScaledVector(_pTmp, maxWristTravelR / wristDist).addScaledVector(outF, w2p);
+              }
+            }
+
+            // Singularity-safe Anatomical Elbow Pole Lock (strictly lateral to front-lateral human quadrant)
+            const elevBlend = smoothstep(-0.35, 0.65, dUp);
+            const outPole = isL ? _arcPoleL : _arcPoleR;
+            outPole.set(0, 0, 0)
+              .addScaledVector(_pCharLeft, 0.82 * sideSign)
+              .addScaledVector(_pCharUp, THREE.MathUtils.lerp(-0.42, 0.24, elevBlend))
+              .addScaledVector(_pCharFwd, THREE.MathUtils.lerp(0.14, 0.52, elevBlend))
+              .normalize();
+            _pTmp.subVectors(outPalm, shW).normalize();
+            const alignDot = outPole.dot(_pTmp);
+            if (Math.abs(alignDot) > Math.cos(THREE.MathUtils.degToRad(28.0))) {
+              outPole.addScaledVector(_pTmp, -alignDot);
+              if (outPole.lengthSq() < 1e-5) outPole.copy(_pCharLeft).multiplyScalar(sideSign);
+              outPole.normalize();
+            }
+            outPole.multiplyScalar(0.45).add(shW);
+
+            const corridorIkW = clamp(midArc * 0.92, 0, 0.92);
+            return solveTwoBoneArmIK(
+              side,
+              isL ? bones.shoulderL : bones.shoulderR,
+              upper,
+              isL ? bones.armUpRoll1L : bones.armUpRoll1R,
+              isL ? bones.armUpRoll2L : bones.armUpRoll2R,
+              isL ? bones.armUpRoll3L : bones.armUpRoll3R,
+              lower,
+              isL ? bones.armLow02L : bones.armLow02R,
+              isL ? bones.wristRollL : bones.wristRollR,
+              hand,
+              calib,
+              outPalm, outIn, outF, outPole,
+              corridorIkW, curElb, 1 / 60, true
+            );
+          };
+
+          outEL = solveCorridorSide('L', poseBlendState.fromPalmL, _toPalmL, poseBlendState.fromHandInL, _toHandInL, poseBlendState.fromHandFingL, _toHandFingL, outEL);
+          outER = solveCorridorSide('R', poseBlendState.fromPalmR, _toPalmR, poseBlendState.fromHandInR, _toHandInR, poseBlendState.fromHandFingR, _toHandFingR, outER);
         }
 
         applyElbowCorrectives('L', outEL);
