@@ -1,7 +1,7 @@
 # HANDOFF — eremes2024/mask-viewer
 
 ## 1. Last Commit & What Changed
-- Moved workspace skill from `.agent/skills/mask-viewer-anatomy-rig/SKILL.md` to `.agents/skills/mask-viewer-anatomy-rig/SKILL.md` (removed empty `.agent/`) for canonical Antigravity slash-command discovery and updated the path in `GEMINI.md` Section 3. No app code touched.
+- `src/rig-adapter.js`: Fixed arm transition corridor IK pole/nape-arc (`confident_hips <-> model_stretch` both ways), aligned `kneeling_arch` feet/knees/shins/hands to floor (`y=0`), and fixed dead-code `kneelSkirtPushV3` vertex-shader guard + rear/side skirt clearance so buttocks/stockings/underwear do not clip through the skirt.
 
 ## 2. Active `[LOCKED: TAG]` List
 - `src/material-tuner.js`: `// [LOCKED: ELBOW_STANDARD]` (Hybrid DQS-LBS ~0.55–0.60, Anatomical Elbow Sculpting, Crease Micro-AO)
