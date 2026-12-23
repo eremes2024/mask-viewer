@@ -1,8 +1,8 @@
-# HANDOFF — eremes2024/mask-viewer
+# HANDOFF — eremes2024/mask-viewer (Mood Studio)
 
 ## 1. Last Commit & What Changed
-- Upgraded Put-On Hand IK with Dynamic Surface-Tangent head-ellipsoid contact (0.012–0.018m clearance, 3-point wrist/palm/fingertip anti-penetration + post-damp guard), prying micro-oscillation, behind-ear chasing, and strict `cf_J_Shoulder_L/R` rest lock (`src/rig-adapter.js`, `src/transform-controller.js`).
-- Redesigned Take-Off (~10.5s, zero spin) into 5-phase Orange-Peel Dual-Flap peel: nape reach -> organic asymmetric dual-flap rubber peel (`DualRubberPeelProp`) + back-to-front skin/eye reveal & After-hair fade (`src/material-tuner.js`) -> front single-sheet merge -> Rubber-to-Wood morph + gentle sparkle revert -> Before Idle.
+- Secondary/backup repo rebranded to **Mood Studio** (Minimalist Emotion): updated `index.html` (`<title>`, meta titles, `theme-color: #2f3b52`, `?v=mood1`), `manifest.webmanifest` (`name`/`short_name`: `Mood Studio`, `id: "./?app=mood-studio"`, `#2f3b52`), and replaced all 4 icons in `icons/` with minimalist smiling emotion PNGs.
+- Existing 3D system, UI (`LIFE 3D` loading screen), Put-On/Take-Off logic, and models remain completely untouched.
 
 ## 2. Active `[LOCKED: TAG]` List
 - `src/material-tuner.js`: `// [LOCKED: ELBOW_STANDARD]` (Hybrid DQS-LBS ~0.55–0.60, Anatomical Elbow Sculpting, Crease Micro-AO)
